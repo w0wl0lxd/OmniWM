@@ -114,8 +114,7 @@ import QuartzCore
     func resetState() {
         retireSteamUpdaterWindow()
         workspaceSwipe.cancelAll(reason: "reset")
-        workspaceSwipe.warmTask?.cancel()
-        workspaceSwipe.warmTask = nil
+        workspaceSwipe.cancelDeferredWarms()
         let discardedScratchpadIndices = revealGroups.indices()
         layoutState.activeRefreshTask?.cancel()
         layoutState.activeRefreshTask = nil
