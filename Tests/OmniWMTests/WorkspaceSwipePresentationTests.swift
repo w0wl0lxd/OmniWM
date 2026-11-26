@@ -1626,7 +1626,6 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     func testDeferredWarmupWaitsForOverviewToClose() async throws {
         let (fixture, polls) = try deferredWarmupFixture()
         let controller = fixture.controller
-        // Make Overview transitions synchronous without discarding the swipe capture under test.
         controller.motionPolicy.onAnimationsEnabledChange = {}
         try fixture.startScroll()
         fixture.applyEffectPlan()
@@ -1663,7 +1662,6 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     func testStillDisplayWarmupRequestedUnderOverviewRunsAfterItCloses() async throws {
         let (fixture, polls) = try deferredWarmupFixture()
         let controller = fixture.controller
-        // Make Overview transitions synchronous without discarding the swipe capture under test.
         controller.motionPolicy.onAnimationsEnabledChange = {}
         controller.motionPolicy.animationsEnabled = false
         controller.toggleOverview()
