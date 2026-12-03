@@ -291,13 +291,15 @@ extension CLIRenderer {
                 String(window.pid),
                 String(window.windowId),
                 window.app?.name ?? "-",
+                String(window.level),
+                window.subrole ?? "-",
                 window.disposition.rawValue,
                 window.reason
             ]
         }
 
         return CLITableRenderer.formatRows(
-            headers: ["PID", "WINDOW", "APP", "DISPOSITION", "REASON"],
+            headers: ["PID", "WINDOW", "APP", "LEVEL", "SUBROLE", "DISPOSITION", "REASON"],
             rows: rows,
             format: format
         )

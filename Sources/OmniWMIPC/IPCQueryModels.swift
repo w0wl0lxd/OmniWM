@@ -301,6 +301,8 @@ public struct IPCUnmanagedWindowSnapshot: Codable, Equatable, Sendable {
     public let windowId: Int
     public let app: IPCAppRef?
     public let frame: IPCRect
+    public let level: Int
+    public let subrole: String?
     public let disposition: IPCUnmanagedWindowDisposition
     public let reason: String
 
@@ -309,6 +311,8 @@ public struct IPCUnmanagedWindowSnapshot: Codable, Equatable, Sendable {
         windowId: Int,
         app: IPCAppRef?,
         frame: IPCRect,
+        level: Int,
+        subrole: String? = nil,
         disposition: IPCUnmanagedWindowDisposition,
         reason: String
     ) {
@@ -316,6 +320,8 @@ public struct IPCUnmanagedWindowSnapshot: Codable, Equatable, Sendable {
         self.windowId = windowId
         self.app = app
         self.frame = frame
+        self.level = level
+        self.subrole = subrole
         self.disposition = disposition
         self.reason = reason
     }
