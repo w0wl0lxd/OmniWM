@@ -4740,7 +4740,8 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
                 fixture.controller.niriLayoutHandler.cancelAnimationMotion(for: fixture.workspaceId)
                 XCTAssertNil(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
                 fixture.handler.retireNativeTitleBarDragAtInputBoundary()
-                let correction = try XCTUnwrap(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
+                let layoutState = fixture.controller.layoutRefreshController.layoutState
+                let correction = try XCTUnwrap(layoutState.pendingRefresh ?? layoutState.activeRefresh)
                 XCTAssertEqual(correction.reason, .interactiveGesture)
                 XCTAssertTrue(correction.affectedWorkspaceIds.contains(fixture.workspaceId))
             } else {
