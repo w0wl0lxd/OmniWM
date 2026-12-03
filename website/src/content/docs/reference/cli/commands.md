@@ -212,11 +212,27 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command open-menu-anywhere` | — | shared | Open the menu surface |
 | `command toggle-workspace-bar` | — | shared | Toggle workspace bar visibility |
 | `command hidden-bar panel` | — | shared | Toggle the panel containing configured hidden menu-bar items |
+| `command hidden-bar reveal` | `<bundle-id>` | shared | **Unreleased:** available when building from `main`. Show all menu-bar items of one hidden app, then hide them again after the Hidden Bar interval. Needs macOS 27 or later and Full Disk Access |
+| `command hidden-bar reveal` | `<bundle-id> <seconds>` | shared | **Unreleased:** available when building from `main`. Show all menu-bar items of one hidden app, then hide them again after 2 to 30 seconds. Needs macOS 27 or later and Full Disk Access |
 | `command toggle-quake-terminal` | — | shared | Toggle the configured Quake terminal |
 | `command toggle-overview` | — | shared | Open Overview when it is closed, or dismiss it onto the current selection when it is open |
 | `command toggle-system-stats` | — | shared | Toggle the system stats popup when a workspace-bar System Stats button is available |
 
 For example, run `omniwmctl command hidden-bar panel` to show or dismiss the Hidden Bar panel.
+
+`hidden-bar reveal` works per app: it shows every menu-bar item of that app. It returns:
+
+- `not_found` when the app is not selected in the Hidden Bar settings or is not running.
+- `ignored_disabled` when OmniWM, Hidden Bar, or the workspace bar is off, or concealment is unavailable.
+- `ignored_overview` while Overview is open.
+- `menu_bar_covered` while a full-width workspace bar over the menu bar is visible on any display, because that bar would cover the items. Nothing changes.
+- `no_change` when macOS keeps the items hidden, when the app has no entry in the macOS menu bar settings, or when OmniWM cannot show the menu bar.
+
+Every revealed app shares one timer, which waits while a menu is open. A new reveal never shortens the time left. A reveal that fails hides that app at once, unless that app's Hidden Bar menu is open. Within one reveal window, repeated reveals cannot extend it past 30 seconds after the first reveal, plus the time a menu is open. The window ends at its requested time, so a later reveal starts a new window even while the items still show. The timer runs for at least 2 seconds, so a reveal near the end of a window can add up to 2 seconds. After a reveal during a Hidden Bar menu or click, the items hide at the later of two times: the Hidden Bar interval after that menu or click ends, or the end of the requested time. Closing a Hidden Bar menu of the revealed app does not hide it before the requested time.
+
+When the workspace bar hides the macOS menu bar, a reveal shows the menu bar on every display until the items hide again. Each display loses the menu bar height while it shows, so tiled windows can resize when it shows and again when it hides.
+
+The `menu_bar_covered` check looks at the workspace bar only when the request arrives. A bar that appears during the reveal can still cover the items: an auto-hide full-width bar that shows when the pointer reaches the top edge of the screen, or a bar that `toggle-workspace-bar` shows. The check counts only full-width bars. A bar that is not full width uses its configured window level, so at the popup level it can likely cover the items when it reaches the status area. The command does not refuse that case.
 
 ### Keyboard Modes
 

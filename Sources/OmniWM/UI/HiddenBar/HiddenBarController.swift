@@ -218,12 +218,12 @@ final class HiddenBarController {
         )
     }
 
-    private func releaseMenuReveal(
+    func releaseMenuReveal(
         _ bundleID: String,
         disposition: HiddenBarMenuSession.RevealDisposition = .conceal
     ) {
         if disposition == .conceal {
-            concealRevealed([bundleID])
+            concealRevealed(reconcealment.holdsReveal(of: bundleID) ? [] : [bundleID])
         }
         if !temporarilyRevealed.isEmpty {
             reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
@@ -385,7 +385,7 @@ extension HiddenBarController {
         finishActivation(activation)
     }
 
-    private func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
+    func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
         guard settings.effectiveHiddenBarEnabled, hider.available else { return false }
         let hidden = Set(settings.hiddenBar.hiddenBundleIDs)
         let snapshot = HiddenBarRunningAppsSnapshot.current()
@@ -461,6 +461,7 @@ extension HiddenBarController {
 
     private func clearTemporaryReveals() {
         reconcealment.cancel(reason: .cancelled)
+        reconcealment.releaseHeldReveals()
         activationGeneration += 1
         activationTask?.cancel()
         activationTask = nil
@@ -477,6 +478,10 @@ extension HiddenBarController {
         guard !temporarilyRevealed.isEmpty || revealedBundleIDs.isEmpty || takeMenuAccessForReveal() else { return }
         temporarilyRevealed = revealedBundleIDs
         reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
+    }
+
+    var activationBundleID: String? {
+        activeActivation?.bundleID
     }
 
     var temporarilyRevealedBundleIDsForTests: Set<String> {
