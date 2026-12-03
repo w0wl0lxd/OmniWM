@@ -14,13 +14,20 @@ struct IPCUnmanagedWindowProjection {
     let controller: WMController
     let visibleWindows: () -> [WindowServerInfo]
     let readApplicationWindows: ApplicationWindowsReader
+    let uptime: () -> TimeInterval
+
+    private enum AccessibilityRead {
+        case windows([Int: AXEnumeratedWindow])
+        case failed
+        case budgetExhausted
+    }
 
     func result() -> IPCUnmanagedWindowsQueryResult {
         let ownPid = ProcessInfo.processInfo.processIdentifier
         let untracked = visibleWindows().filter {
             $0.pid != ownPid && controller.workspaceManager.entry(forWindowId: Int($0.id)) == nil
         }
-        let deadline = ProcessInfo.processInfo.systemUptime + Self.readBudget
+        let deadline = uptime() + Self.readBudget
         var windows: [IPCUnmanagedWindowSnapshot] = []
         for (pid, infos) in Dictionary(grouping: untracked, by: \.pid).sorted(by: { $0.key < $1.key }) {
             let evidence = accessibilityWindows(pid: pid, windowIds: Set(infos.map { Int($0.id) }), deadline: deadline)
@@ -45,32 +52,33 @@ struct IPCUnmanagedWindowProjection {
         pid: pid_t,
         windowIds: Set<Int>,
         deadline: TimeInterval
-    ) -> [Int: AXEnumeratedWindow]? {
-        let remaining = deadline - ProcessInfo.processInfo.systemUptime
-        guard remaining > 0 else { return nil }
+    ) -> AccessibilityRead {
+        let remaining = deadline - uptime()
+        guard remaining > 0 else { return .budgetExhausted }
         let appInfo = controller.appInfoCache.info(for: pid)
         let context = AXWindowInspectionContext(
             appPolicy: appInfo?.activationPolicy,
             bundleId: appInfo?.bundleId,
             includeTitle: controller.windowRuleEngine.requiresTitle(for: appInfo?.bundleId, appName: appInfo?.name)
         )
-        guard let windows = try? readApplicationWindows(pid, remaining, context, windowIds) else { return nil }
-        return Dictionary(windows.map { ($0.axRef.windowId, $0) }, uniquingKeysWith: { first, _ in first })
+        guard let windows = try? readApplicationWindows(pid, remaining, context, windowIds) else { return .failed }
+        return .windows(Dictionary(windows.map { ($0.axRef.windowId, $0) }, uniquingKeysWith: { first, _ in first }))
     }
 
     private func snapshot(
         for info: WindowServerInfo,
-        evidence: [Int: AXEnumeratedWindow]?
+        evidence: AccessibilityRead
     ) -> IPCUnmanagedWindowSnapshot {
         let (disposition, reason) = classification(for: info, evidence: evidence)
+        let window: AXEnumeratedWindow?
+        if case let .windows(windows) = evidence { window = windows[Int(info.id)] } else { window = nil }
         return IPCUnmanagedWindowSnapshot(
             pid: info.pid,
             windowId: Int(info.id),
             app: IPCAppRef(appInfo: controller.appInfoCache.info(for: info.pid)),
             frame: IPCRect(ScreenCoordinateSpace.toAppKit(rect: info.frame)),
             level: Int(info.level),
-            role: evidence?[Int(info.id)]?.role,
-            subrole: evidence?[Int(info.id)]?.subrole,
+            subrole: window?.subrole,
             disposition: disposition,
             reason: reason
         )
@@ -78,7 +86,7 @@ struct IPCUnmanagedWindowProjection {
 
     private func classification(
         for info: WindowServerInfo,
-        evidence: [Int: AXEnumeratedWindow]?
+        evidence: AccessibilityRead
     ) -> (IPCUnmanagedWindowDisposition, String) {
         let windowId = Int(info.id)
         let handler = controller.axEventHandler
@@ -88,8 +96,13 @@ struct IPCUnmanagedWindowProjection {
         if let retry = handler.admissionRetryStateByWindowId[info.id] {
             return (.undecided, retry.exhausted ? "retryExhausted" : retry.reason.rawValue)
         }
-        guard let evidence else { return (.undecided, "accessibilityReadFailed") }
-        guard let window = evidence[windowId] else { return (.unmanaged, "noAccessibilityWindow") }
+        let windows: [Int: AXEnumeratedWindow]
+        switch evidence {
+        case .failed: return (.undecided, "accessibilityReadFailed")
+        case .budgetExhausted: return (.undecided, "accessibilityBudgetExhausted")
+        case let .windows(read): windows = read
+        }
+        guard let window = windows[windowId] else { return (.unmanaged, "noAccessibilityWindow") }
         let evaluation = controller.evaluateWindowDisposition(
             token: WindowToken(pid: info.pid, windowId: windowId),
             evidence: window.decisionEvidence,

@@ -94,10 +94,6 @@ extension IPCJSONWriter {
         try self.value(value.pid)
         self.key("reason", &first)
         try self.value(value.reason)
-        if let fieldValue = value.role {
-            self.key("role", &first)
-            try self.value(fieldValue)
-        }
         if let fieldValue = value.subrole {
             self.key("subrole", &first)
             try self.value(fieldValue)

@@ -34,7 +34,6 @@ final class UnmanagedWindowsQueryTests: XCTestCase {
                 app: IPCAppRef(name: "Brave", bundleId: "com.brave.Browser"),
                 frame: IPCRect(x: 10, y: 20, width: 800, height: 600),
                 level: 3,
-                role: "AXWindow",
                 subrole: "AXDialog",
                 disposition: .undecided,
                 reason: "requiredTitleMissing"
@@ -96,7 +95,6 @@ final class UnmanagedWindowsQueryTests: XCTestCase {
         let windows = fixture.router.unmanagedWindowsResult().windows
 
         XCTAssertEqual(windows.map(\.level), [0, 3, 0])
-        XCTAssertEqual(windows.map(\.role), [kAXWindowRole as String, kAXWindowRole as String, nil])
         XCTAssertEqual(windows.map(\.subrole), [kAXStandardWindowSubrole as String, kAXDialogSubrole as String, nil])
     }
 
@@ -158,6 +156,28 @@ final class UnmanagedWindowsQueryTests: XCTestCase {
         XCTAssertEqual(windows.map(\.disposition).last, .undecided)
     }
 
+    func testSlowAppExhaustsTheSharedBudgetAndLaterAppsSayWhy() throws {
+        let fixture = try Fixture(prefix: "UnmanagedWindowsBudget")
+        defer { fixture.controller.serviceLifecycleManager.stop() }
+        fixture.serverWindows = [
+            WindowToken(pid: 811_051, windowId: 811_151),
+            WindowToken(pid: 811_052, windowId: 811_152)
+        ]
+        fixture.accessibility[811_051] = [fixture.element(811_151)]
+        fixture.accessibility[811_052] = [fixture.element(811_152)]
+        fixture.onRead = { [unowned fixture] pid in
+            if pid == 811_051 { fixture.uptime += IPCUnmanagedWindowProjection.readBudget + 1 }
+        }
+
+        let windows = fixture.router.unmanagedWindowsResult().windows
+
+        XCTAssertEqual(fixture.readPids, [811_051])
+        XCTAssertEqual(windows.map(\.windowId), [811_151, 811_152])
+        XCTAssertNotEqual(windows.first?.reason, "accessibilityBudgetExhausted")
+        XCTAssertEqual(windows.last?.reason, "accessibilityBudgetExhausted")
+        XCTAssertEqual(windows.last?.disposition, .undecided)
+    }
+
     func testReasonNamesWhatProducedTheDecision() throws {
         let fixture = try Fixture(prefix: "UnmanagedWindowsReason")
         defer { fixture.controller.serviceLifecycleManager.stop() }
@@ -195,6 +215,8 @@ final class UnmanagedWindowsQueryTests: XCTestCase {
         var accessibility: [pid_t: [AXEnumeratedWindow]] = [:]
         var failingPids: Set<pid_t> = []
         var readPids: [pid_t] = []
+        var uptime: TimeInterval = 100
+        var onRead: (pid_t) -> Void = { _ in }
 
         init(prefix: String) throws {
             controller = WindowAdmissionTestSupport.controller(prefix: prefix)
@@ -210,8 +232,10 @@ final class UnmanagedWindowsQueryTests: XCTestCase {
                     )
                 }
             }
+            router.uptimeProvider = { [unowned self] in uptime }
             router.applicationWindowsReader = { [unowned self] pid, _, _, _ in
                 readPids.append(pid)
+                onRead(pid)
                 if failingPids.contains(pid) { throw ReadFailure() }
                 return accessibility[pid] ?? []
             }
