@@ -19,6 +19,8 @@ final class IPCQueryRouter {
         )
     }
 
+    var uptimeProvider: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+
     init(
         controller: WMController,
         appVersion: String? = Bundle.main.appVersion,
@@ -196,7 +198,8 @@ final class IPCQueryRouter {
         IPCUnmanagedWindowProjection(
             controller: controller,
             visibleWindows: visibleWindowsProvider,
-            readApplicationWindows: applicationWindowsReader
+            readApplicationWindows: applicationWindowsReader,
+            uptime: uptimeProvider
         ).result()
     }
 

@@ -117,7 +117,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 `disposition` is `unmanaged`, `undecided`, `floating` or `managed`. The last two mean the window passes the rules but is not tracked. `reason` is one of:
 
 - Admission state, checked first: `quarantined` (frames were refused), `retryExhausted`, or the pending reason `window_info_missing`, `ax_window_missing`, `facts_deferred`, `window_server_evidence_missing` or `degenerate_geometry`.
-- Accessibility reads: `accessibilityReadFailed` (the app did not answer within one second in total) or `noAccessibilityWindow` (the app answered and has no matching window).
+- Accessibility reads: `accessibilityReadFailed` (the read failed or the app did not answer in the time left), `accessibilityBudgetExhausted` (the one-second budget, shared by all apps and spent in pid order, ran out before this app was read) or `noAccessibilityWindow` (the app answered and has no matching window).
 - The rule decision: `manualOverride`, `userRule`, a built-in rule (`externalSurface`, `unprovenIndependentRoot`, `hiddenTitleBarWindow`), a deferred reason (`attributeFetchFailed`, `independentRootEvidenceMissing`, `requiredTitleMissing`, `windowServerEvidenceMissing`), or an accessibility heuristic (`accessoryWithoutClose`, `noButtonsOnNonStandardSubrole`, `nonStandardSubrole`, `missingFullscreenButton`, `disabledFullscreenButton`, or `heuristic`).
 
 The rule decision is evaluated when you run the query, so it can differ from what admission decided when the window opened. The query reads accessibility once per app and runs on OmniWM's main thread, so it can pause OmniWM for up to a second when an app is unresponsive.
