@@ -62,7 +62,7 @@ extension ShellRequest {
     }
 
     var isHiddenBarPanel: Bool {
-        self == .command(.presentation(.hiddenBar))
+        self == .command(.init(.presentation(.hiddenBar)))
     }
 }
 
