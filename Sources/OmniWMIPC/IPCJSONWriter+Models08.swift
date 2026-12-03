@@ -187,6 +187,8 @@ extension IPCJSONWriter {
             try self.value(payload)
         case let .windows(payload):
             try self.value(payload)
+        case let .unmanagedWindows(payload):
+            try self.value(payload)
         case let .workspaces(payload):
             try self.value(payload)
         case let .displays(payload):
