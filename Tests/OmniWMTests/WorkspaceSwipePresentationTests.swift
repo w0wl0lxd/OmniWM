@@ -1464,7 +1464,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.applyEffectPlan()
         try await fixture.driver.waitForStarts(1)
         fixture.driver.completeAllStarts()
-        try await publish(try makeOverviewPreviewFrame(), through: fixture.driver.streams[0], into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
         try await fixture.driver.waitForStops(1)
 
         XCTAssertTrue(fixture.swipe.animateSwitch(to: next.id, on: fixture.monitor.id, isNext: true))
@@ -1695,7 +1695,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(fixture.preview.isWarming)
         try await fixture.driver.waitForStarts(1)
         fixture.driver.completeAllStarts()
-        try await publish(try makeOverviewPreviewFrame(), through: fixture.driver.streams[0], into: fixture.capture)
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
         try await fixture.driver.waitForStops(1)
         XCTAssertEqual(fixture.driver.streams.map(\.stopCount), [1])
         XCTAssertFalse(fixture.preview.isWarming)
