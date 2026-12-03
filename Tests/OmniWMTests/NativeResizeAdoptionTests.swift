@@ -19,6 +19,10 @@ private func nativeDragLocation(from frame: CGRect) -> CGPoint {
     CGPoint(x: (frame.midX + FrameTolerance.frameWrite).nextUp, y: frame.midY)
 }
 
+private func slideDragLocation(from press: CGPoint, distance: CGFloat = 4) -> CGPoint {
+    CGPoint(x: press.x + distance, y: press.y)
+}
+
 @MainActor
 final class NativeResizeAdoptionTests: NiriInteractionTestCase {
     @MainActor
@@ -155,10 +159,15 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
             _ = MouseEventHandler.annotatedMoveTapCallback(OpaquePointer(bitPattern: 1)!, .leftMouseDragged, event, nil)
         }
 
-        func release(_ token: WindowToken, at observed: CGRect, press: CGPoint? = nil) throws {
+        func release(
+            _ token: WindowToken,
+            at observed: CGRect,
+            press: CGPoint? = nil,
+            draggedTo: CGPoint? = nil
+        ) throws {
             let reported = ReportedFrame(controller.axManager.lastAppliedFrame(for: token.windowId))
             handler.nativeWindowFrameProvider = { _ in reported.frame }
-            try beginDrag(token, at: press)
+            try beginDrag(token, at: press, draggedTo: draggedTo)
             reported.frame = observed
             let entry = try entry(token)
             XCTAssertTrue(handler.handleNativeTitleBarDragFrameChanged(for: entry))
@@ -2123,7 +2132,7 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         XCTAssertEqual(fixture.handler.state.nativeTitleBarDragFallbackToken, token)
         XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
 
-        fixture.handler.dispatchMouseDragged(at: nativeDragLocation(from: pressedFrame))
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: pressedFrame.center))
 
         XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
         XCTAssertFalse(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
@@ -2165,7 +2174,7 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
             engine: engine
         )
         XCTAssertFalse(fixture.handler.dispatchMouseDown(at: pressedFrame.center, modifiers: []))
-        fixture.handler.dispatchMouseDragged(at: nativeDragLocation(from: pressedFrame))
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: pressedFrame.center))
         XCTAssertTrue(fixture.controller.niriLayoutHandler.hasScrollAnimation(for: fixture.workspaceId))
 
         let observed = grown(try fixture.frame(token), right: 120)
@@ -4237,7 +4246,11 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
             fixture.controller.layoutRefreshController.stopScrollAnimation(for: fixture.monitor.displayId)
 
             let widened = try fixture.frame(resized)
-            try fixture.release(resized, at: grownAlongTheStrip(widened, by: -300))
+            try fixture.release(
+                resized,
+                at: grownAlongTheStrip(widened, by: -300),
+                draggedTo: slideDragLocation(from: widened.center)
+            )
             XCTAssertEqual(
                 try fixture.frame(resized)[keyPath: span],
                 widened[keyPath: span] - 300,
@@ -4479,7 +4492,7 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         XCTAssertEqual(try fixture.frame(token).width, observed.width, accuracy: FrameTolerance.frameWrite)
     }
 
-    func testAPressLeavesTheStripsSlideRunningAndTheFirstDragMovementEndsIt() throws {
+    func testAPressLeavesTheStripsSlideRunningAndTheFirstDragMovementOfFourPointsEndsIt() throws {
         let fixture = try makeFixture(.niri, pid: 834_079)
         let engine = try XCTUnwrap(fixture.controller.niriEngine)
         let token = fixture.tokens[1]
@@ -4509,10 +4522,257 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
 
         XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
 
-        fixture.handler.dispatchMouseDragged(at: nativeDragLocation(from: start))
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: start.center))
 
         XCTAssertEqual(fixture.phase, .dragging)
         XCTAssertFalse(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+    }
+
+    private func startSlide(_ fixture: Fixture, by distance: CGFloat = 300) throws {
+        fixture.manager.withNiriViewportState(for: fixture.workspaceId) { state in
+            state.animateToOffset(state.viewOffset + distance, motion: .enabled, scale: 2)
+        }
+        try fixture.controller.niriLayoutHandler.startScrollAnimationIfNeeded(
+            for: fixture.workspaceId,
+            state: fixture.manager.niriViewportState(for: fixture.workspaceId),
+            engine: XCTUnwrap(fixture.controller.niriEngine)
+        )
+        XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+        XCTAssertTrue(fixture.controller.niriLayoutHandler.hasScrollAnimation(for: fixture.workspaceId))
+    }
+
+    private func pressDuringSlide(
+        _ fixture: Fixture,
+        _ token: WindowToken,
+        exact: Bool,
+        at location: CGPoint? = nil
+    ) throws -> CGPoint {
+        let press = try location ?? fixture.frame(token).center
+        fixture.handler.retireNativeTitleBarDragAtInputBoundary()
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        try startSlide(fixture)
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: press,
+            modifiers: [],
+            windowIdUnderPointer: exact ? token.windowId : nil
+        ))
+        return press
+    }
+
+    func testAClickThatWigglesLessThanFourPointsLeavesTheSlideRunning() throws {
+        for (index, exact) in [true, false].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(835_501 + index))
+            let token = fixture.tokens[0]
+            let press = try pressDuringSlide(fixture, token, exact: exact)
+
+            for offset in [CGVector(dx: 1, dy: 0), CGVector(dx: 3.9, dy: 0), CGVector(dx: -3.9, dy: 3.9)] {
+                fixture.handler.dispatchMouseDragged(at: CGPoint(x: press.x + offset.dx, y: press.y + offset.dy))
+
+                XCTAssertTrue(
+                    fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId),
+                    "exact: \(exact) offset: \(offset)"
+                )
+                XCTAssertFalse(fixture.controller.axManager.isNativeTitleBarDragActive(for: token))
+                XCTAssertEqual(fixture.phase, exact ? .armed : nil)
+            }
+            fixture.handler.pressedMouseButtonsProvider = { 0 }
+            fixture.handler.dispatchMouseUp(at: press)
+
+            XCTAssertTrue(
+                fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId),
+                "exact: \(exact)"
+            )
+            XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+            if exact {
+                XCTAssertTrue(fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId))
+            }
+        }
+    }
+
+    func testADragThatPassesFourPointsDuringASlideEndsOnlyThatSlide() throws {
+        let fixture = try makeFixture(.niri, pid: 835_503)
+        let token = fixture.tokens[0]
+        let press = try pressDuringSlide(fixture, token, exact: true)
+
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press, distance: 3.9))
+        XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press))
+        XCTAssertFalse(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+        XCTAssertTrue(fixture.controller.axManager.isNativeTitleBarDragActive(for: token))
+        XCTAssertEqual(fixture.phase, .dragging)
+
+        try startSlide(fixture, by: 200)
+        for distance: CGFloat in [2, 8] {
+            fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press, distance: distance))
+            XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId), "\(distance)")
+            XCTAssertEqual(fixture.phase, .dragging)
+        }
+    }
+
+    func testAWindowDisplacedByAWiggleIsCorrectedWhenTheSlideEndsBeforeTheRelease() throws {
+        let fixture = try makeFixture(.niri, pid: 835_504)
+        let token = fixture.tokens[0]
+        let press = try pressDuringSlide(fixture, token, exact: true)
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press, distance: 3))
+        XCTAssertEqual(fixture.phase, .armed)
+
+        fixture.controller.niriLayoutHandler.cancelAnimationMotion(for: fixture.workspaceId)
+        let displaced = try XCTUnwrap(fixture.controller.axManager.lastAppliedFrame(for: token.windowId))
+            .offsetBy(dx: 3, dy: 0)
+        fixture.handler.nativeWindowFrameProvider = { _ in displaced }
+        fixture.handler.pressedMouseButtonsProvider = { 0 }
+        fixture.handler.dispatchMouseUp(at: slideDragLocation(from: press, distance: 3))
+
+        XCTAssertEqual(fixture.phase, .awaitingCorrection)
+        XCTAssertFalse(fixture.controller.axManager.isNativeTitleBarDragActive(for: token))
+    }
+
+    func testAnInjectedDragWithoutAPressOrEventNumberEndsTheSlide() throws {
+        for (index, recordsPress) in [true, false].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(835_505 + index))
+            let token = fixture.tokens[0]
+            let press = try pressDuringSlide(fixture, token, exact: false)
+            if !recordsPress { fixture.handler.state.leftPressLocation = nil }
+
+            try fixture.annotatedDrag(
+                windowId: token.windowId,
+                at: slideDragLocation(from: press, distance: recordsPress ? 4 : 2)
+            )
+
+            XCTAssertEqual(fixture.phase, .dragging, "recordsPress: \(recordsPress)")
+            XCTAssertFalse(
+                fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId),
+                "recordsPress: \(recordsPress)"
+            )
+        }
+    }
+
+    func testAWiggleReportedThroughTheAnnotatedTapLeavesTheSlideRunning() throws {
+        let fixture = try makeFixture(.niri, pid: 835_507)
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        let wiggle = slideDragLocation(from: start.center, distance: 3)
+        let intake = fixture.controller.eventIntake
+        intake.open(sink: fixture.controller.eventInterpreter)
+        defer { intake.close() }
+        fixture.handler.state.moveTap = try XCTUnwrap(CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil))
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        MouseEventHandler._instance = fixture.handler
+        fixture.handler.syncTapFilterSnapshot()
+        let tap = fixture.handler.inputTapThread
+        try startSlide(fixture)
+
+        tap.evaluateLeftMouseDown(at: start.center, modifiers: [], timestamp: 10, snapshot: tap.filterSnapshot) {
+            [token: ScreenCoordinateSpace.toWindowServer(rect: start)]
+        }
+        XCTAssertTrue(EventIntake.post(.mouseDragged(button: .left, location: wiggle)))
+        try fixture.annotatedDrag(windowId: token.windowId, at: wiggle, timestamp: 20)
+        intake.drainNow()
+
+        XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+        XCTAssertEqual(fixture.phase, .armed)
+        XCTAssertFalse(fixture.controller.axManager.isNativeTitleBarDragActive(for: token))
+
+        fixture.handler.pressedMouseButtonsProvider = { 0 }
+        XCTAssertTrue(EventIntake.post(.leftMouseUp(location: wiggle)))
+        intake.drainNow()
+
+        XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+        XCTAssertTrue(fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId))
+    }
+
+    func testAWiggleReleasedBeforeItsAnnotatedDragKeepsTheWindowCorrectable() throws {
+        for (index, slideEndsFirst) in [false, true].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(835_508 + index))
+            let token = fixture.tokens[0]
+            let start = try fixture.frame(token)
+            let wiggle = slideDragLocation(from: start.center, distance: 3)
+            let intake = fixture.controller.eventIntake
+            intake.open(sink: fixture.controller.eventInterpreter)
+            defer { intake.close() }
+            fixture.handler.state.moveTap = try XCTUnwrap(CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil))
+            fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+            MouseEventHandler._instance = fixture.handler
+            fixture.handler.syncTapFilterSnapshot()
+            let tap = fixture.handler.inputTapThread
+            try startSlide(fixture)
+
+            tap.evaluateLeftMouseDown(at: start.center, modifiers: [], timestamp: 10, snapshot: tap.filterSnapshot) {
+                [token: ScreenCoordinateSpace.toWindowServer(rect: start)]
+            }
+            XCTAssertTrue(EventIntake.post(.mouseDragged(button: .left, location: wiggle)))
+            intake.drainNow()
+            XCTAssertEqual(fixture.handler.state.nativeTitleBarDragFallbackToken, token)
+            if slideEndsFirst {
+                fixture.controller.niriLayoutHandler.cancelAnimationMotion(for: fixture.workspaceId)
+            }
+            fixture.handler.pressedMouseButtonsProvider = { 0 }
+            XCTAssertTrue(EventIntake.post(.leftMouseUp(location: wiggle)))
+            intake.drainNow()
+
+            XCTAssertEqual(
+                fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId),
+                !slideEndsFirst,
+                "slideEndsFirst: \(slideEndsFirst)"
+            )
+            XCTAssertTrue(fixture.handler.state.nativeTitleBarDragFallbackReleased, "slideEndsFirst: \(slideEndsFirst)")
+            XCTAssertEqual(
+                fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId),
+                !slideEndsFirst,
+                "slideEndsFirst: \(slideEndsFirst)"
+            )
+        }
+    }
+
+    func testAWiggledPressRetiredWithoutAReleaseDuringASlideIsCorrected() throws {
+        for (index, retiresAtNextPress) in [false, true].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(835_511 + index))
+            let token = fixture.tokens[0]
+            let press = try pressDuringSlide(fixture, token, exact: true)
+            fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press, distance: 3))
+            XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+            XCTAssertEqual(fixture.phase, .armed)
+            XCTAssertFalse(fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId))
+
+            if retiresAtNextPress {
+                fixture.controller.niriLayoutHandler.cancelAnimationMotion(for: fixture.workspaceId)
+                XCTAssertNil(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
+                fixture.handler.retireNativeTitleBarDragAtInputBoundary()
+                let correction = try XCTUnwrap(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
+                XCTAssertEqual(correction.reason, .interactiveGesture)
+                XCTAssertTrue(correction.affectedWorkspaceIds.contains(fixture.workspaceId))
+            } else {
+                fixture.handler.handleAppVisibilityChanged()
+            }
+
+            XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+            XCTAssertTrue(
+                fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId),
+                "retiresAtNextPress: \(retiresAtNextPress)"
+            )
+            XCTAssertNil(fixture.controller.axManager.lastAppliedFrame(for: token.windowId))
+        }
+    }
+
+    func testAnEdgeResizeWiggleReleasedDuringASlideLeavesTheSlideAndTheWidth() throws {
+        let fixture = try makeFixture(.niri, pid: 835_510)
+        let token = fixture.tokens[0]
+        let pressedFrame = try fixture.frame(token)
+        let edge = CGPoint(x: pressedFrame.maxX - FrameTolerance.frameWrite, y: pressedFrame.midY)
+        let press = try pressDuringSlide(fixture, token, exact: true, at: edge)
+        let width = try XCTUnwrap(fixture.niriNode(token).frame?.width)
+
+        fixture.handler.dispatchMouseDragged(at: slideDragLocation(from: press, distance: 2))
+        fixture.handler.pressedMouseButtonsProvider = { 0 }
+        fixture.handler.dispatchMouseUp(at: slideDragLocation(from: press, distance: 2))
+
+        XCTAssertTrue(fixture.manager.animationDriver.hasMotion(in: fixture.workspaceId))
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDrag)
+        XCTAssertFalse(fixture.controller.axManager.isNativeTitleBarDragActive(for: token))
+        XCTAssertTrue(fixture.controller.axManager.frameLedger.forceApplyWindowIds.contains(token.windowId))
+        XCTAssertEqual(try XCTUnwrap(fixture.niriNode(token).frame?.width), width, accuracy: FrameTolerance.frameWrite)
     }
 
     func testAnEdgeResizePressedDuringASlideIsKeptWithTheFramesCapturedAtThePress() async throws {

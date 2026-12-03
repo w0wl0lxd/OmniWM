@@ -5,6 +5,8 @@ import AppKit
 import Foundation
 
 extension MouseEventHandler {
+    private static let slideDragSlop: CGFloat = 4
+
     func nativeTitleBarDragCandidate(
         windowIdUnderPointer: Int?
     ) -> (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)? {
@@ -50,6 +52,7 @@ extension MouseEventHandler {
         {
             state.leftPressWasDragged = true
         }
+        if keepsSlideForPress(at: location) { return }
         if let start = state.nativeResizeStart, !start.wasDragged,
            abs(location.x - start.location.x) <= FrameTolerance.frameWrite,
            abs(location.y - start.location.y) <= FrameTolerance.frameWrite
@@ -63,6 +66,44 @@ extension MouseEventHandler {
         }
         beginNativeTitleBarDragIfNeeded(button: button)
         handleDeferredNativeTitleBarFrameIfNeeded(for: deferredToken)
+    }
+
+    private func keepsSlideForPress(at location: CGPoint) -> Bool {
+        guard let press = state.leftPressLocation,
+              abs(location.x - press.x) < Self.slideDragSlop,
+              abs(location.y - press.y) < Self.slideDragSlop,
+              let token = slideGatedPressToken,
+              let controller
+        else { return false }
+        return isNiriSlideRunning(for: token, controller: controller)
+    }
+
+    private var slideGatedPressToken: WindowToken? {
+        if let drag = state.nativeTitleBarDrag {
+            return drag.phase == .armed ? drag.token : nil
+        }
+        return state.awaitsNativeTitleBarDragTarget ? state.nativeTitleBarDragFallbackToken : nil
+    }
+
+    private func isNiriSlideRunning(for token: WindowToken, controller: WMController) -> Bool {
+        guard let pressed = controller.workspaceManager.entry(for: token) else { return false }
+        return controller.niriLayoutHandler.hasScrollAnimation(for: pressed.workspaceId)
+            && engineRunningNiriSlide(in: pressed.workspaceId, controller: controller) != nil
+    }
+
+    func settleSlidePressBeforeRelease() {
+        guard !isInputSuppressed, state.leftPressWasDragged,
+              let token = slideGatedPressToken, let controller
+        else { return }
+        let sliding = isNiriSlideRunning(for: token, controller: controller)
+        if sliding {
+            controller.axManager.forceApplyNextFrame(for: token.windowId)
+        }
+        if state.nativeTitleBarDrag == nil {
+            state.nativeResizeStart?.wasDragged = true
+        } else if !sliding {
+            beginNativeTitleBarDragIfNeeded(button: .left)
+        }
     }
 
     private func finishNiriSlideBeforeUnannotatedDrag() {
@@ -297,7 +338,10 @@ extension MouseEventHandler {
                 || point.y < frame.minY + inset || point.y >= frame.maxY - inset)
     }
 
-    private func finishNiriSlideBeforeDrag(in workspaceId: WorkspaceDescriptor.ID, controller: WMController) {
+    private func engineRunningNiriSlide(
+        in workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> NiriLayoutEngine? {
         guard controller.isNiriStrip(workspaceId),
               let engine = controller.niriEngine,
               !engine.isLiveColumnMoveActive(in: workspaceId),
@@ -308,7 +352,12 @@ extension MouseEventHandler {
                   engine: engine,
                   workspaceId: workspaceId
               )
-        else { return }
+        else { return nil }
+        return engine
+    }
+
+    private func finishNiriSlideBeforeDrag(in workspaceId: WorkspaceDescriptor.ID, controller: WMController) {
+        guard let engine = engineRunningNiriSlide(in: workspaceId, controller: controller) else { return }
         controller.niriLayoutHandler.cancelAnimationMotion(for: workspaceId)
         refreshLiveColumnLayout(in: workspaceId, engine: engine)
         MouseTrace.record("drag finished the running slide ws=\(workspaceId)")
@@ -332,7 +381,9 @@ extension MouseEventHandler {
     }
 
     func finishNativeTitleBarDragIfNeeded(button: MouseButton) {
-        guard button == .left, var drag = prepareNativeTitleBarDragForSettlement(button: button) else { return }
+        guard button == .left else { return }
+        settleSlidePressBeforeRelease()
+        guard var drag = prepareNativeTitleBarDragForSettlement(button: button) else { return }
         switch drag.phase {
         case .armed,
              .dragging:
