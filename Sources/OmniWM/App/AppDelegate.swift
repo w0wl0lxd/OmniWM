@@ -199,12 +199,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startIPC(settings: SettingsStore, controller: WMController) {
         do {
             try setIPCEnabled(settings.ipcEnabled, controller: controller)
+            settings.recordIPCStartResult(failed: false)
         } catch {
+            settings.recordIPCStartResult(failed: true)
             presentInfoAlert(
                 title: String(localized: "IPC Failed to Start"),
                 message: error.localizedDescription
             )
-            settings.ipcEnabled = false
         }
     }
 
@@ -213,14 +214,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, let controller else { return }
             do {
                 try self.setIPCEnabled(isEnabled, controller: controller)
+                settings.recordIPCStartResult(failed: false)
             } catch {
+                settings.recordIPCStartResult(failed: isEnabled)
                 self.presentInfoAlert(
                     title: String(localized: "IPC Failed to Start"),
                     message: error.localizedDescription
                 )
-                if isEnabled {
-                    settings.ipcEnabled = false
-                }
             }
         }
         settings.onExternalSettingsReloaded = { [weak controller] in

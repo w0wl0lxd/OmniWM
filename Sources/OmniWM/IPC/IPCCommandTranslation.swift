@@ -79,7 +79,7 @@ extension HotkeyCommand {
         case .moveToLast:
             self = .column(.moveToLast)
         case let .moveToIndex(columnIndex):
-            guard columnIndex >= 0 else {
+            guard columnIndex >= 1 else {
                 return nil
             }
             self = .column(.moveToIndex(columnIndex))

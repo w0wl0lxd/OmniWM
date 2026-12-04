@@ -130,6 +130,14 @@ final class SettingsStore {
         }
     }
 
+    /// Runtime-only: true while the IPC server failed to start for the enabled setting.
+    /// It is never exported, so a transient start failure cannot rewrite `ipcEnabled` in settings.toml.
+    private(set) var ipcStartFailed = false
+
+    func recordIPCStartResult(failed: Bool) {
+        ipcStartFailed = failed
+    }
+
     let statusBar = StatusBarSettings()
     let statusMenu = StatusMenuSettings()
 
