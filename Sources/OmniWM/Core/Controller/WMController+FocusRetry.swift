@@ -68,6 +68,7 @@ extension WMController {
         {
             completion()
         }
+        return true
     }
 
     private func permitsParkedVerticalRetryRaise(for entry: WindowState) -> Bool {
