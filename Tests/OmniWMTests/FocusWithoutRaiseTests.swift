@@ -661,6 +661,41 @@ final class FocusWithoutRaiseTests: XCTestCase {
         }
     }
 
+    func testDeferredRetryExpiryForSuppressedTargetExhaustsInsteadOfStayingPending() throws {
+        let fixture = try makeFixture()
+        let source = addWindow(
+            pid: 830_021,
+            windowId: 830_121,
+            to: fixture.workspaceId,
+            controller: fixture.controller
+        )
+        let target = addWindow(
+            pid: source.pid + 1,
+            windowId: 830_122,
+            to: fixture.workspaceId,
+            controller: fixture.controller
+        )
+        setFocused(source, in: fixture.workspaceId, controller: fixture.controller)
+        let request = try XCTUnwrap(fixture.controller.focusWindow(
+            target, raisesWindow: false, defersRetryRaise: true
+        ))
+        fixture.controller.hasStartedServices = true
+        fixture.controller.factResolver.factProvider = { _ in nil }
+        fixture.controller.workspaceManager.setWindowMinimized(true, token: target)
+        XCTAssertTrue(fixture.controller.isManagedWindowSuppressedByMacOS(target))
+
+        var expirations = 0
+        while fixture.controller.intentLedger.activeManagedRequest(requestId: request.requestId) != nil,
+              expirations <= AXEventHandler.activationRetryLimit
+        {
+            fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
+            expirations += 1
+        }
+
+        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest(requestId: request.requestId))
+        XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
+    }
+
     func testDeferredRetryNativeConfirmationCancelsWorkerWithoutDelayingBorderOwnership() throws {
         for immediate in [false, true] {
             let fixture = try makeFixture()
