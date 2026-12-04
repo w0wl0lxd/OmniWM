@@ -305,10 +305,10 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             capture.clear()
             driver.finish()
         }
-        var scale: CGFloat = 1
+        let scale = WarmupTestValue<CGFloat>(1)
         let preview = WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture, hasCaptureAccess: { true },
-            backingScale: { _ in scale }
+            backingScale: { _ in scale.value }
         )
         defer { preview.stop() }
         let item = item(1)
@@ -323,7 +323,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         preview.warm(source: [item], destination: [], monitor: monitor)
         XCTAssertEqual(driver.streams.count, 1, "An unchanged scale must reuse the cached preview")
 
-        scale = 2
+        scale.value = 2
         preview.warm(source: [item], destination: [], monitor: monitor)
         try await driver.waitForStarts(2)
         XCTAssertEqual(driver.streams[1].request.pixelWidth, 800)
@@ -343,8 +343,8 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             capture.clear()
             driver.finish()
         }
-        var now: CFTimeInterval = 100
-        capture.currentTime = { now }
+        let now = WarmupTestValue<CFTimeInterval>(100)
+        capture.currentTime = { now.value }
         let preview = makePreview(capture)
         defer { preview.stop() }
         let item = item(1)
@@ -355,11 +355,11 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         try await publish(stale, through: driver.streams[0], into: capture)
         try await driver.waitForStops(1)
 
-        now += WorkspaceSwipePreview.previewRefreshInterval - 1
+        now.value += WorkspaceSwipePreview.previewRefreshInterval - 1
         preview.warm(source: [item], destination: [], monitor: monitor)
         XCTAssertEqual(driver.streams.count, 1, "A fresh cached preview must not be captured again")
 
-        now += 2
+        now.value += 2
         preview.warm(source: [item], destination: [], monitor: monitor)
         try await driver.waitForStarts(2)
         XCTAssertTrue(capture.preview(for: item.handle) === stale, "The stale preview serves until the refresh lands")
@@ -497,6 +497,14 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         guard await XCTWaiter.fulfillment(of: [published], timeout: failureBound) == .completed else {
             XCTFail("Expected preview publication")
             throw OverviewPreviewTestWaitError.publication
+        }
+    }
+
+    private final class WarmupTestValue<Value> {
+        var value: Value
+
+        init(_ value: Value) {
+            self.value = value
         }
     }
 }

@@ -69,22 +69,22 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
     func testInvalidatedAndExpiredWallpaperIsCapturedAgain() throws {
         let image = try makeImage()
         var captures = 0
-        var now: CFTimeInterval = 10
+        let clock = BackdropTestClock(now: 10)
         let wallpaper = OverviewWallpaperCache()
         wallpaper.desktopImageURL = { _ in nil }
         wallpaper.captureWallpaper = { _ in
             captures += 1
             return image
         }
-        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { now })
+        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { clock.now })
 
         XCTAssertNotNil(backdrop.image(for: monitor))
-        now += WorkspaceSwipeBackdrop.maximumImageAge - 1
+        clock.now += WorkspaceSwipeBackdrop.maximumImageAge - 1
         XCTAssertTrue(backdrop.hasImage(for: monitor))
         XCTAssertNotNil(backdrop.image(for: monitor))
         XCTAssertEqual(captures, 1)
 
-        now += 2
+        clock.now += 2
         XCTAssertFalse(backdrop.hasImage(for: monitor))
         XCTAssertNotNil(backdrop.image(for: monitor))
         XCTAssertEqual(captures, 2)
@@ -296,5 +296,13 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         context.setFillColor(color)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return try XCTUnwrap(context.makeImage())
+    }
+
+    private final class BackdropTestClock {
+        var now: CFTimeInterval
+
+        init(now: CFTimeInterval) {
+            self.now = now
+        }
     }
 }
