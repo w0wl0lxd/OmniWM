@@ -50,7 +50,16 @@ final class NiriMonitor {
         refreshRate = Monitor.refreshRate(for: monitor.displayId)
     }
 
-    func updateOutputSize(monitor: Monitor, orientation: Monitor.Orientation? = nil) {
+    /// Returns true when the size, visible size, scale or orientation changed, which
+    /// makes cached pixel spans resolved against the previous geometry stale.
+    /// Origin-only moves and refresh-rate changes return false.
+    @discardableResult
+    func updateOutputSize(monitor: Monitor, orientation: Monitor.Orientation? = nil) -> Bool {
+        let previousFrameSize = frame.size
+        let previousVisibleSize = visibleFrame.size
+        let previousScale = scale
+        let previousOrientation = self.orientation
+
         frame = monitor.frame
         visibleFrame = monitor.visibleFrame
         if let orientation {
@@ -61,6 +70,11 @@ final class NiriMonitor {
             scale = screen.backingScaleFactor
         }
         refreshRate = Monitor.refreshRate(for: monitor.displayId)
+
+        return previousFrameSize != frame.size
+            || previousVisibleSize != visibleFrame.size
+            || previousScale != scale
+            || previousOrientation != self.orientation
     }
 
     func updateOrientation(_ orientation: Monitor.Orientation) {
