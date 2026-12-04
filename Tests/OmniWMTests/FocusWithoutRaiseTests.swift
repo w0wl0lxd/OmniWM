@@ -661,7 +661,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
         }
     }
 
-    func testDeferredRetryExpiryForSuppressedTargetExhaustsInsteadOfStayingPending() throws {
+    func testDeferredRetryForSuppressedTargetFallsBackToNonDeferredRetry() throws {
         let fixture = try makeFixture()
         let source = addWindow(
             pid: 830_021,
@@ -679,20 +679,15 @@ final class FocusWithoutRaiseTests: XCTestCase {
         let request = try XCTUnwrap(fixture.controller.focusWindow(
             target, raisesWindow: false, defersRetryRaise: true
         ))
-        fixture.controller.hasStartedServices = true
-        fixture.controller.factResolver.factProvider = { _ in nil }
         fixture.controller.workspaceManager.setWindowMinimized(true, token: target)
         XCTAssertTrue(fixture.controller.isManagedWindowSuppressedByMacOS(target))
+        let liveRequest = try XCTUnwrap(
+            fixture.controller.intentLedger.activeManagedRequest(requestId: request.requestId)
+        )
+        XCTAssertTrue(fixture.controller.intentLedger.defersRetryRaise(for: liveRequest))
 
-        var expirations = 0
-        while fixture.controller.intentLedger.activeManagedRequest(requestId: request.requestId) != nil,
-              expirations <= AXEventHandler.activationRetryLimit
-        {
-            fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
-            expirations += 1
-        }
+        XCTAssertFalse(fixture.controller.deferManagedFocusRetry(liveRequest))
 
-        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest(requestId: request.requestId))
         XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
     }
 
