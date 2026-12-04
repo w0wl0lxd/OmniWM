@@ -136,10 +136,8 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         recognitionGate.signal()
         try await quit.value
 
-        let persisted = try JSONDecoder().decode(
-            [ClipboardHistoryItem].self,
-            from: Data(contentsOf: configuration.storageURL)
-        )
+        var persistence = ClipboardHistoryPersistence(fileURL: configuration.storageURL)
+        let persisted = persistence.load()
         XCTAssertEqual(persisted.first?.recognizedText, "Recognized words")
         XCTAssertEqual(persisted.first?.title, "Recognized words")
     }
