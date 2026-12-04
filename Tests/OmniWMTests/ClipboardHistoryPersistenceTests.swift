@@ -209,6 +209,46 @@ final class ClipboardHistoryPersistenceTests: XCTestCase {
         XCTAssertEqual(reopened.load().map(\.title), ["kept"])
     }
 
+    func testUnrecognizedIndexIsMovedAsideAndItsBlobsSurviveLaterSaves() throws {
+        let fixture = try makeFixture(maxItems: 10)
+        var writer = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
+        try writer.save([item("kept")])
+        var index = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: fixture.fileURL)) as? [String: Any]
+        )
+        index["version"] = ClipboardHistoryPersistence.indexVersion + 1
+        let newerData = try JSONSerialization.data(withJSONObject: index)
+        try newerData.write(to: fixture.fileURL)
+
+        var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
+        XCTAssertEqual(reopened.load(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.fileURL.path))
+        try reopened.save([item("fresh")])
+
+        let directory = fixture.fileURL.deletingLastPathComponent()
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let backup = try XCTUnwrap(names.first { $0.hasPrefix("\(fixture.fileURL.lastPathComponent).unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(backup)), newerData)
+        XCTAssertEqual(try blobCount(fixture), 2)
+    }
+
+    func testCorruptIndexIsMovedAsideInsteadOfOverwritten() throws {
+        let fixture = try makeFixture(maxItems: 10)
+        let corrupt = Data("{ not json".utf8)
+        try corrupt.write(to: fixture.fileURL)
+
+        var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
+        XCTAssertEqual(persistence.load(), [])
+        try persistence.save([item("fresh")])
+
+        let directory = fixture.fileURL.deletingLastPathComponent()
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let backup = try XCTUnwrap(names.first { $0.hasPrefix("\(fixture.fileURL.lastPathComponent).unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(backup)), corrupt)
+        var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
+        XCTAssertEqual(reopened.load().map(\.title), ["fresh"])
+    }
+
     // MARK: - Helpers
 
     private struct Fixture {

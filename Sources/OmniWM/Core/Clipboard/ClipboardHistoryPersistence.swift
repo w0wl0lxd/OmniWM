@@ -17,6 +17,7 @@ struct ClipboardHistoryPersistence: Sendable {
     let fileURL: URL
     private let writeObserver: (@Sendable (Int) -> Void)?
     private var knownBlobs: Set<String> = []
+    private var isWriteProtected = false
 
     init(fileURL: URL, writeObserver: (@Sendable (Int) -> Void)? = nil) {
         self.fileURL = fileURL
@@ -33,11 +34,14 @@ struct ClipboardHistoryPersistence: Sendable {
 
     mutating func load() -> [ClipboardHistoryItem] {
         knownBlobs = listBlobs()
-        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else { return [] }
         if let items = readItems(fromIndex: data, blobsAt: blobDirectoryURL) {
             return items
         }
-        guard let legacy = try? JSONDecoder().decode([ClipboardHistoryItem].self, from: data) else { return [] }
+        guard let legacy = try? JSONDecoder().decode([ClipboardHistoryItem].self, from: data) else {
+            quarantineUnrecognizedFile()
+            return []
+        }
         let items = legacy.map(Self.withValidDigest)
         do {
             try migrate(items)
@@ -48,6 +52,7 @@ struct ClipboardHistoryPersistence: Sendable {
     }
 
     mutating func save(_ items: [ClipboardHistoryItem]) throws {
+        guard !isWriteProtected else { throw CocoaError(.fileWriteVolumeReadOnly) }
         try prepareDirectories()
         try writeMissingBlobs(for: items)
         try write(encodedIndex(for: items), to: fileURL)
@@ -136,6 +141,20 @@ struct ClipboardHistoryPersistence: Sendable {
                 return nil
             }
             return entry.makeItem(contents: contents)
+        }
+    }
+
+    // A non-empty file that is neither a version-2 index nor a legacy array (a newer or corrupt index)
+    // must not be overwritten, and its blobs must not be swept as unreferenced. Move it aside and stop
+    // tracking the existing blobs so a later save neither replaces the file nor deletes them. When the
+    // move fails, refuse every save instead.
+    private mutating func quarantineUnrecognizedFile() {
+        let stamp = Int(Date().timeIntervalSince1970)
+        let aside = fileURL.appendingPathExtension("unreadable-\(stamp)")
+        Log.config.error("Clipboard history file is unrecognized; moving it aside to \(aside.lastPathComponent)")
+        knownBlobs = []
+        if rename(fileURL.path, aside.path) != 0 {
+            isWriteProtected = true
         }
     }
 
