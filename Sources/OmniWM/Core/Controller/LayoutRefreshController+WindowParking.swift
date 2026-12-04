@@ -145,6 +145,16 @@ extension LayoutRefreshController {
         return AXFrameApplicationTarget(pid: plan.entry.pid, window: axRef, frame: plan.frame)
     }
 
+    /// SkyLight moves position only, so an awaited reveal write that keeps the window's size cannot
+    /// leave a gap behind the parked windows; only a pending size change keeps the SkyLight park back.
+    private func awaitedFrameWriteChangesSize(for windowId: Int) -> Bool {
+        guard let controller, controller.axManager.isAwaitingFrameWrite(windowId) else { return false }
+        guard let entry = controller.workspaceManager.entry(forWindowId: windowId),
+              let currentSize = fastFrame(for: entry.token, axRef: entry.axRef)?.size
+        else { return true }
+        return controller.axManager.hasPendingFrameSizeChange(for: windowId, comparedTo: currentSize)
+    }
+
     func applyParkPositionPlans(
         _ plans: [WindowPositionPlan],
         movablePlans: [WindowPositionPlan],
@@ -173,8 +183,8 @@ extension LayoutRefreshController {
             }
         }
 
-        let waitsForFrameWrites = awaitedWindowIds.contains(where: controller.axManager.isAwaitingFrameWrite)
-        if !movablePlans.isEmpty, !waitsForFrameWrites {
+        let waitsForSizeChange = awaitedWindowIds.contains { awaitedFrameWriteChangesSize(for: $0) }
+        if !movablePlans.isEmpty, !waitsForSizeChange {
             controller.axManager.applyPositionsViaSkyLight(
                 movablePlans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
                 allowInactive: true, tracingPark: true
