@@ -48,6 +48,13 @@ enum AppAXContextRegistry {
                 context?.destroy()
                 return nil
             }
+            if let context, nsApp.isTerminated {
+                // The app quit while its context was being created, so the terminate
+                // observer found nothing to destroy. Registering it would keep a worker
+                // thread alive for a dead pid until the next full rescan.
+                context.destroy()
+                return nil
+            }
             if let context {
                 context.setMacOSAppHidden(macOSHiddenPIDs.contains(pid), for: [])
                 for token in nativeSuppressedWindowTokens where token.pid == pid {
