@@ -431,7 +431,7 @@ extension MouseEventHandler {
             return
         }
         guard !isCarryingWindowByGesture else { return }
-        warpDraggedPointer(at: location)
+        warpDraggedPointer(at: location, button: button)
         controller?.workspaceBarManager.handleAutoHideMouseMoved(at: location)
         confirmNativeMouseDrag(at: location, button: button)
         if ownWindowInterruptsDrag(button, at: location) {
