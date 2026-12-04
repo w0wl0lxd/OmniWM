@@ -124,7 +124,7 @@ extension MouseEventHandler {
             return
         }
         guard !isCarryingWindowByGesture else { return }
-        warpDraggedPointer(at: location)
+        warpDraggedPointer(at: location, button: button)
         controller?.workspaceBarManager.handleAutoHideMouseMoved(at: location)
         confirmNativeMouseDrag(at: location, button: button)
         if ownWindowInterruptsDrag(button, at: location) {
@@ -446,8 +446,10 @@ extension MouseEventHandler {
             && shouldBlockOwnWindowInput(at: location)
     }
 
-    private func warpDraggedPointer(at location: CGPoint) {
+    private func warpDraggedPointer(at location: CGPoint, button: MouseButton) {
         guard state.parkingEdgePressButton == nil else { return }
+        // Dragging a window edge to the screen edge is a resize, not a display crossing.
+        guard !state.isResizing, !(button == .left && isNativeResizeDragActive) else { return }
         controller?.mouseWarpHandler.handleMouseWarpMoved(at: location)
         recordMouseWarpSample()
     }

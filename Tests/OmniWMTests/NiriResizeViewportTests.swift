@@ -311,4 +311,95 @@ final class NiriResizeViewportTests: XCTestCase {
         )
         XCTAssertEqual(fixture.viewStart(sizeKeyPath: \.settledWidth), 0)
     }
+
+    private func screenEdges(_ fixture: Fixture, column index: Int) -> (min: CGFloat, max: CGFloat) {
+        let keyPath: KeyPath<NiriContainer, CGFloat> = \.settledWidth
+        let position = fixture.state.containerPosition(
+            at: index, containers: fixture.columns, gap: fixture.gap, sizeKeyPath: keyPath
+        )
+        let minimum = position - fixture.viewStart(sizeKeyPath: keyPath)
+        return (minimum, minimum + fixture.columns[index].settledWidth)
+    }
+
+    private func resizeHorizontally(
+        _ fixture: inout Fixture, column index: Int, edge: ResizeEdge, growth: CGFloat
+    ) throws {
+        let window = try XCTUnwrap(fixture.columns[index].windowNodes.first)
+        XCTAssertTrue(fixture.engine.interactiveResizeBegin(
+            windowId: window.id, edges: edge, startLocation: .zero,
+            in: fixture.workspaceId, orientation: .horizontal, viewOffset: fixture.state.viewOffset
+        ))
+        var state = fixture.state
+        XCTAssertTrue(fixture.engine.interactiveResizeUpdate(
+            currentLocation: CGPoint(x: edge == .left ? -growth : growth, y: 0),
+            monitorFrame: fixture.workingFrame,
+            gaps: LayoutGaps(horizontal: fixture.gap, vertical: fixture.gap),
+            viewportState: { mutate in mutate(&state) }
+        ))
+        fixture.state = state
+    }
+
+    func testEdgeDragKeepsTheOppositeEdgeInPlaceForEveryColumnRelativeToTheActiveOne() throws {
+        for resized in 0 ..< 3 {
+            for active in 0 ..< 3 {
+                for edge in [ResizeEdge.left, .right] {
+                    var fixture = makeFixture(columnCount: 3)
+                    fixture.state.activeColumnIndex = active
+                    fixture.state.selectedNodeId = fixture.columns[active].windowNodes.first?.id
+                    fixture.state.jumpOffset(to: -fixture.gap)
+                    let before = screenEdges(fixture, column: resized)
+                    let neighbours = (0 ..< 3).map { screenEdges(fixture, column: $0) }
+                    let growth: CGFloat = 100
+                    let label = "resized=\(resized) active=\(active) edge=\(edge)"
+
+                    try resizeHorizontally(&fixture, column: resized, edge: edge, growth: growth)
+
+                    XCTAssertEqual(
+                        fixture.columns[resized].settledWidth, fixture.columnSpan + growth, accuracy: 1, label
+                    )
+                    let after = screenEdges(fixture, column: resized)
+                    if edge == .left {
+                        XCTAssertEqual(after.max, before.max, accuracy: 0.001, label)
+                        XCTAssertEqual(after.min, before.min - growth, accuracy: 0.001, label)
+                        for index in 0 ..< 3 where index > resized {
+                            XCTAssertEqual(
+                                screenEdges(fixture, column: index).min,
+                                neighbours[index].min,
+                                accuracy: 0.001,
+                                label
+                            )
+                        }
+                    } else {
+                        XCTAssertEqual(after.min, before.min, accuracy: 0.001, label)
+                        XCTAssertEqual(after.max, before.max + growth, accuracy: 0.001, label)
+                        for index in 0 ..< 3 where index < resized {
+                            XCTAssertEqual(
+                                screenEdges(fixture, column: index).min,
+                                neighbours[index].min,
+                                accuracy: 0.001,
+                                label
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testReleasingAResizeKeepsTheViewWhenTheColumnIsOnScreenEvenIfCenteringAlways() throws {
+        var fixture = makeFixture(columnCount: 3)
+        fixture.engine.updateConfiguration(centerFocusedColumn: .always)
+        let activeBefore = fixture.state.activeColumnIndex
+        try resizeHorizontally(&fixture, column: 1, edge: .right, growth: -100)
+
+        fixture.engine.interactiveResizeEnd(
+            motion: .disabled,
+            state: &fixture.state,
+            workingFrame: fixture.workingFrame,
+            gaps: fixture.gap
+        )
+
+        XCTAssertEqual(fixture.state.activeColumnIndex, activeBefore)
+        XCTAssertNil(fixture.engine.interactiveResize)
+    }
 }

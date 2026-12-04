@@ -2109,6 +2109,38 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         }
     }
 
+    func testAPressJustOutsideTheFrameStillRecordsTheWindowAndDefersTheClickScroll() throws {
+        let fixture = try makeFixture(.niri, pid: 834_201)
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        fixture.handler.nativeWindowFrameProvider = { _ in start }
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: CGPoint(x: start.minX - 3, y: start.midY), modifiers: []
+        ))
+
+        XCTAssertEqual(fixture.handler.state.nativeTitleBarDragFallbackToken, token)
+        XCTAssertEqual(fixture.handler.state.nativeResizeStart?.token, token)
+        XCTAssertTrue(fixture.handler.deferClickScrollIfPressed(on: token))
+        XCTAssertEqual(fixture.handler.state.deferredClickScroll, token)
+    }
+
+    func testAPressFarOutsideTheFrameIsNotTakenForAWindowGrab() throws {
+        let fixture = try makeFixture(.niri, pid: 834_202)
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        fixture.handler.nativeWindowFrameProvider = { _ in start }
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: CGPoint(x: start.minX - 40, y: start.midY), modifiers: []
+        ))
+
+        XCTAssertNil(fixture.handler.state.nativeTitleBarDragFallbackToken)
+        XCTAssertNil(fixture.handler.state.nativeResizeStart)
+    }
+
     func testAnUnannotatedDragBegunDuringASlideEndsTheSlideAndItsResizeIsAdopted() async throws {
         let fixture = try makeFixture(.niri, pid: 834_109)
         let engine = try XCTUnwrap(fixture.controller.niriEngine)
