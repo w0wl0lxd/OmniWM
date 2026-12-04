@@ -39,7 +39,11 @@ extension WorkspaceManager {
             resolvedPlan.restoreIntent = restoreIntent
         }
         if !resolvedPlan.isEmpty {
-            schedulePersistedWindowRestoreCatalogSave()
+            if resolvedPlan.isManagedReplacementMetadataOnly {
+                scheduleDeferredPersistedWindowRestoreCatalogSave()
+            } else {
+                schedulePersistedWindowRestoreCatalogSave()
+            }
         }
 
         return resolvedPlan
@@ -67,5 +71,21 @@ extension WorkspaceManager {
             interactionMonitorId: eventPlan.interactionMonitorId,
             previousInteractionMonitorId: eventPlan.previousInteractionMonitorId
         )
+    }
+}
+
+private extension ActionPlan {
+    /// A plan that only records changed managed-replacement metadata (for example a window title)
+    /// and leaves placement and restore intent untouched. Terminals animate titles many times per
+    /// second, so these saves take the long trailing delay instead of rewriting runtime state.
+    var isManagedReplacementMetadataOnly: Bool {
+        notes == ["managed_replacement_metadata_changed"]
+            && lifecyclePhase == nil
+            && restoreIntent == nil
+            && focusSession == nil
+            && viewport == nil
+            && restoreRefresh == nil
+            && topologyTransition == nil
+            && persistedHydration == nil
     }
 }

@@ -103,19 +103,31 @@ final class PersistedRestoreCatalogStore {
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
 
+    static let defaultImmediateSaveDelayNanoseconds: UInt64 = 75_000_000
+    static let defaultDeferredSaveDelayNanoseconds: UInt64 = 15_000_000_000
+
     private var dirty = false
+    private var urgent = false
     private var saveScheduled = false
+    private var scheduledDelayNanoseconds: UInt64 = 0
+    private var scheduledTask: Task<Void, Never>?
     private var buildInFlight = false
     private var revision: UInt64 = 0
+    private let immediateSaveDelayNanoseconds: UInt64
+    private let deferredSaveDelayNanoseconds: UInt64
     private let buildSnapshot: @MainActor () -> RestoreCatalogBuildSnapshot
     private let save: @MainActor (PersistedWindowRestoreCatalog) -> Void
 
     init(
         bootCatalog: PersistedWindowRestoreCatalog,
+        immediateSaveDelayNanoseconds: UInt64 = PersistedRestoreCatalogStore.defaultImmediateSaveDelayNanoseconds,
+        deferredSaveDelayNanoseconds: UInt64 = PersistedRestoreCatalogStore.defaultDeferredSaveDelayNanoseconds,
         buildSnapshot: @escaping @MainActor () -> RestoreCatalogBuildSnapshot,
         save: @escaping @MainActor (PersistedWindowRestoreCatalog) -> Void
     ) {
         self.bootCatalog = bootCatalog
+        self.immediateSaveDelayNanoseconds = immediateSaveDelayNanoseconds
+        self.deferredSaveDelayNanoseconds = deferredSaveDelayNanoseconds
         self.buildSnapshot = buildSnapshot
         self.save = save
     }
@@ -124,7 +136,16 @@ final class PersistedRestoreCatalogStore {
         consumedBootEntries.insert(key)
     }
 
+    /// Saves soon (short debounce). A pending deferred save is promoted to this delay.
     func scheduleSave() {
+        markDirty()
+        urgent = true
+        enqueueSave()
+    }
+
+    /// Saves after a long trailing delay. Used for volatile metadata such as window titles, which
+    /// change many times per second but only matter for restore matching once they settle.
+    func scheduleDeferredSave() {
         markDirty()
         enqueueSave()
     }
@@ -132,6 +153,10 @@ final class PersistedRestoreCatalogStore {
     func flushNow() {
         markDirty()
         dirty = false
+        urgent = false
+        scheduledTask?.cancel()
+        scheduledTask = nil
+        saveScheduled = false
         save(PersistedWindowRestoreCatalogBuilder.build(from: buildSnapshot()))
     }
 
@@ -141,17 +166,24 @@ final class PersistedRestoreCatalogStore {
     }
 
     private func enqueueSave() {
-        guard !saveScheduled, !buildInFlight else { return }
+        guard !buildInFlight else { return }
+        let delay = urgent ? immediateSaveDelayNanoseconds : deferredSaveDelayNanoseconds
+        if saveScheduled {
+            guard delay < scheduledDelayNanoseconds else { return }
+            scheduledTask?.cancel()
+        }
         saveScheduled = true
+        scheduledDelayNanoseconds = delay
 
-        Task { @MainActor [weak self] in
+        scheduledTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: 75_000_000)
+                try await Task.sleep(nanoseconds: delay)
             } catch {
                 return
             }
-            guard let self else { return }
+            guard !Task.isCancelled, let self else { return }
             self.saveScheduled = false
+            self.scheduledTask = nil
             self.startBuildIfNeeded()
         }
     }
@@ -159,6 +191,7 @@ final class PersistedRestoreCatalogStore {
     private func startBuildIfNeeded() {
         guard dirty else { return }
         dirty = false
+        urgent = false
         buildInFlight = true
         let revision = revision
         let snapshot = buildSnapshot()

@@ -340,6 +340,10 @@ extension WorkspaceManager {
         persistedRestoreCatalogStore.scheduleSave()
     }
 
+    func scheduleDeferredPersistedWindowRestoreCatalogSave() {
+        persistedRestoreCatalogStore.scheduleDeferredSave()
+    }
+
     func monitor(byId id: Monitor.ID) -> Monitor? {
         _monitorsById[id]
     }
