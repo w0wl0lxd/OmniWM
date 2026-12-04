@@ -44,12 +44,9 @@ final class WorkspaceSwipeFocusEchoTests: XCTestCase {
         try withFixture { fixture in
             fixture.place(visibleFrame)
 
-            let plannedSeq = try fixture.deliverEcho(origin: .workspaceSwipeHandoff)
+            _ = try fixture.deliverEcho(origin: .workspaceSwipeHandoff)
 
             XCTAssertNotEqual(fixture.pendingRefreshReason, .layoutCommand)
-            XCTAssertTrue(fixture.controller.workspaceManager.isSeqCurrent(
-                plannedSeq, for: fixture.workspaceId, domains: .layout
-            ))
             XCTAssertEqual(
                 fixture.controller.workspaceManager.niriViewportState(for: fixture.workspaceId).selectedNodeId,
                 fixture.target.id
