@@ -276,7 +276,8 @@ struct PersistedWindowRestoreKey: Codable, Equatable, Hashable, Sendable {
         let stripped = trimmed.drop { character in
             character.isWhitespace || character.unicodeScalars.allSatisfy { (0x2800 ... 0x28FF).contains($0.value) }
         }
-        return PersistedWindowRestoreBaseKey.normalizeText(String(stripped))
+        // A title made only of spinner glyphs keeps its trimmed text; a nil title is a wildcard.
+        return PersistedWindowRestoreBaseKey.normalizeText(String(stripped)) ?? trimmed
     }
 }
 

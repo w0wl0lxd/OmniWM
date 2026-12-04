@@ -74,7 +74,7 @@ extension WorkspaceManager {
     }
 }
 
-private extension ActionPlan {
+extension ActionPlan {
     /// A plan that only records changed managed-replacement metadata (for example a window title)
     /// and leaves placement and restore intent untouched. Terminals animate titles many times per
     /// second, so these saves take the long trailing delay instead of rewriting runtime state.

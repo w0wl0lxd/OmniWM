@@ -108,6 +108,7 @@ final class PersistedRestoreCatalogStore {
 
     private var dirty = false
     private var urgent = false
+    private var buildWasUrgent = false
     private var saveScheduled = false
     private var scheduledDelayNanoseconds: UInt64 = 0
     private var scheduledTask: Task<Void, Never>?
@@ -154,6 +155,7 @@ final class PersistedRestoreCatalogStore {
         markDirty()
         dirty = false
         urgent = false
+        buildWasUrgent = false
         scheduledTask?.cancel()
         scheduledTask = nil
         saveScheduled = false
@@ -191,6 +193,7 @@ final class PersistedRestoreCatalogStore {
     private func startBuildIfNeeded() {
         guard dirty else { return }
         dirty = false
+        buildWasUrgent = urgent
         urgent = false
         buildInFlight = true
         let revision = revision
@@ -211,7 +214,13 @@ final class PersistedRestoreCatalogStore {
             return
         }
         if dirty {
+            // A deferred (title-only) change that lands mid-build must not push an urgent save
+            // that was already being built back to the long delay.
+            if buildWasUrgent {
+                urgent = true
+            }
             enqueueSave()
         }
+        buildWasUrgent = false
     }
 }

@@ -14,6 +14,12 @@ private final class Counter {
 }
 
 @MainActor
+private final class StoreBox {
+    weak var store: PersistedRestoreCatalogStore?
+    var injected = false
+}
+
+@MainActor
 final class PersistedRestoreCatalogStoreThrottleTests: XCTestCase {
     private static let spinnerFrames = ["\u{280B}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283C}", "\u{2834}"]
 
@@ -52,6 +58,57 @@ final class PersistedRestoreCatalogStoreThrottleTests: XCTestCase {
 
         XCTAssertEqual(decoded, key)
         XCTAssertTrue(decoded.matches(Self.metadata(title: "\u{2826} Fix and merge")))
+    }
+
+    func testSpinnerOnlyTitleKeepsItsTrimmedTextInsteadOfBecomingAWildcard() throws {
+        let key = try XCTUnwrap(PersistedWindowRestoreKey(metadata: Self.metadata(title: "\u{280B}")))
+
+        XCTAssertEqual(key.title, "\u{280B}")
+        XCTAssertTrue(key.matches(Self.metadata(title: "\u{280B}")))
+        XCTAssertFalse(key.matches(Self.metadata(title: "Other")))
+    }
+
+    func testOnlyMetadataNotePlanIsClassifiedAsMetadataOnly() {
+        var metadataOnly = ActionPlan()
+        metadataOnly.notes = ["managed_replacement_metadata_changed"]
+        XCTAssertTrue(metadataOnly.isManagedReplacementMetadataOnly)
+
+        var withLifecycle = metadataOnly
+        withLifecycle.lifecyclePhase = .tiled
+        XCTAssertFalse(withLifecycle.isManagedReplacementMetadataOnly)
+
+        var otherNote = ActionPlan()
+        otherNote.notes = ["layout_op=move"]
+        XCTAssertFalse(otherNote.isManagedReplacementMetadataOnly)
+
+        var extraNote = metadataOnly
+        extraNote.notes.append("layout_op=move")
+        XCTAssertFalse(extraNote.isManagedReplacementMetadataOnly)
+
+        XCTAssertFalse(ActionPlan().isManagedReplacementMetadataOnly)
+    }
+
+    func testDeferredChangeDuringUrgentBuildKeepsTheShortDelay() async throws {
+        let saves = Counter()
+        let box = StoreBox()
+        let store = PersistedRestoreCatalogStore(
+            bootCatalog: .empty,
+            immediateSaveDelayNanoseconds: 10_000_000,
+            deferredSaveDelayNanoseconds: 30_000_000_000,
+            buildSnapshot: {
+                if !box.injected {
+                    box.injected = true
+                    box.store?.scheduleDeferredSave()
+                }
+                return RestoreCatalogBuildSnapshot(entries: [])
+            },
+            save: { _ in saves.increment() }
+        )
+        box.store = store
+
+        store.scheduleSave()
+
+        try await waitUntil { saves.value == 1 }
     }
 
     func testDeferredSavesCoalesceIntoOneTrailingSave() async throws {
