@@ -150,7 +150,7 @@ final class WorkspaceSwipeCommitTimingTests: XCTestCase {
 
     func testChainHopKeepsTheDisplayLinkInsteadOfRecreatingIt() throws {
         guard let screen = NSScreen.screens.first, let displayId = screen.displayId else {
-            throw XCTSkip("No display is available to host a display link")
+            throw MissingTestPrerequisite("No display is available to host a display link")
         }
         var mediaTime = 1.06
         let rig = try makeRig(displayId: displayId, thirdWorkspace: true) { mediaTime }
