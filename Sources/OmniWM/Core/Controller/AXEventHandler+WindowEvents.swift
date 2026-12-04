@@ -344,7 +344,7 @@ extension AXEventHandler {
         handleWindowDestroyed(windowId: windowId, pidHint: nil, evidence: evidence, windowInfo: windowInfo)
     }
 
-    private func cancelCGSWindowAdmission(windowId: UInt32) {
+    func cancelCGSWindowAdmission(windowId: UInt32) {
         AXWindowService.invalidateCachedTitle(windowId: windowId)
         let retryRetainCount = cancelCreatedWindowRetry(windowId: windowId)
         if retryRetainCount == 0 {

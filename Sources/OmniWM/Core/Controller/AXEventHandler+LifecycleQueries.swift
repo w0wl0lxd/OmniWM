@@ -85,6 +85,12 @@ extension AXEventHandler {
         var task: Task<Void, Never>?
         var deferredCloseProbeExpiration: IntentID?
         var visibilityRechecksAfterFocusLoss: Set<WindowToken> = []
+        var exhaustedRetryRecheck: Task<Void, Never>?
+        var exhaustedRetryRecheckIsStale = false
+        var exhaustedRetrySweep: Task<Void, Never>?
+        var exhaustedRetryRecheckSleeper: @MainActor (Duration) async throws -> Void = {
+            try await Task.sleep(for: $0)
+        }
     }
 
     func enqueueLifecycleQuery(windowId: UInt32, kind: LifecycleQueryKind) {
@@ -154,6 +160,21 @@ extension AXEventHandler {
         return false
     }
 
+    func hasQueuedCreateOrDestroy(windowId: UInt32) -> Bool {
+        func matches(_ query: LifecycleQuery) -> Bool {
+            guard query.windowId == windowId else { return false }
+            switch query.kind {
+            case .created,
+                 .spaceDestroyed,
+                 .closed: return true
+            case .orderChanged,
+                 .visibilityChanged,
+                 .activation: return false
+            }
+        }
+        return lifecycleQueries.active.map(matches) ?? false || lifecycleQueries.pending.contains(where: matches)
+    }
+
     func cancelQueuedWindowCreation(windowId: UInt32) {
         lifecycleQueries.pending.removeAll {
             guard $0.windowId == windowId else { return false }
@@ -174,6 +195,11 @@ extension AXEventHandler {
         lifecycleQueries.pending.removeAll()
         lifecycleQueries.deferredCloseProbeExpiration = nil
         lifecycleQueries.visibilityRechecksAfterFocusLoss.removeAll()
+        lifecycleQueries.exhaustedRetryRecheck?.cancel()
+        lifecycleQueries.exhaustedRetryRecheck = nil
+        lifecycleQueries.exhaustedRetryRecheckIsStale = false
+        lifecycleQueries.exhaustedRetrySweep?.cancel()
+        lifecycleQueries.exhaustedRetrySweep = nil
     }
 
     func recheckVisibilityAfterFocusLoss() {
@@ -247,7 +273,10 @@ extension AXEventHandler {
             else { return }
             if case .spaceDestroyed = request.kind {
                 guard current?.hiddenState == identity.hiddenState else { return }
-                guard windowInfo == nil || closedButRetained else { return }
+                guard windowInfo == nil || closedButRetained else {
+                    recheckExhaustedRetryLater(windowId: request.windowId)
+                    return
+                }
                 cancelFrameObservation(windowId: request.windowId)
                 guard current?.hiddenState == nil else { return }
             }
