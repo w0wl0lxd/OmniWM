@@ -8,6 +8,7 @@ import XCTest
 
 @MainActor
 final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
+    @MainActor
     private struct Fixture {
         let controller: WMController
         let swipe: WorkspaceSwipePresentation
