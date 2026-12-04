@@ -29,7 +29,7 @@ extension WorkspaceSwipePresentation {
             let source = predecessor?.destination ?? makeWorkspace(sourceId, monitor: monitor, active: true),
             let destination = makeWorkspace(targetId, monitor: monitor, active: false)
         else {
-            return predecessor.map { fallBackWithoutAnimation(from: $0) } ?? false
+            return predecessor.map { fallBackWithoutAnimation(from: $0, swallowsGesture: false) } ?? false
         }
         let isNext = explicitIsNext ?? isAfter(targetId, sourceId, on: monitorId)
         let preparation = Preparation(
@@ -37,7 +37,9 @@ extension WorkspaceSwipePresentation {
             previous: isNext ? nil : destination, next: isNext ? destination : nil
         )
         if let predecessor,
-           let handled = handOff(from: predecessor, into: preparation, toward: destination, using: preview)
+           let handled = handOff(
+               from: predecessor, into: preparation, toward: destination, using: preview, swallowsGesture: false
+           )
         {
             return handled
         }
@@ -50,8 +52,12 @@ extension WorkspaceSwipePresentation {
             cumulative: 1, isNext: isNext, timestamp: now, recognitionMovement: nil
         )
         flight.isKeyboard = true
+        flight.commitsDuringMotion = true
         guard participantsAreCurrent(flight) else {
-            if predecessor != nil { preview.stop() }
+            if predecessor != nil {
+                preview.stop()
+                refreshController?.stopDisplayLinkIfIdle(for: monitor.displayId)
+            }
             trace("keyboard-fallback-participants")
             return false
         }
@@ -104,7 +110,7 @@ extension WorkspaceSwipePresentation {
         return true
     }
 
-    func finishKeyboardMotion(_ flight: Flight) {
+    func finishMotion(_ flight: Flight) {
         flight.motionFinished = true
         if let reason = flight.deferredFinishReason {
             cancel(flight, reason: reason)

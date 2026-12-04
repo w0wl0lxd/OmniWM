@@ -118,7 +118,7 @@ extension WorkspaceSwipePresentation {
         guard isCurrent(flight) else { return }
         let failed = flight.settlement?.failed == true
         let reason = failed ? "placement-failed" : confirmed ? "completed" : "handoff-unconfirmed"
-        if flight.isKeyboard, !flight.motionFinished {
+        if flight.commitsDuringMotion, !flight.motionFinished {
             flight.deferredFinishReason = reason
             return
         }
