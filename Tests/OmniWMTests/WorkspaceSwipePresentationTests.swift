@@ -499,7 +499,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
-    func testShortcutDuringSettlingSwipeCountsFromTheSwipeOnlyWhileSlidesAreOn() throws {
+    func testShortcutDuringSettlingSwipeCountsFromTheCommittedSwipe() throws {
         for slides in [false, true] {
             let (controller, swipe, monitor, source) = try fixture()
             let manager = controller.workspaceManager
@@ -511,7 +511,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
             controller.workspaceNavigationHandler.switchWorkspaceRelative(isNext: true)
 
-            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, slides ? third : second.id)
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, third)
             XCTAssertEqual(swipe.flights[monitor.id]?.isKeyboard ?? false, slides)
             swipe.cancelAll(reason: "test-complete")
         }
@@ -869,7 +869,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(manager.setInteractionMonitor(other.id))
         swipe.tick(displayId: monitor.displayId, timestamp: 3)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
-        XCTAssertEqual(manager.interactionMonitorId, monitor.id)
+        XCTAssertEqual(manager.interactionMonitorId, other.id)
         swipe.cancelAll(reason: "test-complete")
     }
 
