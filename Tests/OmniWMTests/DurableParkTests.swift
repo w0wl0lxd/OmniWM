@@ -1026,7 +1026,10 @@ final class DurableParkTests: XCTestCase {
         XCTAssertNil(hiddenState)
     }
 
-    func testWorkspaceInactiveRestoreWritesLayoutFrameOnceWhenStaleFrameMatches() throws {
+    /// Regression check, not a check on the deferral: with a stale frame equal to the layout frame the
+    /// restore write and the layout write target the same rect, so this passes with or without the fix.
+    /// The differing-frame test above is the one that detects the change.
+    func testWorkspaceInactiveRestoreStillWritesLayoutFrameOnceWhenStaleFrameMatches() throws {
         let layoutFrame = CGRect(x: 1304, y: 16, width: 1256, height: 1378)
         let (trace, hiddenState) = try Self.workspaceInactiveRevealTrace(
             pid: 971_001,
