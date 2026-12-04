@@ -131,20 +131,25 @@ final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
         XCTAssertEqual(wide, square * 0.5, accuracy: 0.001)
     }
 
-    func testReleaseFallbackAppliesSensitivityToTravelAndVelocityOnce() throws {
-        func fires(sensitivity: Double) throws -> Bool {
-            let fixture = try makeFixture(fingers: 3)
-            fixture.controller.settings.gestures.workspaceSwipeSensitivity = sensitivity
-            fixture.controller.motionPolicy.animationsEnabled = false
-            send(fixture, .began, fingers: 3, y: 0.2, at: 1)
-            send(fixture, .changed, fingers: 3, y: 0.22, at: 1.02)
-            send(fixture, .changed, fingers: 3, y: 0.24, at: 1.04)
-            send(fixture, .ended, fingers: 0, y: 0, at: 1.05)
-            return fixture.activeWorkspace == fixture.destination
-        }
+    func testReleaseFallbackAppliesSensitivityToReleaseVelocity() throws {
+        XCTAssertFalse(try releaseFallbackFires(sensitivity: 0.5, aspect: 1))
+        XCTAssertTrue(try releaseFallbackFires(sensitivity: 2, aspect: 1))
+    }
 
-        XCTAssertFalse(try fires(sensitivity: 0.5))
-        XCTAssertTrue(try fires(sensitivity: 2))
+    func testReleaseFallbackVelocityFollowsSurfaceAspect() throws {
+        XCTAssertFalse(try releaseFallbackFires(sensitivity: 1, aspect: 1), "500 u/s is below the flick floor")
+        XCTAssertTrue(try releaseFallbackFires(sensitivity: 1, aspect: 2), "Aspect scaling lifts it to 1000 u/s")
+    }
+
+    private func releaseFallbackFires(sensitivity: Double, aspect: CGFloat) throws -> Bool {
+        let fixture = try makeFixture(fingers: 3)
+        fixture.controller.settings.gestures.workspaceSwipeSensitivity = sensitivity
+        fixture.controller.motionPolicy.animationsEnabled = false
+        send(fixture, .began, fingers: 3, y: 0.2, at: 1, aspect: aspect)
+        send(fixture, .changed, fingers: 3, y: 0.22, at: 1.02, aspect: aspect)
+        send(fixture, .changed, fingers: 3, y: 0.24, at: 1.04, aspect: aspect)
+        send(fixture, .ended, fingers: 0, y: 0, at: 1.05, aspect: aspect)
+        return fixture.activeWorkspace == fixture.destination
     }
 
     private func send(

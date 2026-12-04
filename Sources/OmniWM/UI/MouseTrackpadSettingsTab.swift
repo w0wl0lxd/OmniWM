@@ -81,20 +81,7 @@ struct MouseTrackpadSettingsTab: View {
     }
 
     private var missionControlMayInterceptGestures: Bool {
-        guard missionControlGestureProbe.status == .enabled else { return false }
-        let gestures = settings.gestures
-        if gestures.workspaceSwipeEnabled,
-           missionControlGestureProbe.shouldWarn(
-               axis: gestures.effectiveWorkspaceSwipeAxis,
-               fingerCount: gestures.workspaceSwipeFingerCount
-           )
-        {
-            return true
-        }
-        guard gestures.overviewGestureEnabled,
-              let overviewFingers = GestureFingerCount(rawValue: gestures.overviewGestureFingerCount.rawValue)
-        else { return false }
-        return missionControlGestureProbe.shouldWarn(axis: .vertical, fingerCount: overviewFingers)
+        missionControlGestureProbe.mayInterceptGestures(settings.gestures)
     }
 
     private var mouseMoveAndResizeSection: some View {
