@@ -148,9 +148,17 @@ extension NiriLayoutEngine {
         guard span != currentSpan else { return false }
         beginManualPrimarySpanResize(column, in: resize.workspaceId, orientation: resize.orientation)
         applyPrimarySpanResize(span, to: column, orientation: resize.orientation)
-        if leadingEdge, let originalOffset = resize.originalViewOffset {
+        if let originalOffset = resize.originalViewOffset {
+            // The view offset is relative to the active column, so growth in a
+            // column left of it shifts the whole strip. Compensate for that, and
+            // for the leading edge moving, to keep the opposite edge anchored.
+            let growth = span - originalSpan
+            let columnIndex = resize.columnIndex
             viewportState { state in
-                state.jumpOffset(to: originalOffset + span - originalSpan)
+                var offset = originalOffset
+                if leadingEdge { offset += growth }
+                if columnIndex < state.activeColumnIndex { offset -= growth }
+                if offset != state.viewOffset { state.jumpOffset(to: offset) }
             }
         }
         return true

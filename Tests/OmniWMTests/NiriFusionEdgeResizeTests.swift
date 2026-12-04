@@ -561,6 +561,33 @@ final class NiriFusionEdgeResizeTests: NiriInteractionTestCase {
         XCTAssertEqual(try fixture.settledFrame(left).maxX, leftStart.maxX - 80, accuracy: 1)
     }
 
+    func testEdgeDragsLeftOfTheActiveColumnKeepTheOppositeEdge() throws {
+        for (offset, edge) in [ResizeEdge.left, .right].enumerated() {
+            let fixture = try makeFixture(pid: pid_t(871_100 + offset))
+            let blocker = blockRefreshes(fixture)
+            defer { unblockRefreshes(fixture, blocker: blocker) }
+            let (leading, resized, focused) = (fixture.tokens[0], fixture.tokens[1], fixture.tokens[2])
+            try focus(focused, in: fixture)
+            let start = try fixture.frame(resized)
+            let leadingStart = try fixture.frame(leading)
+            let focusedStart = try fixture.frame(focused)
+            let observed = edge == .left ? grown(start, left: 80) : grown(start, right: 80)
+
+            try fixture.resizeFromEdge(resized, edges: edge, to: observed)
+
+            let settled = try fixture.settledFrame(resized)
+            if edge == .left {
+                XCTAssertEqual(settled.maxX, start.maxX, accuracy: 1)
+                XCTAssertEqual(settled.minX, start.minX - 80, accuracy: 1)
+                XCTAssertEqual(try fixture.settledFrame(focused).minX, focusedStart.minX, accuracy: 1)
+            } else {
+                XCTAssertEqual(settled.minX, start.minX, accuracy: 1)
+                XCTAssertEqual(settled.maxX, start.maxX + 80, accuracy: 1)
+                XCTAssertEqual(try fixture.settledFrame(leading).minX, leadingStart.minX, accuracy: 1)
+            }
+        }
+    }
+
     func testReleasingDoesntMoveTheView() throws {
         for (pid, edges) in [
             (pid_t(871_004), (left: CGFloat(0), right: CGFloat(250))),
@@ -1341,6 +1368,26 @@ final class NiriFusionEdgeResizeTests: NiriInteractionTestCase {
         let frames = fixture.frames()
         let ordered = fixture.tokens.sorted { (frames[$0]?.midY ?? 0) > (frames[$1]?.midY ?? 0) }
         return (ordered[0], ordered[1], ordered[2])
+    }
+
+    private func focus(_ token: WindowToken, in fixture: Fixture) throws {
+        let columns = fixture.engine.columns(in: fixture.workspaceId)
+        let target = try fixture.column(token)
+        let index = try XCTUnwrap(columns.firstIndex { $0 === target })
+        let nodeId = try fixture.node(token).id
+        let gap = fixture.controller.innerGap(for: fixture.monitor)
+        let keyPath: KeyPath<NiriContainer, CGFloat> = \.settledWidth
+        fixture.manager.withNiriViewportState(for: fixture.workspaceId) { state in
+            let viewStart = state.containerPosition(
+                at: state.activeColumnIndex, containers: columns, gap: gap, sizeKeyPath: keyPath
+            ) + state.viewOffset
+            state.activeColumnIndex = index
+            state.selectedNodeId = nodeId
+            state.jumpOffset(to: viewStart - state.containerPosition(
+                at: index, containers: columns, gap: gap, sizeKeyPath: keyPath
+            ))
+        }
+        fixture.confirmLayout()
     }
 
     private func upperAndLower(_ fixture: Fixture) throws -> (WindowToken, WindowToken) {

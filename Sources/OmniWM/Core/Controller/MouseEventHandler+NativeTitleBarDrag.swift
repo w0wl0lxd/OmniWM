@@ -32,15 +32,44 @@ extension MouseEventHandler {
                 )
             }
         case .niri:
-            token = controller.niriEngine?.hitTestFocusableWindow(
-                point: location,
-                in: strip.workspaceId
-            )?.token
+            token = niriFocusIntentWindow(at: location, in: strip.workspaceId)?.token
         }
         guard let token,
               controller.workspaceManager.entry(for: token)?.mode == .tiling
         else { return nil }
         return token
+    }
+
+    /// Window handles for native resize extend a few points outside the frame, so an
+    /// exact miss retries with the frame expanded by `min(6, gap / 2)` to keep a grab
+    /// on the outer edge from being treated as a click on nothing.
+    private func niriFocusIntentWindow(
+        at location: CGPoint,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) -> NiriWindow? {
+        guard let controller, let engine = controller.niriEngine else { return nil }
+        if let exact = engine.hitTestFocusableWindow(point: location, in: workspaceId) {
+            return exact
+        }
+        guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else { return nil }
+        let gap = controller.niriInteractionGeometry(for: monitor).innerGap
+        let outset = min(NiriLayoutEngine.doubleClickEdgeOutset, max(0, gap / 2))
+        guard outset > 0 else { return nil }
+        return engine.hitTestFocusableWindow(point: location, in: workspaceId, outset: outset)
+    }
+
+    /// True while the held left button grabbed a managed window's native resize handle.
+    /// Window moves from the title bar do not count, so they can still cross displays.
+    var isNativeResizeDragActive: Bool {
+        guard let controller, let press = state.leftPressLocation else { return false }
+        let token = state.nativeTitleBarDrag?.token ?? state.nativeResizeStart?.token
+            ?? state.nativeTitleBarDragFallbackToken
+        guard let token else { return false }
+        let drag = state.nativeTitleBarDrag
+        guard let frame = state.nativeResizeStart?.frame ?? drag?.adoptionStartFrame
+            ?? drag?.pendingWriteStartFrame ?? controller.axManager.lastAppliedFrame(for: token.windowId)
+        else { return false }
+        return Self.isNativeResizePress(at: press, in: frame)
     }
 
     func confirmNativeMouseDrag(at location: CGPoint, button: MouseButton) {
