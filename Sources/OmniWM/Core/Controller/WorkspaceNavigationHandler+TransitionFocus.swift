@@ -59,11 +59,10 @@ extension WorkspaceNavigationHandler {
         }
         let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        // Only the gesture swipe commit supplies placement callbacks. When its commit relayout
-        // completes, the destination is placed, so the focus echo must not trigger a second one.
-        let placedFocusOrigin: ManagedFocusOrigin = placementSubmitted != nil || placementInvalidated != nil
-            ? .workspaceSwipeHandoff
-            : .keyboardOrProgrammatic
+        // Every workspace transition commits through a relayout that places the destination before
+        // the focus handoff runs, whether it came from a swipe, a keybind or an owed-focus settle. The
+        // focus echo of an already placed target must not trigger a second invalidating relayout.
+        let placedFocusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
