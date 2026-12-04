@@ -135,6 +135,22 @@ final class MissionControlGestureProbeTests: XCTestCase {
         XCTAssertEqual(probe.status, .disabled)
     }
 
+    func testWarnsOnlyForVerticalThreeAndFourFingerSwipesWhileEnabled() {
+        let fixture = Fixture()
+        let probe = fixture.makeProbe()
+
+        probe.refresh()
+        XCTAssertFalse(probe.shouldWarn(axis: .vertical, fingerCount: .four))
+
+        fixture.set(NSNumber(value: true), key: authoritativeKey, domain: dockDomain)
+        probe.refresh()
+        XCTAssertTrue(probe.shouldWarn(axis: .vertical, fingerCount: .four))
+        XCTAssertTrue(probe.shouldWarn(axis: .vertical, fingerCount: .three))
+        XCTAssertFalse(probe.shouldWarn(axis: .vertical, fingerCount: .two))
+        XCTAssertFalse(probe.shouldWarn(axis: .horizontal, fingerCount: .four))
+        XCTAssertFalse(probe.shouldWarn(axis: .horizontal, fingerCount: .three))
+    }
+
     func testDisabledWorkspaceSwipeKeepsCollisionAxisVertical() {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("MissionControlGestureProbeTests-\(UUID().uuidString)", isDirectory: true)
