@@ -65,7 +65,7 @@ struct MouseTrackpadSettingsTab: View {
             SettingsCaption(
                 localized: "macOS can also respond to the same fingers. Turn off matching gestures in System Settings → Trackpad → More Gestures if both actions fire."
             )
-            if missionControlGestureProbe.status == .enabled {
+            if missionControlMayInterceptGestures {
                 Label(
                     "Mission Control is enabled and may intercept matching upward swipes.",
                     systemImage: "info.circle"
@@ -78,6 +78,10 @@ struct MouseTrackpadSettingsTab: View {
                 .accessibilityHint("Opens macOS Trackpad settings. Select More Gestures to review system gestures.")
         }
         .id("macOS Gestures")
+    }
+
+    private var missionControlMayInterceptGestures: Bool {
+        missionControlGestureProbe.mayInterceptGestures(settings.gestures)
     }
 
     private var mouseMoveAndResizeSection: some View {
