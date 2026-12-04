@@ -59,12 +59,12 @@ extension WorkspaceNavigationHandler {
         }
         let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        // Only the gesture swipe commit supplies placement callbacks. Its commit relayout has
-        // already placed the destination, so the focus echo must not trigger a second one.
-        let focusOrigin: ManagedFocusOrigin = placementSubmitted != nil || placementInvalidated != nil
+        // Only the gesture swipe commit supplies placement callbacks. When its commit relayout
+        // completes, the destination is placed, so the focus echo must not trigger a second one.
+        let placedFocusOrigin: ManagedFocusOrigin = placementSubmitted != nil || placementInvalidated != nil
             ? .workspaceSwipeHandoff
             : .keyboardOrProgrammatic
-        let handoffAction: LayoutRefreshController.PostLayoutAction = { [weak self, weak controller] in
+        let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
                 controller.focusWindow(focusToken, origin: focusOrigin)
@@ -79,7 +79,7 @@ extension WorkspaceNavigationHandler {
             affectedWorkspaces: affectedWorkspaces,
             reason: .workspaceTransition,
             postLayout: {
-                handoffAction()
+                handoffAction(placedFocusOrigin)
                 placementSubmitted?()
             },
             postLayoutInvalidated: { [weak controller] in
@@ -88,7 +88,9 @@ extension WorkspaceNavigationHandler {
                       controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
                       controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
                 else { return }
-                handoffAction()
+                // The commit relayout was superseded, so the destination frames are not
+                // known to be placed. Keep the default origin so the echo relayouts normally.
+                handoffAction(.keyboardOrProgrammatic)
             }
         )
     }

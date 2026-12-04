@@ -231,6 +231,8 @@ extension AXEventHandler {
         switch controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) {
         case .dwindle:
             guard let engine = controller.dwindleEngine else { return nil }
+            // No swipe-handoff special case: activateWindow relayouts only when a group tab
+            // really changed or the window is hidden, never for an already-placed target.
             _ = controller.dwindleLayoutHandler.activateWindow(
                 entry.token,
                 in: entry.workspaceId,
