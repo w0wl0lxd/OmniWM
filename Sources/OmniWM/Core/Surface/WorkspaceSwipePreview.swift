@@ -19,7 +19,7 @@ final class WorkspaceSwipePreview {
         }
 
         func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
-            let scale = min(1, backingScale)
+            let scale = backingScale.isFinite ? max(1, backingScale) : 1
             return OverviewPreviewRequest(
                 handle: handle,
                 pixelWidth: Int(ceil(frame.width * scale)),
@@ -55,6 +55,8 @@ final class WorkspaceSwipePreview {
     let hasCaptureAccess: @MainActor () -> Bool
     private let backdrop: WorkspaceSwipeBackdrop
     private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
+    private let backingScale: @MainActor (Monitor) -> CGFloat
+    private var requestedPixels: [WindowHandle: (width: Int, height: Int)] = [:]
     private var sourceSnapshot: CGImage?
     private(set) var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
@@ -78,11 +80,13 @@ final class WorkspaceSwipePreview {
         previewCapture: OverviewThumbnailCapture? = nil,
         backdrop: WorkspaceSwipeBackdrop = WorkspaceSwipeBackdrop(),
         hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
-        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil
+        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil,
+        backingScale: (@MainActor (Monitor) -> CGFloat)? = nil
     ) {
         self.ownedWindowRegistry = ownedWindowRegistry
         self.hasCaptureAccess = hasCaptureAccess
         self.backdrop = backdrop
+        self.backingScale = backingScale ?? { Self.nativeScale(for: $0) }
         self.captureDisplay = captureDisplay ?? { [ownedWindowRegistry] monitor, frame in
             await WorkspaceSwipeDisplaySnapshot.capture(monitor: monitor, frame: frame, registry: ownedWindowRegistry)
         }
@@ -104,6 +108,7 @@ final class WorkspaceSwipePreview {
 
     func remove(token: WindowToken) {
         tokens = tokens.filter { $0.value != token && $0.key.token != token }
+        requestedPixels = requestedPixels.filter { $0.key.token != token }
         capture.remove(token: token)
     }
 
@@ -170,14 +175,19 @@ final class WorkspaceSwipePreview {
         let represented = Set(items.map(\.handle))
         for item in items where tokens[item.handle] != nil && tokens[item.handle] != item.handle.token {
             capture.remove(handle: item.handle)
+            requestedPixels.removeValue(forKey: item.handle)
         }
         tokens = Dictionary(items.map { ($0.handle, $0.handle.token) }, uniquingKeysWith: { _, latest in latest })
-        let scale = Self.scale(for: monitor)
+        let scale = Self.captureScale(
+            for: items, backingScale: backingScale(monitor), byteBudget: capture.maximumRetainedBytes / 2
+        )
         isWarming = warming
-        let requested = warming ? items.filter { capture.preview(for: $0.handle) == nil } : items
+        let candidates = items.map { $0.captureRequest(backingScale: scale) }
+        let requested = warming ? candidates.filter(needsWarmCapture) : candidates
+        for request in requested { requestedPixels[request.handle] = (request.pixelWidth, request.pixelHeight) }
         capture.reconcile(
             represented: represented,
-            visible: requested.map { $0.captureRequest(backingScale: scale) },
+            visible: requested,
             retainingUnrepresentedPreviews: true,
             firstFrameOnly: warming,
             firstFrameHandles: firstFrameHandles
@@ -214,7 +224,7 @@ final class WorkspaceSwipePreview {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let scale = Self.scale(for: monitor)
+        let scale = backingScale(monitor)
         root.addSublayer(makeWallpaperLayer(wallpaperImage, monitor: monitor, frame: frame))
         let sourceLayer = makeWorkspaceLayer(source, frame: frame, scale: scale)
         let destinationLayer = makeWorkspaceLayer(destination, frame: frame, scale: scale)
@@ -260,7 +270,7 @@ final class WorkspaceSwipePreview {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
-        let scale = Self.scale(for: monitor)
+        let scale = backingScale(monitor)
         let sourceLayer = makeWorkspaceLayer(source, frame: frame, scale: scale)
         let destinationLayer = makeWorkspaceLayer(destination, frame: frame, scale: scale)
         destinationLayer.isHidden = true
@@ -298,7 +308,6 @@ final class WorkspaceSwipePreview {
             ownedWindowRegistry.unregister(panel)
             panel.orderOut(nil)
             panel.close()
-            backdrop.clear()
         }
         panel = nil
         sourceLayer = nil
@@ -316,6 +325,30 @@ final class WorkspaceSwipePreview {
 }
 
 extension WorkspaceSwipePreview {
+    static let previewRefreshInterval: CFTimeInterval = 10
+
+    static func captureScale(for items: [Item], backingScale: CGFloat, byteBudget: Int) -> CGFloat {
+        let native = backingScale.isFinite ? max(1, backingScale) : 1
+        guard native > 1 else { return 1 }
+        let bytes = items.reduce(0) { total, item in
+            let request = item.captureRequest(backingScale: native)
+            return total + request.pixelWidth * request.pixelHeight * 4
+        }
+        return bytes <= byteBudget ? native : 1
+    }
+
+    fileprivate func needsWarmCapture(_ request: OverviewPreviewRequest) -> Bool {
+        guard capture.preview(for: request.handle) != nil, let age = capture.previewAge(for: request.handle) else {
+            return true
+        }
+        if let last = requestedPixels[request.handle],
+           request.pixelWidth > last.width || request.pixelHeight > last.height
+        {
+            return true
+        }
+        return age > Self.previewRefreshInterval
+    }
+
     private func makeWorkspaceLayer(_ items: [Item], frame: CGRect, scale: CGFloat) -> CALayer {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: frame.size)
@@ -361,7 +394,7 @@ extension WorkspaceSwipePreview {
         }
     }
 
-    private static func scale(for monitor: Monitor) -> CGFloat {
+    private static func nativeScale(for monitor: Monitor) -> CGFloat {
         NSScreen.screens.first(where: { $0.displayId == monitor.displayId })?.backingScaleFactor ?? 1
     }
 }

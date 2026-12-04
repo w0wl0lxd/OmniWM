@@ -42,6 +42,88 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(captures, 1)
     }
 
+    func testWallpaperIsCapturedOnceAcrossConsecutiveSwipeCycles() throws {
+        let image = try makeImage()
+        var captures = 0
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            backdrop: WorkspaceSwipeBackdrop(wallpaperCache: wallpaper),
+            hasCaptureAccess: { true }
+        )
+        defer { preview.stop() }
+
+        for _ in 0 ..< 2 {
+            preview.warm(source: [], destination: [], monitor: monitor)
+            XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
+            preview.stop()
+        }
+        XCTAssertEqual(captures, 1)
+    }
+
+    func testInvalidatedAndExpiredWallpaperIsCapturedAgain() throws {
+        let image = try makeImage()
+        var captures = 0
+        let clock = BackdropTestClock(now: 10)
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { clock.now })
+
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        clock.now += WorkspaceSwipeBackdrop.maximumImageAge - 1
+        XCTAssertTrue(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 1)
+
+        clock.now += 2
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 2)
+
+        backdrop.invalidate()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 3)
+    }
+
+    func testScreenParameterAndSpaceChangesInvalidateTheWallpaper() async throws {
+        let image = try makeImage()
+        var captures = 0
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let screenCenter = NotificationCenter()
+        let workspaceCenter = NotificationCenter()
+        let backdrop = WorkspaceSwipeBackdrop(
+            wallpaperCache: wallpaper, screenCenter: screenCenter, workspaceCenter: workspaceCenter
+        )
+
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        screenCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await drainMainQueue()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 2)
+
+        workspaceCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        await drainMainQueue()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 3)
+    }
+
     func testMissingOrCroppedDesktopImageCannotBecomeBackdrop() throws {
         let missingCache = OverviewWallpaperCache()
         missingCache.desktopImageURL = { _ in nil }
@@ -55,7 +137,7 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertNil(WorkspaceSwipeBackdrop(wallpaperCache: croppedCache).image(for: monitor))
     }
 
-    func testWallpaperSelectionExcludesBackstopOtherDisplaysAndAppWindows() {
+    func testWallpaperSelectionExcludesBackstopOtherDisplaysAndAppWindows() throws {
         let frame = CGRect(x: 0, y: 0, width: 4, height: 3)
         let desktop = CGWindowLevelForKey(.desktopWindow)
         let windows = [
@@ -64,8 +146,31 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
             window(3, level: 0, frame: frame),
             window(4, level: desktop - 1, frame: frame)
         ]
-        XCTAssertEqual(SkyLight.wallpaperWindow(in: windows, frame: frame)?.id, 4)
-        XCTAssertNil(SkyLight.wallpaperWindow(in: Array(windows.prefix(3)), frame: frame))
+        let wallpaper = try makeImage()
+        let captured = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
+            XCTAssertEqual(id, 4)
+            return wallpaper
+        }
+        XCTAssertTrue(captured === wallpaper)
+        XCTAssertNil(SkyLight.captureWallpaper(in: Array(windows.prefix(3)), frame: frame) { _ in wallpaper })
+    }
+
+    func testCaptureSkipsAnAlmostTransparentDesktopLayerAndKeepsAnOpaqueLiveWallpaper() throws {
+        let frame = monitor.frame
+        let desktop = CGWindowLevelForKey(.desktopWindow)
+        let windows = [window(1, level: desktop + 1, frame: frame), window(2, level: desktop, frame: frame)]
+        let transparent = try makeImage(color: CGColor(gray: 1, alpha: 0.01))
+        let black = try makeImage(color: CGColor(gray: 0, alpha: 1))
+        for (top, expected) in [(transparent, [UInt32(1), 2]), (black, [1])] {
+            var captures: [UInt32] = []
+            let image = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
+                captures.append(id)
+                return id == 1 ? top : black
+            }
+            XCTAssertTrue(image === black)
+            XCTAssertEqual(captures, expected)
+        }
+        XCTAssertNil(SkyLight.captureWallpaper(in: windows, frame: frame) { _ in transparent })
     }
 
     func testLiveWallpaperAboveTheDesktopIsPreferredAndCropped() throws {
@@ -78,12 +183,12 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
             window(2, level: desktop + 1, frame: live),
             window(3, level: desktop - 1, frame: frame)
         ]
-        let match = try XCTUnwrap(SkyLight.wallpaperWindow(in: windows, frame: frame))
-        XCTAssertEqual(match.id, 2)
-        XCTAssertEqual(match.frame, live)
-
         let image = try makeImage(width: 12, height: 10)
-        let cropped = try XCTUnwrap(SkyLight.crop(image, from: live, to: frame))
+        let captured = SkyLight.captureWallpaper(in: windows, frame: frame) { id in
+            XCTAssertEqual(id, 2)
+            return image
+        }
+        let cropped = try XCTUnwrap(captured)
         XCTAssertEqual(cropped.width, 8)
         XCTAssertEqual(cropped.height, 6)
         XCTAssertTrue(SkyLight.crop(image, from: frame, to: frame) === image)
@@ -139,6 +244,14 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(image.height, 3)
     }
 
+    private func drainMainQueue() async {
+        for _ in 0 ..< 2 {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+    }
+
     private var monitor: Monitor {
         let frame = CGRect(x: 0, y: 0, width: 4, height: 3)
         return Monitor(
@@ -183,5 +296,13 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         context.setFillColor(color)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return try XCTUnwrap(context.makeImage())
+    }
+
+    private final class BackdropTestClock {
+        var now: CFTimeInterval
+
+        init(now: CFTimeInterval) {
+            self.now = now
+        }
     }
 }
