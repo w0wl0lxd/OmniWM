@@ -210,7 +210,7 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
         let auto = try loaded("")
         XCTAssertFalse(auto.opensNewWindowsAtAppWidth)
         XCTAssertNil(auto.defaultContainerPrimarySpan)
-        XCTAssertNil(auto.export().defaultContainerPrimarySpan)
+        XCTAssertEqual(auto.export().defaultContainerPrimarySpan, .auto)
 
         let custom = try loaded("defaultContainerPrimarySpan = 0.6\n")
         XCTAssertFalse(custom.opensNewWindowsAtAppWidth)
