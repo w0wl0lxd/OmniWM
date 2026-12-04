@@ -8,6 +8,7 @@ import XCTest
 
 @MainActor
 final class WorkspaceSwipeCommitTimingTests: XCTestCase {
+    @MainActor
     private struct Rig {
         let controller: WMController
         let swipe: WorkspaceSwipePresentation
