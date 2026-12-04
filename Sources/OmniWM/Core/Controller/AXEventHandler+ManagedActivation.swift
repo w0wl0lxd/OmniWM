@@ -231,6 +231,8 @@ extension AXEventHandler {
         switch controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) {
         case .dwindle:
             guard let engine = controller.dwindleEngine else { return nil }
+            // No swipe-handoff special case: activateWindow relayouts only when a group tab
+            // really changed or the window is hidden, never for an already-placed target.
             _ = controller.dwindleLayoutHandler.activateWindow(
                 entry.token,
                 in: entry.workspaceId,
@@ -256,15 +258,16 @@ extension AXEventHandler {
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
-        let preservesPointerViewport = switch observation.focusObservation {
-        case let .echoOf(intent),
-             let .lateEcho(intent):
-            intent.origin.preservesViewportOnActivation
-        case .external: false
-        }
+        let echoOrigin = echoFocusOrigin(of: observation)
+        let preservesPointerViewport = echoOrigin?.preservesViewportOnActivation ?? false
+        // A swipe handoff target that is already fully on screen needs neither a scroll nor a
+        // relayout. An off-screen target keeps the default path so it still scrolls into view.
+        let preservesSwipeHandoffViewport = echoOrigin?.preservesVisibleViewportOnSwipeHandoffActivation == true
+            && isFullyVisible(preferredFrame, on: wsId, controller: controller)
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
             || preservesPointerViewport
+            || preservesSwipeHandoffViewport
             || preservesAppTerminationRecoveryViewport(for: entry.token)
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)
@@ -296,6 +299,26 @@ extension AXEventHandler {
             completeManagedReplacementFocusTransactionIfNeeded(token: entry.token, workspaceId: wsId)
         }
         return preferredFrame
+    }
+
+    private func echoFocusOrigin(of observation: ManagedActivationObservation) -> ManagedFocusOrigin? {
+        switch observation.focusObservation {
+        case let .echoOf(intent),
+             let .lateEcho(intent):
+            intent.origin
+        case .external: nil
+        }
+    }
+
+    private func isFullyVisible(
+        _ frame: CGRect?,
+        on workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> Bool {
+        guard let frame, !frame.isEmpty,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId)
+        else { return false }
+        return monitor.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame)
     }
 
     private func managedActivationOptions(

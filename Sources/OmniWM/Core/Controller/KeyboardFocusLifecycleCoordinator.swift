@@ -28,16 +28,23 @@ extension KeyboardFocusTarget: Equatable {
 
 enum ManagedFocusOrigin: Equatable {
     case keyboardOrProgrammatic
+    case workspaceSwipeHandoff
     case pointerSelection
     case pointerHover
     case focusFollowsMouse
 
     var allowsMouseToFocusedWarp: Bool {
-        self == .keyboardOrProgrammatic
+        self == .keyboardOrProgrammatic || self == .workspaceSwipeHandoff
     }
 
     var preservesViewportOnActivation: Bool {
         self == .pointerHover || self == .focusFollowsMouse
+    }
+
+    // The swipe commit relayout already placed every window, so the activation echo of
+    // the handoff focus must not re-plan or scroll a target that is already on screen.
+    var preservesVisibleViewportOnSwipeHandoffActivation: Bool {
+        self == .workspaceSwipeHandoff
     }
 
     func merged(with origin: ManagedFocusOrigin) -> ManagedFocusOrigin {
@@ -46,7 +53,8 @@ enum ManagedFocusOrigin: Equatable {
 
     private var mergeRank: Int {
         switch self {
-        case .keyboardOrProgrammatic: 3
+        case .keyboardOrProgrammatic: 4
+        case .workspaceSwipeHandoff: 3
         case .pointerSelection: 2
         case .pointerHover: 1
         case .focusFollowsMouse: 0
