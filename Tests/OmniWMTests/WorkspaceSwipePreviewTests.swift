@@ -110,7 +110,7 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(preview.isVisible)
     }
 
-    func testIdleStopsReuseWallpaperButVisiblePreviewStopRefreshesIt() throws {
+    func testIdleAndVisiblePreviewStopsBothReuseTheWallpaper() throws {
         let image = try makeWallpaperImage()
         var captures = 0
         let cache = OverviewWallpaperCache()
@@ -133,7 +133,7 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
         preview.stop()
         preview.prepare(source: [], destination: [], monitor: monitor)
-        XCTAssertEqual(captures, 2, "A new visible swipe must refresh the wallpaper")
+        XCTAssertEqual(captures, 1, "A visible swipe must keep the wallpaper so the next swipe skips the capture")
     }
 
     func testFailedWallpaperCaptureRecoversOnNextSwipeWithoutRecapturingIdleTouches() throws {
@@ -198,8 +198,8 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertEqual(accessChecks, 2)
         preview.stop()
         preview.warm(source: [], destination: [], monitor: monitor)
-        XCTAssertEqual(accessChecks, 3)
-        XCTAssertEqual(captures, 2)
+        XCTAssertEqual(accessChecks, 2, "A stop after a visible swipe keeps the wallpaper cached")
+        XCTAssertEqual(captures, 1)
     }
 
     func testDeniedCaptureAccessIsCheckedOnEveryWarmAndNeverCaptures() {

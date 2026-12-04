@@ -195,7 +195,50 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         XCTAssertEqual(capture.cachedByteCount, 0)
     }
 
-    func testSevenRetinaCandidatesRemainCachedAfterWarmup() async throws {
+    func testCaptureRequestUsesNativeScaleOnlyWhileTheItemSetFitsTheByteBudget() {
+        let item = WorkspaceSwipePreview.Item(
+            handle: WindowHandle(id: WindowToken(pid: 123, windowId: 1)),
+            frame: CGRect(x: 0, y: 0, width: 1000, height: 600)
+        )
+        let native = item.captureRequest(backingScale: 2)
+        XCTAssertEqual(native.pixelWidth, 2000)
+        XCTAssertEqual(native.pixelHeight, 1200)
+        let point = item.captureRequest(backingScale: 1)
+        XCTAssertEqual(point.pixelWidth, 1000)
+        XCTAssertEqual(point.pixelHeight, 600)
+
+        let nativeBytes = 2000 * 1200 * 4
+        let under = WorkspaceSwipePreview.captureScale(for: [item], backingScale: 2, byteBudget: nativeBytes)
+        let over = WorkspaceSwipePreview.captureScale(for: [item], backingScale: 2, byteBudget: nativeBytes - 1)
+        XCTAssertEqual(under, 2)
+        XCTAssertEqual(over, 1)
+        XCTAssertEqual(item.captureRequest(backingScale: under).pixelWidth, 2000)
+        XCTAssertEqual(item.captureRequest(backingScale: under).pixelHeight, 1200)
+        XCTAssertEqual(item.captureRequest(backingScale: over).pixelWidth, 1000)
+        XCTAssertEqual(item.captureRequest(backingScale: over).pixelHeight, 600)
+        XCTAssertEqual(WorkspaceSwipePreview.captureScale(for: [item], backingScale: 1, byteBudget: .max), 1)
+    }
+
+    func testWarmCapturesAtNativeScaleWhileTheSetFitsHalfTheCacheBudget() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(maximumRetainedBytes: 64 * 1_024 * 1_024)
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        let preview = makePreview(capture, backingScale: 2)
+        defer { preview.stop() }
+        let item = item(1)
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        XCTAssertEqual(driver.streams[0].request.pixelWidth, 800)
+        XCTAssertEqual(driver.streams[0].request.pixelHeight, 600)
+        driver.completeAllStarts()
+        preview.stop()
+        try await driver.waitForStops(1)
+    }
+
+    func testSevenRetinaCandidatesRemainCachedAfterWarmupThroughTheOneXFallback() async throws {
         let budget = 128 * 1_024 * 1_024
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(maximumRetainedBytes: budget)
@@ -203,6 +246,8 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             capture.clear()
             driver.finish()
         }
+        let preview = makePreview(capture, backingScale: 2)
+        defer { preview.stop() }
         let items = (0 ..< 7).map { index in
             WorkspaceSwipePreview.Item(
                 handle: WindowHandle(id: WindowToken(pid: 123, windowId: 100 + index)),
@@ -213,19 +258,26 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
                 )
             )
         }
-        let requests = items.map { $0.captureRequest(backingScale: 2) }
-        capture.reconcile(
-            represented: Set(items.map(\.handle)),
-            visible: requests,
-            retainingUnrepresentedPreviews: true,
-            firstFrameOnly: true
+        let nativeBytes = items.reduce(0) { total, item in
+            let request = item.captureRequest(backingScale: 2)
+            return total + request.pixelWidth * request.pixelHeight * 4
+        }
+        XCTAssertGreaterThan(
+            nativeBytes,
+            budget / 2,
+            "The native set must exceed the byte budget to exercise the fallback"
         )
+
+        preview.warm(source: Array(items[0 ..< 3]), destination: Array(items[3...]), monitor: monitor)
         try await driver.waitForStarts(4)
         XCTAssertEqual(driver.streams.count, 4)
         driver.completeAllStarts()
         try await driver.waitForStarts(7)
         driver.completeAllStarts()
         for stream in driver.streams {
+            let item = try XCTUnwrap(items.first { $0.handle == stream.request.handle })
+            XCTAssertEqual(stream.request.pixelWidth, Int(item.frame.width), "Fallback must request 1x pixels")
+            XCTAssertEqual(stream.request.pixelHeight, Int(item.frame.height))
             let frame = try makeOverviewPreviewFrame(
                 width: stream.request.pixelWidth,
                 height: stream.request.pixelHeight
@@ -234,14 +286,7 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         }
         try await driver.waitForStops(7)
         XCTAssertFalse(capture.hasPendingFirstFrames)
-        for item in items {
-            XCTAssertNotNil(
-                capture.preview(for: item.handle),
-                "Every requested candidate must publish before retirement"
-            )
-        }
-
-        capture.clear()
+        XCTAssertFalse(preview.isWarming)
 
         XCTAssertLessThanOrEqual(capture.cachedByteCount, budget)
         for item in items {
@@ -251,6 +296,79 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
             )
         }
         XCTAssertTrue(driver.streams.allSatisfy { $0.stopCount == 1 })
+    }
+
+    func testBackingScaleChangeReRequestsCachedPreviewsAtTheNewScale() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture()
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        var scale: CGFloat = 1
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture, hasCaptureAccess: { true },
+            backingScale: { _ in scale }
+        )
+        defer { preview.stop() }
+        let item = item(1)
+        let first = try makeOverviewPreviewFrame()
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        XCTAssertEqual(driver.streams[0].request.pixelWidth, 400)
+        driver.completeAllStarts()
+        try await publish(first, through: driver.streams[0], into: capture)
+        try await driver.waitForStops(1)
+
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        XCTAssertEqual(driver.streams.count, 1, "An unchanged scale must reuse the cached preview")
+
+        scale = 2
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(2)
+        XCTAssertEqual(driver.streams[1].request.pixelWidth, 800)
+        XCTAssertEqual(driver.streams[1].request.pixelHeight, 600)
+        XCTAssertTrue(capture.preview(for: item.handle) === first, "The old preview serves until the sharper one lands")
+        driver.completeAllStarts()
+        let sharp = try makeOverviewPreviewFrame(width: 800, height: 600)
+        try await publish(sharp, through: driver.streams[1], into: capture)
+        try await driver.waitForStops(2)
+        XCTAssertTrue(capture.preview(for: item.handle) === sharp)
+    }
+
+    func testWarmRefreshesACachedPreviewOnceItIsOlderThanTheRefreshInterval() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture()
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        var now: CFTimeInterval = 100
+        capture.currentTime = { now }
+        let preview = makePreview(capture)
+        defer { preview.stop() }
+        let item = item(1)
+        let stale = try makeOverviewPreviewFrame()
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(stale, through: driver.streams[0], into: capture)
+        try await driver.waitForStops(1)
+
+        now += WorkspaceSwipePreview.previewRefreshInterval - 1
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        XCTAssertEqual(driver.streams.count, 1, "A fresh cached preview must not be captured again")
+
+        now += 2
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(2)
+        XCTAssertTrue(capture.preview(for: item.handle) === stale, "The stale preview serves until the refresh lands")
+        driver.completeAllStarts()
+        let fresh = try makeOverviewPreviewFrame()
+        try await publish(fresh, through: driver.streams[1], into: capture)
+        try await driver.waitForStops(2)
+        XCTAssertTrue(capture.preview(for: item.handle) === fresh)
+        XCTAssertEqual(capture.previewAge(for: item.handle), 0)
     }
 
     func testWarmCacheHitKeepsUsedImageAheadOfUnusedImageAtSameBudget() async throws {
@@ -345,9 +463,10 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         capture.releaseCache()
     }
 
-    private func makePreview(_ capture: OverviewThumbnailCapture) -> WorkspaceSwipePreview {
+    private func makePreview(_ capture: OverviewThumbnailCapture, backingScale: CGFloat = 1) -> WorkspaceSwipePreview {
         WorkspaceSwipePreview(
-            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture, hasCaptureAccess: { true }
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture, hasCaptureAccess: { true },
+            backingScale: { _ in backingScale }
         )
     }
 

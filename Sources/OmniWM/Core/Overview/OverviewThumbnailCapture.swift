@@ -41,6 +41,7 @@ final class OverviewThumbnailCapture {
         let token: WindowToken
         var lastRequestedUse: UInt64
         let capturedAt: UInt64
+        let capturedTime: CFTimeInterval
     }
 
     private static let startTimeout: Duration = .seconds(3)
@@ -65,6 +66,7 @@ final class OverviewThumbnailCapture {
     var onPreview: @MainActor (WindowHandle, OverviewPreviewFrame?) -> Void = { _, _ in }
     var onReadinessChange: @MainActor () -> Void = {}
     var onCaptureStarted: @MainActor () -> Void = {}
+    var currentTime: @MainActor () -> CFTimeInterval = { CACurrentMediaTime() }
 
     init(
         coordinator: PreviewCaptureCoordinator = .shared,
@@ -275,10 +277,8 @@ final class OverviewThumbnailCapture {
               let frame = source.output?.take()
         else { return }
         previewCache[source.request.handle] = CachedPreview(
-            frame: frame,
-            token: source.request.token,
-            lastRequestedUse: source.lastRequestedUse,
-            capturedAt: coordinator.nextUse()
+            frame: frame, token: source.request.token, lastRequestedUse: source.lastRequestedUse,
+            capturedAt: coordinator.nextUse(), capturedTime: currentTime()
         )
         if !source.published {
             source.published = true
@@ -339,6 +339,10 @@ extension OverviewThumbnailCapture {
         return cached.frame
     }
 
+    func previewAge(for handle: WindowHandle) -> CFTimeInterval? {
+        previewCache[handle].flatMap { $0.token == handle.token ? currentTime() - $0.capturedTime : nil }
+    }
+
     func forEachRetainedPreview(_ body: (WindowHandle, OverviewPreviewFrame, UInt64) -> Void) {
         for (handle, cached) in previewCache {
             body(handle, cached.frame, cached.lastRequestedUse)
@@ -378,10 +382,8 @@ extension OverviewThumbnailCapture {
             return nil
         }
         previewCache[handle] = CachedPreview(
-            frame: shared.frame,
-            token: handle.token,
-            lastRequestedUse: coordinator.nextUse(),
-            capturedAt: shared.capturedAt
+            frame: shared.frame, token: handle.token, lastRequestedUse: coordinator.nextUse(),
+            capturedAt: shared.capturedAt, capturedTime: 0
         )
         if traceRecorder.isActive {
             traceRecorder.record(record(

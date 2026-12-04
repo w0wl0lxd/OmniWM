@@ -42,6 +42,88 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(captures, 1)
     }
 
+    func testWallpaperIsCapturedOnceAcrossConsecutiveSwipeCycles() throws {
+        let image = try makeImage()
+        var captures = 0
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            backdrop: WorkspaceSwipeBackdrop(wallpaperCache: wallpaper),
+            hasCaptureAccess: { true }
+        )
+        defer { preview.stop() }
+
+        for _ in 0 ..< 2 {
+            preview.warm(source: [], destination: [], monitor: monitor)
+            XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
+            preview.stop()
+        }
+        XCTAssertEqual(captures, 1)
+    }
+
+    func testInvalidatedAndExpiredWallpaperIsCapturedAgain() throws {
+        let image = try makeImage()
+        var captures = 0
+        var now: CFTimeInterval = 10
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { now })
+
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        now += WorkspaceSwipeBackdrop.maximumImageAge - 1
+        XCTAssertTrue(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 1)
+
+        now += 2
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 2)
+
+        backdrop.invalidate()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 3)
+    }
+
+    func testScreenParameterAndSpaceChangesInvalidateTheWallpaper() async throws {
+        let image = try makeImage()
+        var captures = 0
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let screenCenter = NotificationCenter()
+        let workspaceCenter = NotificationCenter()
+        let backdrop = WorkspaceSwipeBackdrop(
+            wallpaperCache: wallpaper, screenCenter: screenCenter, workspaceCenter: workspaceCenter
+        )
+
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        screenCenter.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await drainMainQueue()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 2)
+
+        workspaceCenter.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        await drainMainQueue()
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertNotNil(backdrop.image(for: monitor))
+        XCTAssertEqual(captures, 3)
+    }
+
     func testMissingOrCroppedDesktopImageCannotBecomeBackdrop() throws {
         let missingCache = OverviewWallpaperCache()
         missingCache.desktopImageURL = { _ in nil }
@@ -160,6 +242,14 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         }
         XCTAssertEqual(image.width, 4)
         XCTAssertEqual(image.height, 3)
+    }
+
+    private func drainMainQueue() async {
+        for _ in 0 ..< 2 {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
     }
 
     private var monitor: Monitor {

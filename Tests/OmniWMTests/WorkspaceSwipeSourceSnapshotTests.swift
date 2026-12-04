@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import ScreenCaptureKit
 import XCTest
 
 @MainActor
@@ -69,6 +70,28 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         XCTAssertTrue(preview.replace(source: [], destination: [], monitor: monitor))
         await gate.deliver(image, finishing: originalCapture)
         XCTAssertNil(preview.presentedSourceSnapshot)
+    }
+
+    func testSnapshotConfigurationCapturesBackingPixelsForThePointFrame() {
+        let frame = CGRect(x: 0, y: 30, width: 1200.5, height: 750)
+        let sourceRect = CGRect(x: 0, y: 20, width: 1200.5, height: 750)
+
+        let retina = WorkspaceSwipeDisplaySnapshot.configuration(frame: frame, sourceRect: sourceRect, scale: 2)
+        XCTAssertEqual(retina.width, 2401)
+        XCTAssertEqual(retina.height, 1500)
+        XCTAssertEqual(retina.sourceRect, sourceRect)
+
+        let standard = WorkspaceSwipeDisplaySnapshot.configuration(frame: frame, sourceRect: sourceRect, scale: 1)
+        XCTAssertEqual(standard.width, 1201)
+        XCTAssertEqual(standard.height, 750)
+
+        for invalid in [CGFloat(0), 0.5, .nan, .infinity] {
+            let configuration = WorkspaceSwipeDisplaySnapshot.configuration(
+                frame: frame, sourceRect: sourceRect, scale: invalid
+            )
+            XCTAssertEqual(configuration.width, 1201)
+            XCTAssertEqual(configuration.height, 750)
+        }
     }
 
     func testSourceSnapshotNeedsCaptureAccess() {
