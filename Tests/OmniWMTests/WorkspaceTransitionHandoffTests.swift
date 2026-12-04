@@ -23,7 +23,7 @@ final class WorkspaceTransitionHandoffTests: XCTestCase {
         XCTAssertEqual(request.origin, .workspaceSwipeHandoff)
     }
 
-    func testTransitionHandoffWithPlacementCallbacksFocusesWithTheHandoffOrigin() async throws {
+    func testTransitionHandoffWithPlacementCallbacksKeepsTheHandoffOrigin() async throws {
         let (controller, workspaceId, monitor) = try makeController()
         defer { controller.layoutRefreshController.resetState() }
 

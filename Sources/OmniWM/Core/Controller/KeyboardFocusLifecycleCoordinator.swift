@@ -41,9 +41,8 @@ enum ManagedFocusOrigin: Equatable {
         self == .pointerHover || self == .focusFollowsMouse
     }
 
-    // A workspace transition commit (swipe, keybind or owed focus) relayout already placed every
-    // window, so the activation echo of the handoff focus must not re-plan or scroll a target that
-    // is already on screen.
+    // The swipe commit relayout already placed every window, so the activation echo of
+    // the handoff focus must not re-plan or scroll a target that is already on screen.
     var preservesVisibleViewportOnSwipeHandoffActivation: Bool {
         self == .workspaceSwipeHandoff
     }
