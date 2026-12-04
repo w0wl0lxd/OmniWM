@@ -10,7 +10,7 @@ extension WorkspaceSwipePresentation {
 
     func handOff(
         from predecessor: Flight, into preparation: Preparation, toward destination: Workspace,
-        using preview: WorkspaceSwipePreview
+        using preview: WorkspaceSwipePreview, swallowsGesture: Bool
     ) -> Bool? {
         guard preview.replace(
             source: preparation.source.items,
@@ -18,11 +18,11 @@ extension WorkspaceSwipePresentation {
             monitor: preparation.monitor,
             workingFrame: preparation.frame
         ) else {
-            return fallBackWithoutAnimation(from: predecessor)
+            return fallBackWithoutAnimation(from: predecessor, swallowsGesture: swallowsGesture)
         }
         if !predecessor.committing { commit(predecessor) }
         guard isCurrent(predecessor), predecessor.committing else { return false }
-        cancel(predecessor, reason: "chained", keepingPreview: true)
+        cancel(predecessor, reason: "chained", keepingPreview: true, keepingDisplayLink: true)
         return nil
     }
 
@@ -56,12 +56,17 @@ extension WorkspaceSwipePresentation {
             trace("chain-refused")
             return true
         }
-        return fallBackWithoutAnimation(from: predecessor)
+        return fallBackWithoutAnimation(from: predecessor, swallowsGesture: true)
     }
 
-    func fallBackWithoutAnimation(from predecessor: Flight) -> Bool {
+    func fallBackWithoutAnimation(from predecessor: Flight, swallowsGesture: Bool) -> Bool {
         if !predecessor.committing { commit(predecessor) }
-        if isCurrent(predecessor), predecessor.committing { cancel(predecessor, reason: "chain-fallback") }
+        guard isCurrent(predecessor), predecessor.committing else { return false }
+        if swallowsGesture {
+            trace("chain-fallback", progress: predecessor.progress)
+            return true
+        }
+        cancel(predecessor, reason: "chain-fallback")
         return false
     }
 

@@ -42,7 +42,9 @@ extension WorkspaceSwipePresentation {
         var chained = false
         var serial = 0
         var isKeyboard = false
+        var commitsDuringMotion = false
         var motionFinished = false
+        var lastPresentTime = -TimeInterval.infinity
         var deferredFinishReason: String?
 
         init(

@@ -57,7 +57,7 @@ final class WorkspaceSwipePresentation {
 
     private func hasDisplayWork(_ flight: Flight, _ displayId: CGDirectDisplayID) -> Bool {
         flight.preparation.monitor.displayId == displayId
-            && (!flight.committing || flight.isKeyboard && !flight.motionFinished)
+            && (!flight.committing || flight.commitsDuringMotion && !flight.motionFinished)
             && (flight.motion.target != nil || flight.carry != nil)
     }
 
@@ -120,7 +120,9 @@ final class WorkspaceSwipePresentation {
         }
         let preview = previewSurface(controller, for: preparation.monitor.id)
         if let predecessor,
-           let handled = handOff(from: predecessor, into: preparation, toward: destination, using: preview)
+           let handled = handOff(
+               from: predecessor, into: preparation, toward: destination, using: preview, swallowsGesture: true
+           )
         {
             return handled
         }
@@ -141,7 +143,10 @@ final class WorkspaceSwipePresentation {
             recognitionMovement: recognitionMovement
         )
         guard participantsAreCurrent(flight) else {
-            if predecessor != nil { preview.stop() }
+            if predecessor != nil {
+                preview.stop()
+                refreshController?.stopDisplayLinkIfIdle(for: preparation.monitor.displayId)
+            }
             trace("fallback-participants")
             return false
         }
@@ -181,6 +186,11 @@ final class WorkspaceSwipePresentation {
         if !activateDisplayLink(for: flight) {
             cancel(flight, reason: "display-link-unavailable")
             return true
+        }
+        if flight.motion.target == 1 {
+            flight.commitsDuringMotion = true
+            commit(flight)
+            guard isCurrent(flight), flight.committing else { return true }
         }
         prefetchChainTargets(after: flight)
         return true
@@ -230,7 +240,7 @@ final class WorkspaceSwipePresentation {
             present(flight, at: timestamp)
             if flight.motion.isComplete(at: timestamp) {
                 if flight.committing {
-                    finishKeyboardMotion(flight)
+                    finishMotion(flight)
                 } else if flight.motion.target == 1 {
                     commit(flight)
                 } else {
@@ -283,8 +293,7 @@ extension WorkspaceSwipePresentation {
 
     func install(_ flight: Flight, after predecessor: Flight?, tracksGesture: Bool = true) {
         let monitor = flight.preparation.monitor
-        refreshController?.stopScrollAnimation(for: monitor.displayId)
-        refreshController?.stopDwindleAnimation(for: monitor.displayId)
+        if predecessor == nil { stopCompetingAnimations(on: monitor) }
         if let predecessor {
             flight.chained = true
             flight.carry = { predecessor.residual(at: $0) }
@@ -294,7 +303,13 @@ extension WorkspaceSwipePresentation {
         flight.serial = latestSerial
         flights[monitor.id] = flight
         if tracksGesture { gestureFlight = flight }
+        if predecessor != nil { stopCompetingAnimations(on: monitor) }
         trace(predecessor == nil ? "began" : "chained")
+    }
+
+    private func stopCompetingAnimations(on monitor: Monitor) {
+        refreshController?.stopScrollAnimation(for: monitor.displayId)
+        refreshController?.stopDwindleAnimation(for: monitor.displayId)
     }
 
     func cancel(reason: String) {
@@ -313,7 +328,10 @@ extension WorkspaceSwipePresentation {
         stopPreparing()
     }
 
-    func cancel(_ flight: Flight, reason: String, keepingPreview: Bool = false, settlingFocus: Bool = true) {
+    func cancel(
+        _ flight: Flight, reason: String, keepingPreview: Bool = false, keepingDisplayLink: Bool = false,
+        settlingFocus: Bool = true
+    ) {
         let monitorId = flight.preparation.monitor.id
         guard flights[monitorId] === flight else { return }
         flights[monitorId] = nil
@@ -324,7 +342,9 @@ extension WorkspaceSwipePresentation {
         if preparation?.monitor.id == monitorId { preparation = nil }
         trace(reason, progress: flight.progress)
         controller?.surfaceReconciler.noteWorldChanged()
-        refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
+        if !keepingDisplayLink {
+            refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
+        }
         if settlingFocus, flight.serial == latestSerial, !flight.committing, reason != "chained",
            focusOwed || flights.values.contains(where: { $0.preparation.monitor.id != monitorId })
         {
