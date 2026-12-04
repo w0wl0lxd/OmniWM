@@ -2,34 +2,12 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CryptoKit
-import Darwin
 import Foundation
-
-struct ClipboardHistoryPersistence: Sendable {
-    let fileURL: URL
-
-    func load() -> [ClipboardHistoryItem] {
-        guard FileManager.default.fileExists(atPath: fileURL.path),
-              let data = try? Data(contentsOf: fileURL),
-              let items = try? JSONDecoder().decode([ClipboardHistoryItem].self, from: data)
-        else {
-            return []
-        }
-        return items
-    }
-
-    func save(_ items: [ClipboardHistoryItem]) throws {
-        let directory = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        chmod(directory.path, S_IRWXU)
-        let data = try JSONEncoder().encode(items)
-        try data.write(to: fileURL, options: .atomic)
-        chmod(fileURL.path, S_IRUSR | S_IWUSR)
-    }
-}
 
 actor ClipboardHistoryStore {
     static let searchTextLimit = 10_000
+    static let saveDelay: Duration = .milliseconds(250)
+    static let recencySaveDelay: Duration = .seconds(5)
 
     private var configuration: ClipboardHistoryConfiguration
     private var persistence: ClipboardHistoryPersistence
@@ -38,15 +16,22 @@ actor ClipboardHistoryStore {
     private var hasPendingChanges = false
     private var lastClearEpoch = Int.min
     private let sleep: @Sendable (Duration) async throws -> Void
+    private let persistenceWriteObserver: (@Sendable (Int) -> Void)?
+    private var pendingSaveDelay = ClipboardHistoryStore.saveDelay
     private(set) var saveTask: Task<Void, Never>?
 
     init(
         configuration: ClipboardHistoryConfiguration,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        persistenceWriteObserver: (@Sendable (Int) -> Void)? = nil
     ) {
         self.configuration = Self.normalized(configuration)
         self.sleep = sleep
-        persistence = ClipboardHistoryPersistence(fileURL: self.configuration.storageURL)
+        self.persistenceWriteObserver = persistenceWriteObserver
+        persistence = ClipboardHistoryPersistence(
+            fileURL: self.configuration.storageURL,
+            writeObserver: persistenceWriteObserver
+        )
     }
 
     func updateConfiguration(_ configuration: ClipboardHistoryConfiguration) -> [ClipboardPaletteItem] {
@@ -69,7 +54,10 @@ actor ClipboardHistoryStore {
             saveTask?.cancel()
             saveTask = nil
             hasPendingChanges = false
-            persistence = ClipboardHistoryPersistence(fileURL: self.configuration.storageURL)
+            persistence = ClipboardHistoryPersistence(
+                fileURL: self.configuration.storageURL,
+                writeObserver: persistenceWriteObserver
+            )
             items = []
             hasLoaded = false
         }
@@ -110,7 +98,7 @@ actor ClipboardHistoryStore {
         let byteCount = capture.contents.reduce(0) { $0 + $1.data.count }
         guard byteCount <= configuration.maxItemBytes else { return paletteItems() }
 
-        let digest = digest(for: capture.contents)
+        let digest = Self.digest(for: capture.contents)
         let derivedText = searchable(capture.derivedText)
         return record(capture, byteCount: byteCount, digest: digest, derivedText: derivedText)
     }
@@ -118,7 +106,7 @@ actor ClipboardHistoryStore {
     func item(matching capture: ClipboardPasteboardCapture) -> ClipboardHistoryItem? {
         guard configuration.isEnabled else { return nil }
         ensureLoaded()
-        let captureDigest = digest(for: capture.contents)
+        let captureDigest = Self.digest(for: capture.contents)
         return items.first { $0.digest == captureDigest }
     }
 
@@ -169,7 +157,7 @@ actor ClipboardHistoryStore {
         item.numberOfCopies += 1
         items.insert(item, at: 0)
         prune()
-        scheduleSave()
+        scheduleSave(delay: Self.recencySaveDelay)
         return item
     }
 
@@ -209,12 +197,16 @@ actor ClipboardHistoryStore {
         hasPendingChanges = false
     }
 
-    private func scheduleSave() {
+    private func scheduleSave(delay: Duration = ClipboardHistoryStore.saveDelay) {
         hasPendingChanges = true
+        if delay > Self.saveDelay, let saveTask, !saveTask.isCancelled, pendingSaveDelay <= delay {
+            return
+        }
         saveTask?.cancel()
+        pendingSaveDelay = delay
         saveTask = Task { [weak self, sleep] in
             do {
-                try await sleep(.milliseconds(250))
+                try await sleep(delay)
             } catch {
                 return
             }
@@ -269,25 +261,6 @@ actor ClipboardHistoryStore {
             total += item.byteCount
         }
         items = kept
-    }
-
-    private func digest(for contents: [ClipboardHistoryContent]) -> String {
-        var hasher = SHA256()
-        let separator = Data([0])
-        for content in contents.sorted(by: contentSort) {
-            hasher.update(data: Data(content.itemIndex.description.utf8))
-            hasher.update(data: separator)
-            hasher.update(data: Data(content.type.utf8))
-            hasher.update(data: separator)
-            hasher.update(data: content.data)
-            hasher.update(data: separator)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    private func contentSort(_ lhs: ClipboardHistoryContent, _ rhs: ClipboardHistoryContent) -> Bool {
-        if lhs.itemIndex != rhs.itemIndex { return lhs.itemIndex < rhs.itemIndex }
-        return lhs.type < rhs.type
     }
 
     private func primaryKind(for contents: [ClipboardHistoryContent]) -> ClipboardContentKind {
@@ -375,6 +348,9 @@ extension ClipboardHistoryStore {
                 recognizedText: existing.recognizedText
             )
             items.insert(existing, at: 0)
+            prune()
+            scheduleSave(delay: Self.recencySaveDelay)
+            return paletteItems()
         } else {
             let pinnedBytes = items.filter(\.isPinned).reduce(0) { $0 + $1.byteCount }
             guard pinnedBytes <= configuration.maxTotalBytes - byteCount else { return paletteItems() }
@@ -400,5 +376,26 @@ extension ClipboardHistoryStore {
         prune()
         scheduleSave()
         return paletteItems()
+    }
+}
+
+extension ClipboardHistoryStore {
+    static func digest(for contents: [ClipboardHistoryContent]) -> String {
+        var hasher = SHA256()
+        let separator = Data([0])
+        for content in contents.sorted(by: Self.contentSort) {
+            hasher.update(data: Data(content.itemIndex.description.utf8))
+            hasher.update(data: separator)
+            hasher.update(data: Data(content.type.utf8))
+            hasher.update(data: separator)
+            hasher.update(data: content.data)
+            hasher.update(data: separator)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func contentSort(_ lhs: ClipboardHistoryContent, _ rhs: ClipboardHistoryContent) -> Bool {
+        if lhs.itemIndex != rhs.itemIndex { return lhs.itemIndex < rhs.itemIndex }
+        return lhs.type < rhs.type
     }
 }
