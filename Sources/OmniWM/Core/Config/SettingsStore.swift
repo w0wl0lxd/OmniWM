@@ -138,6 +138,19 @@ final class SettingsStore {
         ipcStartFailed = failed
     }
 
+    /// Runs an IPC start/stop attempt and records its outcome in `ipcStartFailed` only.
+    /// A failure never writes `ipcEnabled`, so nothing is persisted. Returns the error, if any.
+    func attemptIPCStart(_ start: () throws -> Void) -> Error? {
+        do {
+            try start()
+            recordIPCStartResult(failed: false)
+            return nil
+        } catch {
+            recordIPCStartResult(failed: true)
+            return error
+        }
+    }
+
     let statusBar = StatusBarSettings()
     let statusMenu = StatusMenuSettings()
 

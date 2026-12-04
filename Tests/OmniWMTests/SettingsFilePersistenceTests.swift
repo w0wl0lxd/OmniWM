@@ -72,7 +72,9 @@ final class SettingsFilePersistenceTests: XCTestCase {
         settings.ipcEnabled = true
         XCTAssertEqual(ipcChanges, [true])
 
-        settings.recordIPCStartResult(failed: true)
+        struct StartFailure: Error {}
+        let failure = settings.attemptIPCStart { throw StartFailure() }
+        XCTAssertTrue(failure is StartFailure)
         XCTAssertTrue(settings.ipcStartFailed)
         XCTAssertTrue(settings.ipcEnabled)
         XCTAssertEqual(ipcChanges, [true])
@@ -84,7 +86,7 @@ final class SettingsFilePersistenceTests: XCTestCase {
         XCTAssertNil(reloaded.notice)
         XCTAssertEqual(reloaded.export?.ipcEnabled, true)
 
-        settings.recordIPCStartResult(failed: false)
+        XCTAssertNil(settings.attemptIPCStart {})
         XCTAssertFalse(settings.ipcStartFailed)
     }
 
