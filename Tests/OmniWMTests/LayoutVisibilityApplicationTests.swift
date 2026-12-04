@@ -43,6 +43,53 @@ final class LayoutVisibilityApplicationTests: XCTestCase {
         XCTAssertNil(fixture.world.hiddenState(for: instance.token))
     }
 
+    func testRevealWritesOnlyThePositionWhenTheKnownSizeMatchesTheTarget() {
+        let target = CGSize(width: 1200, height: 900)
+
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(requested: .all, targetSize: target, currentSize: target),
+            .position
+        )
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(
+                requested: .all,
+                targetSize: target,
+                currentSize: CGSize(width: 1200 + FrameTolerance.frameWrite / 2, height: 900)
+            ),
+            .position
+        )
+    }
+
+    func testRevealStillWritesTheSizeWhenItDiffersOrIsUnknown() {
+        let target = CGSize(width: 1200, height: 900)
+
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(
+                requested: .all, targetSize: target, currentSize: CGSize(width: 1000, height: 900)
+            ),
+            .all
+        )
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(
+                requested: .all, targetSize: target, currentSize: CGSize(width: 1200, height: 800)
+            ),
+            .all
+        )
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(requested: .all, targetSize: target, currentSize: nil),
+            .all
+        )
+    }
+
+    func testRevealKeepsAnExplicitlyNarrowedWriteUntouched() {
+        let target = CGSize(width: 1200, height: 900)
+
+        XCTAssertEqual(
+            LayoutVisibilityApplication.revealComponents(requested: .size, targetSize: target, currentSize: target),
+            .size
+        )
+    }
+
     private static func plan(
         workspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor,
