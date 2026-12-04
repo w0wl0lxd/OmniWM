@@ -248,6 +248,13 @@ struct PersistedWindowRestoreKey: Codable, Equatable, Hashable, Sendable {
         self.title = Self.normalizeTitle(title ?? metadata.title)
     }
 
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        baseKey = try container.decode(PersistedWindowRestoreBaseKey.self, forKey: .baseKey)
+        // Re-normalize so catalogs written before spinner stripping still match live titles.
+        title = try Self.normalizeTitle(container.decodeIfPresent(String.self, forKey: .title))
+    }
+
     func matches(_ metadata: ManagedReplacementMetadata) -> Bool {
         guard let otherBaseKey = PersistedWindowRestoreBaseKey(metadata: metadata),
               otherBaseKey == baseKey
@@ -258,11 +265,19 @@ struct PersistedWindowRestoreKey: Codable, Equatable, Hashable, Sendable {
         guard let title else {
             return true
         }
-        return title == Self.normalizeTitle(metadata.title)
+        return Self.normalizeTitle(title) == Self.normalizeTitle(metadata.title)
     }
 
+    /// Trims whitespace and drops a leading run of braille glyphs (U+2800-U+28FF). Terminal agents
+    /// animate a braille spinner at the start of the title, which would otherwise make every
+    /// frame a distinct key. Applied to both the stored key and the live title in `matches`.
     static func normalizeTitle(_ title: String?) -> String? {
-        PersistedWindowRestoreBaseKey.normalizeText(title)
+        guard let trimmed = PersistedWindowRestoreBaseKey.normalizeText(title) else { return nil }
+        let stripped = trimmed.drop { character in
+            character.isWhitespace || character.unicodeScalars.allSatisfy { (0x2800 ... 0x28FF).contains($0.value) }
+        }
+        // A title made only of spinner glyphs keeps its trimmed text; a nil title is a wildcard.
+        return PersistedWindowRestoreBaseKey.normalizeText(String(stripped)) ?? trimmed
     }
 }
 
