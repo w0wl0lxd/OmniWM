@@ -517,14 +517,15 @@ final class TrackpadGestureIntentTests: XCTestCase {
         XCTAssertEqual(unclamped.y, start.y - 0.9 * 900 * 3)
     }
 
-    func testFingerCountGraceOnlyAppliesToWindowGestures() {
+    func testFingerCountGraceAppliesToWindowAndWorkspaceGestures() {
         XCTAssertEqual(TrackpadGestureMode.windowMove.fingerCountGrace, 0.15)
         XCTAssertEqual(TrackpadGestureMode.windowResize.fingerCountGrace, 0.15)
         XCTAssertEqual(TrackpadGestureMode.overview(.open).fingerCountGrace, 0)
         XCTAssertEqual(TrackpadGestureMode.overview(.close).fingerCountGrace, 0)
         XCTAssertEqual(TrackpadGestureMode.overview(.resume).fingerCountGrace, 0)
         XCTAssertEqual(TrackpadGestureMode.columnScroll.fingerCountGrace, 0)
-        XCTAssertEqual(TrackpadGestureMode.workspaceSwitch(axis: .horizontal).fingerCountGrace, 0)
+        XCTAssertEqual(TrackpadGestureMode.workspaceSwitch(axis: .horizontal).fingerCountGrace, 0.12)
+        XCTAssertEqual(TrackpadGestureMode.workspaceSwitch(axis: .vertical).fingerCountGrace, 0.12)
     }
 
     func testWindowModesReportAsWindowInteractions() {
