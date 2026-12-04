@@ -936,18 +936,34 @@ final class DurableParkTests: XCTestCase {
             ),
             historicalFrame
         )
-        for reason in [HiddenReason.workspaceInactive, .scratchpad] {
-            XCTAssertNil(
-                LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
-                    hiddenState: HiddenState(
-                        proportionalPosition: proportionalPosition,
-                        referenceMonitorId: monitor.id,
-                        reason: reason
-                    ),
-                    frameChange: plannedFrame
-                )
+        let inactiveState = HiddenState(
+            proportionalPosition: proportionalPosition,
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        XCTAssertEqual(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: inactiveState,
+                frameChange: plannedFrame
+            ),
+            plannedFrame
+        )
+        XCTAssertNil(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: inactiveState,
+                frameChange: nil
             )
-        }
+        )
+        XCTAssertNil(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: HiddenState(
+                    proportionalPosition: proportionalPosition,
+                    referenceMonitorId: monitor.id,
+                    reason: .scratchpad
+                ),
+                frameChange: plannedFrame
+            )
+        )
         controller.workspaceManager.setHiddenState(hiddenState, for: token)
         controller.layoutRefreshController.fastFrameProvider = { queriedToken, _ in
             queriedToken == token ? plannedFrame : nil
@@ -988,6 +1004,47 @@ final class DurableParkTests: XCTestCase {
         XCTAssertEqual(plannedApplications.count, 1)
         XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
         XCTAssertFalse(controller.axManager.pendingParkWindowIds.contains(windowId))
+    }
+
+    func testWorkspaceInactiveRestoreWritesOnlyLayoutFrameWhenStaleFrameDiffers() throws {
+        let historicalFrame = CGRect(x: 1304, y: 16, width: 1256, height: 1378)
+        let layoutFrame = CGRect(x: 40, y: 16, width: 900, height: 1200)
+        let (trace, hiddenState) = try Self.workspaceInactiveRevealTrace(
+            pid: 970_001,
+            windowId: 970_101,
+            staleFrame: historicalFrame,
+            layoutFrame: layoutFrame
+        )
+
+        XCTAssertFalse(trace.contains("target=\(TraceFormat.rect(historicalFrame))"))
+        let layoutApplications = trace.split(separator: "\n").filter {
+            $0.contains("win=970101 ")
+                && $0.contains("outcome=skip/contextUnavailable")
+                && $0.contains("target=\(TraceFormat.rect(layoutFrame))")
+        }
+        XCTAssertEqual(layoutApplications.count, 1)
+        XCTAssertNil(hiddenState)
+    }
+
+    /// Regression check, not a check on the deferral: with a stale frame equal to the layout frame the
+    /// restore write and the layout write target the same rect, so this passes with or without the fix.
+    /// The differing-frame test above is the one that detects the change.
+    func testWorkspaceInactiveRestoreStillWritesLayoutFrameOnceWhenStaleFrameMatches() throws {
+        let layoutFrame = CGRect(x: 1304, y: 16, width: 1256, height: 1378)
+        let (trace, hiddenState) = try Self.workspaceInactiveRevealTrace(
+            pid: 971_001,
+            windowId: 971_101,
+            staleFrame: layoutFrame,
+            layoutFrame: layoutFrame
+        )
+
+        let layoutApplications = trace.split(separator: "\n").filter {
+            $0.contains("win=971101 ")
+                && $0.contains("outcome=skip/contextUnavailable")
+                && $0.contains("target=\(TraceFormat.rect(layoutFrame))")
+        }
+        XCTAssertEqual(layoutApplications.count, 1)
+        XCTAssertNil(hiddenState)
     }
 
     func testPendingRevealSuccessClearsParkRemarkedByOrdinaryWriteCallback() throws {
@@ -2415,6 +2472,64 @@ final class DurableParkTests: XCTestCase {
         var diff = WorkspaceLayoutDiff()
         diff.visibilityChanges.append(.hide(token, side: .right))
         return plan(workspaceId: workspaceId, monitor: monitor, diff: diff, isAnimationTick: isAnimationTick)
+    }
+
+    private static func workspaceInactiveRevealTrace(
+        pid: pid_t,
+        windowId: Int,
+        staleFrame: CGRect,
+        layoutFrame: CGRect
+    ) throws -> (trace: String, hiddenState: HiddenState?) {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+        let token = controller.workspaceManager.addWindow(
+            axRef,
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId
+        )
+        let parkedFrame = CGRect(x: 2559, y: 16, width: staleFrame.width, height: staleFrame.height)
+        let hiddenState = HiddenState(
+            proportionalPosition: controller.layoutRefreshController.proportionalPosition(
+                topLeft: staleFrame.topLeftCorner,
+                in: monitor.frame
+            ),
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        controller.workspaceManager.setHiddenState(hiddenState, for: token)
+        controller.layoutRefreshController.fastFrameProvider = { queriedToken, _ in
+            queriedToken == token ? staleFrame : nil
+        }
+        let parkRequest = try XCTUnwrap(
+            controller.axManager.prepareParkFrameApplications([
+                AXFrameApplicationTarget(pid: pid, window: axRef, frame: parkedFrame)
+            ]).first
+        )
+        XCTAssertTrue(
+            controller.axManager.processParkFrameApplyResults([
+                WindowAdmissionTestSupport.successfulFrameResult(request: parkRequest)
+            ]).isEmpty
+        )
+
+        var diff = WorkspaceLayoutDiff()
+        diff.restoreChanges.append(LayoutRestoreChange(token: token, hiddenState: hiddenState))
+        diff.frameChanges.append(
+            LayoutFrameChange(token: token, frame: layoutFrame, forceApply: false)
+        )
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertTrue(
+            controller.layoutRefreshController.executeLayoutPlan(
+                Self.plan(workspaceId: workspaceId, monitor: monitor, diff: diff)
+            )
+        )
+        return (FrameApplyTrace.shared.dump(), controller.workspaceManager.hiddenState(for: token))
     }
 
     private static func plan(
