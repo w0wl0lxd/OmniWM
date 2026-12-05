@@ -335,13 +335,37 @@ extension LayoutVisibilityApplication {
             pid: entry.pid,
             window: axRef,
             frame: change.frame,
-            components: change.components
+            components: revealComponents(for: change, entry: entry)
         )
         if change.allowsTerminalRecovery {
             terminalRecoveryFrameUpdates.append(frameUpdate)
         } else {
             frameUpdates.append(frameUpdate)
         }
+    }
+
+    private func revealComponents(for change: LayoutFrameChange, entry: WindowState) -> FrameMutationComponents {
+        guard deferredVisibleAXTokens.contains(change.token) else { return change.components }
+        return Self.revealComponents(
+            requested: change.components,
+            targetSize: change.frame.size,
+            currentSize: refreshController.fastFrame(for: entry.token, axRef: entry.axRef)?.size
+        )
+    }
+
+    /// A reveal repositions the window through SkyLight first, and parking keeps the window's size. When
+    /// the target size already matches, the follow-up AX write only needs the position: setting the size
+    /// makes Chromium, Electron and terminal windows repaint for no visible change.
+    static func revealComponents(
+        requested: FrameMutationComponents,
+        targetSize: CGSize,
+        currentSize: CGSize?
+    ) -> FrameMutationComponents {
+        guard requested == .all,
+              let currentSize,
+              currentSize.isWithinFrameTolerance(of: targetSize)
+        else { return requested }
+        return .position
     }
 
     private func applyFrames() {
