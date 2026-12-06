@@ -78,7 +78,6 @@ extension AXEventHandler {
             windowServerTitle = windowInfo.title
         }
         AXWindowService.invalidateCachedTitle(windowId: windowId)
-        controller.requestWorkspaceBarRefresh()
         if let title = windowServerTitle ?? windowTitleProvider(windowId) {
             controller.workspaceManager.updateManagedReplacementTitle(title, for: token)
         }
@@ -87,7 +86,10 @@ extension AXEventHandler {
         let bundleId = appInfo?.bundleId
             ?? controller.workspaceManager.managedReplacementMetadata(for: token)?.bundleId
         if controller.windowRuleEngine.needsTitleReevaluation(for: bundleId, appName: appInfo?.name) {
+            controller.requestWorkspaceBarRefresh()
             scheduleWindowRuleReevaluationIfNeeded(targets: [.window(token)])
+        } else {
+            controller.requestWorkspaceBarTitleRefresh()
         }
     }
 

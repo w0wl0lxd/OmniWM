@@ -127,6 +127,10 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
+    func requestWorkspaceBarTitleRefresh() {
+        surfaceReconciler.noteTitleChanged()
+    }
+
     func updateWorkspaceBarNotificationBadgeSettings() {
         workspaceBarManager.syncNotificationBadges()
     }

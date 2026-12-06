@@ -24,6 +24,7 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
+    private(set) var passCounters = ReconcilePassCounters()
     private(set) var borderOrderCheckTask: Task<Void, Never>?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
@@ -108,6 +109,7 @@ final class SurfaceReconciler {
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
+        passCounters.record(scope)
         switch scope {
         case .borderOnly:
             runBorderReconcile(forceOrdering: forceOrdering)
@@ -337,6 +339,29 @@ extension SurfaceReconciler {
         scheduleReconcile(.bordersAndBars)
     }
 
+    // A title change reaches the bars, but also the island window list, the tab rail hover cards and
+    // the native fullscreen placeholders. Only the full scene redraws those, and event subscribers
+    // read the same scene, so the narrow scope applies only while none of them is present.
+    static func titleChangeScope(
+        hasTabRails: Bool,
+        hasIslands: Bool,
+        hasPlaceholders: Bool,
+        hasEventSubscribers: Bool
+    ) -> ReconcileScope {
+        hasTabRails || hasIslands || hasPlaceholders || hasEventSubscribers ? .fullScene : .bordersAndBars
+    }
+
+    func noteTitleChanged() {
+        scheduleReconcile(
+            Self.titleChangeScope(
+                hasTabRails: !appliedScene.tabRails.isEmpty,
+                hasIslands: !appliedScene.islands.isEmpty,
+                hasPlaceholders: !appliedScene.placeholders.isEmpty,
+                hasEventSubscribers: controller?.hasWindowOrLayoutEventSubscribers == true
+            )
+        )
+    }
+
     fileprivate func runBarsReconcile() {
         guard let controller else { return }
         let world = WorldView(controller: controller)
@@ -399,6 +424,8 @@ extension SurfaceReconciler {
             noteWorldChanged()
         case .border:
             noteBorderChanged()
+        case .title:
+            noteTitleChanged()
         case .layoutEdge:
             let needsFullScene = !appliedScene.tabRails.isEmpty
                 || controller?.hasWindowOrLayoutEventSubscribers == true
