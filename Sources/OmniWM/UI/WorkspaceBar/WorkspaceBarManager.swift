@@ -76,6 +76,8 @@ final class WorkspaceBarManager {
     var shellHiddenBarBitmaps: Set<String> = []
     var retiredShellHiddenBarBitmaps: Set<String> = []
     var menuBarHold: MenuBarAutohideHold?
+    var bannerWatcher: NativeNotificationBannerWatcher?
+
     var menuBarOverflow: NativeMenuBarOverflowWatcher? {
         didSet {
             oldValue?.setActive(false)
@@ -168,6 +170,7 @@ final class WorkspaceBarManager {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
         menuBarHold?.update(hiding: menuBarHiddenByShellBars)
+        bannerWatcher?.setActive(!barsByMonitor.isEmpty)
     }
 
     func updateAppearance() {
@@ -196,6 +199,7 @@ final class WorkspaceBarManager {
             monitor: monitor,
             appearance: appearance
         )
+        if let bannerWatcher { primary.applyNotificationBanners(bannerWatcher.banners) }
 
         let instance = WorkspaceBarInstance(
             monitor: monitor,
@@ -294,6 +298,7 @@ final class WorkspaceBarManager {
         }
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
+        bannerWatcher?.setActive(false)
         menuBarHold?.update(hiding: false)
     }
 
@@ -423,6 +428,7 @@ extension WorkspaceBarManager {
             monitor: instance.monitor,
             appearance: instance.primary.panel.appearance
         )
+        if let bannerWatcher { island.applyNotificationBanners(bannerWatcher.banners) }
         surfaceCoordinator.register(
             window: island.panel,
             id: instance.secondarySurfaceId(),
