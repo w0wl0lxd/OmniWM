@@ -121287,6 +121287,18 @@
     "Automatic fills up to the notch, or half the menu bar without one" : {
 
     },
+    "Menu Bar Background" : {
+
+    },
+    "Blurred" : {
+
+    },
+    "Transparent" : {
+
+    },
+    "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value" : {
+
+    },
     "Show OmniWM in Menu Bar" : {
 
     },

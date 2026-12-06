@@ -281,6 +281,7 @@ extension CanonicalTOMLConfig {
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
         statusBar.enabled = statusBar.enabled ?? true
+        statusBar.menuBarBackground = statusBar.menuBarBackground ?? .system
         return statusBar
     }
 

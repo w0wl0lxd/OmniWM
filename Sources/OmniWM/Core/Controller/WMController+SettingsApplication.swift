@@ -56,7 +56,12 @@ extension WMController {
             setEnabled(true)
         }
         statusBarController?.applyStatusItemVisibility()
+        applyMenuBarBackground()
         refreshStatusBar()
+    }
+
+    func applyMenuBarBackground(system: MenuBarBackgroundApplier.System = .live) {
+        MenuBarBackgroundApplier(system: system, settings: settings).apply(settings.statusBar.menuBarBackground)
     }
 
     func setAnimationsEnabled(_ enabled: Bool, persist: Bool = true) {

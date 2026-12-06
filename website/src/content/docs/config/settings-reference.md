@@ -371,6 +371,7 @@ Extra readouts beside the menu bar icon.
 | `useWorkspaceId` | boolean | `false` | Shows the workspace number instead of its name. |
 | `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect while both `showWorkspaceName` and `showLayout` are off. |
 | `enabled` | boolean | `true` | Shows OmniWM’s item in the macOS menu bar. When off, OmniWM removes the item and its state icons. The status menu and Hidden Bar stay reachable from the OmniWM button on OmniShell bars, and opening OmniWM again brings up Settings. |
+| `menuBarBackground` | string | `"system"` | The macOS menu bar background. `system` leaves it alone. `blurred` and `transparent` change the system-wide "Show menu bar background" value. Switching back to `system` restores the value from before OmniWM changed it. Does nothing when macOS lacks the SkyLight call. |
 
 If workspace information is unavailable, the item falls back to the OmniWM icon; state icons retain precedence.
 

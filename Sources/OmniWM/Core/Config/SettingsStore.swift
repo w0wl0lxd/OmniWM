@@ -412,6 +412,11 @@ extension SettingsStore {
         get { runtimeState.appVolumes }
         set { runtimeState.appVolumes = newValue }
     }
+
+    var menuBarBackgroundHold: MenuBarBackgroundHold? {
+        get { runtimeState.menuBarBackgroundHold }
+        set { runtimeState.menuBarBackgroundHold = newValue }
+    }
 }
 
 extension SettingsStore {

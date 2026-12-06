@@ -37,6 +37,18 @@ struct MenuBarSettingsPage: View {
                             .onChange(of: settings.statusBar.enabled) { _, _ in
                                 controller.statusBarController?.applyStatusItemVisibility()
                             }
+                        Picker("Menu Bar Background", selection: Bindable(settings.statusBar).menuBarBackground) {
+                            Text("macOS Default").tag(MenuBarBackground.system)
+                            Text("Blurred").tag(MenuBarBackground.blurred)
+                            Text("Transparent").tag(MenuBarBackground.transparent)
+                        }
+                        .id("Menu Bar Background")
+                        .help(
+                            "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value"
+                        )
+                        .onChange(of: settings.statusBar.menuBarBackground) { _, _ in
+                            controller.applyMenuBarBackground()
+                        }
                         Toggle("Show Layout", isOn: Bindable(settings.statusBar).showLayout)
                             .id("Show Layout")
                             .onChange(of: settings.statusBar.showLayout) { _, _ in
