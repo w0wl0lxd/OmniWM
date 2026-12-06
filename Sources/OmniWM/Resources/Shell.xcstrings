@@ -19115,6 +19115,226 @@
           }
         }
       }
+    },
+    "Compact (icon and number only)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compact (icon and number only)"
+          }
+        }
+      }
+    },
+    "Filter shortcuts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter shortcuts"
+          }
+        }
+      }
+    },
+    "Horizontal format, ICU date tokens (empty keeps the default)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal format, ICU date tokens (empty keeps the default)"
+          }
+        }
+      }
+    },
+    "Inactive icon opacity (-1 follows the bar setting)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inactive icon opacity (-1 follows the bar setting)"
+          }
+        }
+      }
+    },
+    "Middle-click command, or mute (empty does nothing)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middle-click command, or mute (empty does nothing)"
+          }
+        }
+      }
+    },
+    "No matching shortcuts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching shortcuts"
+          }
+        }
+      }
+    },
+    "Open a warmth slider on click" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a warmth slider on click"
+          }
+        }
+      }
+    },
+    "Right-click command, mute or settings (empty does nothing)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click command, mute or settings (empty does nothing)"
+          }
+        }
+      }
+    },
+    "Scroll changes every display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll changes every display"
+          }
+        }
+      }
+    },
+    "Scroll long titles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll long titles"
+          }
+        }
+      }
+    },
+    "Show CPU temperature (hidden when macOS gives none)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show CPU temperature (hidden when macOS gives none)"
+          }
+        }
+      }
+    },
+    "Show CPU usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show CPU usage"
+          }
+        }
+      }
+    },
+    "Show GPU temperature (hidden when macOS gives none)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show GPU temperature (hidden when macOS gives none)"
+          }
+        }
+      }
+    },
+    "Show disk usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show disk usage"
+          }
+        }
+      }
+    },
+    "Show memory usage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show memory usage"
+          }
+        }
+      }
+    },
+    "Show network speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show network speed"
+          }
+        }
+      }
+    },
+    "Tint app icons with the workspace color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tint app icons with the workspace color"
+          }
+        }
+      }
+    },
+    "Tooltip format (empty shows no tooltip)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tooltip format (empty shows no tooltip)"
+          }
+        }
+      }
+    },
+    "Vertical format, one line per newline (empty keeps the default)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical format, one line per newline (empty keeps the default)"
+          }
+        }
+      }
+    },
+    "Warmth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warmth"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
