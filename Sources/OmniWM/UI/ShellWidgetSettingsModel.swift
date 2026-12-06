@@ -116,6 +116,8 @@ enum ShellWidgetSettingsModel {
         case "media": String(localized: "Now Playing and playback controls.")
         case "calendar": String(localized: "Upcoming events and your calendar.")
         case "privacy": String(localized: "Microphone and camera activity.")
+        case "brightness": String(localized: "Display brightness, with a slider for each display.")
+        case "night-shift": String(localized: "Turn Night Shift on or off.")
         case "control-center": String(localized: "Audio, media, calendar, weather, and system controls.")
         case "battery",
              "battery-details": String(localized: "Battery charge and power information.")

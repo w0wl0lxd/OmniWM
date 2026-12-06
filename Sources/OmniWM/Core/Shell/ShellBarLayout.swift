@@ -177,6 +177,8 @@ struct ShellBarLayout: Equatable, Sendable {
         case "world-clock": String(localized: "World Clock")
         case "privacy": String(localized: "Privacy")
         case "control-center": String(localized: "Control Center")
+        case "brightness": String(localized: "Brightness")
+        case "night-shift": String(localized: "Night Shift")
         default:
             name.split(whereSeparator: { $0 == "-" || $0 == "_" })
                 .map { $0.count <= 2 ? $0.uppercased() : $0.prefix(1).uppercased() + $0.dropFirst() }
