@@ -315,6 +315,9 @@ extension CanonicalTOMLConfig {
         gestures.dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
         gestures.wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
         gestures.wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        gestures.wheelColumnModifier = gestures.wheelColumnModifier ?? .off
+        gestures.wheelColumnMoveModifier = gestures.wheelColumnMoveModifier ?? .off
+        gestures.wheelInvertDirection = gestures.wheelInvertDirection ?? false
         gestures.wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures
             .defaultWheelActionCooldownMs
         gestures.dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures

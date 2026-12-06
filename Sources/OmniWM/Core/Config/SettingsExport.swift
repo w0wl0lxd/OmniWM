@@ -216,6 +216,9 @@ struct SettingsExport: Equatable {
         var mouseWheelSensitivity: Double? = 1.0
         var wheelWorkspaceModifier: WorkspaceBarRevealModifier? = .off
         var wheelMoveColumnModifier: WorkspaceBarRevealModifier? = .off
+        var wheelColumnModifier: WorkspaceBarRevealModifier? = .off
+        var wheelColumnMoveModifier: WorkspaceBarRevealModifier? = .off
+        var wheelInvertDirection: Bool? = false
         var wheelActionCooldownMs: Int? = defaultWheelActionCooldownMs
         var dragEdgeScrollDelayMs: Int? = defaultDragEdgeScrollDelayMs
         var dragEdgeZoneWidth: Double?

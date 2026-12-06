@@ -136,12 +136,18 @@ final class MouseWheelActionTests: XCTestCase {
     func testWheelAndDragEdgeSettingsRoundTripAndClamp() throws {
         var export = SettingsExport.defaults()
         XCTAssertEqual(export.gestures.wheelWorkspaceModifier, .off)
+        XCTAssertEqual(export.gestures.wheelColumnModifier, .off)
+        XCTAssertEqual(export.gestures.wheelColumnMoveModifier, .off)
+        XCTAssertEqual(export.gestures.wheelInvertDirection, false)
         XCTAssertEqual(export.gestures.wheelActionCooldownMs, 150)
         XCTAssertEqual(export.gestures.dragEdgeScrollDelayMs, 300)
         XCTAssertNil(export.gestures.dragEdgeZoneWidth)
 
         export.gestures.wheelWorkspaceModifier = .option
         export.gestures.wheelMoveColumnModifier = .controlOption
+        export.gestures.wheelColumnModifier = .option
+        export.gestures.wheelColumnMoveModifier = .controlOption
+        export.gestures.wheelInvertDirection = true
         export.gestures.wheelActionCooldownMs = 200
         export.gestures.dragEdgeScrollDelayMs = 150
         export.gestures.dragEdgeZoneWidth = 48
@@ -191,14 +197,20 @@ final class MouseWheelActionTests: XCTestCase {
         let source = String(decoding: try SettingsTOMLCodec.encode(defaults), as: UTF8.self)
         let stripped = source.split(separator: "\n", omittingEmptySubsequences: false)
             .filter { line in
-                !["wheelWorkspaceModifier", "wheelMoveColumnModifier", "wheelActionCooldownMs", "dragEdgeScrollDelayMs"]
-                    .contains { line.hasPrefix($0) }
+                ![
+                    "wheelWorkspaceModifier", "wheelMoveColumnModifier", "wheelColumnModifier",
+                    "wheelColumnMoveModifier", "wheelInvertDirection", "wheelActionCooldownMs",
+                    "dragEdgeScrollDelayMs"
+                ].contains { line.hasPrefix($0) }
             }
             .joined(separator: "\n")
         let decoded = try SettingsTOMLCodec.decode(Data(stripped.utf8))
         let settings = GestureSettings()
         settings.apply(decoded.gestures)
         XCTAssertEqual(settings.wheelWorkspaceModifier, .off)
+        XCTAssertEqual(settings.wheelColumnModifier, .off)
+        XCTAssertEqual(settings.wheelColumnMoveModifier, .off)
+        XCTAssertFalse(settings.wheelInvertDirection)
         XCTAssertEqual(settings.wheelActionCooldownMs, 150)
         XCTAssertEqual(settings.dragEdgeScrollDelayMs, 300)
     }
