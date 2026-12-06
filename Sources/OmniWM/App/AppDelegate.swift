@@ -344,7 +344,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Check Again"))
         alert.addButton(withTitle: String(localized: "Quit OmniWM"))
         alert.buttons.last?.keyEquivalent = "\u{1b}"
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         let autoRecheck = LaunchConflictAutoRecheck(scan: rescan) {
             NSApplication.shared.abortModal()
         }
@@ -370,7 +370,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         alert.addButton(withTitle: String(localized: "Keep OmniWM Open"))
         alert.addButton(withTitle: String(localized: "Quit Without Saving"))
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         return alert.runModal() == .alertSecondButtonReturn
     }
 }
@@ -382,7 +382,7 @@ extension AppDelegate {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: String(localized: "OK"))
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         _ = alert.runModal()
     }
 
