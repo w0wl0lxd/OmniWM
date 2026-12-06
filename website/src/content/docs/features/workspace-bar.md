@@ -135,6 +135,39 @@ autoHide = true
 
 These options also support per-monitor overrides. See the [Settings Reference](/config/settings-reference/#workspacebar) for keys and defaults.
 
+## Coming from Noctalia
+
+**Unreleased.** This table maps each bar widget of a Noctalia setup on niri to the bundled OmniShell widget that fills the role. The right column lists what a widget lacks. A gap is a missing option, not a bug.
+
+| Noctalia widget | OmniShell widget | Gaps |
+|---|---|---|
+| `Workspace` | `workspaces` with the label, size, colour and wheel options | `hideUnoccupied`, `showBadge`, `groupedBorderOpacity`, `unfocusedIconsOpacity`, `colorizeIcons`, `followFocusedScreen` |
+| `Launcher` | `launcher` | A custom image path for the icon |
+| `Clock` | `clock` | Free-form `formatHorizontal` and `formatVertical` strings |
+| `SystemMonitor` | `stats` and `system-stats` | A toggle for each metric |
+| `ActiveWindow` | `active-window` | Text that scrolls on hover |
+| `MediaMini` | `media` | A visualizer on the bar |
+| `Tray` | `hidden-bar` and `hidden-bar-menu` for menu-bar items | macOS menu-bar items replace tray icons, so there are no `pinned` or `blacklist` lists |
+| `NotificationHistory` | `notifications` | None known |
+| `Battery` | `battery` and `battery-details` | Power profile switching |
+| `Volume` | `volume` | `middleClickCommand` |
+| `Brightness` | `brightness`, with a slider for each display | `applyToAllMonitors` |
+| `ControlCenter` | `control-center` | None known |
+| `Taskbar` | App icons in `workspaces` | Window titles and pinned apps |
+| `plugin:nightlight-slider` | `night-shift` | A temperature slider |
+| `plugin:keybind-cheatsheet` | `shortcuts` | Search |
+| `plugin:display-settings` | The **Displays** tab of `control-center` | Mode and layout editing |
+| `plugin:niri-session-health`, `process-lasso`, `podman-lasso`, `screen-toolkit` and `CustomButton` | None | These depend on niri or Linux. Write a [Luau widget](/omnishell/configuration/bars-drawers/) for a command button |
+
+The bar itself maps as follows.
+
+| Noctalia bar setting | OmniWM setting |
+|---|---|
+| `autoShowDelay = 80` and `autoHideDelay = 320` | `autoHideRevealDelayMilliseconds = 80` and `autoHideHideDelayMilliseconds = 320` |
+| `screenOverrides` with different widgets for each display | `leading`, `center`, `trailing` and `priority` in `monitorBarOverrides` |
+| `enableScrollWheel` on `Workspace` | `scrollSwitch`, `scrollWrap` and `scrollReverse` on `workspaces` |
+| `rightClickAction` and `middleClickAction` of the bar | Not available. The `workspaces` widget has its own `rightClick` and `middleClick` commands |
+
 ## Excluding apps and overriding icons
 
 Exclude individual apps or choose alternate app icons across all monitors in Settings. Icon overrides can also be configured in `settings.toml` (see [Configuration](/config/configuration/)). Quote bundle IDs so TOML treats each dotted identifier as one key:
