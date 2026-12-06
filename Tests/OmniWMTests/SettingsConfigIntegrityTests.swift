@@ -151,7 +151,6 @@ final class SettingsConfigIntegrityTests: XCTestCase {
         XCTAssertTrue(written.contains("name = \"10\""))
     }
 
-    @MainActor
     func testUnknownKeyOnAnOmittedHotkeyRowSurvivesTheSparseSave() throws {
         let sparse = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         let present = Set(hotkeyRows(in: sparse).compactMap(rowID))
@@ -174,6 +173,7 @@ final class SettingsConfigIntegrityTests: XCTestCase {
         XCTAssertEqual(try SettingsTOMLCodec.decode(saved).hotkeyBindings, decoded.hotkeyBindings)
     }
 
+    @MainActor
     func testSaveWithIdenticalEncodedBytesDoesNotRewriteTheFile() throws {
         let fixture = try makeFixture()
         defer { fixture.remove() }
