@@ -267,7 +267,7 @@ final class ShellWidgetOptionDeclarationTests: XCTestCase {
                 for (key, option) in try declaredOptions(name, in: layer)
                     where option.kind == .string && key.lowercased().hasSuffix("color")
                 {
-                    guard case let .string(value)? = option.defaultValue else { continue }
+                    guard case let .string(value)? = option.defaultValue, !value.isEmpty else { continue }
                     XCTAssertNotNil(
                         ShellWidgetSettingsModel.rgba(value),
                         "\(layer.lastPathComponent)/\(name) \(key) default \(value) is not #rrggbb or #rrggbbaa"

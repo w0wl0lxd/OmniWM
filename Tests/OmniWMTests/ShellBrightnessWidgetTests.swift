@@ -41,7 +41,7 @@ final class ShellBrightnessWidgetTests: XCTestCase {
     func testTheBarWidgetShowsThePercentageAndOpensItsPopout() throws {
         let widget = try brightness([display("Built-in")])
         XCTAssertTrue(widget.strings().contains { $0.contains("50") })
-        XCTAssertTrue(widget.tree().contains { $0.content.opensPopout })
+        XCTAssertTrue(widget.tree().contains { $0.content.action == OMNI_ACTION_POPOUT })
         let quiet = try brightness([display("Built-in")], showPercent: false)
         XCTAssertFalse(quiet.strings().contains { $0.contains("50") })
     }
