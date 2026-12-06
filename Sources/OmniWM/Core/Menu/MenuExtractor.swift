@@ -17,20 +17,29 @@ final class MenuExtractor {
         NSFont.menuFont(ofSize: NSFont.systemFontSize), toHaveTrait: .boldFontMask
     )
     private let reader: MenuAXReader
+    private let environment: MenuExtractorEnvironment
+    private let submenuTimeout: TimeInterval
+    private let flattenTimeout: TimeInterval
 
     init(
         environment: MenuExtractorEnvironment = .live,
-        submenuTimeout: TimeInterval = 0.25
+        submenuTimeout: TimeInterval = 0.25,
+        flattenTimeout: TimeInterval = 1.0
     ) {
+        self.environment = environment
+        self.submenuTimeout = submenuTimeout
+        self.flattenTimeout = flattenTimeout
         reader = MenuAXReader(environment: environment, submenuTimeout: submenuTimeout)
     }
 
     func getMenuBar(for pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
-        var menuBarValue: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &menuBarValue)
-        guard result == .success else { return nil }
-        return AXUIElement.from(menuBarValue)
+        guard let menuBarValue = try? environment.readAttribute(
+            app,
+            kAXMenuBarAttribute as CFString,
+            Float(submenuTimeout)
+        ) else { return nil }
+        return AXUIElement.from(menuBarValue as CFTypeRef)
     }
 
     func buildMenu(from element: AXUIElement, target: AnyObject?, action: Selector?) -> [NSMenuItem] {
@@ -83,76 +92,20 @@ final class MenuExtractor {
         appName _: String? = nil,
         excludeAppleMenu: Bool = false
     ) -> [MenuItemModel] {
-        var items: [MenuItemModel] = []
-        flattenMenuItemsRecursive(
-            from: menuBar,
-            parentPath: [],
-            depth: 0,
-            excludeAppleMenu: excludeAppleMenu,
-            into: &items
+        let flattener = MenuFlattener(
+            environment: environment,
+            submenuTimeout: submenuTimeout,
+            flattenTimeout: flattenTimeout,
+            excludeAppleMenu: excludeAppleMenu
         )
-        return items
-    }
-
-    private func flattenMenuItemsRecursive(
-        from element: AXUIElement,
-        parentPath: [String],
-        depth: Int,
-        excludeAppleMenu: Bool,
-        into items: inout [MenuItemModel]
-    ) {
-        guard let children = element.getChildren() else { return }
-
-        for child in children {
-            autoreleasepool {
-                guard let itemData = child.getMultipleAttributes(MenuAXReader.itemAttributeKeys) else { return }
-
-                let title = itemData["AXTitle"] as? String ?? ""
-                let role = itemData["AXRole"] as? String ?? ""
-
-                if title.isEmpty || role == "AXSeparator" { return }
-
-                let isEnabled = itemData["AXEnabled"] as? Bool ?? true
-
-                var shortcut: String?
-                if let cmd = itemData["AXMenuItemCmdChar"] as? String, !cmd.isEmpty {
-                    let flags = NSEvent.ModifierFlags.fromAXModifiers(itemData["AXMenuItemCmdModifiers"] as? Int)
-                    shortcut = formatKeyboardShortcut(cmd, modifiers: flags)
-                }
-
-                if let subChildren = itemData["AXChildren"] as? [AXUIElement],
-                   !subChildren.isEmpty,
-                   let firstSub = subChildren.first,
-                   let subRole = firstSub.getAttribute("AXRole") as? String,
-                   subRole == "AXMenu"
-                {
-                    if excludeAppleMenu, depth == 0, MenuAXReader.isAppleMenuItem(itemData) {
-                        return
-                    }
-                    let newPath = parentPath + [title]
-                    flattenMenuItemsRecursive(
-                        from: firstSub,
-                        parentPath: newPath,
-                        depth: depth + 1,
-                        excludeAppleMenu: excludeAppleMenu,
-                        into: &items
-                    )
-                } else if isEnabled {
-                    let fullPath = (parentPath + [title]).joined(separator: " > ")
-                    let item = MenuItemModel(
-                        title: title,
-                        fullPath: fullPath,
-                        keyboardShortcut: shortcut,
-                        axElement: child,
-                        parentTitles: parentPath
-                    )
-                    items.append(item)
-                }
-            }
+        if !flattener.walk(menuBar, parentPath: [], depth: 0) {
+            let count = flattener.items.count
+            Log.ax.info("menu flatten hit its deadline after \(count) items")
         }
+        return flattener.items
     }
 
-    private func formatKeyboardShortcut(_ key: String, modifiers: NSEvent.ModifierFlags) -> String {
+    static func formatKeyboardShortcut(_ key: String, modifiers: NSEvent.ModifierFlags) -> String {
         var parts: [String] = []
         if modifiers.contains(.control) { parts.append("⌃") }
         if modifiers.contains(.option) { parts.append("⌥") }
