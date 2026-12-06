@@ -37,7 +37,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "keepSizeOnUnstack": .boolean(false),
             "keepSizesOnDisplayMove": .boolean(false),
             "keepSizesOnSettingsChange": .boolean(false),
-            "keepStripEndsOnScreen": .boolean(false)
+            "keepStripEndsOnScreen": .boolean(false),
+            "liveEdgePictures": .boolean(true)
         ]))
         XCTAssertEqual(tree["dwindle"], .table([
             "smartSplit": .boolean(false),

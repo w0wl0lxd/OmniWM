@@ -79,6 +79,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         _ = OmniWMBuildInfo.executableSHA256
+        TerminationSignal.quitApplicationOnSIGTERM()
         bootstrapApplication()
     }
 
@@ -456,13 +457,21 @@ extension AppDelegate {
                 Task { @MainActor in
                     guard await self.prepareShellForQuit(
                         controller: controller,
-                        confirmDiscard: self.confirmQuitWithoutSavingClipboardHistory
+                        confirmDiscard: { error in
+                            TerminationSignal.received || self.confirmQuitWithoutSavingClipboardHistory(error)
+                        }
                     ) else {
                         self.terminationPending = false
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
-                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
+                    ScreenCaptureStreamGate.shared.close()
+                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true) {
+                        Task { @MainActor in
+                            await ScreenCaptureStreamGate.shared.closeAndDrain(timeout: .seconds(2))
+                            completion()
+                        }
+                    }
                 }
             },
             reply: {

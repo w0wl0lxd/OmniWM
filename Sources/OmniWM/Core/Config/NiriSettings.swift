@@ -79,6 +79,10 @@ final class NiriSettings {
         didSet { onChange?() }
     }
 
+    var liveEdgePictures = NiriSettings.defaults.liveEdgePictures ?? true {
+        didSet { onChange?() }
+    }
+
     var infiniteLoop = NiriSettings.defaults.infiniteLoop {
         didSet { onChange?() }
     }
@@ -171,7 +175,8 @@ final class NiriSettings {
             keepSizeOnUnstack: keepSizeOnUnstack,
             keepSizesOnDisplayMove: keepSizesOnDisplayMove,
             keepSizesOnSettingsChange: keepSizesOnSettingsChange,
-            keepStripEndsOnScreen: keepStripEndsOnScreen
+            keepStripEndsOnScreen: keepStripEndsOnScreen,
+            liveEdgePictures: liveEdgePictures
         )
     }
 
@@ -205,6 +210,7 @@ final class NiriSettings {
         keepSizesOnDisplayMove = niri.keepSizesOnDisplayMove ?? baseline.keepSizesOnDisplayMove ?? false
         keepSizesOnSettingsChange = niri.keepSizesOnSettingsChange ?? baseline.keepSizesOnSettingsChange ?? false
         keepStripEndsOnScreen = niri.keepStripEndsOnScreen ?? baseline.keepStripEndsOnScreen ?? false
+        liveEdgePictures = niri.liveEdgePictures ?? baseline.liveEdgePictures ?? true
     }
 
     func settings(for monitor: Monitor) -> MonitorNiriSettings? {
