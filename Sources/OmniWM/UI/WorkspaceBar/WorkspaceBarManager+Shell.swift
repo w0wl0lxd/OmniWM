@@ -316,7 +316,7 @@ extension WorkspaceBarManager {
             if showsLayout, let workspaceId = controller.workspaceManager.visibleWorkspaceId(on: bar.monitor.id) {
                 data.layout = controller.workspaceManager.activeLayoutKind(for: workspaceId)
             }
-            let geometry = WorkspaceBarGeometry.resolve(monitor: bar.monitor, resolved: resolved, isVisible: true)
+            let geometry = barGeometry(for: bar.monitor, resolved: resolved)
             let islands: [WorkspaceBarIslandSlice] = WorkspaceBarInstance.splits(
                 bar.snapshot,
                 geometry: geometry,

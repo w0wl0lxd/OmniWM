@@ -77,6 +77,7 @@ final class WorkspaceBarManager {
     var retiredShellHiddenBarBitmaps: Set<String> = []
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
+    var menuTitles: FrontmostMenuTitleWatcher?
 
     var menuBarOverflow: NativeMenuBarOverflowWatcher? {
         didSet {
@@ -169,6 +170,7 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
+        syncMenuTitleWatcher(for: bars)
         menuBarHold?.update(hiding: menuBarHiddenByShellBars)
         bannerWatcher?.setActive(!barsByMonitor.isEmpty)
     }
@@ -299,6 +301,7 @@ final class WorkspaceBarManager {
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
         bannerWatcher?.setActive(false)
+        menuTitles?.setActive(false)
         menuBarHold?.update(hiding: false)
     }
 
@@ -308,7 +311,7 @@ final class WorkspaceBarManager {
         snapshot: WorkspaceBarSnapshot,
         instance: WorkspaceBarInstance
     ) {
-        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+        let geometry = barGeometry(for: monitor, resolved: resolved)
         if let split = instance.splitLayout(
             geometry: geometry,
             snapshot: snapshot,
