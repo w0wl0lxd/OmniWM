@@ -176,15 +176,24 @@ jobs:
           app=dist/OmniWM.app
           denied='^_swift_task_isCancelledWithFlags$'
           found=0
+          checked=0
           while IFS= read -r -d '' file; do
             [[ "$(file -b "$file")" == *Mach-O* ]] || continue
-            if hits="$(nm -u "$file" | grep -E "$denied")"; then
+            checked=$((checked + 1))
+            # nm runs apart from grep: in one pipeline, a failing nm would read as "no match" and pass.
+            if ! imports="$(nm -u "$file")"; then
+              echo "::error file=$file::nm could not read the undefined symbols"
+              found=1
+              continue
+            fi
+            if hits="$(grep -E "$denied" <<< "$imports")"; then
               echo "::error file=$file::imports $hits, which macOS 26 does not export"
               found=1
             fi
           done < <(find "$app" -type f -print0)
+          (( checked > 0 )) || { echo "::error::No Mach-O file found in $app."; exit 1; }
           (( found == 0 )) || exit 1
-          echo "No Mach-O file in $app imports a denied runtime symbol."
+          echo "None of the $checked Mach-O files in $app imports a denied runtime symbol."
       - name: Create the zip and checksum
         id: pack
         env:
