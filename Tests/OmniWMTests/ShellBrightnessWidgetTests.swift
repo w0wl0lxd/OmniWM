@@ -18,7 +18,9 @@ final class ShellBrightnessWidgetTests: XCTestCase {
         let widget = try ShellRenderedWidget("brightness")
         widget.set("settings") { ShellServiceValue.object(["showPercent": .bool(showPercent)]).write(to: &$0) }
         widget.set("brightness") {
-            ShellBrightness(value: value, available: available, displays: displays).write(into: &$0)
+            ShellBrightness(
+                value: value, available: available, mainDisplayId: displays.first?.id, displays: displays
+            ).write(into: &$0)
         }
         widget.render(ShellBarData())
         return widget
