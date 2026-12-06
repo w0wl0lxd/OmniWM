@@ -266,6 +266,7 @@ final class ConfigIPCContractTests: XCTestCase {
         XCTAssertEqual(try configResult(response).action, .status)
     }
 
+    @MainActor
     private struct Fixture {
         let root: URL
         let controller: WMController
