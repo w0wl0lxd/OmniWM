@@ -12,7 +12,13 @@ local function scrollAll(ctx, steps: number)
     for _, display in brightness.displays(ctx) do
         if display.available then
             if display.id then
-                local target = math.clamp(math.round(display.value + steps * STEP_PERCENT), 0, 100)
+                -- Track the value we wrote, so two scrolls before the host republishes both count.
+                local pending = ctx.state.brightnessPending or {}
+                ctx.state.brightnessPending = pending
+                local entry = pending[display.id]
+                local base = if entry and entry.seen == display.value then entry.target else display.value
+                local target = math.clamp(math.round(base + steps * STEP_PERCENT), 0, 100)
+                pending[display.id] = { seen = display.value, target = target }
                 omniwm.run(string.format("brightness display %s set %d", display.id, target))
             else
                 for _ = 1, math.abs(steps) do

@@ -52,7 +52,13 @@ end
 function render(ctx)
     local scale = look.scale(ctx)
     return look.bar(ctx, {
-        onClick = ui.popout,
+        -- Opening the popout starts from the unfiltered list. popout = true opens it for a left click only.
+        onClick = function(next, event)
+            if event.button ~= "middle" then
+                next.state.filter = nil
+            end
+        end,
+        popout = true,
         help = omniwm.l10n("Keyboard Shortcuts"),
         look.barGlyph(ctx, { name = "keyboard", size = 14 * scale }) })
 end

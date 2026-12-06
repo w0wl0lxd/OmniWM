@@ -38,7 +38,7 @@ Select a widget to change supported choices visually. Options follow the actual 
 | Widget | Settings |
 |---|---|
 | `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"`; the label, colour, size and click options are listed under [Workspaces widget options](#workspaces-widget-options) |
-| `clock` | `formatHorizontal`, `formatVertical`, `tooltipFormat`: ICU date patterns such as `"HH:mm EEE, MMM dd"`. An empty value (default) keeps the standard output. `formatVertical` writes a new line as `\n`, one label for each line. |
+| `clock` | `formatHorizontal`, `formatVertical`, `tooltipFormat`: ICU date patterns such as `"HH:mm EEE, MMM dd"`. An empty value (default) keeps the standard output. Setting a format makes the clock re-render every second, because the pattern may show seconds. `formatVertical` writes a new line as `\n`, one label for each line. |
 | `stats` | `variant`: `"meters"`, `"gauge"` or `"graph"`; `showCpu` and `showMemory` (default `true`); `showDisk`, `showCpuTemp`, `showGpuTemp`, `showNetwork` and `compact` (default `false`). A temperature that macOS does not report hides its meter. `compact` shows the icon and the number only. |
 | `world-clock` | `zones`: a list of `{ label = "Tokyo", zone = "Asia/Tokyo" }`; `bar`: how many to show on the bar |
 | `launcher` | `mode`: a command palette mode such as `"windows"`; `symbol`: an SF Symbol |

@@ -36,6 +36,8 @@ end
 function render(ctx)
     local m = model(ctx)
     if not m then
+        -- No node means no `ended` hover event, so a stale hover must not survive the gap.
+        ctx.state.hovering = false
         return ui.box{ w = 0, h = 0 }
     end
     local behaviour = { onClick = "open-command-palette windows", help = m.help }
