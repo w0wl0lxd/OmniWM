@@ -9,6 +9,12 @@ import XCTest
 
 @MainActor
 final class WindowRuleEngineTests: XCTestCase {
+    // These browsers accept every Picture in Picture spelling, so they are not spelling-exclusive.
+    private let chromiumDerivativeBundleIds: Set<String> = [
+        "company.thebrowser.browser", "com.vivaldi.vivaldi", "com.operasoftware.opera", "org.chromium.chromium",
+        "com.google.chrome.canary", "com.brave.browser.beta", "com.microsoft.edgemac.beta"
+    ]
+
     private let pictureInPictureBrowsers: [(bundleId: String, title: String)] = [
         ("org.mozilla.firefox", "Picture-in-Picture"),
         ("app.zen-browser.zen", "Picture-in-Picture"),
@@ -1111,7 +1117,9 @@ final class WindowRuleEngineTests: XCTestCase {
                 ).disposition,
                 .managed
             )
-            for browser in pictureInPictureBrowsers where browser.title != title {
+            for browser in pictureInPictureBrowsers
+                where browser.title != title && !chromiumDerivativeBundleIds.contains(browser.bundleId.lowercased())
+            {
                 XCTAssertEqual(
                     evaluate(engine, facts(appName: "Browser", bundleId: browser.bundleId, title: title)).disposition,
                     .managed
