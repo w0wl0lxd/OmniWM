@@ -25,7 +25,7 @@ final class CommandHandler {
         guard let controller else { return .notFound }
         guard controller.isEnabled else { return .ignoredDisabled }
         controller.noteUserAction()
-        if invocation.command == .presentation(.overview), invocation.trigger?.isRepeat == true {
+        if invocation.trigger?.isRepeat == true, !invocation.command.acceptsKeyRepeat {
             return .executed
         }
         switch controller.handleOverviewHotkey(invocation) {
