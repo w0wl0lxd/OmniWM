@@ -462,7 +462,13 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
-                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
+                    ScreenCaptureStreamGate.shared.close()
+                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true) {
+                        Task { @MainActor in
+                            await ScreenCaptureStreamGate.shared.closeAndDrain(timeout: .seconds(2))
+                            completion()
+                        }
+                    }
                 }
             },
             reply: {

@@ -87,13 +87,29 @@ protocol OverviewPreviewStreamControl: AnyObject {
 
 @MainActor
 final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
+    private enum State {
+        case idle
+        case starting(stopRequested: Bool)
+        case running
+        case stopped
+    }
+
     private let stream: SCStream
+    private let gate: ScreenCaptureStreamGate
+    private var state = State.idle
 
     convenience init(window: SCWindow, request: OverviewPreviewRequest, output: OverviewPreviewStream) throws {
         try self.init(window: window, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output)
     }
 
-    init(window: SCWindow, pixelWidth: Int, pixelHeight: Int, output: OverviewPreviewStream) throws {
+    init(
+        window: SCWindow,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        output: OverviewPreviewStream,
+        gate: ScreenCaptureStreamGate = .shared
+    ) throws {
+        self.gate = gate
         let config = SCStreamConfiguration()
         config.width = pixelWidth
         config.height = pixelHeight
@@ -120,17 +136,46 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
     }
 
     func start() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            stream.startCapture { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        guard case .idle = state else { throw CancellationError() }
+        state = .starting(stopRequested: false)
+        do {
+            try await gate.start { [stream] in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                    stream.startCapture { error in
+                        if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                    }
+                }
             }
+        } catch {
+            state = .stopped
+            throw error
         }
+        var stopRequested = false
+        if case .starting(stopRequested: true) = state { stopRequested = true }
+        state = .running
+        guard !stopRequested, !gate.isClosed else {
+            stop()
+            throw CancellationError()
+        }
+        gate.register(self) { [weak self] in self?.stop() }
     }
 
     func stop() {
-        stream.stopCapture { [self] error in
-            withExtendedLifetime(self) {}
-            if error != nil { FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException") }
+        switch state {
+        case .idle:
+            state = .stopped
+        case .starting:
+            state = .starting(stopRequested: true)
+        case .running:
+            state = .stopped
+            gate.unregister(self)
+            gate.beginCall()
+            stream.stopCapture { [self] error in
+                if error != nil { FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException") }
+                Task { @MainActor in self.gate.endCall() }
+            }
+        case .stopped:
+            return
         }
     }
 }
