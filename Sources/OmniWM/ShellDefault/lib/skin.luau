@@ -89,6 +89,28 @@ local function skin(look)
             end
         end
     end
+    -- Applies the click commands of the bar style to one clickable element. A popout click stays native:
+    -- the host opens it only for the ui.popout action and ignores middle clicks on it.
+    local function clicks(style, props)
+        local rightClick = style.rightClick or ""
+        if rightClick ~= "" and props.onRightClick == nil then
+            props.onRightClick = rightClick
+        end
+        local middle = style.middleClick or ""
+        if middle ~= "" and props.onClick ~= ui.popout then
+            props.onClick = middleClick(middle, props.onClick)
+        end
+        if props.onClick or props.onRightClick then
+            props.hover = props.hover or look.hover
+        end
+    end
+    -- Copies the fixed behaviour of a bar widget over its element, then applies the click commands.
+    look.behave = function(ctx, button, behaviour)
+        for key, value in behaviour do
+            button[key] = value
+        end
+        clicks(ctx.data.bar.style, button)
+    end
     look.bar = look.bar or function(ctx, props)
         local bar = ctx.data.bar.style
         local scale = look.scale(ctx)
@@ -96,12 +118,9 @@ local function skin(look)
         local size = bar.height - 4
         local ownBorder = props.border
         local spacing = bar.spacing or -1
-        props.gap = props.gap or (if spacing >= 0 then spacing else 5 * scale)
+        props.gap = if spacing >= 0 then spacing else props.gap or 5 * scale
         props.pad = props.pad or 4 * scale
         props.radius = look.radius(6 * scale)
-        if props.onClick or props.onRightClick then
-            props.hover = props.hover or look.hover
-        end
         if props.symbol then
             table.insert(props, 1, look.glyph{ name = props.symbol, size = look.px(ctx, "symbol"), color = props.tint })
         end
@@ -134,14 +153,7 @@ local function skin(look)
                 props.border = "border/" .. tostring(bar.outlineOpacity or 0.3)
             end
         end
-        local rightClick = bar.rightClick or ""
-        if rightClick ~= "" and props.onRightClick == nil then
-            props.onRightClick = rightClick
-        end
-        local middle = bar.middleClick or ""
-        if middle ~= "" then
-            props.onClick = middleClick(middle, props.onClick)
-        end
+        clicks(bar, props)
         props.symbol = nil
         props.tint = nil
         props.hue = nil

@@ -193,9 +193,7 @@ function render(ctx: Context)
         props[1] = look.barGlyph(ctx, { name = state.symbol, size = 14 * look.scale(ctx) })
         button = look.bar(ctx, props)
     end
-    for key, value in behaviour do
-        button[key] = value
-    end
+    look.behave(ctx, button, behaviour)
     return button
 end
 

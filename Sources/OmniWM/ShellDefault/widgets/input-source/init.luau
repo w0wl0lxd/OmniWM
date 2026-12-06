@@ -19,9 +19,7 @@ function render(ctx)
             look.text{ text = state.short, size = 11 * scale, weight = "medium", maxWidth = 22 * scale } }
         button = look.bar(ctx, props)
     end
-    for key, value in behaviour do
-        button[key] = value
-    end
+    look.behave(ctx, button, behaviour)
     return button
 end
 

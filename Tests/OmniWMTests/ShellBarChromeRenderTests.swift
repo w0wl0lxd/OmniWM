@@ -134,6 +134,69 @@ final class ShellBarChromeRenderTests: XCTestCase {
         XCTAssertEqual(custom.invoke(customAction, event: ShellEvent(button: .middle)), ["toggle-bar"])
     }
 
+    func testMiddleClickCommandLeavesAPopoutClickNative() throws {
+        var style = ShellBarStyle()
+        style.middleClick = "toggle-bar"
+        let popout = """
+        local look = require("../lib/look")
+        function render(ctx)
+            return look.bar(ctx, { onClick = ui.popout, ui.text{ text = "x" } })
+        end
+        """
+        let widget = try render(popout, style: style)
+        let root = try XCTUnwrap(widget.tree().first)
+        XCTAssertEqual(root.content.action, UInt32(OMNI_ACTION_POPOUT))
+        XCTAssertTrue(root.content.opensPopout || root.content.action == UInt32(OMNI_ACTION_POPOUT))
+    }
+
+    func testACommandClickMakesAPassiveWidgetHoverable() throws {
+        let bare = """
+        local look = require("../lib/look")
+        function render(ctx)
+            return look.bar(ctx, { ui.text{ text = "x" } })
+        end
+        """
+        let passive = try XCTUnwrap(render(bare, style: ShellBarStyle()).tree().first).content.hover
+        var style = ShellBarStyle()
+        style.middleClick = "toggle-bar"
+        let clickable = try XCTUnwrap(render(bare, style: style).tree().first).content.hover
+        XCTAssertNotEqual(passive, clickable)
+    }
+
+    func testBehaviourOverwriteKeepsTheMiddleClickCommand() throws {
+        var style = ShellBarStyle()
+        style.middleClick = "toggle-bar"
+        let overwrite = """
+        local look = require("../lib/look")
+        function render(ctx)
+            local behaviour = { onClick = "left-command" }
+            local props = table.clone(behaviour)
+            props[1] = ui.text{ text = "x" }
+            local button = look.bar(ctx, props)
+            look.behave(ctx, button, behaviour)
+            return button
+        end
+        """
+        let widget = try render(overwrite, style: style)
+        let action = try XCTUnwrap(widget.tree().first).content.action
+        XCTAssertEqual(widget.invoke(action, event: ShellEvent(button: .middle)), ["toggle-bar"])
+        XCTAssertEqual(widget.invoke(action, event: ShellEvent(button: .left)), ["left-command"])
+    }
+
+    func testWidgetSpacingOverridesAGapTheWidgetSetsItself() throws {
+        var style = ShellBarStyle()
+        style.spacing = 2
+        let own = """
+        local look = require("../lib/look")
+        function render(ctx)
+            return look.bar(ctx, { gap = 11, ui.text{ text = "x" } })
+        end
+        """
+        XCTAssertEqual(try XCTUnwrap(render(own, style: style).tree().first).layout.gap, 2)
+        style.spacing = -1
+        XCTAssertEqual(try XCTUnwrap(render(own, style: style).tree().first).layout.gap, 11)
+    }
+
     private func render(_ source: String, style: ShellBarStyle) throws -> ShellRenderedWidget {
         let widget = try ShellRenderedWidget.probe(source, modulesOf: Self.host)
         var bar = ShellBarData()
