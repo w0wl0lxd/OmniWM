@@ -308,7 +308,11 @@ extension XCTestCase {
         })
         let surface = session.surface
         let apply = try hostedSheetAction("Apply", surface: surface)
-        await hostedRender(session, after: apply)
+        // A layout render can come before the program publishes its result, so wait for the label itself.
+        let result = "You wrote: " + value
+        await hostedSheetEvent(session, description: "The applied text publishes its result", completed: {
+            self.hostedSheetLabels(session.surface).contains(result)
+        }, action: apply)
     }
 
     func assertHostedContent(_ value: String, in session: ShellAppRuntime) {
