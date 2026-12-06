@@ -38,7 +38,7 @@ final class OverviewAccessibilityElement: NSAccessibilityElement {
         nonisolated(unsafe) let element = self
         return MainActor.assumeIsolated {
             guard let overview = element.overview, let window = overview.window else { return .zero }
-            return window.convertToScreen(overview.convert(frameInView(overview), to: nil))
+            return window.convertToScreen(overview.convert(element.frameInView(overview), to: nil))
         }
     }
 
