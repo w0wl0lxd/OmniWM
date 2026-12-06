@@ -48,6 +48,7 @@ extension WMController {
         applyKittyQuakeSettings()
         reloadQuakeTerminalAppearance()
         updateWorkspaceBarSettings()
+        workspaceBarManager.restoreStaleMenuBarHold(settings: settings)
         updateHiddenBarSettings()
         _ = syncMouseWarpPolicy()
 

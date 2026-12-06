@@ -940,6 +940,24 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         XCTAssertTrue(controller.settings.effectiveHiddenBarEnabled)
     }
 
+    func testAProfileThatPutsTheBarOverTheMenuBarRequestsAutoHideOnTheFirstApply() async throws {
+        executionTimeAllowance = failureBound
+        let shell = ShellWidgetHost.shellDirectory(in: controller.settings.settingsFileURL.deletingLastPathComponent())
+        try Data("""
+        profiles.default.workspaceBar.fullWidth = true
+        profiles.default.workspaceBar.position = "overlappingMenuBar"
+
+        """.utf8).write(to: shell.appendingPathComponent("shell.toml"))
+        controller.settings.workspaceBar.fullWidth = false
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        XCTAssertFalse(WorkspaceBarManager.hidesMenuBar(controller.settings.workspaceBar.resolved(for: monitor)))
+
+        manager.apply([barSurface()])
+
+        XCTAssertTrue(manager.menuBarHiddenByShellBars)
+    }
+
     func testHiddenBarGlyphsBecomeBitmapsThatOutliveOnePublish() throws {
         let manager = makeManager()
         defer { manager.cleanup() }
