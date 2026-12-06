@@ -1,6 +1,33 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "widget, widget" : {
+
+    },
+    "Leading" : {
+
+    },
+    "Trailing" : {
+
+    },
+    "Separate widget names with commas. A lane you set replaces the style's lane on this display only." : {
+
+    },
+    "Brightness" : {
+
+    },
+    "Night Shift" : {
+
+    },
+    "Display brightness, with a slider for each display." : {
+
+    },
+    "Turn Night Shift on or off." : {
+
+    },
+    "A cheat sheet of your OmniWM keyboard shortcuts." : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },
