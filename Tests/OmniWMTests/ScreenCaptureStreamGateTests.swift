@@ -111,13 +111,14 @@ final class ScreenCaptureStreamGateTests: XCTestCase {
         XCTAssertTrue(probe.drained)
     }
 
-    func testReleasedStreamsLeaveTheRegistry() throws {
+    func testReleasedStreamsLeaveTheRegistry() {
         let gate = ScreenCaptureStreamGate()
         let probe = Probe()
-        var released: Probe? = Probe()
-        gate.register(try XCTUnwrap(released)) { probe.stops += 1 }
-        XCTAssertEqual(gate.runningCount, 1)
-        released = nil
+        do {
+            let stream = Probe()
+            gate.register(stream) { probe.stops += 1 }
+            withExtendedLifetime(stream) { XCTAssertEqual(gate.runningCount, 1) }
+        }
         XCTAssertEqual(gate.runningCount, 0)
         gate.close()
         XCTAssertEqual(probe.stops, 0)
