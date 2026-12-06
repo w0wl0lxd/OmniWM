@@ -160,6 +160,23 @@ final class MouseWheelActionTests: XCTestCase {
         XCTAssertNil(gestures.dragEdgeZoneWidth)
     }
 
+    func testDragEdgeSettingsDriveTheHandlerDelayAndZoneWidth() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = makeController(root)
+        let handler = controller.mouseEventHandler
+        XCTAssertEqual(handler.liveEdgeScrollDelay, MoveConfiguration.liveEdgeScrollDelay)
+        XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000))
+
+        controller.settings.gestures.dragEdgeScrollDelayMs = 750
+        controller.settings.gestures.dragEdgeZoneWidth = 64
+        XCTAssertEqual(handler.liveEdgeScrollDelay, 0.75, accuracy: 0.0001)
+        XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), 64)
+
+        controller.settings.gestures.dragEdgeZoneWidth = nil
+        XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000))
+    }
+
     func testFileWithoutTheNewKeysKeepsTheDefaults() throws {
         let defaults = SettingsExport.defaults()
         let source = String(decoding: try SettingsTOMLCodec.encode(defaults), as: UTF8.self)

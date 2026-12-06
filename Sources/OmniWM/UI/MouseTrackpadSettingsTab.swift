@@ -96,6 +96,11 @@ struct MouseTrackpadSettingsTab: View {
             }
             .id("Dwindle Group Across Displays")
 
+            SettingsCaption(
+                localized: "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
+            )
+
+
             Stepper(
                 value: Bindable(settings.gestures).dragEdgeScrollDelayMs,
                 in: GestureSettings.dragEdgeScrollDelayRange,
@@ -121,10 +126,6 @@ struct MouseTrackpadSettingsTab: View {
             }
             SettingsCaption(
                 localized: "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum."
-            )
-
-            SettingsCaption(
-                localized: "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
             )
         }
         .id("Mouse Move & Resize")

@@ -8,7 +8,9 @@ import Carbon
 extension CommandPaletteController {
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard sessionModesEnabled else { return true }
-        if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode),
+        let isControlNavigationKey = event.modifierFlags.contains(.control)
+            && [UInt16(kVK_ANSI_N), UInt16(kVK_ANSI_P)].contains(event.keyCode)
+        if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode) || isControlNavigationKey,
            let inputClient = presentation.panel?.firstResponder as? NSTextInputClient,
            inputClient.hasMarkedText()
         {

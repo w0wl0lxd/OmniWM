@@ -338,6 +338,12 @@ extension MouseEventHandler {
         liveDragSession?.edgeScroll = nil
     }
 
+    // The configured zone width, or the automatic width for the display span.
+    func liveEdgeZoneWidth(forSpan span: CGFloat) -> CGFloat {
+        controller?.settings.gestures.dragEdgeZoneWidth.map { CGFloat($0) }
+            ?? MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: span)
+    }
+
     private func liveEdgeZone(
         containing location: CGPoint,
         monitorFrame: CGRect,
@@ -348,8 +354,7 @@ extension MouseEventHandler {
         let start = orientation == .horizontal ? monitorFrame.minX : monitorFrame.minY
         let end = orientation == .horizontal ? monitorFrame.maxX : monitorFrame.maxY
         let primary = orientation == .horizontal ? location.x : location.y
-        let width = controller?.settings.gestures.dragEdgeZoneWidth.map { CGFloat($0) }
-            ?? MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: span)
+        let width = liveEdgeZoneWidth(forSpan: span)
         if primary < start + width { return .leading }
         if primary >= end - width { return .trailing }
         return nil

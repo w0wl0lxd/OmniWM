@@ -23,7 +23,11 @@ final class HotkeyRepeatTests: XCTestCase {
             .sizing(.resizeWindowSecondarySpan(grow: false)),
             .dwindle(.resizeFocusedWindow(true)),
             .workspace(.next),
-            .workspace(.previous)
+            .workspace(.previous),
+            .workspace(.moveUp),
+            .column(.moveToWorkspaceDown),
+            .windowMovement(.consumeOrExpelLeft),
+            .windowMovement(.consumeOrExpelRight)
         ]
         for command in allowed {
             XCTAssertTrue(command.acceptsKeyRepeat, "\(command)")
@@ -47,7 +51,6 @@ final class HotkeyRepeatTests: XCTestCase {
             .sizing(.undo),
             .focusNavigation(.previous),
             .focusNavigation(.columnFirst),
-            .windowMovement(.consumeOrExpelLeft),
             .raiseAllFloatingWindows,
             .toggleFloatingFocus,
             .scratchpad(.toggle(0)),
