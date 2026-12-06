@@ -26,10 +26,6 @@ extension WMController {
             surfaceReconciler.noteTitleChanged()
         }
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
-        let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged
-        if selectionChanged {
-            deferredNativeFullscreenFocus = nil
-        }
         if statusBarRefreshIsEnabled {
             refreshStatusBar()
         }
@@ -37,7 +33,7 @@ extension WMController {
             if changeSet.focusChanged {
                 ipcApplicationBridge.enqueueEvent(.focus)
             }
-            if selectionChanged {
+            if changeSet.workspaceChanged || changeSet.monitorChanged {
                 ipcApplicationBridge.enqueueEvent(.activeWorkspace)
             }
             if changeSet.monitorChanged {
