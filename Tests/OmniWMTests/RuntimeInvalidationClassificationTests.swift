@@ -105,7 +105,7 @@ final class RuntimeInvalidationClassificationTests: XCTestCase {
 
         invalidated = []
         manager.commitSpaceTopology(topology(showing: fullscreen, windowSpace: [movedWindowId: desktop]))
-        XCTAssertFalse(invalidated.contains(.full))
+        XCTAssertEqual(invalidated, [])
 
         invalidated = []
         manager.commitSpaceTopology(topology(showing: desktop))
