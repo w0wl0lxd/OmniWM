@@ -69,13 +69,11 @@ final class SurfaceReconcilePassCounterTests: XCTestCase {
     func testTitleChangeScopeNarrowsOnlyWhenNothingElseShowsTitles() {
         func scope(
             tabRails: Bool = false,
-            islands: Bool = false,
             placeholders: Bool = false,
             subscribers: Bool = false
         ) -> SurfaceReconciler.ReconcileScope {
             SurfaceReconciler.titleChangeScope(
                 hasTabRails: tabRails,
-                hasIslands: islands,
                 hasPlaceholders: placeholders,
                 hasEventSubscribers: subscribers
             )
@@ -83,7 +81,6 @@ final class SurfaceReconcilePassCounterTests: XCTestCase {
 
         XCTAssertEqual(scope(), .bordersAndBars)
         XCTAssertEqual(scope(tabRails: true), .fullScene)
-        XCTAssertEqual(scope(islands: true), .fullScene)
         XCTAssertEqual(scope(placeholders: true), .fullScene)
         XCTAssertEqual(scope(subscribers: true), .fullScene)
     }
@@ -131,6 +128,23 @@ final class SurfaceReconcilePassCounterTests: XCTestCase {
         reconciler.reconcileNow()
         XCTAssertEqual(reconciler.passCounters.fullScene, baseline.fullScene)
         XCTAssertEqual(reconciler.passCounters.bordersAndBars, baseline.bordersAndBars + 1)
+    }
+
+    func testNarrowTitlePassLeavesBarsAndIslandsAsAFullDerivationWouldDraw() throws {
+        let fixture = try titleFixture(bundleId: "com.omniwm.tests.title-scope")
+        defer { stop(fixture.controller) }
+        let reconciler = fixture.controller.surfaceReconciler
+
+        fixture.controller.axEventHandler.handleWindowTitleChanged(
+            windowId: UInt32(fixture.token.windowId),
+            pid: fixture.token.pid
+        )
+        XCTAssertEqual(reconciler.pendingReconcileScope, .bordersAndBars)
+        reconciler.reconcileNow()
+
+        let world = WorldView(controller: fixture.controller)
+        XCTAssertEqual(reconciler.appliedScene.bars, world.barSurfaces())
+        XCTAssertEqual(reconciler.appliedScene.islands, world.islandSurfaces())
     }
 
     func testTitleEventKeepsFullSceneWhenRulesReadTheTitle() throws {

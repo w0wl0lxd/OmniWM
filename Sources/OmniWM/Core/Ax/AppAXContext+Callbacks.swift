@@ -183,12 +183,22 @@ private func axTitleChangedCallback(_ observer: AXObserver, _ element: AXUIEleme
 
 private func armTrailingAXTitleDelivery(key: AXTitleEventThrottle.Key, afterNanoseconds delay: UInt64) {
     let fireDate = CFAbsoluteTimeGetCurrent() + Double(delay) / 1_000_000_000
-    let timer = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, fireDate, 0, 0, 0) { _ in
+    let timer: CFRunLoopTimer? = CFRunLoopTimerCreateWithHandler(kCFAllocatorDefault, fireDate, 0, 0, 0) { _ in
         guard let element = appAXTitleEventThrottle.takePending(
             key: key,
             nowNanoseconds: DispatchTime.now().uptimeNanoseconds
         ) else { return }
         postAXTitleChanged(observerKey: key.observerKey, element: element)
+    }
+    guard let timer else {
+        // No timer, so deliver the pending title now rather than leave the entry armed.
+        if let element = appAXTitleEventThrottle.takePending(
+            key: key,
+            nowNanoseconds: DispatchTime.now().uptimeNanoseconds
+        ) {
+            postAXTitleChanged(observerKey: key.observerKey, element: element)
+        }
+        return
     }
     CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .defaultMode)
 }

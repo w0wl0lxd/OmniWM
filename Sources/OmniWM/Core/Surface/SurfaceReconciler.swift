@@ -339,23 +339,22 @@ extension SurfaceReconciler {
         scheduleReconcile(.bordersAndBars)
     }
 
-    // A title change reaches the bars, but also the island window list, the tab rail hover cards and
-    // the native fullscreen placeholders. Only the full scene redraws those, and event subscribers
-    // read the same scene, so the narrow scope applies only while none of them is present.
+    // A title change reaches the bars and the island window list, which the narrow pass redraws, but
+    // also the tab rail hover cards and the native fullscreen placeholders. Only the full scene
+    // redraws those, and event subscribers read the same scene, so the narrow scope applies only
+    // while none of them is present.
     static func titleChangeScope(
         hasTabRails: Bool,
-        hasIslands: Bool,
         hasPlaceholders: Bool,
         hasEventSubscribers: Bool
     ) -> ReconcileScope {
-        hasTabRails || hasIslands || hasPlaceholders || hasEventSubscribers ? .fullScene : .bordersAndBars
+        hasTabRails || hasPlaceholders || hasEventSubscribers ? .fullScene : .bordersAndBars
     }
 
     func noteTitleChanged() {
         scheduleReconcile(
             Self.titleChangeScope(
                 hasTabRails: !appliedScene.tabRails.isEmpty,
-                hasIslands: !appliedScene.islands.isEmpty,
                 hasPlaceholders: !appliedScene.placeholders.isEmpty,
                 hasEventSubscribers: controller?.hasWindowOrLayoutEventSubscribers == true
             )
@@ -367,9 +366,12 @@ extension SurfaceReconciler {
         let world = WorldView(controller: controller)
         var desired = appliedScene
         desired.bars = world.hasStartedServices ? world.barSurfaces() : []
+        desired.islands = world.hasStartedServices ? world.islandSurfaces() : []
         controller.workspaceBarManager.apply(desired.bars)
+        controller.workspaceBarManager.applyIslands(desired.islands)
         controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
         appliedScene.bars = desired.bars
+        appliedScene.islands = desired.islands
     }
 }
 

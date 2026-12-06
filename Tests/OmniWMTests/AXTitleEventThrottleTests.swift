@@ -87,6 +87,39 @@ final class AXTitleEventThrottleTests: XCTestCase {
         )
     }
 
+    func testALostTimerDoesNotCoalesceNotificationsForever() {
+        let throttle = throttle()
+        let window = element(710_005)
+        let start: UInt64 = 3_000_000_000
+
+        _ = throttle.admit(observerKey: observerKey, element: window, nowNanoseconds: start)
+        XCTAssertEqual(
+            throttle.admit(observerKey: observerKey, element: window, nowNanoseconds: start + Self.millisecond),
+            .armTimer(afterNanoseconds: Self.interval - Self.millisecond)
+        )
+        // The timer never fires. After the stale limit the next notification arms a fresh one.
+        let later = start + AXTitleEventThrottle.staleAfterNanoseconds + Self.millisecond
+        XCTAssertEqual(
+            throttle.admit(observerKey: observerKey, element: window, nowNanoseconds: later),
+            .armTimer(afterNanoseconds: 0)
+        )
+    }
+
+    func testPruneDropsEntriesWhoseTimerNeverFired() {
+        let throttle = throttle()
+        let start: UInt64 = 4_000_000_000
+        let lost = element(710_006)
+        _ = throttle.admit(observerKey: observerKey, element: lost, nowNanoseconds: start)
+        _ = throttle.admit(observerKey: observerKey, element: lost, nowNanoseconds: start + Self.millisecond)
+        let later = start + AXTitleEventThrottle.staleAfterNanoseconds + Self.millisecond
+        for index in 0 ..< AXTitleEventThrottle.pruneThreshold {
+            _ = throttle.admit(
+                observerKey: observerKey, element: element(pid_t(720_000 + index)), nowNanoseconds: later
+            )
+        }
+        XCTAssertLessThanOrEqual(throttle.trackedElementCount, AXTitleEventThrottle.pruneThreshold)
+    }
+
     func testQuietWindowDeliversTheNextNotificationAtOnce() {
         let throttle = throttle()
         let window = element(710_004)

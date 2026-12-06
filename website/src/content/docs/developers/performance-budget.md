@@ -42,7 +42,7 @@ The runtime diagnostics report has a section `Surface Reconcile Passes`. Start a
 borderOnly=<n> bordersAndBars=<n> fullScene=<n> total=<n>
 ```
 
-The three numbers count reconcile passes by scope since launch. Save two reports one minute apart and subtract. A title change on a window with no tab rail, island or event subscriber must raise `bordersAndBars` and leave `fullScene` where it was.
+The three numbers count reconcile passes by scope since launch. Save two reports one minute apart and subtract. A title change on a window with no tab rail, native fullscreen placeholder or event subscriber must raise `bordersAndBars` and leave `fullScene` where it was. The narrow pass also redraws the bars and the island. A window whose app has a title rule, an unresolved bundle id or a picture-in-picture title requirement still raises `fullScene`, because the rule engine must evaluate the new title.
 
 `Scripts/interaction-baseline` times focus, raise and workspace-switch interactions. Its README describes the run and the comparison of two runs.
 

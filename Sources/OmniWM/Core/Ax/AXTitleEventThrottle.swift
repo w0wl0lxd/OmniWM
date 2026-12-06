@@ -69,7 +69,10 @@ final class AXTitleEventThrottle: Sendable {
                 return .deliverNow
             }
             entry.pending = PendingElement(value: element)
-            guard !entry.timerArmed else {
+            // A timer that has not fired well past its interval was lost, for example with a stopped
+            // run loop, so the entry arms a new one instead of coalescing for good.
+            let timerIsLost = entry.timerArmed && elapsed >= Self.staleAfterNanoseconds
+            guard !entry.timerArmed || timerIsLost else {
                 entries[key] = entry
                 return .coalesced
             }
@@ -104,7 +107,7 @@ final class AXTitleEventThrottle: Sendable {
 
     private static func prune(_ entries: inout [Key: Entry], now: UInt64) {
         entries = entries.filter { _, entry in
-            entry.timerArmed || now &- entry.lastDeliveryNanoseconds < staleAfterNanoseconds
+            now &- entry.lastDeliveryNanoseconds < staleAfterNanoseconds
         }
     }
 }
