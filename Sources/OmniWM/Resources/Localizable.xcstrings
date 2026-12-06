@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Max size" : {
+
+    },
+    "Maximum size set" : {
+
+    },
+    "Opens on a set monitor" : {
+
+    },
+    "Maximized" : {
+
+    },
+    "Opens as a maximized column" : {
+
+    },
+    "No border" : {
+
+    },
+    "Border hidden" : {
+
+    },
     "Tile All Standard Windows" : {
 
     },
