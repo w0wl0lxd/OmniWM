@@ -28,17 +28,15 @@ extension WMController {
             refreshStatusBar()
         }
         if let ipcApplicationBridge {
-            Task {
-                if changeSet.focusChanged {
-                    await ipcApplicationBridge.publishEvent(.focus)
-                }
-                if changeSet.workspaceChanged || changeSet.monitorChanged {
-                    await ipcApplicationBridge.publishEvent(.activeWorkspace)
-                }
-                if changeSet.monitorChanged {
-                    await ipcApplicationBridge.publishEvent(.focusedMonitor)
-                    await ipcApplicationBridge.publishEvent(.displayChanged)
-                }
+            if changeSet.focusChanged {
+                ipcApplicationBridge.enqueueEvent(.focus)
+            }
+            if changeSet.workspaceChanged || changeSet.monitorChanged {
+                ipcApplicationBridge.enqueueEvent(.activeWorkspace)
+            }
+            if changeSet.monitorChanged {
+                ipcApplicationBridge.enqueueEvent(.focusedMonitor)
+                ipcApplicationBridge.enqueueEvent(.displayChanged)
             }
         }
     }

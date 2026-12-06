@@ -178,7 +178,7 @@ actor IPCConnection {
 
     private func startEventTasks(for registrations: [IPCEventStreamRegistration]) {
         for registration in registrations {
-            let task = Task(priority: .utility) {
+            let task = Task(priority: .userInitiated) {
                 for await event in registration.stream {
                     do {
                         try self.send(event)

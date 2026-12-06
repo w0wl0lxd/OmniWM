@@ -10,7 +10,7 @@ actor IPCApplicationBridge {
     private let eventBroker: IPCEventBroker
     private let sessionToken: String
     private let authorizationToken: String
-    private var lastPublishedDisplays: IPCResult?
+    private let publisher: IPCEventPublisher
 
     @MainActor
     init(
@@ -25,6 +25,15 @@ actor IPCApplicationBridge {
         self.eventBroker = eventBroker
         self.sessionToken = sessionToken
         self.authorizationToken = authorizationToken
+        publisher = IPCEventPublisher(broker: eventBroker) { [weak controller] channel in
+            guard let controller else { return nil }
+            let queryRouter = IPCQueryRouter(
+                controller: controller,
+                appVersion: appVersion,
+                sessionToken: sessionToken
+            )
+            return IPCResult(channel: channel, queryRouter: queryRouter)
+        }
     }
 
     func mismatchResponse(for envelope: IPCRequestEnvelope) async -> IPCResponse {
@@ -207,17 +216,22 @@ actor IPCApplicationBridge {
         return events
     }
 
+    // Queues the channel for the serial publish loop. Calls from one actor publish in call order.
+    nonisolated func enqueueEvent(_ channel: IPCSubscriptionChannel) {
+        publisher.enqueue(channel)
+    }
+
+    // Returns after the channel, and every channel queued before it, has been published or dropped.
     func publishEvent(_ channel: IPCSubscriptionChannel) async {
-        guard hasSubscribers(for: channel) else { return }
-        guard let event = await eventEnvelope(for: channel) else { return }
-        if channel == .displayChanged {
-            guard event.result != lastPublishedDisplays else { return }
-            lastPublishedDisplays = event.result
-        }
-        await eventBroker.publish(event)
+        await publisher.publish(channel)
+    }
+
+    func publishStatistics() async -> IPCEventPublisher.Statistics {
+        await publisher.statistics
     }
 
     func shutdown() async {
+        await publisher.shutdown()
         await eventBroker.finishAll()
     }
 
