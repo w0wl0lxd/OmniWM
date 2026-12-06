@@ -198,7 +198,16 @@ final class IPCEventPublisherTests: XCTestCase {
         for value in fullScript where expected.last != value {
             expected.append(value)
         }
-        XCTAssertEqual(seen, expected)
+        // The broker keeps only the newest event per subscriber, so a slow reader can miss changes.
+        // What it does see must keep the scripted order, and the last one must match the final state.
+        var cursor = expected.startIndex
+        for value in seen {
+            guard let hit = expected[cursor...].firstIndex(of: value) else {
+                XCTFail("delivered value \(value) is out of scripted order")
+                break
+            }
+            cursor = expected.index(after: hit)
+        }
         XCTAssertEqual(seen.last, harness.box.value)
         let statistics = await harness.publisher.statistics
         XCTAssertEqual(statistics.snapshotsBuilt, publishCount + 1)
