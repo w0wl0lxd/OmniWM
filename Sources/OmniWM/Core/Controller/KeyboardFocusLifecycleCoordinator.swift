@@ -29,12 +29,17 @@ extension KeyboardFocusTarget: Equatable {
 enum ManagedFocusOrigin: Equatable {
     case keyboardOrProgrammatic
     case workspaceSwipeHandoff
+    case primaryNavigation
     case pointerSelection
     case pointerHover
     case focusFollowsMouse
 
     var allowsMouseToFocusedWarp: Bool {
-        self == .keyboardOrProgrammatic || self == .workspaceSwipeHandoff
+        self == .keyboardOrProgrammatic || self == .workspaceSwipeHandoff || self == .primaryNavigation
+    }
+
+    var allowsSameAppHandoff: Bool {
+        self == .focusFollowsMouse || self == .primaryNavigation
     }
 
     var preservesViewportOnActivation: Bool {
@@ -53,8 +58,9 @@ enum ManagedFocusOrigin: Equatable {
 
     private var mergeRank: Int {
         switch self {
-        case .keyboardOrProgrammatic: 4
-        case .workspaceSwipeHandoff: 3
+        case .keyboardOrProgrammatic: 5
+        case .workspaceSwipeHandoff: 4
+        case .primaryNavigation: 3
         case .pointerSelection: 2
         case .pointerHover: 1
         case .focusFollowsMouse: 0

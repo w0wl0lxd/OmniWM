@@ -5,12 +5,6 @@ import AppKit
 import Foundation
 
 extension WMController {
-    func deferManagedFocusRetry(_ request: ManagedFocusRequest) -> Bool {
-        if let entry = workspaceManager.entry(for: request.token), entry.axRef == nil { return false }
-        guard intentLedger.defersRetryRaise(for: request) else { return false }
-        return dispatchRetryRaise(for: request, refronting: true)
-    }
-
     @discardableResult
     func dispatchRetryRaise(
         for request: ManagedFocusRequest,
@@ -26,7 +20,7 @@ extension WMController {
         guard let job = intentLedger.beginDeferredRetryRaise(for: request) else { return true }
         let handleIdentity = ObjectIdentifier(handle)
         let applied = !refronting || applyManagedFocusRequest(
-            request, entry: entry, validatesPointer: true, isRetry: true, raisesWindow: false
+            request, entry: entry, validatesPointer: true, allowsRaise: true, isRetry: true, raisesWindow: false
         )
         let completion: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
@@ -83,20 +77,27 @@ extension WMController {
         return acrossFullscreen || settings.monitors.effectiveOrientation(for: monitor) == .vertical
     }
 
-    func retryManagedFocusFronting(_ request: ManagedFocusRequest) {
+    @discardableResult
+    func retryManagedFocusFronting(_ request: ManagedFocusRequest) -> Bool {
         guard let liveRequest = intentLedger.activeManagedRequest(requestId: request.requestId),
               liveRequest.token == request.token,
               let entry = workspaceManager.entry(for: liveRequest.token),
               entry.workspaceId == request.workspaceId,
               !isManagedWindowSuppressedByMacOS(liveRequest.token)
         else {
-            return
+            return false
+        }
+        let allowsRaise = shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        if allowsRaise, entry.axRef != nil, intentLedger.defersRetryRaise(for: liveRequest) {
+            if dispatchRetryRaise(for: liveRequest, refronting: true) { return true }
         }
         _ = applyManagedFocusRequest(
             liveRequest,
             entry: entry,
             validatesPointer: true,
+            allowsRaise: allowsRaise,
             isRetry: true
         )
+        return false
     }
 }
