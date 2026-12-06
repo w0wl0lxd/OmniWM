@@ -167,6 +167,24 @@ jobs:
             [[ "$actual" == "$expected" ]] || fail "Entitlements of $target differ from OmniWM.entitlements."
           done
           echo "Verified bundle $EXPECTED_BUNDLE_ID at $hash with $count arm64 Mach-O files."
+      # The runner runs a newer macOS than the minimum the app supports, so a symbol that only the
+      # newer Swift runtime exports links here and crashes at launch on macOS 26 (w0w-20261203-3).
+      - name: Reject runtime symbols that macOS 26 lacks
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=dist/OmniWM.app
+          denied='^_swift_task_isCancelledWithFlags$'
+          found=0
+          while IFS= read -r -d '' file; do
+            [[ "$(file -b "$file")" == *Mach-O* ]] || continue
+            if hits="$(nm -u "$file" | grep -E "$denied")"; then
+              echo "::error file=$file::imports $hits, which macOS 26 does not export"
+              found=1
+            fi
+          done < <(find "$app" -type f -print0)
+          (( found == 0 )) || exit 1
+          echo "No Mach-O file in $app imports a denied runtime symbol."
       - name: Create the zip and checksum
         id: pack
         env:
