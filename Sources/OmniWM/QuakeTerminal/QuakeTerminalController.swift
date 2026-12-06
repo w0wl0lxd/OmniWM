@@ -293,7 +293,7 @@ final class QuakeTerminalController: NSObject {
         tabs.refreshSurfacesForCurrentScreen()
 
         if !NSApp.isActive {
-            NSApp.activate(ignoringOtherApps: true)
+            AppActivation.activate()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.visible, !window.isKeyWindow else { return }
                 self.makeWindowKey(window, retries: 10)

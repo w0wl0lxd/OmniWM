@@ -48,7 +48,7 @@ final class WindowActionHandler {
             OwnedWindowRegistry.shared.visibleWindows(kind: .utility)
         },
         frontOwnedWindow: @escaping (NSWindow) -> Void = { window in
-            NSApp.activate(ignoringOtherApps: true)
+            AppActivation.activate()
             window.makeKeyAndOrderFront(nil)
         },
         requestApplicationUnhide: @escaping (pid_t) -> AppUnhideRequestResult = { pid in

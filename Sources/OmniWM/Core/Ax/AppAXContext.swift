@@ -90,6 +90,7 @@ final class AppAXContext {
                 observerKey: $0,
                 serviceGeneration: serviceGeneration,
                 callbackGeneration: callbackGeneration,
+                pid: pid,
                 windowSubscriptions: subscribedWindows
             )
         } ?? true
@@ -97,7 +98,8 @@ final class AppAXContext {
             appAXCallbackGenerationRegistry.register(
                 observerKey: $0,
                 serviceGeneration: serviceGeneration,
-                callbackGeneration: callbackGeneration
+                callbackGeneration: callbackGeneration,
+                pid: pid
             )
         } ?? true
         return observerRegistered && focusedObserverRegistered
@@ -249,6 +251,7 @@ final class AppAXContext {
         }
         if let focusedWindowObserverCallbackKey {
             appAXCallbackGenerationRegistry.unregister(observerKey: focusedWindowObserverCallbackKey)
+            appAXTitleEventThrottle.removeAll(observerKey: focusedWindowObserverCallbackKey)
         }
 
         AppAXContextRegistry.remove(self)
