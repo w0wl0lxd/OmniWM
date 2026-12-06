@@ -27,7 +27,9 @@ final class ClipboardPollingTests: XCTestCase {
         XCTAssertEqual(fires.value, 2)
     }
 
-    func testPollUsesHalfSecondIntervalAndReadsNothingWhileTheChangeCountIsUnchanged() throws {
+    func testPollUsesHalfSecondIntervalAndReadsNothingWhileTheChangeCountIsUnchanged() async throws {
+        let captured = expectation(description: "capture after a change")
+        captured.assertForOverFulfill = false
         let timer = RecordingClipboardTimer()
         let intervals = Mutex<[TimeInterval]>([])
         let captures = Mutex(0)
@@ -36,6 +38,7 @@ final class ClipboardPollingTests: XCTestCase {
         environment.pasteboardChangeCount = { changeCount.value }
         environment.capturePasteboard = { _ in
             captures.withLock { $0 += 1 }
+            captured.fulfill()
             return nil
         }
         environment.makeTimer = { interval, action in
@@ -63,6 +66,14 @@ final class ClipboardPollingTests: XCTestCase {
 
         XCTAssertEqual(intervals.withLock { $0 }, [0.5])
         XCTAssertEqual(captures.withLock { $0 }, 0)
+
+        // Positive control: one change gives exactly one capture, however many fires follow.
+        changeCount.value = 1
+        for _ in 0 ..< 5 {
+            timer.action?()
+        }
+        await fulfillment(of: [captured], timeout: 5)
+        XCTAssertEqual(captures.withLock { $0 }, 1)
         service.stop()
     }
 }

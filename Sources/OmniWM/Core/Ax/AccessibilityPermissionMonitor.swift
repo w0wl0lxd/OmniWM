@@ -12,7 +12,7 @@ final class AccessibilityPermissionMonitor {
     // Poll fast only while the permission is missing, so that a grant shows up within a second.
     // A granted permission is re-read slowly, on app activation, and on the system notification.
     nonisolated static let deniedPollInterval: Duration = .seconds(1)
-    nonisolated static let grantedPollInterval: Duration = .seconds(10)
+    nonisolated static let grantedPollInterval: Duration = .seconds(5)
 
     private var task: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?

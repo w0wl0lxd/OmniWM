@@ -92,6 +92,8 @@ final class RuntimeStateStore {
     private var pendingSave: PendingSave?
     private var saveRevision: UInt64 = 0
     private var lastWrittenState: RuntimeState?
+    // True while a deferred write runs on the save queue, so lastWrittenState is not final yet.
+    private var writeInFlight = false
     private var lastWrittenRevision: UInt64 = 0
     private var saveTask: Task<Void, Never>?
 
@@ -136,11 +138,13 @@ final class RuntimeStateStore {
                 }
                 let write = writeState
                 let url = fileURL
+                writeInFlight = true
                 let result: Result<Void, Error> = await withCheckedContinuation { continuation in
                     saveQueue.async {
                         continuation.resume(returning: Result { try write(pendingSave.state, url) })
                     }
                 }
+                writeInFlight = false
                 if !completeSave(pendingSave, result: result), self.pendingSave?.revision == pendingSave.revision {
                     return
                 }
@@ -150,7 +154,7 @@ final class RuntimeStateStore {
 
     func flushNow() {
         guard let pendingSave else { return }
-        if pendingSave.state == lastWrittenState {
+        if !writeInFlight, pendingSave.state == lastWrittenState {
             discardUnchanged(pendingSave)
             return
         }

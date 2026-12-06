@@ -21,11 +21,14 @@ struct DiagnosticsHealthSection: View {
             }
             if let runtimeStateWrites {
                 // Verbatim: a developer metric that needs no translation.
-                LabeledContent {
-                    Text(verbatim: Self.writeSummary(for: runtimeStateWrites))
-                        .monospacedDigit()
-                } label: {
-                    Text(verbatim: "Runtime state writes")
+                // The counter is not Observable, so a timeline re-reads it every second.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    LabeledContent {
+                        Text(verbatim: Self.writeSummary(for: runtimeStateWrites, now: .now))
+                            .monospacedDigit()
+                    } label: {
+                        Text(verbatim: "Runtime state writes")
+                    }
                 }
             }
         }

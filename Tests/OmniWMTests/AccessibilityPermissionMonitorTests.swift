@@ -61,7 +61,7 @@ final class AccessibilityPermissionMonitorTests: XCTestCase {
         XCTAssertTrue(monitor.isGranted)
 
         let requests = await clock.requests
-        XCTAssertEqual(requests, [.seconds(10), .seconds(1), .seconds(10)])
+        XCTAssertEqual(requests, [.seconds(5), .seconds(1), .seconds(5)])
         await clock.releaseAll()
     }
 
@@ -84,7 +84,7 @@ final class AccessibilityPermissionMonitorTests: XCTestCase {
 
         XCTAssertTrue(monitor.isGranted)
         let requests = await clock.requests
-        XCTAssertEqual(requests, [.seconds(1), .seconds(1), .seconds(10)])
+        XCTAssertEqual(requests, [.seconds(1), .seconds(1), .seconds(5)])
         await clock.releaseAll()
     }
 
