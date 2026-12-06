@@ -121278,6 +121278,15 @@
         }
       }
     },
+    "Fill Width" : {
+
+    },
+    "Fill Width Override" : {
+
+    },
+    "Automatic fills up to the notch, or half the menu bar without one" : {
+
+    },
     "Show OmniWM in Menu Bar" : {
 
     },
