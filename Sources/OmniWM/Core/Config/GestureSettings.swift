@@ -22,7 +22,7 @@ final class GestureSettings {
     nonisolated static let dragEdgeScrollDelayRange = 0 ... 2_000
     nonisolated static let dragEdgeZoneWidthRange = 8.0 ... 400.0
 
-    private nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
+    nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
 
     private nonisolated static func clamped(_ value: Int, to range: ClosedRange<Int>) -> Int {
         min(max(value, range.lowerBound), range.upperBound)

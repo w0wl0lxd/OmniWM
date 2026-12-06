@@ -19,6 +19,7 @@ The current schema is strict — a missing required key in a version 5 file inva
 - **Colors** are tables with `red`, `green`, `blue`, `alpha` floats in `0.0`–`1.0`.
 - **`singleWindowFit`** values are strings: `"fill"`, a custom size `"WIDTHxHEIGHT"` (e.g. `"1920x1080"`), or — Niri only — `"container_primary_span"`. `"fill"` is the Settings window's "Full Screen" fit: the lone window takes the fullscreen layout frame, so it follows `fullscreenUsesOuterGaps` rather than the regular tiling gaps.
 - Values listed as enums accept exactly the raw strings shown.
+- A numeric key that this reference marks as clamped is not an error: OmniWM applies the nearest allowed value and Diagnostics lists the key with both values. Diagnostics also suggest the nearest known key for an unrecognized key. See [Live reload and recovery](/config/configuration/#live-reload-and-recovery).
 
 ## File schema
 

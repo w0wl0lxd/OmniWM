@@ -11,9 +11,16 @@ final class NiriSettings {
     private nonisolated static let defaults = SettingsExport.Niri.defaults()
     @ObservationIgnored var onChange: (() -> Void)?
 
+    nonisolated static let resizeStepPercentRange = 1 ... 100
+    nonisolated static let overscrollVisibleStripPercentRange = 1 ... 100
+    nonisolated static let edgePeekPercentRange = 0.0 ... 10.0
+
     var resizeStepPercent = NiriSettings.defaults.resizeStepPercent ?? BuiltInSettingsDefaults.niriResizeStepPercent {
         didSet {
-            let validated = min(100, max(1, resizeStepPercent))
+            let validated = min(
+                Self.resizeStepPercentRange.upperBound,
+                max(Self.resizeStepPercentRange.lowerBound, resizeStepPercent)
+            )
             if validated != resizeStepPercent {
                 resizeStepPercent = validated
                 return
@@ -135,7 +142,10 @@ final class NiriSettings {
     }
 
     nonisolated static func validatedOverscrollVisibleStripPercent(_ percent: Int) -> Int {
-        min(100, max(1, percent))
+        min(
+            overscrollVisibleStripPercentRange.upperBound,
+            max(overscrollVisibleStripPercentRange.lowerBound, percent)
+        )
     }
 
     var edgePeekPercent = NiriSettings.defaults.edgePeekPercent ?? BuiltInSettingsDefaults.niriEdgePeekPercent {
@@ -150,7 +160,7 @@ final class NiriSettings {
     }
 
     nonisolated static func validatedEdgePeekPercent(_ percent: Double) -> Double {
-        min(10, max(0, percent))
+        min(edgePeekPercentRange.upperBound, max(edgePeekPercentRange.lowerBound, percent))
     }
 
     var monitorOverrides: [MonitorNiriSettings] = [] {

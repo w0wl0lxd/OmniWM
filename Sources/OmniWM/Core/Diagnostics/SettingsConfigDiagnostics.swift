@@ -10,21 +10,18 @@ enum SettingsConfigDiagnostics {
         let describesRecovery: Bool
     }
 
+    // `monitors` are the connected displays. They decide whether a gesture conflict exists only on
+    // this display set. With no monitors, only the file-wide checks run.
     static func issues(
         directoryURL: URL = SettingsFilePersistence.defaultDirectoryURL,
-        notice: SettingsConfigNotice? = nil
+        notice: SettingsConfigNotice? = nil,
+        monitors: [Monitor] = []
     ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
 
         let settingsURL = directoryURL.appendingPathComponent(SettingsFilePersistence.fileName, isDirectory: false)
         if let data = try? Data(contentsOf: settingsURL) {
-            let unknown = SettingsTOMLCodec.unknownKeyPaths(in: data)
-            if !unknown.isEmpty {
-                issues.append(DiagnosticsIssue(
-                    kind: .unknownConfigKeys(keyPaths: unknown),
-                    configFileURL: settingsURL
-                ))
-            }
+            issues.append(contentsOf: fileIssues(in: data, settingsURL: settingsURL, monitors: monitors))
         }
 
         let noticeIssue = notice.flatMap(issue(for:))
@@ -41,6 +38,46 @@ enum SettingsConfigDiagnostics {
         }
 
         return issues
+    }
+
+    // Issues that the file text alone causes. A file that does not decode has none: the
+    // notice reports why it was rejected.
+    private static func fileIssues(in data: Data, settingsURL: URL, monitors: [Monitor]) -> [DiagnosticsIssue] {
+        var issues: [DiagnosticsIssue] = []
+        let unknown = SettingsTOMLCodec.unknownKeys(in: data)
+        if !unknown.isEmpty {
+            let suggestions = Dictionary(
+                unknown.compactMap { key in key.suggestion.map { (key.path, $0) } },
+                uniquingKeysWith: { first, _ in first }
+            )
+            issues.append(DiagnosticsIssue(
+                kind: .unknownConfigKeys(keyPaths: unknown.map(\.path), suggestions: suggestions),
+                configFileURL: settingsURL
+            ))
+        }
+
+        let clamped = SettingsClampReport.entries(in: data)
+        if !clamped.isEmpty {
+            issues.append(DiagnosticsIssue(kind: .clampedConfigValues(entries: clamped), configFileURL: settingsURL))
+        }
+
+        if let conflict = displayDependentConflict(in: data, monitors: monitors) {
+            issues.append(DiagnosticsIssue(
+                kind: .gestureConflictOnDisplays(reason: conflict.errorDescription ?? "Trackpad gestures conflict."),
+                configFileURL: settingsURL
+            ))
+        }
+        return issues
+    }
+
+    // A conflict that only the connected displays create. A file with a conflict on any display
+    // set is rejected at load, so the notice reports that one instead.
+    private static func displayDependentConflict(in data: Data, monitors: [Monitor]) -> TrackpadGestureConflict? {
+        guard !monitors.isEmpty,
+              let export = try? SettingsTOMLCodec.decodeForLoad(data).export,
+              (try? GestureSettingsValidation.validate(export)) != nil
+        else { return nil }
+        return GestureSettingsValidation.displayDependentConflict(export, monitorProvider: { monitors })
     }
 
     private static func issue(for notice: SettingsConfigNotice) -> NoticeIssue? {

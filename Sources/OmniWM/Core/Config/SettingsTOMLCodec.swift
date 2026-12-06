@@ -184,12 +184,17 @@ enum SettingsTOMLCodec {
     }
 
     static func unknownKeyPaths(in data: Data) -> [String] {
+        unknownKeys(in: data, suggesting: false).map(\.path)
+    }
+
+    static func unknownKeys(in data: Data, suggesting: Bool = true) -> [UnknownTOMLKey] {
         guard !data.isEmpty else { return [] }
         do {
             let decoder = TOMLDecoder()
             let raw = try decoder.decode([String: TOMLNode].self, from: data)
             let known = try decoder.decode([String: TOMLNode].self, from: encodeCanonical(decode(data)))
-            return TOMLNode.unknownKeyPaths(raw: raw, known: known, prefix: "").sorted()
+            return TOMLNode.unknownKeys(raw: raw, known: known, prefix: "", suggesting: suggesting)
+                .sorted { $0.path < $1.path }
         } catch {
             return []
         }
