@@ -306,15 +306,11 @@ extension AXEventHandler {
     }
 
     private func resolveFocusedWindowValue(pid: pid_t) -> CFTypeRef? {
-        let appElement = AXUIElementCreateApplication(pid)
-        var focusedWindow: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(
-            appElement,
+        BoundedAXRead.copyAttribute(
             kAXFocusedWindowAttribute as CFString,
-            &focusedWindow
+            of: AXUIElementCreateApplication(pid),
+            pid: pid
         )
-        guard result == .success else { return nil }
-        return focusedWindow
     }
 
     private func resolveFocusedAXWindowRef(pid: pid_t) -> AXWindowRef? {

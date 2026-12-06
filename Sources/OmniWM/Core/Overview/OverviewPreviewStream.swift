@@ -160,6 +160,19 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
         gate.register(self) { [weak self] in self?.stop() }
     }
 
+    // SCStreamError -3808 (attemptToStopStreamState) means the stream was not running, and
+    // -3817 (userStopped) means it already ended. Both are a normal end, not a failure.
+    nonisolated static func isStopFailure(_ error: (any Error)?) -> Bool {
+        guard let error else { return false }
+        switch (error as? SCStreamError)?.code {
+        case .attemptToStopStreamState,
+             .userStopped:
+            return false
+        default:
+            return true
+        }
+    }
+
     func stop() {
         switch state {
         case .idle:
@@ -171,7 +184,9 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
             gate.unregister(self)
             gate.beginCall()
             stream.stopCapture { [self] error in
-                if error != nil { FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException") }
+                if Self.isStopFailure(error) {
+                    FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
+                }
                 Task { @MainActor in self.gate.endCall() }
             }
         case .stopped:
