@@ -104,8 +104,8 @@ final class FocusedAppStatusItemTests: XCTestCase {
             statusBar.cleanup()
             defaults.removePersistentDomain(forName: suite)
         }
-        var focused: String? = "Safari"
-        statusBar.focusedAppNameProvider = { focused }
+        let focused = FocusedNameBox("Safari")
+        statusBar.focusedAppNameProvider = { focused.name }
         statusBar.setup()
         XCTAssertFalse(controller.settings.statusBar.focusedAppItem)
         XCTAssertNil(statusBar.focusedAppItem)
@@ -119,7 +119,7 @@ final class FocusedAppStatusItemTests: XCTestCase {
         XCTAssertNotNil(statusBar.statusButton)
         XCTAssertTrue(controller.statusBarRefreshIsEnabled)
 
-        focused = "Ghostty"
+        focused.name = "Ghostty"
         statusBar.refreshWorkspaces()
         XCTAssertEqual(item.title, "Ghostty")
 
@@ -128,5 +128,14 @@ final class FocusedAppStatusItemTests: XCTestCase {
         XCTAssertNil(statusBar.focusedAppItem)
         XCTAssertNil(item.statusItem)
         XCTAssertNotNil(statusBar.statusButton)
+    }
+}
+
+@MainActor
+private final class FocusedNameBox {
+    var name: String?
+
+    init(_ name: String?) {
+        self.name = name
     }
 }
