@@ -143,8 +143,8 @@ final class SurfaceReconcilePassCounterTests: XCTestCase {
         reconciler.reconcileNow()
 
         let world = WorldView(controller: fixture.controller)
-        XCTAssertEqual(reconciler.appliedScene.bars, world.barSurfaces())
-        XCTAssertEqual(reconciler.appliedScene.islands, world.islandSurfaces())
+        XCTAssertEqual(reconciler.appliedScene.bars, world.hasStartedServices ? world.barSurfaces() : [])
+        XCTAssertEqual(reconciler.appliedScene.islands, world.hasStartedServices ? world.islandSurfaces() : [])
     }
 
     func testTitleEventKeepsFullSceneWhenRulesReadTheTitle() throws {
