@@ -32,6 +32,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
         try Data("profiles.default.leading = []\nprofiles.default.center = []\nprofiles.default.trailing = []\n".utf8)
             .write(to: shell.appendingPathComponent("shell.toml"))
         controller = WMController(settings: settings)
+        controller.motionPolicy.animationsEnabled = false
     }
 
     override func tearDown() async throws {
