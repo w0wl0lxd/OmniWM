@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Available Modes" : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },

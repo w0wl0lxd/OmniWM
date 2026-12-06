@@ -476,6 +476,7 @@ terminal = "background"
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `unifiedSearch` | boolean | `false` | Open Command Palette shows unified search instead of the last-used mode. Each mode's own Command Palette shortcut still opens just that mode. |
+| `disabledModes` | string array | `[]` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `["windows", "applications", "commands", "files"]` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
 
 What unified search learns from your picks is stored in the state directory, not in the config file.
