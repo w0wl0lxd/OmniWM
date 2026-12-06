@@ -69,17 +69,75 @@ local function meter(ctx, graph: boolean, key: string, symbol: string, value: nu
         history = if graph then history(ctx, key) else nil }
 end
 
-function stats.state(ctx)
-    local variant = (ctx.data.settings or {}).variant or "meters"
-    local graph = variant == "graph"
-    return { variant = variant, meters = {
-        meter(ctx, graph, "cpu", "cpu", ctx.data.cpu),
-        meter(ctx, graph, "memory", "memorychip", ctx.data.memory),
-    } }
-end
-
 local function rate(ctx, bytes: number): string
     return ctx.format.bytes(bytes, "file") .. "/s"
+end
+
+local function shown(settings, key: string, default: boolean): boolean
+    local value = settings[key]
+    if value == nil then
+        return default
+    end
+    return value == true
+end
+
+-- A reading is a value that is not a percentage, so the style hooks do not receive it in state.meters.
+local function reading(key: string, symbol: string, text: string, short: string?, reserve: string, hot: boolean)
+    return { key = key, symbol = symbol, value = 0, available = true, hot = hot, reading = true, text = text,
+        short = short, reserve = reserve }
+end
+
+local function temperature(key: string, symbol: string, value: number?)
+    if not value then
+        return nil
+    end
+    local degrees = math.round(value)
+    return reading(key, symbol, string.format("%d°", degrees), tostring(degrees), "100°", value >= 90)
+end
+
+-- meters holds the percentage meters for style hooks. items holds every meter in bar order.
+function stats.state(ctx)
+    local settings = ctx.data.settings or {}
+    local variant = settings.variant or "meters"
+    local graph = variant == "graph"
+    local meters = {}
+    local items = {}
+    local function add(entry, percentage: boolean)
+        items[#items + 1] = entry
+        if percentage then
+            meters[#meters + 1] = entry
+        end
+    end
+    if shown(settings, "showCpu", true) then
+        add(meter(ctx, graph, "cpu", "cpu", ctx.data.cpu), true)
+    end
+    if shown(settings, "showMemory", true) then
+        add(meter(ctx, graph, "memory", "memorychip", ctx.data.memory), true)
+    end
+    if shown(settings, "showDisk", false) and ctx.data.disk then
+        add(meter(ctx, false, "disk", "internaldrive", ctx.data.disk), true)
+    end
+    local thermal = if shown(settings, "showCpuTemp", false) or shown(settings, "showGpuTemp", false)
+        then ctx.data.thermal else nil
+    if thermal and shown(settings, "showCpuTemp", false) then
+        local entry = temperature("cpuTemp", "thermometer.medium", thermal.cpu)
+        if entry then
+            add(entry, false)
+        end
+    end
+    if thermal and shown(settings, "showGpuTemp", false) then
+        local entry = temperature("gpuTemp", "thermometer.high", thermal.gpu)
+        if entry then
+            add(entry, false)
+        end
+    end
+    local network = if shown(settings, "showNetwork", false) then ctx.data.network else nil
+    if network then
+        add(reading("network", "arrow.up.arrow.down",
+            "↓" .. rate(ctx, network.down) .. " ↑" .. rate(ctx, network.up), nil, "↓000.0 MB/s ↑000.0 MB/s", false),
+            false)
+    end
+    return { variant = variant, compact = shown(settings, "compact", false), meters = meters, items = items }
 end
 
 function stats.model(ctx)

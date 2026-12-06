@@ -14,3 +14,9 @@ default = 260
 min = 40
 max = 1000
 step = 10
+
+[options.scrolling]
+type = "choice"
+title = "Scroll long titles"
+default = "always"
+choices = ["always", "hover", "never"]

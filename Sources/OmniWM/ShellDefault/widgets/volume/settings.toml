@@ -8,3 +8,15 @@ default = 6.25
 min = 0.25
 max = 25
 step = 0.25
+
+[options.middleClick]
+type = "string"
+title = "Middle-click command, or mute (empty does nothing)"
+default = ""
+maxLength = 128
+
+[options.rightClick]
+type = "string"
+title = "Right-click command, mute or settings (empty does nothing)"
+default = ""
+maxLength = 128
