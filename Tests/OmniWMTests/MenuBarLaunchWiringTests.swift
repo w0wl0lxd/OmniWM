@@ -12,7 +12,6 @@ final class MenuBarLaunchWiringTests: XCTestCase {
         .appendingPathComponent("OmniWMMenuBarLaunchTests-\(UUID().uuidString)", isDirectory: true)
 
     override func tearDownWithError() throws {
-        retainedController = nil
         try? FileManager.default.removeItem(at: root)
     }
 
