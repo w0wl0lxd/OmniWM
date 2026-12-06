@@ -25,7 +25,9 @@ final class WindowActionHandler {
         }
         guard let controller else { fatal("WindowActionHandler requires controller") }
         let oc = OverviewController(wmController: controller, motionPolicy: controller.motionPolicy)
-        oc.onVisibilityChanged = { [weak self] in self?.controller?.niriEdgePictures.reconcileLiveStreams() }
+        oc.onVisibilityChanged = { [weak self] in
+            self?.overviewVisibilityDidChange()
+        }
         oc.onPrepareActivation = { [weak self] handle, workspaceId in
             self?.prepareOverviewSelection(handle: handle, workspaceId: workspaceId)
         }
@@ -171,6 +173,11 @@ final class WindowActionHandler {
             affectedWorkspaceIds: affectedWorkspaceIds,
             selectedHandle: selectedHandle
         )
+    }
+
+    func overviewVisibilityDidChange() {
+        controller?.niriEdgePictures.reconcileLiveStreams()
+        controller?.ipcApplicationBridge?.enqueueEvent(.overview)
     }
 
     func isOverviewOpen() -> Bool {

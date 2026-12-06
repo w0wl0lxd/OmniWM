@@ -227,9 +227,7 @@ extension WorkspaceBarManager {
         host.onWidgetsChange = { [weak self] in
             NotificationCenter.default.post(name: .shellWidgetsDidChange, object: nil)
             guard let bridge = self?.controller?.ipcApplicationBridge else { return }
-            Task {
-                await bridge.publishEvent(.shellWidgets)
-            }
+            bridge.enqueueEvent(.shellWidgets)
         }
         host.onWidgetMenu = { [weak self] request in
             self?.showWidgetMenu(request)

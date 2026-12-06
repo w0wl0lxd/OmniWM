@@ -51,9 +51,7 @@ extension WMController {
 
     func publishDisplayChanged() {
         guard let ipcApplicationBridge else { return }
-        Task {
-            await ipcApplicationBridge.publishEvent(.displayChanged)
-        }
+        ipcApplicationBridge.enqueueEvent(.displayChanged)
     }
 
     func updateWorkspaceConfig() {

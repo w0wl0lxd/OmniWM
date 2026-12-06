@@ -52,6 +52,17 @@ final class IPCQueryRouter {
             ?? IPCShellWidgetsQueryResult(profile: ShellDefaults.profile, widgets: [])
     }
 
+    func environmentResult(_ topic: IPCEnvironmentTopic) -> IPCEnvironmentResult {
+        switch topic {
+        case .overview:
+            IPCEnvironmentResult(overviewOpen: controller.isOverviewOpen())
+        case .session:
+            IPCEnvironmentResult(screenLocked: controller.isLockScreenActive)
+        case .appearance:
+            IPCEnvironmentResult(dark: ShellAppearance.of(NSApplication.shared.effectiveAppearance).dark)
+        }
+    }
+
     func workspaceBarResult() -> IPCWorkspaceBarQueryResult {
         let monitors = controller.workspaceManager.monitors.map { monitor in
             let resolved = controller.settings.workspaceBar.resolved(for: monitor)

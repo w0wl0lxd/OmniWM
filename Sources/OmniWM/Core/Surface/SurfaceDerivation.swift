@@ -21,7 +21,8 @@ enum SurfaceDerivation {
             bars: world.barSurfaces(),
             islands: world.islandSurfaces(),
             parkingEdgeMasks: world.parkingEdgeMasks(),
-            niriColumns: world.niriColumnSummaries()
+            niriColumns: world.niriColumnSummaries(),
+            windowFlags: world.windowFlagSummaries()
         )
     }
 

@@ -521,7 +521,10 @@ final class SettingsMigrationTests: XCTestCase {
             expectedVersionTwoHotkeyIDs.union(expectedVersionFourHotkeyIDs)
         )
         XCTAssertEqual(migration.defaultedPaths, ["routing.arrangements"])
-        XCTAssertEqual(migration.mappedHotkeys, expectedVersionFiveMappings)
+        XCTAssertEqual(
+            migration.mappedHotkeys.sorted { $0.previousID < $1.previousID },
+            expectedVersionFiveMappings.sorted { $0.previousID < $1.previousID }
+        )
         XCTAssertTrue(migration.retiredHotkeys.isEmpty)
         XCTAssertEqual(
             result.export,

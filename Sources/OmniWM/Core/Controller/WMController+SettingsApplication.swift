@@ -130,11 +130,16 @@ extension WMController {
             options: [.new]
         ) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.refreshBorderAppearance()
-                self?.workspaceBarManager.refreshShellAppearance()
-                self?.statusBarController?.refreshMenuBarAppearanceWithoutItem()
+                self?.effectiveAppearanceDidChange()
             }
         }
+    }
+
+    func effectiveAppearanceDidChange() {
+        refreshBorderAppearance()
+        workspaceBarManager.refreshShellAppearance()
+        statusBarController?.refreshMenuBarAppearanceWithoutItem()
+        ipcApplicationBridge?.enqueueEvent(.appearance)
     }
 
     func refreshBorderAppearance() {

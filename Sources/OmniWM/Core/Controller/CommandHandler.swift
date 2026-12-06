@@ -321,9 +321,7 @@ final class CommandHandler {
         controller.refreshStatusBar()
         controller.layoutRefreshController.requestRelayout(reason: .workspaceLayoutToggled)
         if let ipcApplicationBridge = controller.ipcApplicationBridge {
-            Task {
-                await ipcApplicationBridge.publishEvent(.layoutChanged)
-            }
+            ipcApplicationBridge.enqueueEvent(.layoutChanged)
         }
         return true
     }

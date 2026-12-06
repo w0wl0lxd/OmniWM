@@ -51,6 +51,14 @@ final class CLIRendererOutputTests: XCTestCase {
         XCTAssertTrue(lines[2].contains("Progress bar  second"))
     }
 
+    func testEnvironmentStateRendersAsATableRow() throws {
+        let result = IPCResult(environment: IPCEnvironmentResult(screenLocked: true))
+        let output = try CLIRenderer.responseOutput(.success(id: "1", kind: .query, result: result), format: .tsv)
+        let lines = try XCTUnwrap(String(data: output.data, encoding: .utf8)).trimmingCharacters(in: .newlines)
+            .components(separatedBy: "\n")
+        XCTAssertEqual(lines, ["TOPIC\tSTATE", "session\tlocked"])
+    }
+
     func testShellWidgetsRenderAsATableAndRoundTrip() throws {
         let result = IPCResult(shellWidgets: IPCShellWidgetsQueryResult(profile: "default", widgets: [
             IPCShellWidget(

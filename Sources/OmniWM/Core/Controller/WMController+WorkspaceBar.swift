@@ -259,16 +259,33 @@ extension WMController {
         return toggleScratchpad(index, on: monitorId, focusOrigin: .pointerSelection)
     }
 
+    func windowFlagSummaries() -> [WindowToken: DesiredWindowFlags] {
+        guard hasWindowOrLayoutEventSubscribers else { return [:] }
+        var flags: [WindowToken: DesiredWindowFlags] = [:]
+        for workspace in workspaceManager.workspaces {
+            let topology = workspaceManager.layoutTopology(for: workspace.id)
+            for entry in workspaceManager.entries(in: workspace.id) {
+                flags[entry.token] = DesiredWindowFlags(
+                    workspaceId: workspace.id,
+                    mode: entry.mode,
+                    layoutReason: entry.layoutReason,
+                    isFullscreen: topology.isFullscreen(entry.token),
+                    isHidden: workspaceManager.hiddenState(for: entry.token) != nil,
+                    scratchpadIndex: workspaceManager.scratchpadIndex(for: entry.token)?.rawValue
+                )
+            }
+        }
+        return flags
+    }
+
     func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
         let channels = Self.workspaceDataChannels(from: previous, to: desired)
         if channels.contains(.workspaceBar), statusBarRefreshIsEnabled {
             refreshStatusBar()
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }
-        Task {
-            for channel in channels {
-                await ipcApplicationBridge.publishEvent(channel)
-            }
+        for channel in channels {
+            ipcApplicationBridge.enqueueEvent(channel)
         }
     }
 
@@ -279,13 +296,18 @@ extension WMController {
         if desired.bars != previous.bars {
             return [.workspaceBar, .windowsChanged, .layoutChanged]
         }
-        guard desired.niriColumns != previous.niriColumns else { return [] }
         var channels: [IPCSubscriptionChannel] = []
-        if desired.niriColumns.mapValues(\.columnIndexByToken) != previous.niriColumns.mapValues(\.columnIndexByToken) {
+        let columnsChanged = desired.niriColumns != previous.niriColumns
+        if desired.windowFlags != previous.windowFlags
+            || (columnsChanged
+                && desired.niriColumns.mapValues(\.columnIndexByToken)
+                != previous.niriColumns.mapValues(\.columnIndexByToken))
+        {
             channels.append(.windowsChanged)
         }
-        if desired.niriColumns.mapValues(\.viewport) != previous.niriColumns.mapValues(\.viewport)
-            || desired.niriColumns.mapValues(\.displayModes) != previous.niriColumns.mapValues(\.displayModes)
+        if columnsChanged,
+           desired.niriColumns.mapValues(\.viewport) != previous.niriColumns.mapValues(\.viewport)
+           || desired.niriColumns.mapValues(\.displayModes) != previous.niriColumns.mapValues(\.displayModes)
         {
             channels.append(.layoutChanged)
         }

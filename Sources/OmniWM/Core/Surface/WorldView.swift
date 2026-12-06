@@ -153,6 +153,10 @@ struct WorldView {
         return summaries
     }
 
+    func windowFlagSummaries() -> [WindowToken: DesiredWindowFlags] {
+        controller.windowFlagSummaries()
+    }
+
     func parkingEdgeMasks() -> [DesiredParkingEdgeMask] {
         var masks = SurfaceDerivation.deriveParkingEdgeMasks(monitors: monitors, spaceTopology: spaceTopology)
         guard controller.isEnabled, !controller.isOverviewOpen(),
