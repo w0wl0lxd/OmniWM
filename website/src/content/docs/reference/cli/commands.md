@@ -167,6 +167,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-window-primary-span` | `<size-change>` | niri | Set or adjust the focused window primary span |
 | `command set-window-secondary-span` | `<size-change>` | niri | Set or adjust the focused window secondary span |
 
+With **Center Focused Column** set to `always`, the next focus change recenters a column that `align-column` pinned. The pin holds only until then.
+
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
 
 ### Dwindle Operations

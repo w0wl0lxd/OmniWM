@@ -294,7 +294,6 @@ extension NiriLayoutHandler {
         }
     }
 
-    @discardableResult
     // The primary span that a sizing command asked for, before the window minimums raise it.
     static func requestedPrimarySpan(
         of column: NiriContainer,

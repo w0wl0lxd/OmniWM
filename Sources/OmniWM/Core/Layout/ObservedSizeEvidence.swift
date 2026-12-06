@@ -61,8 +61,9 @@ struct ObservedPackingHints: Equatable {
 struct ObservedSizeEvidence: Equatable {
     var minSize = CGSize(width: 1, height: 1)
     var hints = ObservedPackingHints.none
-    // The requested size of the last probe that cleared a learned minimum, per axis. Zero means no probe.
-    // A refused probe makes the window report its minimum again. The kept target stops a second probe.
+    // The largest requested size of a probe that cleared a learned minimum, per axis. Zero means no probe.
+    // A refused probe at a size also refuses every smaller size, so a request at or below the kept
+    // target does not probe again. A larger request can still probe.
     var probedTarget = CGSize.zero
 
     var isEmpty: Bool {
@@ -87,14 +88,14 @@ struct ObservedSizeEvidence: Equatable {
         let probed = orientation == .horizontal ? probedTarget.width : probedTarget.height
         guard learned > requested + FrameTolerance.frameWrite,
               learned > floor + FrameTolerance.frameWrite,
-              abs(probed - requested) > FrameTolerance.frameWrite
+              requested > probed + FrameTolerance.frameWrite
         else { return false }
         if orientation == .horizontal {
             minSize.width = 1
-            probedTarget.width = requested
+            probedTarget.width = max(probed, requested)
         } else {
             minSize.height = 1
-            probedTarget.height = requested
+            probedTarget.height = max(probed, requested)
         }
         return true
     }

@@ -51,6 +51,32 @@ final class NiriGrowClampTests: NiriInteractionTestCase {
             let spec = horizontal ? column.width : column.height
             XCTAssertEqual(spec.value, 1, accuracy: 0.001, "\(orientation)")
             XCTAssertTrue(spec.isProportion)
+            XCTAssertTrue(horizontal ? column.isFullWidth : column.isFullHeight, "\(orientation)")
+            let saved = horizontal ? column.savedWidth : column.savedHeight
+            XCTAssertEqual(try XCTUnwrap(saved).value, 0.95, accuracy: 0.001, "\(orientation)")
         }
+    }
+
+    @MainActor
+    func testRequestedSpanFollowsTheSpecBeforeMinimumsApply() throws {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let window = addWindow(engine, pid: 7_102, to: workspaceId)
+        let column = try XCTUnwrap(engine.findColumn(containing: window, in: workspaceId))
+        let context = NiriInteractionContext(
+            workspaceId: workspaceId, motion: .disabled, workingFrame: workingFrame, gaps: 10,
+            orientation: .horizontal
+        )
+        column.width = .proportion(0.25)
+        let quarter = NiriLayoutHandler.requestedPrimarySpan(of: column, context: context)
+        XCTAssertEqual(quarter, (workingFrame.width - 10) * 0.25 - 10, accuracy: 0.001)
+        column.width = .fixed(480)
+        XCTAssertEqual(NiriLayoutHandler.requestedPrimarySpan(of: column, context: context), 480)
+        column.isFullWidth = true
+        XCTAssertEqual(
+            NiriLayoutHandler.requestedPrimarySpan(of: column, context: context),
+            (workingFrame.width - 10) - 10,
+            accuracy: 0.001
+        )
     }
 }

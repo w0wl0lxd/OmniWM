@@ -38,6 +38,17 @@ final class ObservedMinimumProbeEvidenceTests: XCTestCase {
         XCTAssertTrue(evidence.beginMinimumProbe(orientation: .horizontal, requested: 500, floor: 1))
         XCTAssertEqual(evidence.probedTarget.width, 500)
     }
+
+    func testCyclingBetweenTwoTargetsProbesEachOnlyOnce() {
+        var evidence = ObservedSizeEvidence(minSize: CGSize(width: 574, height: 1))
+        var results: [Bool] = []
+        for requested in [CGFloat(427), 570, 427, 570, 427] {
+            results.append(evidence.beginMinimumProbe(orientation: .horizontal, requested: requested, floor: 1))
+            evidence.minSize.width = 574
+        }
+        XCTAssertEqual(results, [true, true, false, false, false])
+        XCTAssertEqual(evidence.probedTarget.width, 570)
+    }
 }
 
 @MainActor
