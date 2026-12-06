@@ -47,6 +47,16 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func value(_ value: borrowing IPCEnvironmentResult) throws {
+        begin(123)
+        var first = true
+        self.key("state", &first)
+        try self.value(value.state.rawValue)
+        self.key("topic", &first)
+        try self.value(value.topic.rawValue)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCResult.Payload) throws {
         switch value {
         case let .pong(payload):
@@ -94,6 +104,8 @@ extension IPCJSONWriter {
         case let .metrics(payload):
             try self.value(payload)
         case let .shellWidgets(payload):
+            try self.value(payload)
+        case let .environment(payload):
             try self.value(payload)
         }
     }

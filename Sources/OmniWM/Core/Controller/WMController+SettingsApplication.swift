@@ -115,6 +115,7 @@ extension WMController {
             Task { @MainActor [weak self] in
                 self?.refreshBorderAppearance()
                 self?.workspaceBarManager.refreshShellAppearance()
+                self?.ipcApplicationBridge?.enqueueEvent(.appearance)
             }
         }
     }

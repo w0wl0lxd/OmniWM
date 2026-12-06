@@ -15,6 +15,8 @@ Initial snapshots are sent before updates from newly subscribed channels, but th
 
 Subscription channels are coalesced state streams, not a lossless event log. Slow consumers may only observe the newest buffered update for a channel.
 
+The bridge publishes channels in the order that the controller queued them, and it does not repeat a payload that equals the last one sent to the current subscribers of that channel. A channel that gains its first subscriber starts with no remembered payload, so a subscriber that passes `--no-send-initial` still receives the first change.
+
 Workspace-bar and IPC projection work is only produced when the UI or IPC currently has active consumers;
 core window relayout is not consumer-gated.
 
@@ -30,6 +32,11 @@ core window relayout is not consumer-gated.
 | `display-changed` | displays | Full display snapshot after any adopted display add, remove, or reconfigure, after a gap-setting change, or when the interaction monitor changes; identical consecutive snapshots are not repeated |
 | `layout-changed` | workspaces | Workspace layout updates, including Niri column viewport changes |
 | `shell-widgets` | shell-widgets | Luau shell widget loads and failures, and problems in `shell.toml` and theme files |
+| `overview` | environment | `open` or `closed` when Overview opens or finishes closing |
+| `session` | environment | `locked` or `unlocked` when the screen locks or unlocks |
+| `appearance` | environment | `light` or `dark` when the system appearance changes |
+
+The `environment` payload is `{"topic": "overview|session|appearance", "state": "..."}`. Each of the three has a query of the same name that returns the current value.
 
 ## subscribe
 

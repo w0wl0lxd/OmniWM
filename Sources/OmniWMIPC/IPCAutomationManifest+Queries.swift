@@ -162,6 +162,18 @@ extension IPCAutomationManifest {
         IPCQueryDescriptor(
             name: .shellWidgets,
             summary: "Return the Luau shell's widgets with their state, placement and any error."
+        ),
+        IPCQueryDescriptor(
+            name: .overview,
+            summary: "Return whether Overview is open or closed."
+        ),
+        IPCQueryDescriptor(
+            name: .session,
+            summary: "Return whether the screen is locked or unlocked."
+        ),
+        IPCQueryDescriptor(
+            name: .appearance,
+            summary: "Return whether the system appearance is light or dark."
         )
     ]
 

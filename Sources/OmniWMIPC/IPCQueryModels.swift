@@ -21,6 +21,9 @@ public enum IPCQueryName: String, Codable, CaseIterable, Equatable, Sendable {
     case capabilities
     case metrics
     case shellWidgets = "shell-widgets"
+    case overview
+    case session
+    case appearance
 }
 
 public struct IPCQuerySelectors: Codable, Equatable, Sendable {

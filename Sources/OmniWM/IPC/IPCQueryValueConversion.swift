@@ -176,6 +176,10 @@ extension IPCResult {
             self.init(capabilities: queryRouter.capabilitiesResult())
         case .shellWidgets:
             self.init(shellWidgets: queryRouter.shellWidgetsResult())
+        case .overview,
+             .session,
+             .appearance:
+            self.init(environment: queryRouter.environmentResult(query.name.environmentTopic ?? .overview))
         }
     }
 
@@ -198,6 +202,10 @@ extension IPCResult {
             self.init(workspaces: queryRouter.workspacesResult(IPCQueryRequest(name: .workspaces)))
         case .shellWidgets:
             self.init(shellWidgets: queryRouter.shellWidgetsResult())
+        case .overview,
+             .session,
+             .appearance:
+            self.init(environment: queryRouter.environmentResult(channel.environmentTopic ?? .overview))
         }
     }
 }

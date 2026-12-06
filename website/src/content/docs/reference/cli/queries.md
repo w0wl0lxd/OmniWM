@@ -107,6 +107,9 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `commands` | — | — | Automation action registry for `command`, `workspace`, `window`, `window mark`, `window gather`, and `shell` surfaces |
 | `subscriptions` | — | — | Subscription registry |
 | `capabilities` | — | — | Full protocol capabilities, including `windowMarkActions`, `windowGatherActions`, and `shellActions` |
+| `overview` | — | — | `{topic, state}` with `state` `open` or `closed` |
+| `session` | — | — | `{topic, state}` with `state` `locked` or `unlocked` |
+| `appearance` | — | — | `{topic, state}` with `state` `light` or `dark` |
 | `shell-widgets` | — | — | Luau shell widgets with their `state` (`loading`, `loaded`, `failed` or `fallback`), `placements`, `source` file and any `error`, plus `problems` found in `shell.toml` and theme files |
 
 `unmanaged-windows` lists windows that OmniWM does not track and never returns titles. It reads the window-server list that OmniWM's full rescan uses: only top-level windows (windows with a parent window are not listed) at the normal, floating or modal-panel levels, ordered in and carrying the document tag or the floating-and-modal tags. OmniWM's own windows are left out, and so is any window OmniWM tracks, whichever app owns it. Windows on a native Space that is not active may be missing. `frame` uses the same bottom-left coordinates as `query windows`.

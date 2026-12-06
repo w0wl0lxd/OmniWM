@@ -27,6 +27,7 @@ public enum IPCResultKind: String, Codable, Equatable, Sendable {
     case windowGather = "window-gather"
     case metrics
     case shellWidgets = "shell-widgets"
+    case environment
 }
 
 public struct IPCPingResult: Codable, Equatable, Sendable {
@@ -84,6 +85,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case windowGather(IPCWindowGatherResult)
         case metrics(IPCMetricsQueryResult)
         case shellWidgets(IPCShellWidgetsQueryResult)
+        case environment(IPCEnvironmentResult)
     }
 
     public let kind: IPCResultKind
@@ -186,6 +188,10 @@ public struct IPCResult: Codable, Equatable, Sendable {
         self.init(kind: .metrics, payload: .metrics(metrics))
     }
 
+    public init(environment: IPCEnvironmentResult) {
+        self.init(kind: .environment, payload: .environment(environment))
+    }
+
     private enum CodingKeys: String, CodingKey {
         case kind
         case payload
@@ -242,6 +248,8 @@ public struct IPCResult: Codable, Equatable, Sendable {
             payload = .windowGather(try container.decode(IPCWindowGatherResult.self, forKey: .payload))
         case .metrics:
             payload = .metrics(try container.decode(IPCMetricsQueryResult.self, forKey: .payload))
+        case .environment:
+            payload = .environment(try container.decode(IPCEnvironmentResult.self, forKey: .payload))
         }
     }
 
@@ -295,6 +303,8 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case let .windowGather(payload):
             try container.encode(payload, forKey: .payload)
         case let .metrics(payload):
+            try container.encode(payload, forKey: .payload)
+        case let .environment(payload):
             try container.encode(payload, forKey: .payload)
         }
     }

@@ -222,6 +222,12 @@ enum CLIRenderer {
             return formattedWindowGather(payload, format: format)
         case let .shellWidgets(payload):
             return formattedShellWidgets(payload, format: format)
+        case let .environment(payload):
+            return CLITableRenderer.formatRows(
+                headers: ["TOPIC", "STATE"],
+                rows: [[payload.topic.rawValue, payload.state.rawValue]],
+                format: format
+            )
         }
     }
 

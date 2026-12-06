@@ -40,6 +40,21 @@ extension IPCAutomationManifest {
             channel: .shellWidgets,
             summary: "Luau shell widget load and failure updates.",
             resultKind: .shellWidgets
+        ),
+        .init(
+            channel: .overview,
+            summary: "Overview open and closed transitions.",
+            resultKind: .environment
+        ),
+        .init(
+            channel: .session,
+            summary: "Screen lock and unlock transitions.",
+            resultKind: .environment
+        ),
+        .init(
+            channel: .appearance,
+            summary: "System appearance changes between light and dark.",
+            resultKind: .environment
         )
     ]
 
