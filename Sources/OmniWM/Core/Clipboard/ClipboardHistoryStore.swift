@@ -199,7 +199,11 @@ actor ClipboardHistoryStore {
 
     private func scheduleSave(delay: Duration = ClipboardHistoryStore.saveDelay) {
         hasPendingChanges = true
-        if delay > Self.saveDelay, let saveTask, !saveTask.isCancelled, pendingSaveDelay <= delay {
+        // Each cancel of `saveTask` here also clears or replaces it, so a stored task is never
+        // cancelled. Do not read `saveTask.isCancelled`: with Swift 6.5 and the macOS 27 SDK, that
+        // getter links swift_task_isCancelledWithFlags strongly. macOS 26 lacks it, so dyld stops
+        // the app at launch (build w0w-20261203-3 on macOS 26.7.2).
+        if delay > Self.saveDelay, saveTask != nil, pendingSaveDelay <= delay {
             return
         }
         saveTask?.cancel()
