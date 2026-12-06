@@ -133,7 +133,8 @@ extension SettingsExport.Niri {
             keepSizesOnDisplayMove: false,
             keepSizesOnSettingsChange: false,
             keepStripEndsOnScreen: false,
-            liveEdgePictures: true
+            liveEdgePictures: true,
+            edgeFin: true
         )
     }
 }

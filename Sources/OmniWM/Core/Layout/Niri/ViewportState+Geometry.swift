@@ -12,6 +12,13 @@ struct ViewportColumnTarget {
     var columnCount = 0
 }
 
+// The working-area edge that an align command pins a column to. `start` is the left edge of a
+// horizontal strip and the top edge of a vertical one.
+enum ViewportAlignEdge: Equatable {
+    case start
+    case end
+}
+
 struct ViewportFittingAreas {
     let working: CGRect
     let parent: CGRect
@@ -156,6 +163,26 @@ extension ViewportFittingAreas {
         return newOffset - areaStart
     }
 
+    // Pins the column to one edge of its area, inside the outer gap. A column that fills the area
+    // stays where it fits. A maximized column uses no gap.
+    func alignedOffset(edge: ViewportAlignEdge, target: ViewportColumnTarget, gap: CGFloat) -> CGFloat {
+        if target.mode.isFullscreen {
+            return 0
+        }
+        let area = area(for: target.mode)
+        let areaSpan = span(of: area)
+        let areaStart = origin(of: area)
+        let pixelEpsilon: CGFloat = 1.0 / max(scale, 1.0)
+        if areaSpan <= target.span + pixelEpsilon {
+            return -areaStart
+        }
+        let padding = target.mode.isMaximized ? 0 : gap
+        return switch edge {
+        case .start: -padding - areaStart
+        case .end: -(areaSpan - padding - target.span) - areaStart
+        }
+    }
+
     func centeredOffset(
         currentViewStart: CGFloat,
         target: ViewportColumnTarget,
@@ -268,7 +295,42 @@ extension ViewportState {
         viewFrame: CGRect? = nil,
         scale: CGFloat = 2.0
     ) -> CGFloat {
-        guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return 0 }
+        guard let (areas, target) = columnAreaAndTarget(
+            containerIndex: containerIndex, containers: containers, context: context, viewFrame: viewFrame,
+            scale: scale
+        ) else { return 0 }
+
+        return areas.centeredOffset(
+            currentViewStart: target.position,
+            target: target,
+            gap: context.gaps
+        )
+    }
+
+    func computeAlignedOffset(
+        edge: ViewportAlignEdge,
+        containerIndex: Int,
+        containers: [NiriContainer],
+        context: NiriInteractionContext,
+        viewFrame: CGRect? = nil,
+        scale: CGFloat = 2.0
+    ) -> CGFloat {
+        guard let (areas, target) = columnAreaAndTarget(
+            containerIndex: containerIndex, containers: containers, context: context, viewFrame: viewFrame,
+            scale: scale
+        ) else { return 0 }
+
+        return areas.alignedOffset(edge: edge, target: target, gap: context.gaps)
+    }
+
+    private func columnAreaAndTarget(
+        containerIndex: Int,
+        containers: [NiriContainer],
+        context: NiriInteractionContext,
+        viewFrame: CGRect?,
+        scale: CGFloat
+    ) -> (ViewportFittingAreas, ViewportColumnTarget)? {
+        guard !containers.isEmpty, containerIndex >= 0, containerIndex < containers.count else { return nil }
 
         let sizeKeyPath = context.orientation.settledSpanKeyPath
         let viewportSpan: CGFloat = switch context.orientation {
@@ -295,12 +357,7 @@ extension ViewportState {
             mode: containers[containerIndex].effectiveSizingMode,
             columnCount: containers.count
         )
-
-        return areas.centeredOffset(
-            currentViewStart: target.position,
-            target: target,
-            gap: context.gaps
-        )
+        return (areas, target)
     }
 
     func computeVisibleOffset(

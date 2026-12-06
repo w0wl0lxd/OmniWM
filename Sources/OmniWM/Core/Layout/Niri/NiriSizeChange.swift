@@ -36,7 +36,9 @@ enum NiriSizeChange: Codable, Equatable, Hashable {
         case let .adjustProportion(delta):
             let proportionalSpan = axisSpan - gaps
             let currentProportion = proportionalSpan == 0 ? 1 : (currentPixels + gaps) / proportionalSpan
-            return .proportion((currentProportion + delta / 100).clamped(to: 0 ... NiriSizeChange.maxProportion))
+            // A grow step stops at the working span. A column that is already wider keeps its width.
+            let ceiling = delta > 0 ? max(1, currentProportion) : NiriSizeChange.maxProportion
+            return .proportion((currentProportion + delta / 100).clamped(to: 0 ... ceiling))
         }
     }
 

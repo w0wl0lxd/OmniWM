@@ -78,6 +78,8 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"name":"focus-column-last"}"#,
         #"{"name":"center-column"}"#,
         #"{"name":"center-visible-columns"}"#,
+        #"{"name":"align-column-left"}"#,
+        #"{"name":"align-column-right"}"#,
         #"{"arguments":{"direction":"left"},"name":"move"}"#,
         #"{"name":"move-window-down"}"#,
         #"{"name":"move-window-up"}"#,

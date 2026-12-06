@@ -94,6 +94,18 @@ extension IPCAutomationManifest {
             layoutCompatibility: .niri
         ),
         .init(
+            commandWords: ["align-column", "left"],
+            name: .focus(.alignColumnLeft),
+            summary: "Pin the focused Niri column to the left edge of the working area, or the top edge in a vertical strip.",
+            layoutCompatibility: .niri
+        ),
+        .init(
+            commandWords: ["align-column", "right"],
+            name: .focus(.alignColumnRight),
+            summary: "Pin the focused Niri column to the right edge of the working area, or the bottom edge in a vertical strip.",
+            layoutCompatibility: .niri
+        ),
+        .init(
             name: .windowMovement(.spatial),
             summary: "Move with layout-aware consume/expel or Dwindle join/extract behavior.",
             arguments: [.direction]

@@ -41,6 +41,10 @@ extension CommandHandler {
             controller.niriLayoutHandler.centerColumn()
         case .centerVisibleColumns:
             controller.niriLayoutHandler.centerVisibleColumns()
+        case .alignColumnLeft:
+            controller.niriLayoutHandler.alignColumn(.start)
+        case .alignColumnRight:
+            controller.niriLayoutHandler.alignColumn(.end)
         }
         return .executed
     }

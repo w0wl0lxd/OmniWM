@@ -41,7 +41,7 @@ extension NiriLayoutEngine {
         if state.preservesGestureOffset, let bounds = NiriViewportGeometry(
             gap: context.gaps, viewportSpan: viewportSpan, orientation: context.orientation,
             edgeOverscroll: settings.edgeOverscroll
-        ).overscrollBounds(columns: cols) {
+        ).overscrollBounds(columns: cols, using: sizeKeyPath) {
             let bounded = viewStart.clamped(to: bounds)
             guard abs(bounded - viewStart) > 0.5 else { return false }
             state.animateToOffset(bounded - activePosition, motion: context.motion)

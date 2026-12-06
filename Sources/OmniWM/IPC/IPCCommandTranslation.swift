@@ -44,6 +44,10 @@ extension HotkeyCommand {
             self = .focusNavigation(.centerColumn)
         case .centerVisibleColumns:
             self = .focusNavigation(.centerVisibleColumns)
+        case .alignColumnLeft:
+            self = .focusNavigation(.alignColumnLeft)
+        case .alignColumnRight:
+            self = .focusNavigation(.alignColumnRight)
         }
     }
 
