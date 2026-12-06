@@ -157,12 +157,15 @@ final class WorkspaceBarMenuTitleClampTests: XCTestCase {
         let reads = Reads()
         let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let watcher = FrontmostMenuTitleWatcher(read: { _ in reads.value }, displays: { [main] })
-        var changes: [CGFloat?] = []
+        final class Changes {
+            var extents: [CGFloat?] = []
+        }
+        let changes = Changes()
         let first = expectation(description: "extent published")
         let second = expectation(description: "extent cleared")
         watcher.onChange = {
-            changes.append(watcher.extent)
-            (changes.count == 1 ? first : second).fulfill()
+            changes.extents.append(watcher.extent)
+            (changes.extents.count == 1 ? first : second).fulfill()
         }
 
         watcher.refresh(pid: 1)
@@ -171,6 +174,6 @@ final class WorkspaceBarMenuTitleClampTests: XCTestCase {
         watcher.refresh(pid: 1)
         wait(for: [second], timeout: failureBound)
 
-        XCTAssertEqual(changes, [430, nil])
+        XCTAssertEqual(changes.extents, [430, nil])
     }
 }
