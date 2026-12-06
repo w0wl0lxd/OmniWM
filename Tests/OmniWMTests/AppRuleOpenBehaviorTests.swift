@@ -288,4 +288,46 @@ final class AppRuleOpenBehaviorTests: XCTestCase {
         )
         XCTAssertNotEqual(unknown.rung, .workspaceRule)
     }
+
+    func testMonitorRuleAppliesWhenTheWorkspaceRuleCannotPlaceTheWindow() throws {
+        let first = NiriGatherFixture.monitor(displayId: 74_321)
+        let second = NiriGatherFixture.monitor(displayId: 74_322, x: 1_200)
+        let fixture = try NiriGatherFixture(
+            prefix: "AppRuleMonitorFallback",
+            monitors: [first, second],
+            workspaces: [.init(name: "1", monitor: first), .init(name: "2", monitor: second)]
+        )
+        let manager = fixture.manager
+        XCTAssertTrue(manager.setActiveWorkspace(fixture.workspace("1"), on: first.id))
+        XCTAssertTrue(manager.setActiveWorkspace(fixture.workspace("2"), on: second.id))
+        let token = WindowToken(pid: 74_330, windowId: 74_331)
+        let axRef = WindowAdmissionTestSupport.axRef(for: token)
+
+        let result = fixture.controller.resolveWorkspaceForNewWindow(
+            workspaceName: "NoSuchWorkspace",
+            monitorName: second.name,
+            axRef: axRef,
+            pid: token.pid,
+            placementMode: .tiling,
+            fallbackWorkspaceId: fixture.workspace("1")
+        )
+        XCTAssertEqual(result.workspaceId, fixture.workspace("2"))
+        XCTAssertEqual(result.rung, .workspaceRule)
+    }
+
+    func testMonitorRuleMatchesPositionWords() throws {
+        let first = NiriGatherFixture.monitor(displayId: 74_341)
+        let second = NiriGatherFixture.monitor(displayId: 74_342, x: 1_200)
+        let fixture = try NiriGatherFixture(
+            prefix: "AppRuleMonitorWords",
+            monitors: [first, second],
+            workspaces: [.init(name: "1", monitor: first), .init(name: "2", monitor: second)]
+        )
+        let resolver = fixture.controller.placementResolver
+        let main = try XCTUnwrap(resolver.monitorForRule(named: "main"))
+        let secondary = try XCTUnwrap(resolver.monitorForRule(named: "Secondary"))
+        XCTAssertNotEqual(main.id, secondary.id)
+        XCTAssertNil(resolver.monitorForRule(named: "tertiary"))
+        XCTAssertNil(resolver.monitorForRule(named: "No Such Display"))
+    }
 }

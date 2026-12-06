@@ -74,8 +74,7 @@ final class PlacementResolver {
             }
         }
 
-        if rules.workspaceName == nil,
-           let monitorName = rules.monitorName,
+        if let monitorName = rules.monitorName,
            let workspaceId = workspaceForMonitorRule(named: monitorName)
         {
             return WorkspacePlacementResolution(workspaceId: workspaceId, rung: .workspaceRule)

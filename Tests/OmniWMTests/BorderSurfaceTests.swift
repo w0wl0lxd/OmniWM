@@ -463,6 +463,33 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testRuleBorderOffRemovesTheFocusBorderOfThatWindow() throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: makeApplier(recorder))
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: entry.token),
+            pid: entry.pid,
+            windowId: entry.windowId,
+            to: entry.workspaceId,
+            ruleEffects: ManagedWindowRuleEffects(hidesBorder: true)
+        )
+        XCTAssertEqual(controller.workspaceManager.entry(for: entry.token)?.ruleEffects.hidesBorder, true)
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+
+        XCTAssertNil(reconciler.appliedScene.border)
+    }
+
+    @MainActor
     func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
         let (controller, entry) = try reconcileFixture()
         let recorder = BorderOperationsRecorder()
