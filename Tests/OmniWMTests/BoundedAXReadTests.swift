@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import ApplicationServices
+import Foundation
+@testable import OmniWM
+import XCTest
+
+final class BoundedAXReadTests: XCTestCase {
+    private final class Journal: @unchecked Sendable {
+        var events: [String] = []
+        var timeouts: [Float] = []
+    }
+
+    private func environment(
+        journal: Journal,
+        setResult: AXError = .success,
+        readResult: AXError,
+        readValue: CFTypeRef? = nil
+    ) -> BoundedAXReadEnvironment {
+        BoundedAXReadEnvironment(
+            setTimeout: { _, timeout in
+                journal.events.append("set")
+                journal.timeouts.append(timeout)
+                return setResult
+            },
+            copyAttribute: { _, _ in
+                journal.events.append("read")
+                return (readResult, readValue)
+            }
+        )
+    }
+
+    func testTimeoutIsSetBeforeTheReadAndResetAfterwards() {
+        let journal = Journal()
+        let element = AXUIElementCreateApplication(91_700)
+
+        let value = BoundedAXRead.copyAttribute(
+            kAXFocusedWindowAttribute as CFString,
+            of: element,
+            timeout: 0.25,
+            environment: environment(journal: journal, readResult: .success, readValue: "focused" as CFString)
+        )
+
+        XCTAssertEqual(value as? String, "focused")
+        XCTAssertEqual(journal.events, ["set", "read", "set"])
+        XCTAssertEqual(journal.timeouts, [0.25, 0])
+    }
+
+    func testCannotCompleteReturnsNilAndStillResetsTheTimeout() {
+        let journal = Journal()
+        let element = AXUIElementCreateApplication(91_701)
+
+        let value = BoundedAXRead.copyAttribute(
+            kAXFocusedWindowAttribute as CFString,
+            of: element,
+            environment: environment(journal: journal, readResult: .cannotComplete)
+        )
+
+        XCTAssertNil(value)
+        XCTAssertEqual(journal.events, ["set", "read", "set"])
+        XCTAssertEqual(journal.timeouts, [BoundedAXRead.defaultTimeout, 0])
+    }
+
+    func testFailedTimeoutSetStillReadsAndResets() {
+        let journal = Journal()
+        let element = AXUIElementCreateApplication(91_702)
+
+        let value = BoundedAXRead.copyAttribute(
+            kAXFocusedWindowAttribute as CFString,
+            of: element,
+            environment: environment(
+                journal: journal,
+                setResult: .invalidUIElement,
+                readResult: .success,
+                readValue: "kept" as CFString
+            )
+        )
+
+        XCTAssertEqual(value as? String, "kept")
+        XCTAssertEqual(journal.events, ["set", "read", "set"])
+    }
+
+    func testTimeoutIsCountedAsAFallbackFiring() {
+        _ = BoundedAXRead.copyAttribute(
+            kAXFocusedWindowAttribute as CFString,
+            of: AXUIElementCreateApplication(91_703),
+            environment: environment(journal: Journal(), readResult: .cannotComplete)
+        )
+
+        XCTAssertTrue(FallbackFiringRecorder.shared.dump().contains("boundedReadTimeout="))
+    }
+
+    func testNonTimeoutFailureReturnsNilWithoutCountingATimeout() {
+        let journal = Journal()
+
+        let value = BoundedAXRead.copyAttribute(
+            kAXFocusedWindowAttribute as CFString,
+            of: AXUIElementCreateApplication(91_704),
+            environment: environment(journal: journal, readResult: .noValue)
+        )
+
+        XCTAssertNil(value)
+        XCTAssertEqual(journal.events, ["set", "read", "set"])
+    }
+}
