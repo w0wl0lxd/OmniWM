@@ -66,7 +66,9 @@ final class HiddenBarThawGuardTests: XCTestCase {
     func testResetIsRefusedOnlyForTheHiddenBarTableWhileThawRuns() throws {
         XCTAssertThrowsError(try HiddenBarThawGuard.checkReset(table: "hiddenBar", runningBundleIDs: { thaw }))
         try HiddenBarThawGuard.checkReset(table: "hiddenBar", runningBundleIDs: { others })
-        try HiddenBarThawGuard.checkReset(table: "workspaceBar", runningBundleIDs: { XCTFail("read"); return thaw })
+        try HiddenBarThawGuard.checkReset(table: "workspaceBar", runningBundleIDs: { XCTFail("read")
+            return thaw
+        })
     }
 
     func testBlockedStateFollowsThaw() {

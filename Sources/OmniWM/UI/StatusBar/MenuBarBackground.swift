@@ -35,7 +35,7 @@ struct MenuBarBackgroundApplier {
         let write: @MainActor (Bool) -> Void
         var report: @MainActor (String) -> Void = { Log.shell.notice($0) }
 
-        var isAvailable: Bool {
+        @MainActor var isAvailable: Bool {
             read() != nil
         }
 
