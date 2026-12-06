@@ -130,6 +130,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
         var liveEdgePictures: Bool?
+        var edgeFin: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
