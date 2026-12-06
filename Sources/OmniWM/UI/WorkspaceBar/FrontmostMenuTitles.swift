@@ -24,7 +24,7 @@ enum FrontmostMenuTitles {
               let bar, CFGetTypeID(bar) == AXUIElementGetTypeID()
         else { return nil }
         var children: CFTypeRef?
-        let menuBar = unsafeBitCast(bar, to: AXUIElement.self)
+        let menuBar = unsafeDowncast(bar, to: AXUIElement.self)
         guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &children) == .success,
               let items = children as? [AXUIElement]
         else { return nil }
