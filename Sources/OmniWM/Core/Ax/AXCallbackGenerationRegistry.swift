@@ -12,6 +12,7 @@ final class AXCallbackGenerationRegistry: Sendable {
     private struct ObserverState {
         let serviceGeneration: UInt64
         let callbackGeneration: UInt64
+        let pid: pid_t?
         let windowSubscriptions: ThreadGuardedValue<[Int: AppAXWindowSubscription]>?
         var retiredWindowElements: [WindowElement] = []
         var rejectsWindowNotifications = false
@@ -53,6 +54,7 @@ final class AXCallbackGenerationRegistry: Sendable {
         observerKey: UInt,
         serviceGeneration: UInt64,
         callbackGeneration: UInt64,
+        pid: pid_t? = nil,
         windowSubscriptions: ThreadGuardedValue<[Int: AppAXWindowSubscription]>? = nil
     ) -> Bool {
         state.withLock {
@@ -60,6 +62,7 @@ final class AXCallbackGenerationRegistry: Sendable {
             $0.observers[observerKey] = ObserverState(
                 serviceGeneration: serviceGeneration,
                 callbackGeneration: callbackGeneration,
+                pid: pid,
                 windowSubscriptions: windowSubscriptions
             )
             return true
@@ -68,6 +71,10 @@ final class AXCallbackGenerationRegistry: Sendable {
 
     func unregister(observerKey: UInt) {
         _ = state.withLock { $0.observers.removeValue(forKey: observerKey) }
+    }
+
+    func pid(observerKey: UInt) -> pid_t? {
+        state.withLock { $0.observers[observerKey]?.pid }
     }
 
     func generation(observerKey: UInt) -> UInt64? {
