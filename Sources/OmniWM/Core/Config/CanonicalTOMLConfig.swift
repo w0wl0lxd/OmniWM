@@ -65,6 +65,7 @@ struct CanonicalTOMLConfig: Codable, Equatable {
 
     struct Appearance: Codable, Equatable {
         var tabRailAppIcons: Bool
+        var tabRail = SettingsExport.TabRail()
     }
 }
 
@@ -72,6 +73,7 @@ extension CanonicalTOMLConfig.Appearance {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tabRailAppIcons = try container.decodeIfPresent(Bool.self, forKey: .tabRailAppIcons) ?? false
+        tabRail = try container.decodeIfPresent(SettingsExport.TabRail.self, forKey: .tabRail) ?? .init()
     }
 }
 
@@ -179,7 +181,7 @@ extension CanonicalTOMLConfig {
         clipboard = export.clipboard
         quakeTerminal = export.quakeTerminal
         scratchpads = export.scratchpads
-        appearance = Appearance(tabRailAppIcons: export.tabRailAppIcons)
+        appearance = Appearance(tabRailAppIcons: export.tabRailAppIcons, tabRail: export.tabRailAppearance)
         hotkeys = export.hotkeyBindings.filter {
             persistingEveryHotkey || keepingHotkeyIDs.contains($0.id) || HotkeyBindingRegistry.isPersistedExplicitly($0)
         }
@@ -244,7 +246,8 @@ extension CanonicalTOMLConfig {
             quakeTerminal: quakeTerminal,
             appTheming: appTheming,
             tabRailAppIcons: appearance.tabRailAppIcons,
-            shellPermissions: shellPermissions
+            shellPermissions: shellPermissions,
+            tabRailAppearance: appearance.tabRail
         )
     }
 

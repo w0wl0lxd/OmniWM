@@ -602,9 +602,26 @@ Appearance of OmniWM's own UI.
 
 The **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** controls the same option. Changes apply live without restarting.
 
+### appearance.tabRail
+
+**Unreleased:** Available when building from `main`. Styles the compact tab rail of Niri and Dwindle tab groups. The app-icon rail ignores these keys. Defaults reproduce the current rail. Edit the values in the config file, because Settings has no control for them. Changes apply live without restarting.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `segmentWidth` *(optional)* | float | `3.0` | Width in points of each tab segment. Values clamp to `1.0`–`12.0`, and a non-finite value uses the default. The rail, and the width that Niri and Dwindle reserve beside a tab group, grow by the same amount (`10` points at the default). |
+| `segmentGap` *(optional)* | float | `4.0` | Preferred gap in points between segments. Values clamp to `0.0`–`16.0`. Crowded rails still shrink the gap to fit. |
+| `activeColor` *(optional)* | string | unset | Hex color (`#rrggbb` or `#rrggbbaa`) of the selected segment. Omit it to use the macOS accent color. An invalid value counts as unset. |
+| `inactiveColor` *(optional)* | string | unset | Hex color of the other segments. Omit it to use the system label color. An invalid value counts as unset. |
+
 ```toml
 [appearance]
-tabRailAppIcons = true
+tabRailAppIcons = false
+
+[appearance.tabRail]
+segmentWidth = 3.0
+segmentGap = 4.0
+activeColor = "#957fb8"
+inactiveColor = "#54546d"
 ```
 
 ## hotkeys

@@ -68,6 +68,7 @@ struct SettingsExport: Equatable {
 
     var tabRailAppIcons: Bool
     var shellPermissions = ShellPermissionDecisions()
+    var tabRailAppearance = TabRail()
 
     struct Island: Codable, Equatable {
         var enabled: Bool
