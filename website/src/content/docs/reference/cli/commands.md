@@ -146,6 +146,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 |---------|-----------|--------|-------------|
 | `command center-column` | — | niri | Center the focused Niri column without changing focus |
 | `command center-visible-columns` | — | niri | Center the current block of fully visible Niri columns in the viewport |
+| `command align-column left` | — | niri | Pin the focused Niri column to the left edge of the working area (the top edge in a vertical strip), inside the outer gap |
+| `command align-column right` | — | niri | Pin the focused Niri column to the right edge of the working area (the bottom edge in a vertical strip), inside the outer gap |
 | `command move-column` | `<left\|right\|up\|down>` | shared left/right; dwindle up/down | Move a Niri column horizontally or swap a complete Dwindle tile/group without monitor fallback |
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |

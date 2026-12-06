@@ -150,6 +150,25 @@ extension NiriLayoutHandler {
         }
     }
 
+    func alignColumn(_ edge: ViewportAlignEdge) {
+        withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
+            guard engine.alignColumn(
+                edge,
+                context: .init(
+                    workspaceId: wsId,
+                    motion: motion,
+                    workingFrame: workingFrame,
+                    gaps: gaps,
+                    orientation: orientation
+                ),
+                state: &state
+            ) else { return }
+
+            requestLayoutCommandRelayout(in: wsId)
+            startScrollAnimationIfNeeded(for: wsId, state: state, engine: engine)
+        }
+    }
+
     func centerVisibleColumns() {
         withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
             guard engine.centerVisibleColumns(

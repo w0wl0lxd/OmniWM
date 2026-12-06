@@ -200,6 +200,8 @@ final class IPCFocusCommandContractTests: XCTestCase {
         Fixture(command: .columnFirst, request: .focus(.columnFirst)),
         Fixture(command: .columnLast, request: .focus(.columnLast)),
         Fixture(command: .centerColumn, request: .focus(.centerColumn)),
-        Fixture(command: .centerVisibleColumns, request: .focus(.centerVisibleColumns))
+        Fixture(command: .centerVisibleColumns, request: .focus(.centerVisibleColumns)),
+        Fixture(command: .alignColumnLeft, request: .focus(.alignColumnLeft)),
+        Fixture(command: .alignColumnRight, request: .focus(.alignColumnRight))
     ]
 }
