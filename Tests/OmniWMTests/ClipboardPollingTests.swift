@@ -72,7 +72,7 @@ final class ClipboardPollingTests: XCTestCase {
         for _ in 0 ..< 5 {
             timer.action?()
         }
-        await fulfillment(of: [captured], timeout: 5)
+        await fulfillment(of: [captured], timeout: failureBound)
         XCTAssertEqual(captures.withLock { $0 }, 1)
         service.stop()
     }
