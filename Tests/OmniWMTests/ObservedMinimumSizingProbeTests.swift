@@ -26,7 +26,7 @@ final class ObservedMinimumSizingProbeTests: XCTestCase {
                 base.engine.consumeWindow(
                     second,
                     into: column,
-                    enteringFrom: .right,
+                    enteringFrom: .down,
                     context: .init(
                         workspaceId: workspaceId,
                         motion: .disabled,
