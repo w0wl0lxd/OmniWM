@@ -280,6 +280,7 @@ typedef void (*omni_release)(void *context);
 #define OMNI_FORMAT_FILE 3u
 #define OMNI_FORMAT_DATE 4u
 #define OMNI_FORMAT_OFFSET 5u
+#define OMNI_FORMAT_PATTERN 6u
 
 typedef size_t (*omni_formatter)(void *context, uint8_t kind, double value, int32_t digits, const char *pattern, size_t pattern_length, const char *zone, size_t zone_length, char *out, size_t capacity);
 
