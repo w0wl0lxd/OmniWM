@@ -22,6 +22,7 @@ struct GeneralSettingsTab: View {
                 }
                 .id("App Language")
                 SettingsCaption(localized: "Language changes take effect after you restart OmniWM.")
+                Button("Relaunch OmniWM") { AppRelauncher.relaunch() }
             }
             .id("Language")
 
