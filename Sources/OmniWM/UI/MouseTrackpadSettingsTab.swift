@@ -100,7 +100,6 @@ struct MouseTrackpadSettingsTab: View {
                 localized: "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
             )
 
-
             Stepper(
                 value: Bindable(settings.gestures).dragEdgeScrollDelayMs,
                 in: GestureSettings.dragEdgeScrollDelayRange,

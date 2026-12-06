@@ -166,7 +166,10 @@ final class MouseWheelActionTests: XCTestCase {
         let controller = makeController(root)
         let handler = controller.mouseEventHandler
         XCTAssertEqual(handler.liveEdgeScrollDelay, MoveConfiguration.liveEdgeScrollDelay)
-        XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000))
+        XCTAssertEqual(
+            handler.liveEdgeZoneWidth(forSpan: 2_000),
+            MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000)
+        )
 
         controller.settings.gestures.dragEdgeScrollDelayMs = 750
         controller.settings.gestures.dragEdgeZoneWidth = 64
@@ -174,7 +177,10 @@ final class MouseWheelActionTests: XCTestCase {
         XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), 64)
 
         controller.settings.gestures.dragEdgeZoneWidth = nil
-        XCTAssertEqual(handler.liveEdgeZoneWidth(forSpan: 2_000), MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000))
+        XCTAssertEqual(
+            handler.liveEdgeZoneWidth(forSpan: 2_000),
+            MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: 2_000)
+        )
     }
 
     func testFileWithoutTheNewKeysKeepsTheDefaults() throws {
