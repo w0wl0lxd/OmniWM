@@ -305,6 +305,15 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `solidBlackBackground` *(optional)* | boolean | `false` | Uses a solid black bar background. Takes precedence over `transparentBackground`. |
 | `showItemBackgrounds` *(optional)* | boolean | `true` | Shows backgrounds behind workspace groups, floating windows, scratchpads, and stats. |
 | `showAccentHighlights` *(optional)* | boolean | `true` | Shows the focused-workspace outline and focused-icon glow. |
+| `cornerRadius` *(optional)* | float | `-1.0` | Corner radius in points of every widget capsule or row drawn by the bundled shell skin, clamped to `-1`–`200` and capped at half the widget's cross size. `-1` keeps the skin's own radius. Set in a shell profile's `[workspaceBar]` or in a display's [`monitorBarOverrides`](#per-monitor-overrides) entry. |
+| `outlineWidth` *(optional)* | float | `0.0` | Outline width in points around each widget, clamped to `0`–`8`. `0` draws no extra outline. A widget that sets its own border keeps its color. |
+| `outlineOpacity` *(optional)* | float | `0.3` | Opacity of the `outlineWidth` outline, clamped to `0.0`–`1.0`. |
+| `widgetSpacing` *(optional)* | float | `-1.0` | Gap in points between the items inside one widget, clamped to `-1`–`64`. `-1` keeps the skin's gap. It does not change the space between widgets. |
+| `fontScale` *(optional)* | float | `1.0` | Multiplier for the text and icon sizes that the shell skin derives from the bar height, clamped to `0.5`–`2.0`. |
+| `rightClickCommand` | string | `""` | OmniWM shell command that a widget runs on right-click when the widget has no right-click handler of its own. Empty means the native menu or nothing. Set in a shell profile's `[workspaceBar]` only. Luau widgets read it as `ctx.data.bar.style.rightClick`. |
+| `middleClickCommand` | string | `""` | OmniWM shell command that a widget runs on middle-click. The widget's own left-click handler stays in place. Empty means no middle-click action. Set in a shell profile's `[workspaceBar]` only. Luau widgets read it as `ctx.data.bar.style.middleClick`. |
+| `revealOnWorkspaceSwitch` *(optional)* | boolean | `false` | Shows an auto-hidden bar for one second after the active workspace of its display changes. The hide delay applies after that, unless the pointer is at the bar. Has no effect on a bar that is not auto-hidden. |
+| `hideOnOverview` *(optional)* | boolean | `false` | Hides the bar while Overview is open and shows it again when Overview closes. |
 | `xOffset` | float | `0.0` | Horizontal offset in points. |
 | `yOffset` | float | `0.0` | Vertical offset in points; positive values move the bar up, negative values move it down. |
 | `accentColor` *(optional)* | color table | unset | Accent color override; unset uses the built-in accent. |
@@ -755,7 +764,7 @@ When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitor
 
 | Array | Overridable keys |
 | --- | --- |
-| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fillLeftOfNotchWidth`, `fullWidth`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset`, `leading`, `center`, `trailing`, `priority` — see [`workspaceBar`](#workspacebar) and [Per-display widget lanes](#per-display-widget-lanes). |
+| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fillLeftOfNotchWidth`, `fullWidth`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset`, `revealOnWorkspaceSwitch`, `hideOnOverview`, `cornerRadius`, `outlineWidth`, `outlineOpacity`, `widgetSpacing`, `fontScale`, `leading`, `center`, `trailing`, `priority` — see [`workspaceBar`](#workspacebar) and [Per-display widget lanes](#per-display-widget-lanes). |
 | `monitorOrientationOverrides` | `orientation`: `horizontal` or `vertical` layout orientation for that monitor |
 | `monitorNiriOverrides` | `visibleContainerCount`, `fitToVisibleContainerCount`, `defaultContainerPrimarySpan`, `centerFocusedColumn`, `alwaysCenterSingleColumn`, `singleWindowFit`, `infiniteLoop`, `allowOverscroll`, `overscrollVisibleStripPercent`, `edgePeekPercent` — see [`niri`](#niri) |
 | `monitorDwindleOverrides` | `smartSplit`, `defaultSplitRatio`, `splitWidthMultiplier`, `singleWindowFit`, `useGlobalGaps`, `innerGap` — see [`dwindle`](#dwindle) |

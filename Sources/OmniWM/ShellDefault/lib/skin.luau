@@ -20,7 +20,8 @@ local function skin(look)
     look.size = sizes
 
     look.scale = look.scale or function(ctx)
-        return ctx.data.bar.style.height / look.base
+        local style = ctx.data.bar.style
+        return style.height / look.base * (style.fontScale or 1)
     end
     look.px = look.px or function(ctx, role)
         return look.size[role] * look.scale(ctx)
@@ -77,12 +78,25 @@ local function skin(look)
         local bar = ctx and ctx.data.bar and ctx.data.bar.style
         return look.capsules and bar and bar.transparent and bar.backgrounds
     end
+    local function middleClick(command, click)
+        return function(ctx, event)
+            if event.button == "middle" then
+                omniwm.run(command)
+            elseif type(click) == "string" then
+                omniwm.run(click)
+            elseif click then
+                click(ctx, event)
+            end
+        end
+    end
     look.bar = look.bar or function(ctx, props)
         local bar = ctx.data.bar.style
         local scale = look.scale(ctx)
         local capsule = capsuled(ctx)
         local size = bar.height - 4
-        props.gap = props.gap or 5 * scale
+        local ownBorder = props.border
+        local spacing = bar.spacing or -1
+        props.gap = props.gap or (if spacing >= 0 then spacing else 5 * scale)
         props.pad = props.pad or 4 * scale
         props.radius = look.radius(6 * scale)
         if props.onClick or props.onRightClick then
@@ -108,6 +122,25 @@ local function skin(look)
             end
         elseif bar.backgrounds then
             props.fill = props.fill or "foreground/0.06"
+        end
+        local radius = bar.radius or -1
+        if radius >= 0 then
+            props.radius = math.min(radius, math.min(props.w or size, props.h or size) / 2)
+        end
+        local outline = bar.outline or 0
+        if outline > 0 then
+            props.borderWidth = outline
+            if ownBorder == nil then
+                props.border = "border/" .. tostring(bar.outlineOpacity or 0.3)
+            end
+        end
+        local rightClick = bar.rightClick or ""
+        if rightClick ~= "" and props.onRightClick == nil then
+            props.onRightClick = rightClick
+        end
+        local middle = bar.middleClick or ""
+        if middle ~= "" then
+            props.onClick = middleClick(middle, props.onClick)
         end
         props.symbol = nil
         props.tint = nil

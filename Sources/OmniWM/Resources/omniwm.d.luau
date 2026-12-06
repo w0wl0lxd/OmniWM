@@ -130,6 +130,13 @@ export type BarStyle = {
     previews: boolean,
     hideInFullscreen: boolean,
     hidesMenuBar: boolean,
+    radius: number,
+    outline: number,
+    outlineOpacity: number,
+    spacing: number,
+    fontScale: number,
+    rightClick: string,
+    middleClick: string,
 }
 
 export type HiddenBarItem = {
