@@ -63,7 +63,7 @@ final class TabRailView: NSView {
         if styleChanged {
             invalidateHover()
             self.style = style
-            trackView.appearance = style.appearance
+            trackView.railAppearance = style.appearance
             configureStyle()
         }
         let metadataChanged = !Self.hasSameAccessibilityMetadata(self.tabs, tabs)

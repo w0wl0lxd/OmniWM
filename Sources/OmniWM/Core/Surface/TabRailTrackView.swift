@@ -6,9 +6,9 @@ import AppKit
 final class TabRailTrackView: NSVisualEffectView {
     private let overlayView: TabRailTrackOverlayView
 
-    var appearance: TabRailAppearance {
-        get { overlayView.appearance }
-        set { overlayView.appearance = newValue }
+    var railAppearance: TabRailAppearance {
+        get { overlayView.railAppearance }
+        set { overlayView.railAppearance = newValue }
     }
 
     init(frame frameRect: NSRect, motionPolicy: MotionPolicy) {
