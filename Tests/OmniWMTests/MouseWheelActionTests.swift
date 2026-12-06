@@ -93,8 +93,11 @@ final class MouseWheelActionTests: XCTestCase {
         controller.settings.gestures.wheelWorkspaceModifier = .option
         controller.settings.gestures.wheelActionCooldownMs = 150
         let handler = controller.mouseEventHandler
-        var now: TimeInterval = 100
-        handler.wheelActionClock = { now }
+        let clock = WheelTestClock(100)
+        handler.wheelActionClock = { clock.now }
+        func setNow(_ value: TimeInterval) {
+            clock.now = value
+        }
 
         func tick(deltaY: CGFloat) {
             handler.handleScrollWheelFromTap(MouseScrollIntake(
@@ -105,10 +108,10 @@ final class MouseWheelActionTests: XCTestCase {
 
         tick(deltaY: -1)
         XCTAssertEqual(handler.wheelActionGate.lastAdmittedAt, 100)
-        now = 100.05
+        setNow(100.05)
         tick(deltaY: -1)
         XCTAssertEqual(handler.wheelActionGate.lastAdmittedAt, 100, "a tick inside the cooldown is dropped")
-        now = 100.2
+        setNow(100.2)
         tick(deltaY: 1)
         XCTAssertEqual(handler.wheelActionGate.lastAdmittedAt, 100.2)
         withExtendedLifetime(controller) {}
@@ -223,5 +226,14 @@ final class MouseWheelActionTests: XCTestCase {
                 raiseWindow: { _ in }
             )
         )
+    }
+}
+
+@MainActor
+private final class WheelTestClock {
+    var now: TimeInterval
+
+    init(_ now: TimeInterval) {
+        self.now = now
     }
 }
