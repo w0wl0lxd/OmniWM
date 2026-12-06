@@ -8,7 +8,7 @@ import XCTest
 
 @MainActor
 final class WorkspaceBarChromeKeysTests: XCTestCase {
-    private var root: URL!
+    private nonisolated(unsafe) var root: URL!
 
     private let monitor = Monitor(
         id: .init(displayId: 7),
