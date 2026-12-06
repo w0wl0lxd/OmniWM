@@ -166,10 +166,10 @@ final class WorkspaceBarMenuTitleClampTests: XCTestCase {
         }
 
         watcher.refresh(pid: 1)
-        wait(for: [first], timeout: 5)
+        wait(for: [first], timeout: failureBound)
         reads.value = nil
         watcher.refresh(pid: 1)
-        wait(for: [second], timeout: 5)
+        wait(for: [second], timeout: failureBound)
 
         XCTAssertEqual(changes, [430, nil])
     }
