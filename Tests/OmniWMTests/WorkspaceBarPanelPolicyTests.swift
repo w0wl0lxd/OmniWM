@@ -145,7 +145,8 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
 
     private func makeResolved(
         notchMode: WorkspaceBarNotchMode,
-        windowLevel: WorkspaceBarWindowLevel
+        windowLevel: WorkspaceBarWindowLevel,
+        position: WorkspaceBarPosition = .overlappingMenuBar
     ) -> ResolvedBarSettings {
         ResolvedBarSettings(
             enabled: true,
@@ -158,7 +159,7 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
             notchMode: notchMode,
             notchActiveZoneWidth: 180,
             systemStatsButton: false,
-            position: .overlappingMenuBar,
+            position: position,
             windowLevel: windowLevel,
             height: 24,
             backgroundOpacity: 0.6,
