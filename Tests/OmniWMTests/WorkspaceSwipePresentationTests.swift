@@ -788,9 +788,18 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() throws {
         let (controller, swipe, monitor, ids) = try chainFallbackFixture(targetLayout: nil) { 1.06 }
         let manager = controller.workspaceManager
-        // The fixture's only window is on workspace 3, so give the destination (workspace 2) a participant.
+        // The fixture's only window is on workspace 3. Give the destination (workspace 2) a participant the
+        // swipe preview can build: as in the chain tests, a dwindle workspace with the window in its engine.
+        let destination = try XCTUnwrap(ids["2"])
+        controller.settings.workspaces.configurations = [
+            WorkspaceConfiguration(name: "1"),
+            WorkspaceConfiguration(name: "2", layoutType: .dwindle),
+            WorkspaceConfiguration(name: "3")
+        ]
+        manager.applySettings()
         let token = WindowToken(pid: 986_003, windowId: 986_004)
-        _ = WindowAdmissionTestSupport.track(token, in: try XCTUnwrap(ids["2"]), controller: controller)
+        _ = WindowAdmissionTestSupport.track(token, in: destination, controller: controller)
+        _ = try XCTUnwrap(controller.dwindleEngine).addWindow(token: token, to: destination, activeWindowFrame: nil)
         let flight = try settleForwardSwipe(swipe, on: monitor)
         XCTAssertEqual(flight.destination.items.map(\.token), [token])
         XCTAssertTrue(swipe.participantsAreCurrent(flight))
