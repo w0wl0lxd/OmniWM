@@ -313,6 +313,7 @@ extension NiriLayoutHandler {
         }
     }
 
+    @discardableResult
     func performWindowSizing(
         on target: WindowTarget,
         focusesWindowAfterLayout: Bool = false,
