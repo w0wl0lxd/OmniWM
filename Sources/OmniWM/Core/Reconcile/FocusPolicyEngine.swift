@@ -187,30 +187,58 @@ final class FocusPolicyEngine {
     }
 }
 
-private struct ScreenshotSelectionDetector {
+// Hover decisions ask this on the main actor, and each miss lists every on-screen window. The answer is kept
+// for 100 ms, which a screenshot selection outlasts, so a burst of hover decisions makes one window-server query.
+struct ScreenshotSelectionDetector {
+    static let cacheLifetime: Duration = .milliseconds(100)
+
     private var activeWindowId: CGWindowID?
+    private var cached: (isActive: Bool, at: ContinuousClock.Instant)?
+    private let windowList: (CGWindowListOption, CGWindowID) -> [[String: Any]]?
+    private let isSelectionWindow: ([String: Any]) -> Bool
+    private let now: () -> ContinuousClock.Instant
+
+    init(
+        windowList: @escaping (CGWindowListOption, CGWindowID) -> [[String: Any]]? = { option, windowId in
+            CGWindowListCopyWindowInfo(option, windowId) as? [[String: Any]]
+        },
+        isSelectionWindow: @escaping ([String: Any]) -> Bool = ScreenshotSelectionDetector.isSelectionWindow,
+        now: @escaping () -> ContinuousClock.Instant = { .now }
+    ) {
+        self.windowList = windowList
+        self.isSelectionWindow = isSelectionWindow
+        self.now = now
+    }
 
     mutating func isActive() -> Bool {
+        let current = now()
+        if let cached, current - cached.at < Self.cacheLifetime {
+            return cached.isActive
+        }
+        let result = queryWindowServer()
+        cached = (result, current)
+        return result
+    }
+
+    private mutating func queryWindowServer() -> Bool {
         if let activeWindowId,
-           let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, activeWindowId) as? [[String: Any]],
-           windows.contains(where: Self.isSelectionWindow)
+           let windows = windowList(.optionIncludingWindow, activeWindowId),
+           windows.contains(where: isSelectionWindow)
         {
             return true
         }
 
         activeWindowId = nil
-        guard let windows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else { return false }
-        guard let selectionWindow = windows.first(where: Self.isSelectionWindow),
+        guard let windows = windowList([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        else { return false }
+        guard let selectionWindow = windows.first(where: isSelectionWindow),
               let windowId = selectionWindow[kCGWindowNumber as String] as? CGWindowID
         else { return false }
         activeWindowId = windowId
         return true
     }
 
-    private static func isSelectionWindow(_ window: [String: Any]) -> Bool {
+    static func isSelectionWindow(_ window: [String: Any]) -> Bool {
         guard window[kCGWindowIsOnscreen as String] as? Bool == true,
               let layer = window[kCGWindowLayer as String] as? Int,
               layer >= Int(CGWindowLevelForKey(.screenSaverWindow)),
