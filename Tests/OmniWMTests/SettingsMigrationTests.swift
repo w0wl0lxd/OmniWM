@@ -161,7 +161,7 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertEqual(report.fromVersion, 2)
         XCTAssertEqual(report.toVersion, 5)
         XCTAssertEqual(report.defaultedPaths, ["routing.arrangements"])
-        XCTAssertEqual(Set(report.addedHotkeyIDs), expectedVersionFourHotkeyIDs)
+        XCTAssertTrue(report.addedHotkeyIDs.isEmpty)
         XCTAssertTrue(report.mappedHotkeys.isEmpty)
         XCTAssertTrue(report.retiredHotkeys.isEmpty)
         XCTAssertEqual(result.export.routing.mode, .custom)
@@ -252,14 +252,10 @@ final class SettingsMigrationTests: XCTestCase {
     }
 
     func testVersionFourMigrationRenamesResizeHotkeysAndKeepsTheirBindings() throws {
-        var text = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
+        var text = String(decoding: try encodedWithEveryHotkeyRow(.defaults()), as: UTF8.self)
             .replacingOccurrences(of: "schemaVersion = 5", with: "schemaVersion = 4")
         for mapping in expectedVersionFiveMappings {
-            if text.contains("\"\(mapping.currentID)\"") {
-                text = text.replacingOccurrences(of: "\"\(mapping.currentID)\"", with: "\"\(mapping.previousID)\"")
-            } else {
-                text += "\n\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\(mapping.previousID)\"\n"
-            }
+            text = text.replacingOccurrences(of: "\"\(mapping.currentID)\"", with: "\"\(mapping.previousID)\"")
         }
 
         let result = try SettingsTOMLCodec.decodeForLoad(Data(text.utf8))
@@ -267,10 +263,7 @@ final class SettingsMigrationTests: XCTestCase {
 
         XCTAssertEqual(migration.fromVersion, 4)
         XCTAssertEqual(migration.toVersion, 5)
-        XCTAssertEqual(
-            migration.mappedHotkeys.sorted { $0.previousID < $1.previousID },
-            expectedVersionFiveMappings.sorted { $0.previousID < $1.previousID }
-        )
+        XCTAssertEqual(migration.mappedHotkeys, expectedVersionFiveMappings)
         XCTAssertEqual(result.export.hotkeyBindings, SettingsExport.defaults().hotkeyBindings)
         XCTAssertEqual(
             hotkey("resizeContainerPrimarySpan.shrink", in: result.export)?.binding.humanReadableString,
@@ -1409,6 +1402,17 @@ final class SettingsMigrationTests: XCTestCase {
         }).union(["closeFocusedWindow"])
     }
 
+    // The encoder omits unassigned rows. Older files held every row, so fixtures add them back.
+    private func encodedWithEveryHotkeyRow(_ export: SettingsExport) throws -> Data {
+        let data = try SettingsTOMLCodec.encode(export)
+        let present = Set(hotkeyIDs(in: data))
+        var text = String(decoding: data, as: UTF8.self)
+        for row in export.hotkeyBindings where !present.contains(row.id) {
+            text += "\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\(row.id)\"\n"
+        }
+        return Data(text.utf8)
+    }
+
     private func hotkey(_ id: String, in export: SettingsExport) -> HotkeyBinding? {
         export.hotkeyBindings.first { $0.id == id }
     }
@@ -1448,9 +1452,10 @@ final class SettingsMigrationTests: XCTestCase {
 
     private func removingHotkey(id: String, from data: Data) throws -> Data {
         var sections = String(decoding: data, as: UTF8.self).components(separatedBy: "[[hotkeys]]")
-        if let index = sections.indices.dropFirst().first(where: { hotkeyID(in: sections[$0]) == id }) {
-            sections.remove(at: index)
+        guard let index = sections.indices.dropFirst().first(where: { hotkeyID(in: sections[$0]) == id }) else {
+            return data
         }
+        sections.remove(at: index)
         return Data(sections.joined(separator: "[[hotkeys]]").utf8)
     }
 
@@ -1479,7 +1484,7 @@ final class SettingsMigrationTests: XCTestCase {
         var export = SettingsExport.defaults()
         export.routing.mode = .custom
         export.gaps.size = 27
-        let canonical = String(decoding: try SettingsTOMLCodec.encode(export), as: UTF8.self)
+        let canonical = String(decoding: try encodedWithEveryHotkeyRow(export), as: UTF8.self)
             .replacingOccurrences(of: "schemaVersion = 5", with: "schemaVersion = 2")
             .replacingOccurrences(of: "arrangements = []\n", with: "")
         if routingRows.isEmpty {
