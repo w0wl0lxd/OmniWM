@@ -97,7 +97,7 @@ The bar appears when the pointer touches the edge along its span, not anywhere a
 
 The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding.
 
-**Unreleased:** the bar fades in and out in 160 ms (scaled by **Animation Speed**) instead of appearing at once. A hide orders the panel out only when the fade ends. A new request during a fade takes over from the current opacity, so rapid pointer moves end in the last state requested. With **Reduce motion** on, or with animations off, the bar appears and disappears at once. The bar fades in place and does not slide.
+**Unreleased:** the bar fades in and out in 160 ms (scaled by the animation speed) instead of appearing at once. A hide orders the panel out only when the fade ends. A new request during a fade takes over from the current opacity, so rapid pointer moves end in the last state requested. With macOS Reduce Motion on, or with `animationsEnabled` off, the bar appears and disappears at once. The bar fades in place and does not slide.
 
 **Auto-Hide Reveal Delay** is how long the pointer must stay at the edge before the bar appears; leaving the edge sooner cancels the reveal. **Auto-Hide Hide Delay** is how long the bar stays after the pointer moves inward past it and interactions end; returning to the bar sooner cancels the hide. Both default to 0 ms, apply to every display that auto-hides, and accept up to 1000 ms.
 
