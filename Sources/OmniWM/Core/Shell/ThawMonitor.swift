@@ -142,9 +142,9 @@ final class ThawMonitor: ShellDeviceSource {
             )
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, isPolling else { return }
-                    received(reading)
-                    if !reading.running { stopPolling() }
+                    guard let self, self.isPolling else { return }
+                    self.received(reading)
+                    if !reading.running { self.stopPolling() }
                 }
             }
         }
