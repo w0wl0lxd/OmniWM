@@ -299,6 +299,12 @@ extension CanonicalTOMLConfig {
         gestures.windowGestureSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures
             .defaultResizeSensitivity
         gestures.dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        gestures.wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
+        gestures.wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        gestures.wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures
+            .defaultWheelActionCooldownMs
+        gestures.dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures
+            .defaultDragEdgeScrollDelayMs
         return gestures
     }
 }

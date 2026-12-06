@@ -20,7 +20,7 @@ extension CommandPaletteController {
             return handleUnifiedKeyDown(event, relevantModifiers: relevantModifiers)
         }
 
-        if handleMarkKeyDown(event, relevantModifiers: relevantModifiers) { return true }
+        if handleMarkOrControlKey(event, relevantModifiers: relevantModifiers) { return true }
 
         if handleLauncherKeyDown(event, relevantModifiers: relevantModifiers) {
             return true
@@ -35,11 +35,6 @@ extension CommandPaletteController {
             charactersIgnoringModifiers: event.charactersIgnoringModifiers
         ) {
             selectedMode = targetMode
-            return true
-        }
-
-        if let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
-            moveSelection(by: delta)
             return true
         }
 
@@ -120,6 +115,15 @@ extension CommandPaletteController {
             selectCurrent(trigger: trigger)
             return true
         }
+    }
+
+    private func handleMarkOrControlKey(_ event: NSEvent, relevantModifiers: NSEvent.ModifierFlags) -> Bool {
+        // Launcher modes move through their own grid in handleLauncherNavigationKey.
+        if !isLauncherMode, let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
+            moveSelection(by: delta)
+            return true
+        }
+        return handleMarkKeyDown(event, relevantModifiers: relevantModifiers)
     }
 
     private func handleMarkKeyDown(_ event: NSEvent, relevantModifiers: NSEvent.ModifierFlags) -> Bool {

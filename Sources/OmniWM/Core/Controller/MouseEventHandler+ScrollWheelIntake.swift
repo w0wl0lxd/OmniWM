@@ -38,7 +38,8 @@ extension MouseEventHandler {
             at: payload.location,
             momentumPhase: payload.momentumPhase,
             phase: payload.phase,
-            modifiers: payload.modifiers
+            modifiers: payload.modifiers,
+            deltaY: Self.wheelActionDelta(deltaX: payload.deltaX, deltaY: payload.deltaY, modifiers: payload.modifiers)
         )
         let suppress = decision.suppresses
         if suppress, MouseTrace.shared.isActive {
@@ -56,20 +57,22 @@ extension MouseEventHandler {
         at location: CGPoint,
         momentumPhase: UInt32,
         phase: UInt32,
-        modifiers: CGEventFlags
+        modifiers: CGEventFlags,
+        deltaY: CGFloat = 0
     ) -> ScrollDecision {
         let isTrackpad = momentumPhase != 0 || phase != 0
         if isTrackpad { return trackpadScrollDecision(momentumPhase: momentumPhase, phase: phase) }
 
-        guard let controller, controller.isEnabled,
-              controller.settings.effectiveTrackpadGesturesEnabled
-        else {
+        guard let controller, controller.isEnabled else { return .wheelDisabled }
+        let wheelAction = resolvedWheelAction(modifiers: modifiers, deltaY: deltaY)
+        guard controller.settings.effectiveTrackpadGesturesEnabled || wheelAction != nil else {
             return .wheelDisabled
         }
         if controller.isOverviewOpen() { return .overview }
         if shouldBlockOwnWindowGestureInput(at: location) { return .ownWindow }
         guard !state.isResizing, !state.isMoving, !isLiveColumnDragActive, liveDragSession?.carriedWindow == nil
         else { return .windowInteraction }
+        if wheelAction != nil { return .wheelBinding }
         guard controller.settings.gestures.scrollEnabled else { return .wheelDisabled }
         let requiredModifiers = controller.settings.gestures.scrollModifierKey.cgEventFlag
         guard Self.mouseWheelModifiersMatch(modifiers, required: requiredModifiers) else { return .modifierMismatch }

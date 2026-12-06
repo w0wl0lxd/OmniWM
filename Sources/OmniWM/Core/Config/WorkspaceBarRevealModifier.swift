@@ -47,7 +47,7 @@ enum WorkspaceBarRevealModifier: String, CaseIterable, Codable {
         return required != 0 && rawFlags & required == required
     }
 
-    private var cgEventFlags: CGEventFlags {
+    var cgEventFlags: CGEventFlags {
         switch self {
         case .off: []
         case .option: .maskAlternate
