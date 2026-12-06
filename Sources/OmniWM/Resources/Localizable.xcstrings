@@ -70,6 +70,51 @@
     "Maximum height must be a positive number." : {
 
     },
+    "Drag edge scroll delay" : {
+
+    },
+    "Wheel action cooldown" : {
+
+    },
+    "Drag edge scroll delay: %lld ms" : {
+
+    },
+    "Fixed drag edge zone width" : {
+
+    },
+    "Edge zone width: %lld pt" : {
+
+    },
+    "Wheel: switch workspace" : {
+
+    },
+    "Wheel: move column to workspace" : {
+
+    },
+    "Wheel action cooldown: %lld ms" : {
+
+    },
+    "Shared shortcut" : {
+
+    },
+    "Another OmniWM command uses this key combination and stays disabled. This command keeps it." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the next result." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the previous result." : {
+
+    },
+    "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum." : {
+
+    },
+    "Hold the chosen modifier and turn the mouse wheel to switch workspace or move the focused column to the next or previous workspace. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match." : {
+
+    },
+    "Available Modes" : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },
@@ -1665,6 +1710,7 @@
       }
     },
     "Open Desktop & Dock Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -1913,6 +1959,7 @@
       }
     },
     "Opens macOS Desktop & Dock settings, where window tiling can be turned off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -102462,6 +102509,15 @@
         }
       }
     },
+    "Relaunch OmniWM" : {
+
+    },
+    "macOS window tiling is on" : {
+
+    },
+    "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them." : {
+
+    },
     "Quit OmniWM" : {
       "localizations" : {
         "ja" : {
@@ -121346,6 +121402,39 @@
           }
         }
       }
+    },
+    "Fill Width" : {
+
+    },
+    "Fill Width Override" : {
+
+    },
+    "Automatic fills up to the notch, or half the menu bar without one" : {
+
+    },
+    "Menu Bar Background" : {
+
+    },
+    "Blurred" : {
+
+    },
+    "Transparent" : {
+
+    },
+    "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value" : {
+
+    },
+    "Hidden Bar can’t be enabled while Thaw is running. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Show OmniWM in Menu Bar" : {
+
+    },
+    "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again" : {
+
     },
     "Show Menu Bar Icon" : {
       "localizations" : {

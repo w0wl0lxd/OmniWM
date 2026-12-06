@@ -38,6 +38,7 @@ struct WindowSwitcherSettingsTab: View {
                     SettingsCaption(
                         localized: "The window switcher could not capture keyboard input. Check Input Monitoring permission and restart OmniWM."
                     )
+                    Button("Relaunch OmniWM") { AppRelauncher.relaunch() }
                 }
                 SettingsCaption(
                     localized: "Previews require Screen Recording permission. Disable matching shortcuts in AltTab."

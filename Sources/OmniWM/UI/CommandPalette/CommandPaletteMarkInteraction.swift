@@ -8,7 +8,7 @@ private enum CommandPaletteMarkModal {
     static func run(_ alert: NSAlert) -> NSApplication.ModalResponse {
         let frontmostApp = NSWorkspace.shared.frontmostApplication
         let wasActive = NSApp.isActive
-        NSApp.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         let response = alert.runModal()
         if !wasActive {
             if let frontmostApp,

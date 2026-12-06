@@ -87,7 +87,8 @@ extension WorkspaceNavigationHandler {
         let direction = requestedDirection ?? Direction(travelingFrom: sourceMonitor, to: targetMonitor)
 
         let targetIsNiri = controller.workspaceManager.activeLayoutKind(for: targetWorkspace.id) == .niri
-        let anchorToken: WindowToken? = targetIsNiri ? Self.spatialNeighborToken(
+        let stacksIntoColumn = targetIsNiri && controller.settings.niri.moveWindowStacksIntoColumn
+        let anchorToken: WindowToken? = stacksIntoColumn ? Self.spatialNeighborToken(
             from: controller.preferredKeyboardFocusFrame(for: handle.id),
             candidates: controller.workspaceManager.tiledEntries(in: targetWorkspace.id)
                 .filter { !controller.isManagedWindowSuppressedByMacOS($0.token) }

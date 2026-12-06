@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Carbon
 @testable import OmniWM
 import XCTest
@@ -46,6 +47,46 @@ final class PaletteShortcutsTests: XCTestCase {
         XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_R, controlOptionShift)), [.removeMark])
         XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, controlOption)), [])
         XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, command)), [])
+    }
+
+    func testControlNAndPCollideOnlyWithBareControl() {
+        let control = UInt32(controlKey)
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_N, control)), [.selectNext])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_P, control)), [.selectPrevious])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_N, controlOption)), [])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_P, command)), [])
+        XCTAssertEqual(
+            notes(chord(kVK_ANSI_N, control)).count,
+            1
+        )
+    }
+
+    @MainActor
+    private func keyEvent(_ keyCode: Int, _ letter: String, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: flags,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: letter,
+            charactersIgnoringModifiers: letter,
+            isARepeat: false,
+            keyCode: UInt16(keyCode)
+        ))
+    }
+
+    @MainActor
+    func testControlNAndPMoveTheSelectionByOne() throws {
+        let next = try keyEvent(kVK_ANSI_N, "n", .control)
+        let previous = try keyEvent(kVK_ANSI_P, "p", .control)
+        XCTAssertEqual(CommandPaletteController.controlNavigationDelta(for: next, modifiers: .control), 1)
+        XCTAssertEqual(CommandPaletteController.controlNavigationDelta(for: previous, modifiers: .control), -1)
+        XCTAssertNil(CommandPaletteController.controlNavigationDelta(for: next, modifiers: [.control, .shift]))
+        XCTAssertNil(CommandPaletteController.controlNavigationDelta(for: next, modifiers: .command))
+        let other = try keyEvent(kVK_ANSI_M, "m", .control)
+        XCTAssertNil(CommandPaletteController.controlNavigationDelta(for: other, modifiers: .control))
     }
 
     func testSideSpecificGlobalShortcutsCollide() {

@@ -76,6 +76,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishBootstrap = false
     private var terminationPending = false
 
+    public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        Self.sharedBootstrap?.showSettingsAndCloseRedirectWindow(nil)
+        return false
+    }
+
     public func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         _ = OmniWMBuildInfo.executableSHA256
@@ -113,6 +118,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
         runtimeStateStore = runtimeState
+        runtimeState.flushOnSystemSleep()
         let windowController = LaunchPermissionsWindowController(runtimeState: runtimeState)
         guard windowController.needsPrompt else {
             finishBootstrap(runtimeState: runtimeState)
@@ -160,7 +166,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             clipboardHistoryDirectory: storagePaths.stateDirectory
         )
         controller.workspaceBarManager.menuBarHold = menuBarHold
-        controller.workspaceBarManager.menuBarOverflow = NativeMenuBarOverflowWatcher()
+        controller.workspaceBarManager.installNativeObservers()
         controller.applyPersistedSettings(settings)
         controller.shellAppCatalog.startObserving()
         startSystemPreferenceObservation(controller)
@@ -344,7 +350,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Check Again"))
         alert.addButton(withTitle: String(localized: "Quit OmniWM"))
         alert.buttons.last?.keyEquivalent = "\u{1b}"
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         let autoRecheck = LaunchConflictAutoRecheck(scan: rescan) {
             NSApplication.shared.abortModal()
         }
@@ -370,7 +376,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         alert.addButton(withTitle: String(localized: "Keep OmniWM Open"))
         alert.addButton(withTitle: String(localized: "Quit Without Saving"))
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         return alert.runModal() == .alertSecondButtonReturn
     }
 }
@@ -382,7 +388,7 @@ extension AppDelegate {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: String(localized: "OK"))
-        NSApplication.shared.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         _ = alert.runModal()
     }
 

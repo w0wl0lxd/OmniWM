@@ -22,6 +22,10 @@ final class FallbackFiringRecorder: @unchecked Sendable {
         counts.withLock { $0["\(category.rawValue)/\(key)", default: 0] += amount }
     }
 
+    func count(_ category: FallbackCategory, _ key: String) -> Int {
+        counts.withLock { $0["\(category.rawValue)/\(key)", default: 0] }
+    }
+
     func dump() -> String {
         let snapshot = counts.withLock { $0 }
         guard !snapshot.isEmpty else { return "none — no fallback/failure has fired since launch" }

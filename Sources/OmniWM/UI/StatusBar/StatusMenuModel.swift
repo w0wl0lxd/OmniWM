@@ -30,7 +30,7 @@ final class StatusMenuModel {
             alert.messageText = title
             alert.informativeText = message
             alert.addButton(withTitle: String(localized: "OK"))
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            AppActivation.activate()
             _ = alert.runModal()
         }
         confirmationAlertPresenter = { title, message, confirmTitle, cancelTitle in
@@ -40,7 +40,7 @@ final class StatusMenuModel {
             alert.informativeText = message
             alert.addButton(withTitle: confirmTitle)
             alert.addButton(withTitle: cancelTitle)
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            AppActivation.activate()
             return alert.runModal() == .alertFirstButtonReturn
         }
         settingsFileActionPerformer = { action, settings in

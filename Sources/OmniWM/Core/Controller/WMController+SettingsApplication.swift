@@ -48,6 +48,7 @@ extension WMController {
 
         applyKittyQuakeSettings()
         reloadQuakeTerminalAppearance()
+        workspaceBarManager.restoreStaleMenuBarHold(settings: settings)
         updateWorkspaceBarSettings()
         updateHiddenBarSettings()
         _ = syncMouseWarpPolicy()
@@ -55,7 +56,13 @@ extension WMController {
         if startServices {
             setEnabled(true)
         }
+        statusBarController?.applyStatusItemVisibility()
+        applyMenuBarBackground()
         refreshStatusBar()
+    }
+
+    func applyMenuBarBackground(system: MenuBarBackgroundApplier.System = .live) {
+        MenuBarBackgroundApplier(system: system, settings: settings).apply(settings.statusBar.menuBarBackground)
     }
 
     func setAnimationsEnabled(_ enabled: Bool, persist: Bool = true) {
@@ -111,7 +118,7 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
-    private static var effectiveAppearanceUsesDarkAqua: Bool {
+    static var effectiveAppearanceUsesDarkAqua: Bool {
         NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
@@ -125,6 +132,7 @@ extension WMController {
             Task { @MainActor [weak self] in
                 self?.refreshBorderAppearance()
                 self?.workspaceBarManager.refreshShellAppearance()
+                self?.statusBarController?.refreshMenuBarAppearanceWithoutItem()
             }
         }
     }

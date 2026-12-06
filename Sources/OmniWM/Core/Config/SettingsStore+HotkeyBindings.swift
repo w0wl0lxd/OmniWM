@@ -47,6 +47,13 @@ extension SettingsStore {
     }
 }
 
+struct DynamicHotkeyInputs: Equatable {
+    let bindings: [HotkeyBinding]
+    let workspaceNames: [String]
+    let shellNames: [String]
+    let bundleIDs: [String]
+}
+
 extension SettingsStore {
     func resetHotkeysToDefaults() {
         hyperKeyModifiers = SettingsStore.defaultExport.hyperKeyModifiers
@@ -55,16 +62,25 @@ extension SettingsStore {
     }
 
     func withDynamicHotkeys(_ bindings: [HotkeyBinding]) -> [HotkeyBinding] {
-        HotkeyBindingRegistry.reconcilingOpenAppBindings(
+        let inputs = DynamicHotkeyInputs(
+            bindings: bindings,
+            workspaceNames: workspaces.configuredNames() + (liveWorkspaceNamesForHotkeys?() ?? []),
+            shellNames: liveShellNamesForHotkeys?() ?? [],
+            bundleIDs: launcher.entries.compactMap(\.bundleIdentifier)
+        )
+        if let lastDynamicHotkeys, lastDynamicHotkeys.inputs == inputs { return lastDynamicHotkeys.result }
+        let result = HotkeyBindingRegistry.reconcilingOpenAppBindings(
             HotkeyBindingRegistry.reconcilingShellToggleBindings(
                 HotkeyBindingRegistry.reconcilingWorkspaceNumberBindings(
                     bindings,
-                    workspaceNames: workspaces.configuredNames() + (liveWorkspaceNamesForHotkeys?() ?? [])
+                    workspaceNames: inputs.workspaceNames
                 ),
-                names: liveShellNamesForHotkeys?() ?? []
+                names: inputs.shellNames
             ),
-            bundleIDs: launcher.entries.compactMap(\.bundleIdentifier)
+            bundleIDs: inputs.bundleIDs
         )
+        lastDynamicHotkeys = (inputs, result)
+        return result
     }
 
     func workspacesDidChange() {

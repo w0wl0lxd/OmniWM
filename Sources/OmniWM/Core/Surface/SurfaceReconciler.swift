@@ -24,6 +24,7 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
+    private(set) var passCounters = ReconcilePassCounters()
     private(set) var borderOrderCheckTask: Task<Void, Never>?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
@@ -108,6 +109,7 @@ final class SurfaceReconciler {
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
+        passCounters.record(scope)
         switch scope {
         case .borderOnly:
             runBorderReconcile(forceOrdering: forceOrdering)
@@ -337,14 +339,39 @@ extension SurfaceReconciler {
         scheduleReconcile(.bordersAndBars)
     }
 
+    // A title change reaches the bars and the island window list, which the narrow pass redraws, but
+    // also the tab rail hover cards and the native fullscreen placeholders. Only the full scene
+    // redraws those, and event subscribers read the same scene, so the narrow scope applies only
+    // while none of them is present.
+    static func titleChangeScope(
+        hasTabRails: Bool,
+        hasPlaceholders: Bool,
+        hasEventSubscribers: Bool
+    ) -> ReconcileScope {
+        hasTabRails || hasPlaceholders || hasEventSubscribers ? .fullScene : .bordersAndBars
+    }
+
+    func noteTitleChanged() {
+        scheduleReconcile(
+            Self.titleChangeScope(
+                hasTabRails: !appliedScene.tabRails.isEmpty,
+                hasPlaceholders: !appliedScene.placeholders.isEmpty,
+                hasEventSubscribers: controller?.hasWindowOrLayoutEventSubscribers == true
+            )
+        )
+    }
+
     fileprivate func runBarsReconcile() {
         guard let controller else { return }
         let world = WorldView(controller: controller)
         var desired = appliedScene
         desired.bars = world.hasStartedServices ? world.barSurfaces() : []
+        desired.islands = world.hasStartedServices ? world.islandSurfaces() : []
         controller.workspaceBarManager.apply(desired.bars)
+        controller.workspaceBarManager.applyIslands(desired.islands)
         controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
         appliedScene.bars = desired.bars
+        appliedScene.islands = desired.islands
     }
 }
 
@@ -405,6 +432,8 @@ extension SurfaceReconciler {
             noteWorldChanged()
         case .border:
             noteBorderChanged()
+        case .title:
+            noteTitleChanged()
         case .layoutEdge:
             let needsFullScene = !appliedScene.tabRails.isEmpty
                 || controller?.hasWindowOrLayoutEventSubscribers == true

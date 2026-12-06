@@ -64,7 +64,7 @@ struct CommandPaletteEnvironment {
         alert.messageText = String(localized: "Command Palette")
         alert.informativeText = message
         alert.addButton(withTitle: String(localized: "OK"))
-        NSApp.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         alert.runModal()
     }
 
@@ -278,7 +278,7 @@ struct CommandPaletteEnvironment {
             )
         alert.addButton(withTitle: String(localized: "Clear"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate(ignoringOtherApps: true)
+        AppActivation.activate()
         return alert.runModal() == .alertFirstButtonReturn
     }
 

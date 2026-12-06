@@ -7,7 +7,8 @@ import Foundation
 enum DiagnosticsIssueAggregator {
     static func applicableIssues(
         controller: WMController,
-        systemHotkeyQuery: HotkeyAdvisoryDetector.SystemHotkeyQuery = HotkeyAdvisoryDetector.liveSystemHotkeyQuery
+        systemHotkeyQuery: HotkeyAdvisoryDetector.SystemHotkeyQuery = HotkeyAdvisoryDetector.liveSystemHotkeyQuery,
+        windowTilingProbe: WindowTilingSettingsProbe = WindowTilingSettingsProbe()
     ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
 
@@ -37,11 +38,20 @@ enum DiagnosticsIssueAggregator {
             spacesMode: controller.displaySpacesMode
         ))
 
+        issues.append(contentsOf: windowTilingIssues(probe: windowTilingProbe))
+
         issues.append(contentsOf: SettingsConfigDiagnostics.issues(
             directoryURL: controller.settings.settingsFileURL.deletingLastPathComponent(),
             notice: controller.settings.configNotice
         ))
 
         return issues
+    }
+
+    static func windowTilingIssues(probe: WindowTilingSettingsProbe) -> [DiagnosticsIssue] {
+        probe.refresh()
+        let names = probe.enabledSettings.map(\.localizedName)
+        guard !names.isEmpty else { return [] }
+        return [DiagnosticsIssue(kind: .windowTilingConflict(settings: names))]
     }
 }

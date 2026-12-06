@@ -148,6 +148,7 @@ struct HotkeySettingsView: View {
                             binding: binding,
                             recordingTarget: $recordingTarget,
                             failureReason: controller.hotkeyRegistrationFailures[binding.command],
+                            sharesChordWithDisabledCommand: controller.hotkeyClashWinners.contains(binding.command),
                             modeKeyFailure: modeKeyFailures[binding.command],
                             showsModeKey: Self
                                 .acceptsModeKey(binding) && (modeLeaderAssigned || binding.modeKey != nil),

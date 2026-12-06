@@ -92,6 +92,72 @@ final class WorkspaceBarNotchModeSettingsTests: XCTestCase {
         XCTAssertEqual(resolved.notchActiveZoneWidth, 300)
     }
 
+    func testFillWidthRoundTripsAsAutoOrPoints() throws {
+        let width = 616.0
+        var export = SettingsExport.defaults()
+        XCTAssertNil(export.workspaceBar.fillLeftOfNotchWidth)
+        export.workspaceBar.fillLeftOfNotchWidth = .points(width)
+        export.monitorBarSettings = [
+            MonitorBarSettings(monitorName: "Built-in", fillLeftOfNotchWidth: .auto),
+            MonitorBarSettings(monitorName: "External")
+        ]
+        let data = try SettingsTOMLCodec.encode(export)
+        let source = String(decoding: data, as: UTF8.self)
+
+        XCTAssertTrue(source.contains("fillLeftOfNotchWidth = \(Int(width))"))
+        XCTAssertTrue(source.contains("fillLeftOfNotchWidth = \"auto\""))
+        let decoded = try SettingsTOMLCodec.decode(data)
+        XCTAssertEqual(decoded.workspaceBar.fillLeftOfNotchWidth, .points(width))
+        XCTAssertEqual(decoded.monitorBarSettings[0].fillLeftOfNotchWidth, .auto)
+        XCTAssertEqual(decoded.monitorBarSettings[0].overriddenKeys, ["fillLeftOfNotchWidth"])
+        XCTAssertNil(decoded.monitorBarSettings[1].fillLeftOfNotchWidth)
+    }
+
+    func testFillWidthRejectsNonPositiveAndUnknownValues() throws {
+        let width = 616.0
+        var export = SettingsExport.defaults()
+        export.workspaceBar.fillLeftOfNotchWidth = .points(width)
+        let source = try String(decoding: SettingsTOMLCodec.encode(export), as: UTF8.self)
+        var lines = source.components(separatedBy: "\n")
+        let index = try XCTUnwrap(lines.firstIndex { $0.hasPrefix("fillLeftOfNotchWidth = \(Int(width))") })
+
+        for invalid in ["0", "-\(Int(width))", "\"wide\"", "true"] {
+            lines[index] = "fillLeftOfNotchWidth = \(invalid)"
+            XCTAssertThrowsError(try SettingsTOMLCodec.decode(Data(lines.joined(separator: "\n").utf8)), invalid)
+        }
+    }
+
+    @MainActor
+    func testFillWidthResolvesThroughDisplayOverrides() {
+        let width = 616.0
+        let settings = makeSettingsStore()
+        settings.workspaceBar.fillLeftOfNotchWidth = .points(width)
+        let builtIn = Monitor(
+            id: .init(displayId: 7),
+            displayId: 7,
+            frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 950),
+            hasNotch: true,
+            name: "Built-in"
+        )
+        let external = Monitor(
+            id: .init(displayId: 8),
+            displayId: 8,
+            frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 1512, y: 0, width: 2560, height: 1415),
+            hasNotch: false,
+            name: "External"
+        )
+        settings.workspaceBar.update(
+            MonitorBarSettings(monitorName: "Built-in", monitorDisplayId: 7, fillLeftOfNotchWidth: .auto),
+            for: builtIn
+        )
+
+        XCTAssertEqual(settings.workspaceBar.resolved(for: builtIn).fillLeftOfNotchWidth, .auto)
+        XCTAssertEqual(settings.workspaceBar.resolved(for: external).fillLeftOfNotchWidth, .points(width))
+        XCTAssertEqual(settings.workspaceBar.export().fillLeftOfNotchWidth, .points(width))
+    }
+
     @MainActor
     private func makeSettingsStore() -> SettingsStore {
         let root = FileManager.default.temporaryDirectory

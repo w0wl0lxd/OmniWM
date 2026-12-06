@@ -113,4 +113,30 @@ enum HotkeyCommand: Equatable, Hashable {
             false
         }
     }
+
+    // Held keys repeat only for navigation, movement, resizing and workspace stepping.
+    // Every other command runs once per physical press, as niri binds them with repeat=false.
+    var acceptsKeyRepeat: Bool {
+        if repeatsInPrefix { return true }
+        switch self {
+        case .focus,
+             .workspace(.next),
+             .workspace(.previous),
+             .workspace(.moveUp),
+             .workspace(.moveDown),
+             .column(.moveToWorkspaceUp),
+             .column(.moveToWorkspaceDown),
+             .windowMovement(.consumeOrExpelLeft),
+             .windowMovement(.consumeOrExpelRight),
+             .focusNavigation(.downOrLeft),
+             .focusNavigation(.upOrRight),
+             .focusNavigation(.windowDownOrTop),
+             .focusNavigation(.windowUpOrBottom),
+             .focusNavigation(.windowOrWorkspaceDown),
+             .focusNavigation(.windowOrWorkspaceUp):
+            return true
+        default:
+            return false
+        }
+    }
 }

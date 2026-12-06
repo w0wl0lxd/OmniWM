@@ -11,8 +11,50 @@ enum SettingsTOMLCodec {
         try encode(export, preservingUnknownKeysFrom: nil)
     }
 
+    /// Hotkey ids that only this fork's builds know. Release 0.8.0 rejects a whole file that lists
+    /// one ("hotkeys: <id> is not an action in this build.") and loads its defaults instead.
+    static let forkOnlyHotkeyIDs: Set<String> = [
+        "moveWindowToMonitor.next", "moveWindowToMonitor.previous", "undo", "redo"
+    ]
+
+    /// Leaves out each fork-only row that `HotkeyBindingRegistry.resolve` rebuilds unchanged when
+    /// the row is missing, unless the previous file lists it. A missing row becomes `.unassigned`,
+    /// and `undo` and `redo` get their default chord when no other row takes it. So the file
+    /// stays readable by release 0.8.0 until someone changes one of these hotkeys.
+    static func omittingRebuiltForkOnlyHotkeys(
+        _ export: SettingsExport,
+        listedIn previous: Data?
+    ) -> SettingsExport {
+        let listed = previous.map(hotkeyIDs(in:)) ?? []
+        let rows = export.hotkeyBindings
+        var result = export
+        result.hotkeyBindings = rows.filter { row in
+            guard forkOnlyHotkeyIDs.contains(row.id),
+                  !listed.contains(row.id),
+                  row.modeKey == nil,
+                  let fallback = HotkeyBindingRegistry.defaultBinding(for: row.id)
+            else { return true }
+            guard HotkeyBindingRegistry.idsGivenTheirDefaultWhenMissing.contains(row.id) else {
+                return row.binding != .unassigned
+            }
+            guard row.binding == fallback.binding else { return true }
+            return rows.contains { $0.id != row.id && $0.binding.conflicts(with: row.binding) }
+        }
+        return result
+    }
+
+    private static func hotkeyIDs(in data: Data) -> Set<String> {
+        guard let raw = try? TOMLDecoder().decode([String: TOMLNode].self, from: data),
+              case let .array(rows)? = raw["hotkeys"]
+        else { return [] }
+        return Set(rows.compactMap { row in
+            guard case let .table(table) = row, case let .string(id)? = table["id"] else { return nil }
+            return id
+        })
+    }
+
     static func encode(_ export: SettingsExport, preservingUnknownKeysFrom previous: Data?) throws -> Data {
-        let canonicalData = try encodeCanonical(export)
+        let canonicalData = try encodeCanonical(omittingRebuiltForkOnlyHotkeys(export, listedIn: previous))
         let decoder = TOMLDecoder()
         let newCanonicalTree = try decoder.decode([String: TOMLNode].self, from: canonicalData)
         guard let previous else { return try encodeFile(newCanonicalTree) }

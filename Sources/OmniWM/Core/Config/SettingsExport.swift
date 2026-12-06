@@ -132,6 +132,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
         var liveEdgePictures: Bool?
+        var edgeFin: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
@@ -189,6 +190,8 @@ struct SettingsExport: Equatable {
         static let defaultMoveSensitivity = 2.0
         static let defaultResizeSensitivity = 1.0
         static let defaultWorkspaceSwipeSensitivity = 1.0
+        static let defaultWheelActionCooldownMs = 150
+        static let defaultDragEdgeScrollDelayMs = 300
 
         var scrollEnabled: Bool
         var scrollSensitivity: Double
@@ -211,6 +214,11 @@ struct SettingsExport: Equatable {
         var windowGestureSensitivity: Double? = defaultResizeSensitivity
         var dwindleGroupDragAcrossDisplays: DwindleGroupDrag? = .group
         var mouseWheelSensitivity: Double? = 1.0
+        var wheelWorkspaceModifier: WorkspaceBarRevealModifier? = .off
+        var wheelMoveColumnModifier: WorkspaceBarRevealModifier? = .off
+        var wheelActionCooldownMs: Int? = defaultWheelActionCooldownMs
+        var dragEdgeScrollDelayMs: Int? = defaultDragEdgeScrollDelayMs
+        var dragEdgeZoneWidth: Double?
     }
 
     struct StatusBar: Codable, Equatable {
@@ -219,6 +227,8 @@ struct SettingsExport: Equatable {
         var useWorkspaceId: Bool
         var showIcon: Bool? = true
         var showLayout: Bool? = false
+        var enabled: Bool? = true
+        var menuBarBackground: MenuBarBackground? = .system
     }
 
     struct StatusMenu: Codable, Equatable {

@@ -27,6 +27,7 @@ final class WMController {
     let windowMarkRegistry = WindowMarkRegistry()
     let hotkeys = HotkeyCenter()
     private(set) var hotkeyRegistrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
+    private(set) var hotkeyClashWinners: Set<HotkeyCommand> = []
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
     private(set) var windowSwitcherInputAvailable = false
     var keyboardModeKind = KeyboardModeKind.normal
@@ -419,6 +420,7 @@ extension WMController {
 
     func refreshHotkeyFailureSnapshots() {
         hotkeyRegistrationFailures = hotkeys.registrationFailures
+        hotkeyClashWinners = hotkeys.registrationClashWinners
         systemHyperTriggerFailure = hotkeys.systemHyperTriggerFailure
         windowSwitcherInputAvailable = hotkeys.isWindowSwitcherAvailable
     }

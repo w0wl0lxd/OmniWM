@@ -64,6 +64,34 @@ extension WMController {
         adoptObservedSizeEvidence(evidence, for: entry.token, in: entry.workspaceId)
     }
 
+    // A sizing command asked for less than the learned minimum of a window. The window may report
+    // a smaller minimum now (a hidden sidebar, for example). Clear the learned minimum once so the
+    // next write shows it. The write relaxes the evidence or learns the same minimum again.
+    func probeObservedMinimum(
+        for token: WindowToken,
+        orientation: Monitor.Orientation,
+        requested: CGFloat
+    ) {
+        guard let entry = workspaceManager.entry(for: token),
+              entry.axRef != nil,
+              entry.mode == .tiling,
+              entry.layoutReason == .standard,
+              entry.hiddenState == nil,
+              !workspaceManager.isWindowSuppressedByMacOS(entry.token),
+              var evidence = workspaceManager.observedSizeEvidence(for: token)
+        else {
+            return
+        }
+        let reported = workspaceManager.cachedConstraints(for: token, maxAge: .greatestFiniteMagnitude)?.minSize
+        let horizontal = orientation == .horizontal
+        let ruleFloor = CGFloat((horizontal ? entry.ruleEffects.minWidth : entry.ruleEffects.minHeight) ?? 1)
+        let floor = max(ruleFloor, (horizontal ? reported?.width : reported?.height) ?? 1)
+        guard evidence.beginMinimumProbe(orientation: orientation, requested: requested, floor: floor) else {
+            return
+        }
+        adoptObservedSizeEvidence(evidence, for: token, in: entry.workspaceId)
+    }
+
     func relaxObservedSizeEvidence(afterVerifiedWrite result: AXFrameApplyResult) {
         let token = WindowToken(pid: result.pid, windowId: result.windowId)
         guard result.writeResult.components == .all,

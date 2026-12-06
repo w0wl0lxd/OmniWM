@@ -61,13 +61,43 @@ struct ObservedPackingHints: Equatable {
 struct ObservedSizeEvidence: Equatable {
     var minSize = CGSize(width: 1, height: 1)
     var hints = ObservedPackingHints.none
+    // The largest requested size of a probe that cleared a learned minimum, per axis. Zero means no probe.
+    // A refused probe at a size also refuses every smaller size, so a request at or below the kept
+    // target does not probe again. A larger request can still probe.
+    var probedTarget = CGSize.zero
 
     var isEmpty: Bool {
-        minSize.width <= 1 && minSize.height <= 1 && hints.isEmpty
+        minSize.width <= 1 && minSize.height <= 1 && hints.isEmpty && probedTarget == .zero
     }
 
     func isWithinFrameTolerance(of other: ObservedSizeEvidence) -> Bool {
         minSize.isWithinFrameTolerance(of: other.minSize) && hints.isWithinFrameTolerance(of: other.hints)
+            && probedTarget.isWithinFrameTolerance(of: other.probedTarget)
+    }
+
+    // A layout cannot request less than a learned minimum, so the window never gets the chance to
+    // report that the minimum is gone. Clear the minimum on one axis once. The next verified write
+    // either relaxes the evidence or learns the minimum again. `floor` is the minimum that comes from
+    // the Accessibility API or from a rule. Those minimums stay in force.
+    mutating func beginMinimumProbe(
+        orientation: Monitor.Orientation,
+        requested: CGFloat,
+        floor: CGFloat
+    ) -> Bool {
+        let learned = orientation == .horizontal ? minSize.width : minSize.height
+        let probed = orientation == .horizontal ? probedTarget.width : probedTarget.height
+        guard learned > requested + FrameTolerance.frameWrite,
+              learned > floor + FrameTolerance.frameWrite,
+              requested > probed + FrameTolerance.frameWrite
+        else { return false }
+        if orientation == .horizontal {
+            minSize.width = 1
+            probedTarget.width = max(probed, requested)
+        } else {
+            minSize.height = 1
+            probedTarget.height = max(probed, requested)
+        }
+        return true
     }
 
     var traceDescription: String {

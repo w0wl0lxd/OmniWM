@@ -91,7 +91,8 @@ extension WMController {
     }
 
     var statusBarRefreshIsEnabled: Bool {
-        statusBarController != nil && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
+        statusBarController != nil && settings.statusBar.enabled
+            && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
     }
 
     var hasWindowOrLayoutEventSubscribers: Bool {
@@ -125,6 +126,10 @@ extension WMController {
 
     func requestWorkspaceBarRefresh() {
         surfaceReconciler.noteWorldChanged()
+    }
+
+    func requestWorkspaceBarTitleRefresh() {
+        surfaceReconciler.noteTitleChanged()
     }
 
     func updateWorkspaceBarNotificationBadgeSettings() {

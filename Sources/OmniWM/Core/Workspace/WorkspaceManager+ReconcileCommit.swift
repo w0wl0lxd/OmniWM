@@ -13,6 +13,7 @@ extension WorkspaceManager {
         }
         let previousFocus = focusSessionSnapshot
         let preservesPlacement = metadataChangePreservesPlacement(event)
+        let titleOnly = metadataChangeIsTitleOnly(event)
         let viewportWorkspaceId = viewportWorkspaceId(for: event)
         let previousViewport = viewportWorkspaceId.flatMap { recordedViewportStates[$0] }
         let txn = commitWorldEvent(
@@ -30,11 +31,13 @@ extension WorkspaceManager {
             onHostedFamilyWorkspaceChanged?(token, destination)
         }
         if txn.plan.mutatesRuntimeState || eventRequiresRuntimeInvalidation(event) {
+            let placementPreserved = preservesPlacement
+                && txn.plan.persistedHydration == nil
+                && txn.plan.restoreRefresh == nil
             noteInvalidation(
                 for: event,
-                preservesPlacement: preservesPlacement
-                    && txn.plan.persistedHydration == nil
-                    && txn.plan.restoreRefresh == nil
+                preservesPlacement: placementPreserved,
+                titleOnly: titleOnly && placementPreserved
             )
         }
         noteAuxiliaryFocusInvalidationIfNeeded(for: event, previousFocus: previousFocus, plan: txn.plan)

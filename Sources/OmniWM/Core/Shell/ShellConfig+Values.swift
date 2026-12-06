@@ -35,6 +35,11 @@ extension ShellConfig {
         )
     }
 
+    static func fillWidth(_ node: TOMLNode) -> WorkspaceBarFillWidth? {
+        if case .string("auto") = node { return .auto }
+        return number(node).flatMap { WorkspaceBarFillWidth(width: $0) }
+    }
+
     static func number(_ node: TOMLNode?) -> Double? {
         switch node {
         case let .float(value)?: value

@@ -373,6 +373,65 @@ final class SettingsTOMLCodecTests: XCTestCase {
         XCTAssertEqual(resolved.first { $0.id == "undo" }?.binding, .unassigned)
     }
 
+    func testDefaultFileLeavesOutForkOnlyHotkeysAndLoadsBackUnchanged() throws {
+        let export = SettingsExport.defaults()
+        let data = try SettingsTOMLCodec.encode(export)
+        let text = String(decoding: data, as: UTF8.self)
+
+        for id in SettingsTOMLCodec.forkOnlyHotkeyIDs {
+            XCTAssertNotNil(export.hotkeyBindings.first { $0.id == id }, id)
+            XCTAssertFalse(text.contains("id = \"\(id)\""), id)
+        }
+        XCTAssertEqual(try SettingsTOMLCodec.decode(data), export)
+        XCTAssertEqual(try SettingsTOMLCodec.encode(export, preservingUnknownKeysFrom: data), data)
+    }
+
+    func testChangedOrTakenForkOnlyHotkeysStayInTheFile() throws {
+        let defaults = SettingsExport.defaults()
+        let undoKey = try XCTUnwrap(defaults.hotkeyBindings.first { $0.id == "undo" }?.binding)
+        let redoKey = try XCTUnwrap(defaults.hotkeyBindings.first { $0.id == "redo" }?.binding)
+        let next = try XCTUnwrap(defaults.hotkeyBindings.firstIndex { $0.id == "moveWindowToMonitor.next" })
+        let undo = try XCTUnwrap(defaults.hotkeyBindings.firstIndex { $0.id == "undo" })
+        let other = try XCTUnwrap(defaults.hotkeyBindings.firstIndex {
+            !SettingsTOMLCodec.forkOnlyHotkeyIDs.contains($0.id)
+        })
+
+        var assigned = defaults
+        assigned.hotkeyBindings[next].binding = redoKey
+        assigned.hotkeyBindings[undo].binding = .unassigned
+        var assignedData = try SettingsTOMLCodec.encode(assigned)
+        var text = String(decoding: assignedData, as: UTF8.self)
+        XCTAssertTrue(text.contains("id = \"moveWindowToMonitor.next\""))
+        XCTAssertTrue(text.contains("id = \"undo\""))
+        XCTAssertTrue(text.contains("id = \"redo\""), "redo must stay while another row takes its chord")
+        XCTAssertFalse(text.contains("id = \"moveWindowToMonitor.previous\""))
+        XCTAssertEqual(try SettingsTOMLCodec.decode(assignedData), assigned)
+
+        var taken = defaults
+        taken.hotkeyBindings[other].binding = undoKey
+        assignedData = try SettingsTOMLCodec.encode(taken)
+        text = String(decoding: assignedData, as: UTF8.self)
+        XCTAssertTrue(text.contains("id = \"undo\""), "undo must stay while another row takes its chord")
+        XCTAssertEqual(try SettingsTOMLCodec.decode(assignedData), taken)
+    }
+
+    func testAForkOnlyHotkeyThatThePreviousFileListsStaysInTheFile() throws {
+        let export = SettingsExport.defaults()
+        var lean = String(decoding: try SettingsTOMLCodec.encode(export), as: UTF8.self)
+        let firstRow = try XCTUnwrap(lean.range(of: "[[hotkeys]]\n"))
+        lean.replaceSubrange(firstRow, with: "[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"undo\"\n\n[[hotkeys]]\n")
+        let previous = Data(lean.utf8)
+        let listedUndo = try SettingsTOMLCodec.decode(previous).hotkeyBindings.first { $0.id == "undo" }
+        XCTAssertEqual(listedUndo?.binding, .unassigned)
+
+        let data = try SettingsTOMLCodec.encode(export, preservingUnknownKeysFrom: previous)
+        let text = String(decoding: data, as: UTF8.self)
+
+        XCTAssertTrue(text.contains("id = \"undo\""))
+        XCTAssertFalse(text.contains("id = \"redo\""))
+        XCTAssertEqual(try SettingsTOMLCodec.decode(data), export)
+    }
+
     @MainActor
     func testLoadFailureReportsRejectedHotkeyActionsPrecisely() throws {
         let cases = [

@@ -71,7 +71,8 @@ enum ClipboardHistoryPasteboard {
             }
 
             for type in pasteboardItem.types {
-                guard !ignoredTypeValues.contains(type.rawValue),
+                guard isReadableTypeIdentifier(type.rawValue),
+                      !ignoredTypeValues.contains(type.rawValue),
                       !type.rawValue.hasPrefix("dyn."),
                       !type.rawValue.hasPrefix("com.microsoft.ole.source."),
                       let data = pasteboardItem.data(forType: type),
@@ -110,6 +111,14 @@ enum ClipboardHistoryPasteboard {
             capturedAt: configuration.capturedAt,
             derivedText: derivedText
         )
+    }
+
+    // Some apps declare display names such as "Apple Web Archive pasteboard type". Reading one makes AppKit
+    // log "not a valid UTI string", so a name with whitespace or control characters is skipped before the read.
+    static func isReadableTypeIdentifier(_ rawValue: String) -> Bool {
+        !rawValue.isEmpty && !rawValue.unicodeScalars.contains {
+            CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0)
+        }
     }
 
     static func plainText(from item: ClipboardHistoryItem) -> String? {

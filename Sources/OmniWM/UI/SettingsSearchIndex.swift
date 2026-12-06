@@ -18,7 +18,7 @@ struct SettingsSearchEntry: Identifiable {
 }
 
 enum SettingsSearchIndex {
-    private static let settings: [SettingsSearchEntry] = [
+    static let settings: [SettingsSearchEntry] = [
         setting("Saved Entries", section: .launcher),
         setting("App Folders", section: .launcher, anchor: "launcher-discovery"),
         setting("Extra CLI Folders", section: .launcher, anchor: "launcher-discovery"),
@@ -56,11 +56,10 @@ enum SettingsSearchIndex {
         setting("Glow", section: .appearance, tab: "borders", anchor: "Glow"),
         setting("Glow Radius", section: .appearance, tab: "borders", anchor: "Glow Radius"),
         setting("Glow Opacity", section: .appearance, tab: "borders", anchor: "Glow Opacity"),
-        setting("About", section: .appearance, tab: "borders", anchor: "About"),
-        setting("Reset", section: .appearance, tab: "borders", anchor: "Reset"),
-        setting("Customize", section: .appearance, tab: "borders", anchor: "Customize"),
         setting("Status Bar", section: .menuBar, tab: "status", anchor: "Status Bar"),
         setting("Show Workspace", section: .menuBar, tab: "status", anchor: "Show Workspace"),
+        setting("Show OmniWM in Menu Bar", section: .menuBar, tab: "status", anchor: "Show OmniWM in Menu Bar"),
+        setting("Menu Bar Background", section: .menuBar, tab: "status", anchor: "Menu Bar Background"),
         setting("Show Layout", section: .menuBar, tab: "status", anchor: "Show Layout"),
         setting("Use Workspace Number", section: .menuBar, tab: "status", anchor: "Use Workspace Number"),
         setting("Show Focused App", section: .menuBar, tab: "status", anchor: "Show Focused App"),
@@ -83,82 +82,14 @@ enum SettingsSearchIndex {
         setting("Show OmniWM Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
         setting("Controls Grid", section: .menuBar, tab: "statusMenu", anchor: "Show Controls"),
         setting("Status Menu Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
-        setting("Layout", section: .layouts, tab: "spacing", anchor: "Layout"),
-        setting("Inner Gaps", section: .layouts, tab: "spacing", anchor: "Inner Gaps"),
-        setting("Outer Margins", section: .layouts, tab: "spacing", anchor: "Outer Margins"),
-        setting("Left", section: .layouts, tab: "spacing", anchor: "Left"),
-        setting("Right", section: .layouts, tab: "spacing", anchor: "Right"),
-        setting("Top", section: .layouts, tab: "spacing", anchor: "Top"),
-        setting("Bottom", section: .layouts, tab: "spacing", anchor: "Bottom"),
-        setting("Keep Outer Margins in Full Screen", section: .layouts, tab: "spacing", anchor: "Outer Margins"),
-        setting("Niri Layout", section: .layouts, tab: "niri", anchor: "Niri Layout"),
-        setting("Visible Containers", section: .layouts, tab: "niri", anchor: "Visible Containers"),
-        setting("Infinite Loop Navigation", section: .layouts, tab: "niri", anchor: "Infinite Loop Navigation"),
-        setting("Center Focused Column", section: .layouts, tab: "niri", anchor: "Center Focused Column"),
-        setting("Always Center Single Column", section: .layouts, tab: "niri", anchor: "Always Center Single Column"),
-        setting("Keep Strip Ends on Screen", section: .layouts, tab: "niri", anchor: "Keep Strip Ends on Screen"),
-        setting("Kept Sizes", section: .layouts, tab: "niri", anchor: "Kept Sizes"),
-        setting("Keep Existing Window Sizes", section: .layouts, tab: "niri", anchor: "Keep Existing Window Sizes"),
         setting(
-            "Keep Size When Pulling Out or Gathering", section: .layouts, tab: "niri",
-            anchor: "Keep Size When Pulling Out or Gathering"
+            "Default Layout",
+            section: .workspaces,
+            anchor: "Default Layout",
+            keywords: ["general.defaultLayoutType", "defaultLayoutType"]
         ),
-        setting(
-            "Keep Sizes When Moving a Workspace to Another Display", section: .layouts, tab: "niri",
-            anchor: "Keep Sizes When Moving a Workspace to Another Display"
-        ),
-        setting(
-            "Keep Sizes When Layout Settings Change", section: .layouts, tab: "niri",
-            anchor: "Keep Sizes When Layout Settings Change"
-        ),
-        setting(
-            "Focus Clicked Windows Without Scrolling", section: .layouts, tab: "niri",
-            anchor: "Focus Clicked Windows Without Scrolling"
-        ),
-        setting("Allow Overscroll", section: .layouts, tab: "niri", anchor: "Allow Overscroll"),
-        setting("Overscroll Visible Strip", section: .layouts, tab: "niri", anchor: "Overscroll Visible Strip"),
-        setting("Gaps at Screen Edges", section: .layouts, tab: "niri", anchor: "Gaps at Screen Edges"),
-        setting(
-            "Stack Moved Window Into Adjacent Column",
-            section: .layouts,
-            tab: "niri",
-            anchor: "Stack Moved Window Into Adjacent Column"
-        ),
-        setting("Shrink Columns to Fit", section: .layouts, tab: "niri", anchor: "Shrink Columns to Fit"),
-        setting("Single Window", section: .layouts, tab: "niri", anchor: "Niri Layout"),
-        setting("Resize Increment", section: .layouts, tab: "niri", anchor: "Resize Increment"),
-        setting("Peripheral Vision", section: .layouts, tab: "niri", anchor: "Peripheral Vision"),
-        setting("Undo", section: .layouts, tab: "niri", anchor: "Undo"),
-        setting("Redo", section: .layouts, tab: "niri", anchor: "Redo"),
-        setting(
-            "Default New Container Primary Span",
-            section: .layouts,
-            tab: "niri",
-            anchor: "Default New Container Primary Span"
-        ),
-        setting("Span Mode", section: .layouts, tab: "niri", anchor: "Span Mode"),
-        setting("Custom Span", section: .layouts, tab: "niri", anchor: "Custom Span"),
-        setting(
-            "Container Primary Span Presets",
-            section: .layouts,
-            tab: "niri",
-            anchor: "Container Primary Span Presets"
-        ),
-        setting("Add Preset", section: .layouts, tab: "niri", anchor: "Add Preset"),
-        setting("Reset Cycle Presets", section: .layouts, tab: "niri", anchor: "Reset Cycle Presets"),
-        setting("Dwindle Layout", section: .layouts, tab: "dwindle", anchor: "Dwindle Layout"),
-        setting("Smart Split", section: .layouts, tab: "dwindle", anchor: "Smart Split"),
-        setting("Move to Root: Stable", section: .layouts, tab: "dwindle", anchor: "Move to Root: Stable"),
-        setting("Default Split Ratio", section: .layouts, tab: "dwindle", anchor: "Default Split Ratio"),
-        setting("Split Width Multiplier", section: .layouts, tab: "dwindle", anchor: "Split Width Multiplier"),
-        setting("Single Window", section: .layouts, tab: "dwindle", anchor: "Dwindle Layout"),
-        setting("Use Global Gap Settings", section: .layouts, tab: "dwindle", anchor: "Use Global Gap Settings"),
-        setting("Dwindle Gaps", section: .layouts, tab: "dwindle", anchor: "Dwindle Gaps"),
-        setting("Inner Gap", section: .layouts, tab: "dwindle", anchor: "Dwindle Gaps"),
-        setting("Default Layout", section: .workspaces, anchor: "Default Layout"),
         setting("Layout Algorithm", section: .workspaces, anchor: "Layout Algorithm"),
         setting("Delete Workspace", section: .workspaces, anchor: "Delete Workspace"),
-        setting("Cancel", section: .workspaces, anchor: "Cancel"),
         setting("Display Name (optional)", section: .workspaces, anchor: "Display Name (optional)"),
         setting("Layout", section: .workspaces, anchor: "Layout"),
         setting("Home Monitor", section: .workspaces, anchor: "Home Monitor"),
@@ -216,6 +147,21 @@ enum SettingsSearchIndex {
             tab: "mouse",
             anchor: "Dwindle Group Across Displays"
         ),
+        setting("Drag edge scroll delay", section: .mouseTrackpad, tab: "mouse", anchor: "Drag edge scroll delay"),
+        setting(
+            "Fixed drag edge zone width",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Fixed drag edge zone width"
+        ),
+        setting("Wheel: switch workspace", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel: switch workspace"),
+        setting(
+            "Wheel: move column to workspace",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Wheel: move column to workspace"
+        ),
+        setting("Wheel action cooldown", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel action cooldown"),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(
             "Enable Focus Follows Mouse",
@@ -262,7 +208,6 @@ enum SettingsSearchIndex {
         setting("Behavior", section: .quakeTerminal, anchor: "Behavior"),
         setting("Animation Duration", section: .quakeTerminal, anchor: "Animation Duration"),
         setting("Auto-hide on Focus Loss", section: .quakeTerminal, anchor: "Auto-hide on Focus Loss"),
-        setting("About", section: .quakeTerminal, anchor: "About"),
         setting("Ghostty Theme", section: .appTheming),
         setting("kitty Theme", section: .appTheming),
         setting("herdr Theme", section: .appTheming),
@@ -281,11 +226,7 @@ enum SettingsSearchIndex {
         setting("Reset to Defaults", section: .hotkeys, anchor: "Reset to Defaults"),
         setting("Shortcuts", section: .hotkeys, anchor: "Shortcuts"),
         setting("Command, shortcut, or scope", section: .hotkeys, anchor: "Command, shortcut, or scope"),
-        setting("OK", section: .hotkeys, anchor: "OK"),
         setting("Reset Hotkeys", section: .hotkeys, anchor: "Reset Hotkeys"),
-        setting("Cancel", section: .hotkeys, anchor: "Cancel"),
-        setting("Copy File", section: .diagnostics),
-        setting("Reveal", section: .diagnostics),
         setting("Private-API Capability", section: .diagnostics, anchor: "Private-API Capability"),
         setting("Run Private-API Probe", section: .diagnostics, anchor: "Run Private-API Probe"),
         setting("Record a Problem", section: .diagnostics, anchor: "Record a Problem"),
@@ -298,143 +239,26 @@ enum SettingsSearchIndex {
 }
 
 extension SettingsSearchIndex {
-    static func results(for query: String) -> [SettingsSearchEntry] {
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return [] }
-        return entries.filter { entry in
-            let text = ([entry.title, entry.context] + entry.keywords).joined(separator: " ")
-            return words.allSatisfy { text.localizedStandardContains($0) }
-        }
-    }
-
     static let entries: [SettingsSearchEntry] = SettingsSection.allCases.map { section in
         SettingsSearchEntry(
             title: section.displayName,
             route: SettingsRoute(section: section),
             keywords: aliases(for: section)
         )
-    } + settings + styleSettings + advancedSettings + networkSettings
+    } + settings + layoutSettings + styleSettings + advancedSettings + networkSettings
 
-    private static func setting(
+    static func setting(
         _ title: LocalizedStringResource,
         section: SettingsSection,
         tab: String? = nil,
         anchor: String? = nil,
-        itemID: String? = nil
+        itemID: String? = nil,
+        keywords: [String] = []
     ) -> SettingsSearchEntry {
         SettingsSearchEntry(
             title: String(localized: title),
-            route: SettingsRoute(section: section, tab: tab, anchor: anchor, itemID: itemID)
+            route: SettingsRoute(section: section, tab: tab, anchor: anchor, itemID: itemID),
+            keywords: keywords
         )
-    }
-
-    private static let styleSettings: [SettingsSearchEntry] = [
-        setting("Custom Bar", section: .styles, tab: "lanes"),
-        setting("Bar Widgets", section: .styles, tab: "lanes"),
-        setting("Position", section: .styles, tab: "placement"),
-        setting("Notch Mode", section: .styles, tab: "placement"),
-        setting("Bar Thickness", section: .styles, tab: "appearance"),
-        setting("Background Opacity", section: .styles, tab: "appearance"),
-        setting("Notification Badges", section: .styles, tab: "behavior"),
-        setting("Auto-Hide", section: .styles, tab: "behavior"),
-        setting("Excluded Apps", section: .styles, tab: "apps"),
-        setting("Icon Overrides", section: .styles, tab: "apps"),
-        setting("Show Dynamic Island", section: .styles, tab: "island", anchor: "placement"),
-        setting("Island Widgets", section: .styles, tab: "island"),
-        setting("Component Regions", section: .styles, tab: "island"),
-        setting("Island Appearance", section: .styles, tab: "island", anchor: "appearance"),
-        setting("Island Interaction", section: .styles, tab: "island", anchor: "interaction"),
-        setting("Island Motion", section: .styles, tab: "island", anchor: "interaction"),
-        setting("Style Profile", section: .styles),
-        setting("Color Palette", section: .styles),
-        setting("Wallpaper Colors", section: .styles),
-        setting("Clock", section: .styles, itemID: "clock"),
-        setting("Weather", section: .styles, itemID: "weather"),
-        setting("World Clock", section: .styles, itemID: "world-clock"),
-        setting("Volume", section: .styles, itemID: "volume"),
-        setting("Drawer", section: .styles, tab: "drawers")
-    ]
-
-    private static let advancedSettings: [SettingsSearchEntry] = [
-        setting("Settings File", section: .advanced, anchor: "Configuration Files"),
-        setting("Shell Folder", section: .advanced, anchor: "Shell Development"),
-        setting("IPC", section: .advanced, anchor: "Automation"),
-        setting("Command-Line Tools", section: .advanced, anchor: "Command-Line Tools")
-    ]
-
-    private static let networkSettings: [SettingsSearchEntry] = [
-        setting("Widget Network Access", section: .network, anchor: NetworkPermissionsPage.widgetsAnchor),
-        setting("Programs", section: .network, anchor: NetworkPermissionsPage.programsAnchor),
-        setting("Built-in Services", section: .network, anchor: NetworkPermissionsPage.servicesAnchor),
-        setting("Lyrics", section: .network, anchor: NetworkPermissionsPage.servicesAnchor)
-    ]
-
-    static func tabTitle(_ tab: String) -> String {
-        switch tab {
-        case "lanes": String(localized: "Bar Widgets")
-        case "island": String(localized: "Dynamic Island")
-        case "drawers": String(localized: "Drawers")
-        case "placement": String(localized: "Placement")
-        case "appearance": String(localized: "Appearance")
-        case "behavior": String(localized: "Behavior")
-        case "apps": String(localized: "Apps")
-        case "status": String(localized: "macOS Status Item")
-        case "statusMenu": String(localized: "Status Menu")
-        case "hidden": String(localized: "Hidden Bar")
-        default: tab.capitalized
-        }
-    }
-
-    private static func aliases(for section: SettingsSection) -> [String] {
-        switch section {
-        case .general: ["language", "startup", "login", "updates"]
-        case .appearance: ["theme", "dark", "light", "animations", "corners", "borders", "glow"]
-        case .styles: [
-                "shell",
-                "profile",
-                "preset",
-                "palette",
-                "theme",
-                "wallpaper",
-                "custom bar",
-                "workspace bar",
-                "widgets",
-                "widget",
-                "clock",
-                "calendar",
-                "weather",
-                "media",
-                "volume",
-                "drawer",
-                "dynamic island",
-                "focus ribbon",
-                "components"
-            ]
-        case .menuBar: ["status bar", "hidden bar", "menu bar", "icons", "status menu", "controls"]
-        case .network: [
-                "permissions",
-                "network",
-                "internet",
-                "privacy",
-                "hosts",
-                "servers",
-                "consent",
-                "trust",
-                "providers",
-                "programs",
-                "weather",
-                "lyrics",
-                "organization",
-                "mdm"
-            ]
-        case .layouts: ["spacing", "gaps", "margins", "niri", "dwindle", "columns", "tiling"]
-        case .monitors: ["monitors", "displays", "screens", "routing"]
-        case .appRules: ["app rules", "float", "tile", "bundle", "match"]
-        case .windowSwitcher: ["alt-tab", "command-tab", "option-tab", "app switcher", "previews"]
-        case .commandPalette: ["palette", "unified search", "top hits", "spotlight", "alfred"]
-        case .hotkeys: ["hotkeys", "keyboard", "shortcuts", "hyper", "commands", "pause", "prefix", "mode key"]
-        case .advanced: ["config", "toml", "luau", "ipc", "cli", "terminal"]
-        default: [section.rawValue]
-        }
     }
 }

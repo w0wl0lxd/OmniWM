@@ -177,6 +177,7 @@ enum ActionCatalog {
         appendMonitorFocusBindings(&specs)
         appendWorkspaceMonitorBindings(&specs)
         appendWindowMonitorBindings(&specs)
+        appendColumnMonitorBindings(&specs)
         appendFullscreenBindings(&specs)
         appendDirectionalColumnBindings(&specs)
         appendColumnOrderBindings(&specs)

@@ -78,7 +78,10 @@ final class PresentationActionContractTests: XCTestCase {
         }
         let facts = HotkeyCenter.bindingFacts(for: bindings)
         XCTAssertEqual(facts.map(\.command), expected.map(\.title))
-        XCTAssertEqual(facts.map(\.route), Array(repeating: "unregistered(duplicateBinding)", count: expected.count))
+        XCTAssertEqual(
+            facts.map(\.route),
+            ["sided"] + Array(repeating: "unregistered(duplicateBinding)", count: expected.count - 1)
+        )
         let issues = SidedHyperBindingDetector.issues(currentBindings: bindings)
         XCTAssertEqual(issues.map(\.id), expected.map { "hotkey-sided-hyper:\($0.id)" })
         XCTAssertEqual(issues.map(\.title), expected.map { "Hyper shortcut may not fire: \($0.title)" })
