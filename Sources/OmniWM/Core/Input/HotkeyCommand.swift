@@ -128,9 +128,9 @@ enum HotkeyCommand: Equatable, Hashable {
              .focusNavigation(.windowUpOrBottom),
              .focusNavigation(.windowOrWorkspaceDown),
              .focusNavigation(.windowOrWorkspaceUp):
-            true
+            return true
         default:
-            false
+            return false
         }
     }
 }
