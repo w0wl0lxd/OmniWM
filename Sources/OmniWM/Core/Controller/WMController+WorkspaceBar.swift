@@ -326,6 +326,7 @@ extension WMController {
     func isWorkspaceBarVisible(on monitor: Monitor, resolved: ResolvedBarSettings? = nil) -> Bool {
         let effective = resolved ?? settings.workspaceBar.resolved(for: monitor)
         guard isWorkspaceBarConfiguredVisible(on: monitor, resolved: effective) else { return false }
+        guard !isWorkspaceBarHiddenByOverview(resolved: effective) else { return false }
         return !isWorkspaceBarSuppressedByNativeFullscreen(on: monitor, resolved: effective)
             && !workspaceBarManager.coversNativeMenuBarItems(on: monitor, resolved: effective)
     }
@@ -336,6 +337,28 @@ extension WMController {
             return isWorkspaceBarVisible(on: monitor, resolved: resolved)
                 && WorkspaceBarManager.coversStatusItems(resolved, on: monitor)
         }
+    }
+
+    func isWorkspaceBarHiddenByOverview(resolved: ResolvedBarSettings) -> Bool {
+        resolved.hideOnOverview && Self.workspaceBarHidesForOverview(resolved, isOverviewOpen: isOverviewOpen())
+    }
+
+    nonisolated static func workspaceBarHidesForOverview(
+        _ resolved: ResolvedBarSettings,
+        isOverviewOpen: Bool
+    ) -> Bool {
+        resolved.hideOnOverview && isOverviewOpen
+    }
+
+    func retainsHiddenWorkspaceBar(on monitor: Monitor, resolved: ResolvedBarSettings) -> Bool {
+        canAutoHideWorkspaceBar(on: monitor, resolved: resolved)
+            || (resolved.hideOnOverview && isWorkspaceBarEnabled(on: monitor, resolved: resolved))
+    }
+
+    func refreshWorkspaceBarForOverviewVisibility() {
+        guard workspaceManager.monitors.contains(where: { settings.workspaceBar.resolved(for: $0).hideOnOverview })
+        else { return }
+        surfaceReconciler.noteWorldChanged()
     }
 
     func canAutoHideWorkspaceBar(on monitor: Monitor, resolved: ResolvedBarSettings) -> Bool {
