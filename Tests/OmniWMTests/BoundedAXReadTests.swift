@@ -83,17 +83,19 @@ final class BoundedAXReadTests: XCTestCase {
     }
 
     func testTimeoutIsCountedAsAFallbackFiring() {
+        let before = FallbackFiringRecorder.shared.count(.ax, "boundedReadTimeout")
         _ = BoundedAXRead.copyAttribute(
             kAXFocusedWindowAttribute as CFString,
             of: AXUIElementCreateApplication(91_703),
             environment: environment(journal: Journal(), readResult: .cannotComplete)
         )
 
-        XCTAssertTrue(FallbackFiringRecorder.shared.dump().contains("boundedReadTimeout="))
+        XCTAssertEqual(FallbackFiringRecorder.shared.count(.ax, "boundedReadTimeout"), before + 1)
     }
 
     func testNonTimeoutFailureReturnsNilWithoutCountingATimeout() {
         let journal = Journal()
+        let before = FallbackFiringRecorder.shared.count(.ax, "boundedReadTimeout")
 
         let value = BoundedAXRead.copyAttribute(
             kAXFocusedWindowAttribute as CFString,
@@ -103,5 +105,6 @@ final class BoundedAXReadTests: XCTestCase {
 
         XCTAssertNil(value)
         XCTAssertEqual(journal.events, ["set", "read", "set"])
+        XCTAssertEqual(FallbackFiringRecorder.shared.count(.ax, "boundedReadTimeout"), before)
     }
 }

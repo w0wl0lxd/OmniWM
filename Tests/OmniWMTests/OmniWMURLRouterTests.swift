@@ -74,6 +74,25 @@ final class OmniWMURLRouterTests: XCTestCase {
         )
     }
 
+    func testDestructiveAndStateCommandsAreDeniedOverURLs() throws {
+        XCTAssertEqual(
+            try parse("omniwm://command/close-focused-window"),
+            .failure(.deniedCommand("close-focused-window"))
+        )
+        for word in IPCWindowStateCommand.allCases.map(\.rawValue) {
+            guard case .failure(.deniedCommand) = try parse("omniwm://command/\(word)") else {
+                XCTFail("Expected \(word) to be denied")
+                continue
+            }
+        }
+    }
+
+    func testNavigationCommandsStayReachableOverURLs() throws {
+        XCTAssertTrue(OmniWMURLRouter.isURLPermitted(.openMenuAnywhere))
+        XCTAssertNoThrow(try parse("omniwm://command/focus/left").get())
+        XCTAssertNoThrow(try parse("omniwm://command/switch-workspace/3").get())
+    }
+
     func testOversizedURLsAreRefusedBeforeParsing() throws {
         let long = "omniwm://command/focus?x=" + String(repeating: "a", count: OmniWMURLRouter.maxURLBytes)
 

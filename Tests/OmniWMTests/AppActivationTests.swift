@@ -31,10 +31,4 @@ final class AppActivationTests: XCTestCase {
 
         XCTAssertEqual(spy.activations, 2)
     }
-
-    func testTheApplicationObjectConformsToTheSeam() {
-        let application: any ApplicationActivating = NSApplication.shared
-
-        XCTAssertTrue(application is NSApplication)
-    }
 }

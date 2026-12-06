@@ -28,9 +28,18 @@ enum OmniWMURLRouter {
     static let maxWords = 16
     static let maxWordBytes = 256
 
-    // Shell commands launch apps by identifier. A web page can open any omniwm:// link, so
-    // those two stay reachable only through the authenticated socket.
-    private static let deniedCommands: Set<IPCCommandName> = [.shellAppOpen, .shellAppNewWindow]
+    // A web page can open any omniwm:// link and the URL path skips the socket checks (0600
+    // socket, peer UID, token). So only navigation commands are reachable here. Closing windows,
+    // fullscreen, media keys, keyboard mode, window state and shell app launch stay socket-only.
+    static func isURLPermitted(_ name: IPCCommandName) -> Bool {
+        switch name {
+        case .focus, .workspace, .monitorFocus, .openCommandPalette, .openCommandPaletteMode,
+             .windowSwitcher, .openMenuAnywhere, .raiseAllFloatingWindows, .toggleFloatingFocus:
+            true
+        default:
+            false
+        }
+    }
 
     static func request(
         for url: URL,
@@ -61,7 +70,7 @@ enum OmniWMURLRouter {
             ))
         }
         guard let command = IPCCommandRequest(commandWords: words) else { return .failure(.unknownCommand) }
-        guard !deniedCommands.contains(command.name) else {
+        guard isURLPermitted(command.name) else {
             return .failure(.deniedCommand(command.name.rawValue))
         }
         return .success(IPCRequest(id: id, command: command))
