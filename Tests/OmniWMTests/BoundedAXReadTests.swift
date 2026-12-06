@@ -34,17 +34,18 @@ final class BoundedAXReadTests: XCTestCase {
     func testTimeoutIsSetBeforeTheReadAndResetAfterwards() {
         let journal = Journal()
         let element = AXUIElementCreateApplication(91_700)
+        let readTimeout: Float = 0.25
 
         let value = BoundedAXRead.copyAttribute(
             kAXFocusedWindowAttribute as CFString,
             of: element,
-            timeout: 0.25,
+            timeout: readTimeout,
             environment: environment(journal: journal, readResult: .success, readValue: "focused" as CFString)
         )
 
         XCTAssertEqual(value as? String, "focused")
         XCTAssertEqual(journal.events, ["set", "read", "set"])
-        XCTAssertEqual(journal.timeouts, [0.25, 0])
+        XCTAssertEqual(journal.timeouts, [readTimeout, 0])
     }
 
     func testCannotCompleteReturnsNilAndStillResetsTheTimeout() {
