@@ -526,7 +526,10 @@ final class BorderSurfaceTests: XCTestCase {
         recorder.reportsBorderBelowOnQuery = 2
         reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
         await reconciler.borderOrderCheckTask?.value
-        reconciler.reconcileNow()
+        // The restack flag schedules its reconcile on the run loop, which can flush before or after this
+        // line. Flush only a reconcile that is still pending: a second reconcileNow() would run a full
+        // pass with no scope and order the ring again.
+        if reconciler.reconcileScheduled { reconciler.reconcileNow() }
 
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
         XCTAssertEqual(recorder.orderCalls.count, previousOrders + 1)
