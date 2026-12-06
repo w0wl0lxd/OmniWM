@@ -785,6 +785,18 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         assertChainFellBack(controller, swipe, monitor, from: first, to: target)
     }
 
+    func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() throws {
+        let (controller, swipe, monitor, _) = try chainFallbackFixture(targetLayout: nil) { 1.06 }
+        let manager = controller.workspaceManager
+        let flight = try settleForwardSwipe(swipe, on: monitor)
+        let token = try XCTUnwrap(flight.destination.items.first?.token)
+        XCTAssertTrue(swipe.participantsAreCurrent(flight))
+
+        manager.setLayoutReason(.nativeFullscreen, for: token)
+
+        XCTAssertFalse(swipe.participantsAreCurrent(flight))
+    }
+
     private func assertChainFellBack(
         _ controller: WMController,
         _ swipe: WorkspaceSwipePresentation,
