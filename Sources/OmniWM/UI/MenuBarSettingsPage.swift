@@ -43,6 +43,7 @@ struct MenuBarSettingsPage: View {
                             Text("Transparent").tag(MenuBarBackground.transparent)
                         }
                         .id("Menu Bar Background")
+                        .disabled(!MenuBarBackgroundApplier.System.live.isAvailable)
                         .help(
                             "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value"
                         )

@@ -62,4 +62,65 @@ final class HiddenBarThawGuardTests: XCTestCase {
         }
         XCTAssertFalse(settings.hiddenBar.enabled)
     }
+
+    func testResetIsRefusedOnlyForTheHiddenBarTableWhileThawRuns() throws {
+        XCTAssertThrowsError(try HiddenBarThawGuard.checkReset(table: "hiddenBar", runningBundleIDs: { thaw }))
+        try HiddenBarThawGuard.checkReset(table: "hiddenBar", runningBundleIDs: { others })
+        try HiddenBarThawGuard.checkReset(table: "workspaceBar", runningBundleIDs: { XCTFail("read"); return thaw })
+    }
+
+    func testBlockedStateFollowsThaw() {
+        XCTAssertTrue(HiddenBarThawGuard.blocksEnabled(runningBundleIDs: { thaw }))
+        XCTAssertFalse(HiddenBarThawGuard.blocksEnabled(runningBundleIDs: { others }))
+    }
+
+    func testTheRefusalTextCarriesTheRecoveryStep() {
+        let text = HiddenBarThawConflict().errorDescription ?? ""
+        XCTAssertTrue(text.contains("Thaw"))
+        XCTAssertTrue(text.contains("Quit Thaw"))
+    }
+
+    func testEditEntryPointsRefuseWhileThawRuns() async {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OmniWMThawEntryTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("config", isDirectory: true),
+                startWatching: false,
+                deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(
+                directory: root.appendingPathComponent("state", isDirectory: true),
+                deferSaves: false
+            ),
+            autosaveEnabled: false
+        )
+        let controller = WMController(settings: settings)
+        let running = thaw
+        do {
+            try await ShellSettingsEdits.set(
+                true,
+                key: "enabled",
+                table: "hiddenBar",
+                settings: settings,
+                controller: controller,
+                runningBundleIDs: { running }
+            )
+            XCTFail("set did not refuse")
+        } catch {
+            XCTAssertEqual(error as? HiddenBarThawConflict, HiddenBarThawConflict())
+        }
+        do {
+            try await ShellSettingsEdits.reset(
+                table: "hiddenBar",
+                settings: settings,
+                controller: controller,
+                runningBundleIDs: { running }
+            )
+            XCTFail("reset did not refuse")
+        } catch {
+            XCTAssertEqual(error as? HiddenBarThawConflict, HiddenBarThawConflict())
+        }
+    }
 }

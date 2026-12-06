@@ -338,6 +338,12 @@ extension StatusBarController {
         statusItem = nil
     }
 
+    // The status item observer follows the appearance while the item exists. Without it, the app appearance decides.
+    func refreshMenuBarAppearanceWithoutItem() {
+        guard statusItem == nil else { return }
+        updateMenuBarAppearance()
+    }
+
     func updateMenuBarAppearance() {
         guard let manager = controller?.workspaceBarManager else { return }
         manager.menuBarIsDark = statusButton.map { WorkspaceBarManager.isDark($0.effectiveAppearance) }

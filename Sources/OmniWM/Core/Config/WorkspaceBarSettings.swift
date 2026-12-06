@@ -355,7 +355,7 @@ extension WorkspaceBarSettings {
             autoHide: override?.autoHide ?? autoHide,
             notchMode: notchMode,
             notchActiveZoneWidth: override?.notchActiveZoneWidth ?? notchActiveZoneWidth,
-            fillLeftOfNotchWidth: override?.fillLeftOfNotchWidth ?? _fillLeftOfNotchWidth,
+            fillLeftOfNotchWidth: override?.fillLeftOfNotchWidth ?? fillLeftOfNotchWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
             systemStatsButton: _profileOverride?.systemStatsButton ?? systemStatsButton,

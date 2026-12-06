@@ -7,9 +7,11 @@ import XCTest
 
 @MainActor
 final class MenuBarBackgroundTests: XCTestCase {
+    @MainActor
     private final class FakeSystem {
         var blurred: Bool?
         private(set) var writes: [Bool] = []
+        private(set) var reports: [String] = []
 
         init(blurred: Bool?) {
             self.blurred = blurred
@@ -21,7 +23,8 @@ final class MenuBarBackgroundTests: XCTestCase {
                 write: { [self] in
                     writes.append($0)
                     blurred = $0
-                }
+                },
+                report: { [self] in reports.append($0) }
             )
         }
     }
@@ -94,6 +97,18 @@ final class MenuBarBackgroundTests: XCTestCase {
         }
         XCTAssertEqual(fake.writes, [])
         XCTAssertNil(settings.menuBarBackgroundHold)
+        XCTAssertFalse(fake.system.isAvailable)
+        XCTAssertEqual(fake.reports.count, 2)
+    }
+
+    func testAvailableSymbolReportsNothing() {
+        let settings = makeSettings()
+        let fake = FakeSystem(blurred: true)
+        let applier = MenuBarBackgroundApplier(system: fake.system, settings: settings)
+        applier.apply(.transparent)
+        applier.apply(.system)
+        XCTAssertTrue(fake.system.isAvailable)
+        XCTAssertEqual(fake.reports, [])
     }
 
     func testBackgroundDefaultsToSystemForExistingFilesAndRoundTrips() throws {

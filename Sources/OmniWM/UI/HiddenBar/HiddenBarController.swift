@@ -106,6 +106,11 @@ final class HiddenBarController {
             deactivate()
             return
         }
+        guard !HiddenBarThawGuard.blocksEnabled() else {
+            Log.hiddenBar.notice("Hidden Bar stays off while Thaw is running")
+            deactivate()
+            return
+        }
         guard didSetup else { return }
 
         if !itemService.isRunning {

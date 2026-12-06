@@ -33,6 +33,11 @@ struct MenuBarBackgroundApplier {
         // Nil when SkyLight lacks the symbol, which turns every apply into a no-op.
         let read: @MainActor () -> Bool?
         let write: @MainActor (Bool) -> Void
+        var report: @MainActor (String) -> Void = { Log.shell.notice($0) }
+
+        var isAvailable: Bool {
+            read() != nil
+        }
 
         static var live: System {
             System(
@@ -51,7 +56,12 @@ struct MenuBarBackgroundApplier {
     }
 
     func apply(_ background: MenuBarBackground) {
-        guard let current = system.read() else { return }
+        guard let current = system.read() else {
+            if background != .system {
+                system.report("Menu bar background is unavailable: SkyLight lacks SLSSetMenuBarUseBlurredAppearance")
+            }
+            return
+        }
         guard let desired = background.usesBlurredAppearance else {
             guard let hold = settings.menuBarBackgroundHold else { return }
             if current != hold.previous { system.write(hold.previous) }
@@ -60,6 +70,7 @@ struct MenuBarBackgroundApplier {
         }
         if settings.menuBarBackgroundHold == nil {
             settings.menuBarBackgroundHold = MenuBarBackgroundHold(previous: current)
+            settings.flushRuntimeState()
         }
         if current != desired { system.write(desired) }
     }

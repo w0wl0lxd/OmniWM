@@ -47,8 +47,8 @@ extension WMController {
 
         applyKittyQuakeSettings()
         reloadQuakeTerminalAppearance()
-        updateWorkspaceBarSettings()
         workspaceBarManager.restoreStaleMenuBarHold(settings: settings)
+        updateWorkspaceBarSettings()
         updateHiddenBarSettings()
         _ = syncMouseWarpPolicy()
 
@@ -122,6 +122,7 @@ extension WMController {
             Task { @MainActor [weak self] in
                 self?.refreshBorderAppearance()
                 self?.workspaceBarManager.refreshShellAppearance()
+                self?.statusBarController?.refreshMenuBarAppearanceWithoutItem()
             }
         }
     }
