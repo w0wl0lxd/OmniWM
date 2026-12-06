@@ -263,7 +263,10 @@ final class SettingsMigrationTests: XCTestCase {
 
         XCTAssertEqual(migration.fromVersion, 4)
         XCTAssertEqual(migration.toVersion, 5)
-        XCTAssertEqual(migration.mappedHotkeys, expectedVersionFiveMappings)
+        XCTAssertEqual(
+            migration.mappedHotkeys.sorted { $0.previousID < $1.previousID },
+            expectedVersionFiveMappings.sorted { $0.previousID < $1.previousID }
+        )
         XCTAssertEqual(result.export.hotkeyBindings, SettingsExport.defaults().hotkeyBindings)
         XCTAssertEqual(
             hotkey("resizeContainerPrimarySpan.shrink", in: result.export)?.binding.humanReadableString,
@@ -518,7 +521,10 @@ final class SettingsMigrationTests: XCTestCase {
             expectedVersionTwoHotkeyIDs.union(expectedVersionFourHotkeyIDs)
         )
         XCTAssertEqual(migration.defaultedPaths, ["routing.arrangements"])
-        XCTAssertEqual(migration.mappedHotkeys, expectedVersionFiveMappings)
+        XCTAssertEqual(
+            migration.mappedHotkeys.sorted { $0.previousID < $1.previousID },
+            expectedVersionFiveMappings.sorted { $0.previousID < $1.previousID }
+        )
         XCTAssertTrue(migration.retiredHotkeys.isEmpty)
         XCTAssertEqual(
             result.export,
