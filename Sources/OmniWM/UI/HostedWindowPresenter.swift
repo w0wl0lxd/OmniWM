@@ -15,7 +15,7 @@ final class HostedWindowPresenter {
         ownedWindowRegistry: OwnedWindowRegistry = .shared,
         orderFront: @escaping @MainActor (NSWindow) -> Void = { window in
             window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            AppActivation.activate()
         }
     ) {
         self.ownedWindowRegistry = ownedWindowRegistry

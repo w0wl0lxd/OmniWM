@@ -22,6 +22,8 @@ extension WMController {
         case .border,
              .layoutEdge:
             surfaceReconciler.noteBorderChanged()
+        case .title:
+            surfaceReconciler.noteTitleChanged()
         }
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
         if statusBarRefreshIsEnabled {

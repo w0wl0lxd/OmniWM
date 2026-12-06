@@ -22,7 +22,7 @@ final class SettingsStore {
     let workspaces = WorkspaceSettings()
 
     private let persistence: SettingsFilePersistence
-    private let runtimeState: RuntimeStateStore
+    let runtimeState: RuntimeStateStore
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     private var isApplyingRuntimeState = false
@@ -38,6 +38,7 @@ final class SettingsStore {
     var onDynamicHotkeysChanged: (@MainActor () -> Void)?
     var liveWorkspaceNamesForHotkeys: (@MainActor () -> [String])?
     var liveShellNamesForHotkeys: (@MainActor () -> [String])?
+    @ObservationIgnored var lastDynamicHotkeys: (inputs: DynamicHotkeyInputs, result: [HotkeyBinding])?
     private(set) var configNotice: SettingsConfigNotice?
 
     var hotkeysEnabled = SettingsStore.defaultExport.hotkeysEnabled {
@@ -130,16 +131,16 @@ final class SettingsStore {
         }
     }
 
-    /// Runtime-only: true while the IPC server failed to start for the enabled setting.
-    /// It is never exported, so a transient start failure cannot rewrite `ipcEnabled` in settings.toml.
+    // Runtime-only: true while the IPC server failed to start for the enabled setting.
+    // It is never exported, so a transient start failure cannot rewrite `ipcEnabled` in settings.toml.
     private(set) var ipcStartFailed = false
 
     func recordIPCStartResult(failed: Bool) {
         ipcStartFailed = failed
     }
 
-    /// Runs an IPC start/stop attempt and records its outcome in `ipcStartFailed` only.
-    /// A failure never writes `ipcEnabled`, so nothing is persisted. Returns the error, if any.
+    // Runs an IPC start/stop attempt and records its outcome in `ipcStartFailed` only.
+    // A failure never writes `ipcEnabled`, so nothing is persisted. Returns the error, if any.
     func attemptIPCStart(_ start: () throws -> Void) -> Error? {
         do {
             try start()
@@ -348,7 +349,7 @@ final class SettingsStore {
 
     func scheduleSave() {
         guard autosaveEnabled, !isApplyingExport else { return }
-        persistence.scheduleSave(toExport())
+        persistence.scheduleSave(self.toExport())
     }
 }
 

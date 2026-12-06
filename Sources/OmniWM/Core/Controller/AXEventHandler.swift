@@ -55,6 +55,7 @@ final class AXEventHandler {
     var lastWindowSubscriptionFailureRevision: UInt64?
     var managedWindowIdentityRebindAcknowledgementProvider:
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
+    var rebindMinimizationProvider: ((AXWindowRef) async -> WindowMinimizationObservation?)?
     var managedWindowIdentityRebindFinalizationProvider:
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
@@ -491,9 +492,7 @@ extension AXEventHandler {
 
     func continueNativeFocusProbe(pid: pid_t) {
         handleAppActivation(
-            pid: pid,
-            source: .focusedWindowChanged,
-            origin: .probe,
+            pid: pid, source: .focusedWindowChanged, origin: .probe,
             causalObservationGeneration: latestActivationObservationGeneration
         )
     }

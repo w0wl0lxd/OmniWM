@@ -22,14 +22,19 @@ final class SettingsFilePersistence {
         defaultDirectoryURL.appendingPathComponent(fileName, isDirectory: false)
     }
 
+    private static let maxDebounceRestarts = 6
+
     let directoryURL: URL
     let fileURL: URL
 
+    let writeCounter = PersistenceWriteCounter()
     private let deferSaves: Bool
+    private let debounce: SaveDebounce
     private let monitorProvider: () -> [Monitor]
     let observation: SettingsFileObservation
-    private var pendingExport: SettingsExport?
-    private var saveScheduled = false
+    private var pendingExport: (@MainActor () -> SettingsExport)?
+    private var saveGeneration: UInt64 = 0
+    private var saveTask: Task<Void, Never>?
     private var lastWrittenFingerprint: SettingsFileAccess.Fingerprint?
     private var lastObservedFingerprint: SettingsFileAccess.Fingerprint?
     private var lastRejectedFingerprint: SettingsFileAccess.Fingerprint?
@@ -45,11 +50,13 @@ final class SettingsFilePersistence {
         directory: URL = SettingsFilePersistence.defaultDirectoryURL,
         startWatching: Bool = true,
         deferSaves: Bool = true,
+        debounce: SaveDebounce = .settings,
         monitorProvider: @escaping () -> [Monitor] = Monitor.current
     ) {
         directoryURL = directory
         fileURL = directory.appendingPathComponent(Self.fileName, isDirectory: false)
         self.deferSaves = deferSaves
+        self.debounce = debounce
         self.monitorProvider = monitorProvider
         observation = SettingsFileObservation(directoryURL: directoryURL, fileURL: fileURL)
         observation.attach(to: self)
@@ -168,29 +175,44 @@ final class SettingsFilePersistence {
         }
     }
 
-    func scheduleSave(_ export: @autoclosure () -> SettingsExport) {
+    // A burst of changes (a slider drag) shares one export and one encode pass, run after the burst ends.
+    // The export is built at flush time. A restart limit bounds the wait under a steady stream of changes.
+    func scheduleSave(_ export: @escaping @autoclosure @MainActor () -> SettingsExport) {
         if !deferSaves {
             pendingExport = nil
             save(export())
             return
         }
 
-        pendingExport = export()
-        guard !saveScheduled else { return }
-        saveScheduled = true
-
-        Task { @MainActor [weak self] in
-            await Task.yield()
+        pendingExport = export
+        saveGeneration &+= 1
+        guard saveTask == nil else { return }
+        saveTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            saveScheduled = false
+            defer { saveTask = nil }
+            var restarts = 0
+            while true {
+                let generation = saveGeneration
+                do {
+                    try await debounce.sleep(debounce.delay)
+                } catch {
+                    return
+                }
+                if generation == saveGeneration || restarts >= Self.maxDebounceRestarts { break }
+                restarts += 1
+            }
             flushNow()
         }
     }
 
     func flushNow() {
-        guard let export = pendingExport else { return }
+        guard let makeExport = pendingExport else { return }
         pendingExport = nil
-        save(export)
+        save(makeExport())
+    }
+
+    func waitForPendingSave() async {
+        await saveTask?.value
     }
 
     func reloadIfChanged() -> SettingsExport? {
@@ -352,6 +374,7 @@ extension SettingsFilePersistence {
     private func persist(_ data: Data, at targetURL: URL, export: SettingsExport) throws {
         if (try? SettingsFileAccess.existingData(at: targetURL)) != data {
             try SettingsFileAccess.writeAtomically(data, at: targetURL)
+            writeCounter.record()
         }
         writeBlockNotice = nil
         let fingerprint = SettingsFileAccess.currentFingerprint(at: fileURL)

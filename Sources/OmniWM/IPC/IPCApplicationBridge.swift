@@ -69,6 +69,12 @@ actor IPCApplicationBridge {
         return await payloadResponse(for: request)
     }
 
+    // For in-process callers such as the omniwm:// URL handler: same validation and routing
+    // as a socket request, with this bridge's own authorization token.
+    func localResponse(for request: IPCRequest) async -> IPCResponse {
+        await response(for: request.authorizing(with: authorizationToken))
+    }
+
     private func payloadResponse(for request: IPCRequest) async -> IPCResponse {
         switch request.payload {
         case .none:

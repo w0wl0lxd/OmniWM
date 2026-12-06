@@ -39,6 +39,7 @@ enum MainThreadAXSpanTrace {
         case borderLiveBounds = "border-live-bounds"
         case focusProbe = "focus-probe"
         case hiddenBarRunningApps = "hidden-bar-running-apps"
+        case boundedRead = "bounded-ax-read"
 
         var minimumNanoseconds: UInt64 {
             switch self {
