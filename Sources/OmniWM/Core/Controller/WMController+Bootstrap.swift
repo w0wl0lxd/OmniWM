@@ -206,5 +206,6 @@ extension WMController {
         refreshHotkeyFailureSnapshots()
         refreshDiagnosticsIssues()
         refreshKeyboardModeIndicator()
+        workspaceBarManager.shellHost?.updateWorld()
     }
 }

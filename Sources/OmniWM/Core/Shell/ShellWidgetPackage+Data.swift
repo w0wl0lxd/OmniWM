@@ -286,6 +286,14 @@ extension ShellWidgetPackage {
                 world.menuApp.map { $0.write(into: &writer) } ?? writer.null()
             }
         }
+        if changed & ShellDataKey.hotkeys.bit != 0 {
+            setValue(instance, .hotkeys) { writer in
+                writer.array(world.hotkeys.count)
+                for hotkey in world.hotkeys {
+                    hotkey.write(into: &writer)
+                }
+            }
+        }
         if changed & ShellDataKey.workspace.bit != 0 {
             setString(instance, .workspace, world.workspace)
         }

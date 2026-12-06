@@ -27,7 +27,8 @@ final class ShellBundledWidgetTests: XCTestCase {
     private static let names = [
         "clock", "battery", "volume", "weather", "stats", "workspaces", "scratchpads", "omniwm", "system-stats",
         "hidden-bar", "media", "calendar", "launcher", "active-window", "input-source", "wifi", "wifi-networks",
-        "bluetooth", "battery-details", "world-clock", "privacy", "control-center", "brightness", "night-shift"
+        "bluetooth", "battery-details", "world-clock", "privacy", "control-center", "brightness", "night-shift",
+        "shortcuts"
     ]
 
     private static let essentials = [
@@ -183,6 +184,11 @@ final class ShellBundledWidgetTests: XCTestCase {
                 ShellBrightness(value: 62.5, available: true, displays: [
                     .init(id: UUID().uuidString, name: "Studio Display", value: 62.5, available: true)
                 ]).write(into: &$0)
+            }),
+            ("hotkeys", value { writer in
+                writer.array(2)
+                ShellHotkey(id: "focusLeft", name: "Focus Left", category: "Focus", keys: "⌥H").write(into: &writer)
+                ShellHotkey(id: "focusRight", name: "Focus Right", category: "Focus", keys: "⌥L").write(into: &writer)
             }),
             ("nightShift", value { ShellNightShift(available: true, enabled: true).write(into: &$0) }),
             ("wifi", value {

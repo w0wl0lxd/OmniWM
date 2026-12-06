@@ -58,6 +58,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case commandPalette
     case nightShift
     case wifiNetworks
+    case hotkeys
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -229,6 +230,7 @@ extension ShellWidgetData {
             | Self.changed(.title, when: world.title != previous.world.title)
             | Self.changed(.workspaces, when: world.workspaces != previous.world.workspaces)
             | Self.changed(.menuApp, when: world.menuApp != previous.world.menuApp)
+            | Self.changed(.hotkeys, when: world.hotkeys != previous.world.hotkeys)
     }
 
     private static func changed(_ key: ShellDataKey, when differs: Bool) -> UInt64 {

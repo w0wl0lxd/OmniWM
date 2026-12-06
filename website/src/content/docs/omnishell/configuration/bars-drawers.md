@@ -29,7 +29,7 @@ Use the active profile’s name instead of `default`. In that profile folder’s
 
 ## Widget options
 
-**Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy`, `control-center`, `brightness` and `night-shift`. **Unreleased:** `brightness`, `night-shift` and `wifi-networks` are available when building from `main`. `wifi-networks` is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
+**Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy`, `control-center`, `brightness`, `night-shift` and `shortcuts`. **Unreleased:** `brightness`, `night-shift`, `shortcuts` and `wifi-networks` are available when building from `main`. `wifi-networks` is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
 
 With **Transparent Background** and **Show Item Backgrounds** both on, the default widgets draw their own capsules and palette popouts.
 
@@ -45,6 +45,7 @@ Select a widget to change supported choices visually. Options follow the actual 
 | `battery-details` | `percent`: `"beside"`, `"inside"` or `"off"` |
 | `control-center` | `tab`: `"overview"`, `"audio"`, `"displays"`, `"media"`, `"calendar"`, `"weather"` or `"system"` |
 | `brightness` | `showPercent`: `true` (default) or `false`. The wheel changes brightness by one step of 6.25 percent. The popout has a slider for each display where macOS exposes brightness control. |
+| `shortcuts` | None. A click opens a scrollable cheat sheet of your assigned hotkeys, grouped by category in the order of **Settings > Hotkeys**. It updates when you change a hotkey. |
 | `night-shift` | None. A click turns Night Shift on or off, and a right-click opens Displays in System Settings. The widget stays empty when macOS does not offer Night Shift. |
 
 ### Workspaces widget options
