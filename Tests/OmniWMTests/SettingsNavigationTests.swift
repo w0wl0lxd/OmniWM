@@ -45,6 +45,53 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertTrue(SettingsSearchIndex.results(for: "  ").isEmpty)
     }
 
+    func testSearchRanksTitlePrefixBeforeTitleMatchBeforeKeywordMatch() throws {
+        let outer = SettingsSearchIndex.results(for: "outer")
+        XCTAssertEqual(outer.first?.title, String(localized: "Outer Margins"))
+        let prefix = try XCTUnwrap(outer.firstIndex { $0.title == String(localized: "Outer Margins") })
+        let substring = try XCTUnwrap(outer.firstIndex {
+            $0.title == String(localized: "Keep Outer Margins in Full Screen")
+        })
+        XCTAssertLessThan(prefix, substring)
+        let gaps = SettingsSearchIndex.results(for: "gaps")
+        let titleMatch = try XCTUnwrap(gaps.firstIndex { $0.title == String(localized: "Inner Gaps") })
+        let keywordMatch = try XCTUnwrap(gaps.firstIndex { $0.title == String(localized: "Layouts") })
+        XCTAssertLessThan(titleMatch, keywordMatch)
+    }
+
+    func testSearchRoutesTomlKeysToTheirPages() throws {
+        let keys: [(query: String, title: String, route: SettingsRoute)] = [
+            ("gaps.outer.left", "Left", SettingsRoute(section: .layouts, tab: "spacing", anchor: "Left")),
+            ("gaps.size", "Inner Gaps", SettingsRoute(section: .layouts, tab: "spacing", anchor: "Inner Gaps")),
+            (
+                "niri.visibleContainerCount",
+                "Visible Containers",
+                SettingsRoute(section: .layouts, tab: "niri", anchor: "Visible Containers")
+            ),
+            (
+                "dwindle.smartSplit",
+                "Smart Split",
+                SettingsRoute(section: .layouts, tab: "dwindle", anchor: "Smart Split")
+            )
+        ]
+        for key in keys {
+            let hit = try XCTUnwrap(
+                SettingsSearchIndex.results(for: key.query)
+                    .first { $0.title == String(localized: String.LocalizationValue(key.title)) },
+                key.query
+            )
+            XCTAssertEqual(hit.route, key.route, key.query)
+        }
+    }
+
+    func testSearchIndexHasNoButtonOnlyEntriesAndNoEmptyAnchors() {
+        let buttonTitles: Set<String> = ["OK", "Cancel", "About", "Reset", "Customize", "Copy File", "Reveal"]
+        for entry in SettingsSearchIndex.entries {
+            XCTAssertFalse(buttonTitles.contains(entry.title), entry.title)
+            if let anchor = entry.route.anchor { XCTAssertFalse(anchor.isEmpty, entry.title) }
+        }
+    }
+
     func testNetworkPermissionsSearchFindsThePageAndItsServices() throws {
         XCTAssertTrue(SettingsSearchIndex.results(for: "permissions").contains {
             $0.route == SettingsRoute(section: .network)
