@@ -786,27 +786,20 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() throws {
-        let (controller, swipe, monitor, ids) = try chainFallbackFixture(targetLayout: nil) { 1.06 }
-        let manager = controller.workspaceManager
-        // The fixture's only window is on workspace 3. Give the destination (workspace 2) a participant the
-        // swipe preview can build: as in the chain tests, a dwindle workspace with the window in its engine.
-        let destination = try XCTUnwrap(ids["2"])
-        controller.settings.workspaces.configurations = [
-            WorkspaceConfiguration(name: "1"),
-            WorkspaceConfiguration(name: "2", layoutType: .dwindle),
-            WorkspaceConfiguration(name: "3")
-        ]
-        manager.applySettings()
-        let token = WindowToken(pid: 986_003, windowId: 986_004)
-        _ = WindowAdmissionTestSupport.track(token, in: destination, controller: controller)
-        _ = try XCTUnwrap(controller.dwindleEngine).addWindow(token: token, to: destination, activeWindowFrame: nil)
-        let flight = try settleForwardSwipe(swipe, on: monitor)
-        XCTAssertEqual(flight.destination.items.map(\.token), [token])
-        XCTAssertTrue(swipe.participantsAreCurrent(flight))
+        // previewFixture puts one niri window in the swipe source, so the check has a participant to test.
+        let fixture = try previewFixture()
+        let token = fixture.handle.token
+        _ = fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1)
+        fixture.swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
+        XCTAssertTrue(fixture.swipe.update(cumulative: 260, timestamp: 1.11))
+        XCTAssertTrue(fixture.swipe.release(timestamp: 1.4, allowFlick: true))
+        let flight = try XCTUnwrap(fixture.swipe.flight)
+        XCTAssertEqual(flight.preparation.source.items.map(\.handle.token), [token])
+        XCTAssertTrue(fixture.swipe.participantsAreCurrent(flight))
 
-        manager.setLayoutReason(.nativeFullscreen, for: token)
+        fixture.controller.workspaceManager.setLayoutReason(.nativeFullscreen, for: token)
 
-        XCTAssertFalse(swipe.participantsAreCurrent(flight))
+        XCTAssertFalse(fixture.swipe.participantsAreCurrent(flight))
     }
 
     private func assertChainFellBack(
