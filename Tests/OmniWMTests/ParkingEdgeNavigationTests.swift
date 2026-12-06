@@ -367,3 +367,32 @@ extension ParkingEdgeNavigationTests {
         }
     }
 }
+
+extension ParkingEdgeNavigationTests {
+    func testPointerEdgeFinSpansFollowTheEdgeFinSetting() throws {
+        try withFixture { fixture in
+            let controller = fixture.controller
+            controller.hasStartedServices = true
+            defer {
+                controller.hasStartedServices = false
+                controller.surfaceReconciler.cleanup()
+            }
+            controller.surfaceReconciler.reconcileNow()
+            let navigable = controller.surfaceReconciler.appliedScene.parkingEdgeMasks.filter { $0.navigation != nil }
+            XCTAssertEqual(
+                Set(navigable.map(\.key)),
+                Set(fixture.monitors.map { ParkingEdgeMaskKey(monitorId: $0.id, side: .right) })
+            )
+
+            controller.settings.niri.edgeFin = true
+            let spans = controller.surfaceReconciler.pointerEdgeFinSpans()
+            XCTAssertEqual(Set(spans.keys), Set(navigable.map(\.key)))
+            for mask in navigable {
+                XCTAssertEqual(spans[mask.key], mask.frame)
+            }
+
+            controller.settings.niri.edgeFin = false
+            XCTAssertTrue(controller.surfaceReconciler.pointerEdgeFinSpans().isEmpty)
+        }
+    }
+}
