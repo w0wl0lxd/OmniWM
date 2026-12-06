@@ -18928,6 +18928,193 @@
           }
         }
       }
+    },
+    "Empty workspace color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empty workspace color"
+          }
+        }
+      }
+    },
+    "Focused workspace color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Focused workspace color"
+          }
+        }
+      }
+    },
+    "Icon scale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icon scale"
+          }
+        }
+      }
+    },
+    "Keyboard Shortcuts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyboard Shortcuts"
+          }
+        }
+      }
+    },
+    "Label characters (0 shows the full label)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Label characters (0 shows the full label)"
+          }
+        }
+      }
+    },
+    "Label only occupied workspaces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Label only occupied workspaces"
+          }
+        }
+      }
+    },
+    "Label weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Label weight"
+          }
+        }
+      }
+    },
+    "Middle-click command (empty focuses the workspace)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Middle-click command (empty focuses the workspace)"
+          }
+        }
+      }
+    },
+    "No shortcuts assigned" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No shortcuts assigned"
+          }
+        }
+      }
+    },
+    "Occupied workspace color" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Occupied workspace color"
+          }
+        }
+      }
+    },
+    "Pill size" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pill size"
+          }
+        }
+      }
+    },
+    "Reverse the scroll direction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reverse the scroll direction"
+          }
+        }
+      }
+    },
+    "Right-click command (empty keeps the menu)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right-click command (empty keeps the menu)"
+          }
+        }
+      }
+    },
+    "Show the brightness percentage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the brightness percentage"
+          }
+        }
+      }
+    },
+    "Switch workspace with the scroll wheel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch workspace with the scroll wheel"
+          }
+        }
+      }
+    },
+    "Workspace label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Workspace label"
+          }
+        }
+      }
+    },
+    "Wrap around at the first and last workspace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrap around at the first and last workspace"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
