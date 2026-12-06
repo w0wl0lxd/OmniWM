@@ -381,6 +381,13 @@ export type NightShift = {
     enabled: boolean,
 }
 
+export type Hotkey = {
+    id: string,
+    name: string,
+    category: string,
+    keys: string,
+}
+
 export type NotificationAction = {
     id: string,
     title: string,
@@ -700,6 +707,7 @@ export type Data = {
     commandPalette: CommandPalette?,
     nightShift: NightShift?,
     wifiNetworks: WiFiNetworks?,
+    hotkeys: { Hotkey },
 }
 
 export type Format = {

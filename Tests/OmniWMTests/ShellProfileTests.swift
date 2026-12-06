@@ -279,6 +279,9 @@ final class ShellDefaultsTests: XCTestCase {
             "input-source",
             "launcher",
             "privacy",
+            "brightness",
+            "night-shift",
+            "shortcuts",
             "world-clock",
             "stats",
             "control-center"

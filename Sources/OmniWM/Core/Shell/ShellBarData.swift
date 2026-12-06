@@ -151,6 +151,8 @@ struct ShellBarData: Equatable, Sendable {
     var drag: ShellBarDrag?
     var surface: ShellIslandData?
     var workspacesRoom: Double?
+    /// The lanes that this display overrides. The host reads it, and widgets do not.
+    var lanes: ShellBarLanes?
 
     func write(to writer: inout ShellValueWriter) {
         writer.map(8 + (layout == nil ? 0 : 1) + (workspacesRoom == nil ? 0 : 1))

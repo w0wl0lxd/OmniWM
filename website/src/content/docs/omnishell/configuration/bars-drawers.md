@@ -29,7 +29,7 @@ Use the active profile’s name instead of `default`. In that profile folder’s
 
 ## Widget options
 
-**Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy` and `control-center`. **Unreleased:** `wifi-networks` is available when building from `main`. It is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
+**Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy`, `control-center`, `brightness`, `night-shift` and `shortcuts`. **Unreleased:** `brightness`, `night-shift`, `shortcuts` and `wifi-networks` are available when building from `main`. `wifi-networks` is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
 
 With **Transparent Background** and **Show Item Backgrounds** both on, the default widgets draw their own capsules and palette popouts.
 
@@ -37,13 +37,37 @@ Select a widget to change supported choices visually. Options follow the actual 
 
 | Widget | Settings |
 |---|---|
-| `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"` |
+| `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"`; the label, colour, size and click options are listed under [Workspaces widget options](#workspaces-widget-options) |
 | `stats` | `variant`: `"meters"`, `"gauge"` or `"graph"` |
 | `world-clock` | `zones`: a list of `{ label = "Tokyo", zone = "Asia/Tokyo" }`; `bar`: how many to show on the bar |
 | `launcher` | `mode`: a command palette mode such as `"windows"`; `symbol`: an SF Symbol |
 | `active-window` | `display`: `"icon_and_text"`, `"icon_only"` or `"text_only"`; `maxWidth` |
 | `battery-details` | `percent`: `"beside"`, `"inside"` or `"off"` |
 | `control-center` | `tab`: `"overview"`, `"audio"`, `"displays"`, `"media"`, `"calendar"`, `"weather"` or `"system"` |
+| `brightness` | `showPercent`: `true` (default) or `false`. The wheel changes brightness by one step of 6.25 percent. The popout has a slider for each display where macOS exposes brightness control. |
+| `shortcuts` | None. A click opens a scrollable cheat sheet of your assigned hotkeys, grouped by category in the order of **Settings > Hotkeys**. It updates when you change a hotkey. |
+| `night-shift` | None. A click turns Night Shift on or off, and a right-click opens Displays in System Settings. The widget stays empty when macOS does not offer Night Shift. |
+
+### Workspaces widget options
+
+**Unreleased:** these options are available when building from `main`. Each default keeps the behaviour of earlier builds.
+
+| Option | Values | Effect |
+|---|---|---|
+| `labelMode` | `"name"` (default), `"index"`, `"none"` | Shows the workspace name, its position in the bar, or no label. |
+| `characterCount` | `0` to `8` (default `0`) | Cuts each label to that many characters. `0` keeps the whole label. |
+| `showLabelsOnlyWhenOccupied` | `false` (default) | When `true`, only workspaces with windows keep their label. |
+| `fontWeight` | `"auto"` (default), `"regular"`, `"medium"`, `"semibold"`, `"bold"` | Sets the label weight. `auto` uses semibold for the focused workspace and medium for the rest. |
+| `pillSize` | `0.5` to `2` (default `1`) | Scales the pill height. The bar height is the upper limit. |
+| `iconScale` | `0.5` to `2` (default `1`) | Scales the app icons. |
+| `focusedColor`, `occupiedColor`, `emptyColor` | A palette token such as `"accent"` or a hex colour such as `"#FF9500FF"` | Fills the focused, occupied and empty pills. An empty value keeps the style colour. |
+| `scrollSwitch` | `false` (default) | When `true`, the wheel switches to the previous or next workspace. |
+| `scrollWrap` | `false` (default) | With `scrollSwitch`, wraps from the last workspace to the first and back. |
+| `scrollReverse` | `false` (default) | With `scrollSwitch`, swaps the two directions. |
+| `rightClick` | Any `omniwmctl command`, such as `"switch-workspace next"` | Runs when you right-click a pill. It replaces the workspace menu of the pill. App icons keep their own menu. |
+| `middleClick` | Any `omniwmctl command`, such as `"switch-workspace back-and-forth"` | Runs when you middle-click a pill. A left click still focuses the workspace. |
+
+One wheel notch moves one workspace. A trackpad swipe moves one workspace for the whole gesture, and its momentum does nothing. A strip that is wider than its room scrolls its content, and the wheel stays with that scrolling instead of switching workspaces. Themed strips that draw their own workspace group ignore `scrollSwitch`, `rightClick` and `middleClick`.
 
 The Control Center’s **Displays** tab adjusts brightness for each display where macOS exposes that control, toggles Night Shift when available, and links to Displays in System Settings.
 

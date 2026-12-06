@@ -321,7 +321,7 @@ extension ShellWidgetHost {
                 }
             }
         }
-        for name in config.leading + config.center + config.trailing
+        for name in config.leading + config.center + config.trailing + displayLaneNames
             + [config.hiddenBarWidget, config.systemStatsWidget, config.island?.root].compactMap(\.self)
             + config.drawers.flatMap(\.widgets) where packages[name] == nil
         {

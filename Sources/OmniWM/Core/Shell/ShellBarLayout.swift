@@ -31,6 +31,7 @@ struct ShellBarLayout: Equatable, Sendable {
     var leading: [String]
     var center: [String] = []
     var trailing: [String]
+    var priority: [String] = []
     let widgets: [Widget]
     let profile: String
     let customized: Bool
@@ -50,6 +51,7 @@ struct ShellBarLayout: Equatable, Sendable {
         leading = config.leading
         center = config.center
         trailing = config.trailing
+        priority = config.priority
         widgets = Self.available(config: config, shellDirectory: shellDirectory)
         profile = config.profile
         customized = ShellProfiles.hasTopLevel(Self.keys(of: config.profile), in: shellDirectory)
@@ -177,6 +179,9 @@ struct ShellBarLayout: Equatable, Sendable {
         case "world-clock": String(localized: "World Clock")
         case "privacy": String(localized: "Privacy")
         case "control-center": String(localized: "Control Center")
+        case "brightness": String(localized: "Brightness")
+        case "night-shift": String(localized: "Night Shift")
+        case "shortcuts": String(localized: "Keyboard Shortcuts")
         default:
             name.split(whereSeparator: { $0 == "-" || $0 == "_" })
                 .map { $0.count <= 2 ? $0.uppercased() : $0.prefix(1).uppercased() + $0.dropFirst() }

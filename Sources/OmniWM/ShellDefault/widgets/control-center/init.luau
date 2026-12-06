@@ -10,6 +10,7 @@ local wifi = require("../lib/wifi")
 local bluetooth = require("../lib/bluetooth")
 local battery = require("../lib/battery")
 local stats = require("../lib/stats")
+local brightness = require("../lib/brightness")
 
 local CONTENT = look.panelWidth("control-center")
 local INNER = CONTENT - 24
@@ -34,49 +35,8 @@ local function card(props)
     return look.group(props)
 end
 
-local function brightnessSlider(ctx, display)
-    local id = display.id or "main"
-    local drag = ctx.state.brightnessDrag
-    local level = if drag and drag.id == id then drag.level else display.value / 100
-    local command = if display.id then "brightness display " .. display.id else "brightness"
-    return ui.row{ w = INNER, gap = 8,
-        look.glyph{ name = "sun.max", w = 18, h = 18 },
-        ui.slider{ key = "display-brightness-" .. id, value = level, w = INNER - 76, h = 16,
-            color = "accent", help = display.name, onChange = function(owner, event)
-                local value = event.value and math.clamp(event.value, 0, 1)
-                if event.phase == "ended" or event.phase == "cancelled" then
-                    owner.state.brightnessDrag = nil
-                    if event.phase == "ended" and value then
-                        omniwm.run(string.format("%s set %d", command, math.round(value * 100)))
-                    end
-                elseif value then
-                    owner.state.brightnessDrag = { id = id, level = value }
-                end
-            end },
-        look.text{ text = ctx.format.percent(level), size = 12, w = 42, reserve = ctx.format.percent(1) } }
-end
-
 local function brightnessCard(ctx, unavailable: string)
-    local brightness = ctx.data.brightness
-    local displays = brightness and brightness.displays or {}
-    if brightness and brightness.available and not brightness.mainDisplayId then
-        displays = table.clone(displays)
-        table.insert(displays, 1, { name = omniwm.l10n("Main Display"), value = brightness.value, available = true })
-    end
-    local rows = { w = INNER, gap = 8, center = false }
-    for _, display in displays do
-        local control = if display.available then brightnessSlider(ctx, display) else
-            look.text{ text = unavailable, size = 13, color = "secondaryForeground" }
-        rows[#rows + 1] = ui.column{ w = INNER, gap = 4, center = false,
-            look.text{ text = display.name, size = 13, maxWidth = INNER }, control }
-    end
-    if #displays == 0 then
-        rows[#rows + 1] = look.text{ text = unavailable, size = 13, color = "secondaryForeground" }
-    elseif #displays > 5 then
-        rows.h = 240
-        rows.scroll = true
-    end
-    return card{ look.heading(omniwm.l10n("Brightness")), ui.column(rows) }
+    return card{ look.heading(omniwm.l10n("Brightness")), brightness.rows(ctx, INNER, unavailable) }
 end
 
 local function displaysTab(ctx)

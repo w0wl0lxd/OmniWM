@@ -110,6 +110,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `user` | Your name and account picture |
 | `appearance` | `"light"` or `"dark"`, following macOS |
 | `hiddenBar` | Hidden Bar items, kept current while the Hidden Bar is closed, so a bar widget can show them inline |
+| `hotkeys` | **Unreleased:** available when building from `main`. Every assigned hotkey of an enabled command, in the order of **Settings > Hotkeys**, each with an `id`, a localized `name` and `category`, and the `keys` as displayed in Settings (for example `⌥⇧H`). It updates when you change a hotkey |
 | `menuApp` | App-menu target with process ID, name, and bundle ID; absent if no target is available |
 | `components`, `catalog`, `settingsSchema` | Configured instance metadata, installed component catalog, and root option schema; see [components and configuration](/omnishell/reference/components-configuration/) |
 | `vars`, `settings` | Values from `omniwmctl shell set` and from `[widgets.<name>]` |
@@ -159,6 +160,8 @@ Wi-Fi and Bluetooth power switches open System Settings through `wifi settings` 
 <LuauDeclaration name="Brightness" />
 
 <LuauDeclaration name="NightShift" />
+
+<LuauDeclaration name="Hotkey" />
 
 ## Keep awake and microphone
 

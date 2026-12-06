@@ -148,7 +148,8 @@ extension WorkspaceBarManager {
         let network = folder.flatMap { try? ShellRootSettings.load(request.widget, folder: $0) }?.network ?? []
         let items = Self.widgetMenuItems(
             for: request.widget,
-            layout: try? ShellBarLayout.load(shellDirectory: shellDirectory).get(),
+            layout: shellHost?.bars[ShellBarKey(monitor: request.monitor)]?.lanes == nil
+                ? try? ShellBarLayout.load(shellDirectory: shellDirectory).get() : nil,
             vertical: controller.settings.workspaceBar.resolved(for: monitor).position.isVertical,
             permissions: !network.isEmpty
         )
@@ -167,8 +168,11 @@ extension WorkspaceBarManager {
         if permissions {
             links.append(.action(String(localized: "Network & Permissions…"), .openNetworkPermissions(name)))
         }
-        guard let layout else { return [.header(ShellBarLayout.title(of: name))] + links }
-        let lane = layout.lane(of: name) ?? .trailing
+        // A widget that the profile lanes do not hold, or a display that keeps its own lanes, has no
+        // profile edit to offer.
+        guard let layout, let lane = layout.lane(of: name) else {
+            return [.header(ShellBarLayout.title(of: name))] + links
+        }
         let names = layout.names(in: lane)
         let moves = ShellLane.allCases.filter { $0 != lane }.map { target in
             WorkspaceBarMenuItem.action(

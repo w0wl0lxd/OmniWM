@@ -33,6 +33,7 @@ final class WorkspaceBarManager {
     var autoHideTargets: [WorkspaceBarAutoHideTarget] = []
     var autoHideState = WorkspaceBarAutoHideState()
     let autoHideDelays = WorkspaceBarAutoHideDelays()
+    let visibilityFader = WorkspaceBarVisibilityFader()
     var hoverPreview: WorkspaceBarHoverPreviewController?
     let notificationBadges: WorkspaceBarBadgeService
     var notificationBadgeTargetsByMonitor: [Monitor.ID: Set<String>] = [:]
@@ -272,6 +273,7 @@ final class WorkspaceBarManager {
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
             surfaceCoordinator.unregister(id: instance.surfaceId())
+            visibilityFader.cancel(monitorId)
             instance.primary.panel.orderOut(nil)
             instance.primary.panel.close()
             barsByMonitor.removeValue(forKey: monitorId)
@@ -281,6 +283,7 @@ final class WorkspaceBarManager {
 
     func cleanup(keepingShell: Bool = false) {
         autoHideDelays.cancelAll()
+        visibilityFader.cancelAll()
         autoHideTargets = []
         handleAutoHideMouseMoved(at: .zero)
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()

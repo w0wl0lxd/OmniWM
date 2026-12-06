@@ -33,6 +33,10 @@ struct MonitorBarSettings: MonitorSettingsType {
     var showAccentHighlights: Bool?
     var xOffset: Double?
     var yOffset: Double?
+    var leading: [String]?
+    var center: [String]?
+    var trailing: [String]?
+    var priority: [String]?
 
     init(
         id: UUID = UUID(),
@@ -61,7 +65,11 @@ struct MonitorBarSettings: MonitorSettingsType {
         showItemBackgrounds: Bool? = nil,
         showAccentHighlights: Bool? = nil,
         xOffset: Double? = nil,
-        yOffset: Double? = nil
+        yOffset: Double? = nil,
+        leading: [String]? = nil,
+        center: [String]? = nil,
+        trailing: [String]? = nil,
+        priority: [String]? = nil
     ) {
         self.id = id
         self.monitorName = monitorName
@@ -90,6 +98,10 @@ struct MonitorBarSettings: MonitorSettingsType {
         self.showAccentHighlights = showAccentHighlights
         self.xOffset = xOffset
         self.yOffset = yOffset
+        self.leading = leading
+        self.center = center
+        self.trailing = trailing
+        self.priority = priority
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -101,6 +113,7 @@ struct MonitorBarSettings: MonitorSettingsType {
         case fullWidth, fullWidthNotchMode
         case height, backgroundOpacity, inactiveIconOpacity, transparentBackground, solidBlackBackground,
              showItemBackgrounds, showAccentHighlights, xOffset, yOffset
+        case leading, center, trailing, priority
     }
 
     init(from decoder: Decoder) throws {
@@ -135,6 +148,10 @@ struct MonitorBarSettings: MonitorSettingsType {
         showAccentHighlights = try container.decodeIfPresent(Bool.self, forKey: .showAccentHighlights)
         xOffset = try container.decodeIfPresent(Double.self, forKey: .xOffset)
         yOffset = try container.decodeIfPresent(Double.self, forKey: .yOffset)
+        leading = try container.decodeIfPresent([String].self, forKey: .leading)
+        center = try container.decodeIfPresent([String].self, forKey: .center)
+        trailing = try container.decodeIfPresent([String].self, forKey: .trailing)
+        priority = try container.decodeIfPresent([String].self, forKey: .priority)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -171,6 +188,10 @@ struct MonitorBarSettings: MonitorSettingsType {
         try container.encodeIfPresent(showAccentHighlights, forKey: .showAccentHighlights)
         try container.encodeIfPresent(xOffset, forKey: .xOffset)
         try container.encodeIfPresent(yOffset, forKey: .yOffset)
+        try container.encodeIfPresent(leading, forKey: .leading)
+        try container.encodeIfPresent(center, forKey: .center)
+        try container.encodeIfPresent(trailing, forKey: .trailing)
+        try container.encodeIfPresent(priority, forKey: .priority)
     }
 }
 
@@ -204,6 +225,7 @@ struct ResolvedBarSettings: Equatable {
     let textColor: SettingsColor?
     var barFill: ShellThemeColor?
     var barBorder: ShellThemeColor?
+    var lanes: ShellBarLanes?
 }
 
 struct WorkspaceBarRoom: Equatable {
@@ -344,7 +366,11 @@ extension MonitorBarSettings {
             ("fillLeftOfNotchWidth", fillLeftOfNotchWidth != nil),
             ("fullWidthNotchMode", fullWidthNotchMode != nil),
             ("position", position != nil),
-            ("windowLevel", windowLevel != nil)
+            ("windowLevel", windowLevel != nil),
+            ("leading", leading != nil),
+            ("center", center != nil),
+            ("trailing", trailing != nil),
+            ("priority", priority != nil)
         ]
             where isSet
         {
@@ -366,6 +392,10 @@ extension MonitorBarSettings {
         result.fullWidthNotchMode = top.fullWidthNotchMode ?? fullWidthNotchMode
         result.position = top.position ?? position
         result.windowLevel = top.windowLevel ?? windowLevel
+        result.leading = top.leading ?? leading
+        result.center = top.center ?? center
+        result.trailing = top.trailing ?? trailing
+        result.priority = top.priority ?? priority
         return result
     }
 }

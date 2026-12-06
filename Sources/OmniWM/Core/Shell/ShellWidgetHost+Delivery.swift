@@ -125,6 +125,14 @@ extension ShellWidgetHost {
         }
         publishDemand()
         refreshSlots()
+        if displayLaneNames.contains(where: { widgets[$0] == nil && !reportedMissing.contains($0) }) {
+            rescan(reloadConfiguration: false)
+        }
+    }
+
+    /// The widgets that a display names in its own lanes, in no particular order.
+    var displayLaneNames: [String] {
+        Array(Set(bars.values.flatMap { $0.lanes?.names ?? [] }))
     }
 
     func palette(for key: ShellBarKey) -> ShellPalette {
@@ -173,16 +181,16 @@ extension ShellWidgetHost {
     }
 
     func bars(for state: WidgetState) -> [ShellBarKey: ShellBarData] {
-        let lane = config.barLane(of: state.name) ?? (state.name == config.hiddenBarWidget ? .trailing : nil)
-        var placed = lane.map { lane in
-            bars.filter { key, _ in
-                switch key.island {
-                case .all: true
-                case .active: state.declaration.spansIslands || lane != .trailing
-                case .secondary: state.declaration.spansIslands || lane == .trailing
-                }
+        var placed = bars.filter { key, data in
+            let lane = config.resolved(for: data.lanes).barLane(of: state.name)
+                ?? (state.name == config.hiddenBarWidget ? .trailing : nil)
+            guard let lane else { return false }
+            return switch key.island {
+            case .all: true
+            case .active: state.declaration.spansIslands || lane != .trailing
+            case .secondary: state.declaration.spansIslands || lane == .trailing
             }
-        } ?? [:]
+        }
         if let headless, headless.widget == state.name, placed[headless.key] == nil {
             placed[headless.key] = ShellBarData()
         }
@@ -388,10 +396,16 @@ extension ShellWidgetHost {
 
     func refreshSlots() {
         var placed: [Monitor.ID: [(rank: (lane: Int, rank: Int), widget: WorkspaceBarShellWidget)]] = [:]
-        let priorities = config.priorityRanks()
+        var resolved: [ShellBarKey: ShellConfig] = [:]
+        var ranks: [ShellBarKey: [String: Int]] = [:]
         for state in widgets.values {
-            let placement = config.lane(of: state.name)
-            for (key, instance) in state.instances where bars[key] != nil {
+            for (key, instance) in state.instances {
+                guard let data = bars[key] else { continue }
+                let lanes = resolved[key] ?? config.resolved(for: data.lanes)
+                resolved[key] = lanes
+                let priorities = ranks[key] ?? lanes.priorityRanks()
+                ranks[key] = priorities
+                let placement = lanes.lane(of: state.name)
                 let failure = failure(of: state, at: instance)
                 guard failure != nil || (instance.size.width > 0 && instance.size.height > 0) else { continue }
                 placed[key.monitor, default: []].append((

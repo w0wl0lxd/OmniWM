@@ -27,6 +27,25 @@ struct ShellMenuApp: Equatable, Sendable, ShellValueWritable {
     }
 }
 
+struct ShellHotkey: Equatable, Sendable, ShellValueWritable {
+    let id: String
+    let name: String
+    let category: String
+    let keys: String
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(4)
+        writer.key("id")
+        writer.string(id)
+        writer.key("name")
+        writer.string(name)
+        writer.key("category")
+        writer.string(category)
+        writer.key("keys")
+        writer.string(keys)
+    }
+}
+
 struct ShellWorldData: Equatable, Sendable {
     var workspace = ""
     var app = ""
@@ -34,6 +53,7 @@ struct ShellWorldData: Equatable, Sendable {
     var title = ""
     var workspaces: [ShellWorkspace] = []
     var menuApp: ShellMenuApp?
+    var hotkeys: [ShellHotkey] = []
 }
 
 extension WMController {
@@ -69,6 +89,26 @@ extension WMController {
         )
     }
 
+    // The assigned hotkeys of enabled commands, in the order of Settings > Hotkeys.
+    func shellHotkeys() -> [ShellHotkey] {
+        let bindings = settings.hotkeyBindings
+        let enabled = bindings.map { settings.isCommandFeatureEnabled($0.command) }
+        if let cached = shellHotkeyCache, cached.bindings == bindings, cached.enabled == enabled {
+            return cached.hotkeys
+        }
+        let hotkeys = zip(bindings, enabled).compactMap { binding, isEnabled -> ShellHotkey? in
+            guard !binding.binding.isUnassigned, isEnabled else { return nil }
+            return ShellHotkey(
+                id: binding.id,
+                name: binding.command.localizedDisplayName,
+                category: binding.category.localizedDisplayName,
+                keys: HotkeySettingsDisplayModel.displayString(for: binding.binding)
+            )
+        }
+        shellHotkeyCache = ShellHotkeyCache(bindings: bindings, enabled: enabled, hotkeys: hotkeys)
+        return hotkeys
+    }
+
     func shellWorld() -> ShellWorldData {
         let focused = activeWorkspace()?.id
         let visible = workspaceManager.visibleWorkspaceIds()
@@ -96,7 +136,14 @@ extension WMController {
             title: hosted?.title ?? focus
                 .flatMap { AXWindowService.titlePreferFast(windowId: UInt32($0.windowId)) } ?? "",
             workspaces: workspaces,
-            menuApp: shellMenuApp()
+            menuApp: shellMenuApp(),
+            hotkeys: shellHotkeys()
         )
     }
+}
+
+struct ShellHotkeyCache {
+    let bindings: [HotkeyBinding]
+    let enabled: [Bool]
+    let hotkeys: [ShellHotkey]
 }

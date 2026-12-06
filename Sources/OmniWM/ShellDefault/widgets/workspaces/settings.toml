@@ -16,3 +16,89 @@ default = false
 type = "boolean"
 title = "Highlight occupied workspaces"
 default = false
+
+[options.labelMode]
+type = "choice"
+title = "Workspace label"
+default = "name"
+choices = ["name", "index", "none"]
+
+[options.characterCount]
+type = "number"
+title = "Label characters (0 shows the full label)"
+default = 0
+min = 0
+max = 8
+step = 1
+
+[options.showLabelsOnlyWhenOccupied]
+type = "boolean"
+title = "Label only occupied workspaces"
+default = false
+
+[options.fontWeight]
+type = "choice"
+title = "Label weight"
+default = "auto"
+choices = ["auto", "regular", "medium", "semibold", "bold"]
+
+[options.pillSize]
+type = "number"
+title = "Pill size"
+default = 1
+min = 0.5
+max = 2
+step = 0.05
+
+[options.iconScale]
+type = "number"
+title = "Icon scale"
+default = 1
+min = 0.5
+max = 2
+step = 0.05
+
+[options.focusedColor]
+type = "string"
+title = "Focused workspace color"
+default = ""
+maxLength = 32
+
+[options.occupiedColor]
+type = "string"
+title = "Occupied workspace color"
+default = ""
+maxLength = 32
+
+[options.emptyColor]
+type = "string"
+title = "Empty workspace color"
+default = ""
+maxLength = 32
+
+[options.scrollSwitch]
+type = "boolean"
+title = "Switch workspace with the scroll wheel"
+default = false
+
+[options.scrollWrap]
+type = "boolean"
+title = "Wrap around at the first and last workspace"
+default = false
+
+[options.scrollReverse]
+type = "boolean"
+title = "Reverse the scroll direction"
+default = false
+
+[options.rightClick]
+type = "string"
+title = "Right-click command (empty keeps the menu)"
+default = ""
+maxLength = 128
+
+[options.middleClick]
+type = "string"
+title = "Middle-click command (empty focuses the workspace)"
+default = ""
+maxLength = 128

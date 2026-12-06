@@ -95,9 +95,19 @@ autoHideHideDelayMilliseconds = 0 # 0-1000
 
 The bar appears when the pointer touches the edge along its span, not anywhere along the display edge. Once visible, it stays up while the pointer moves along that edge on the same display. It hides when the pointer moves inward beyond the bar's thickness (height for horizontal bars, width for side bars) and interactions end. Menus, popups, previews, renaming, and sheets retain their display's bar; dragging can retain visible bars across displays.
 
-The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding and no animation.
+The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding.
+
+**Unreleased:** the bar fades in and out in 160 ms (scaled by the animation speed) instead of appearing at once. A hide orders the panel out only when the fade ends. A new request during a fade takes over from the current opacity, so rapid pointer moves end in the last state requested. With macOS Reduce Motion on, or with `animationsEnabled` off, the bar appears and disappears at once. The bar fades in place and does not slide.
 
 **Auto-Hide Reveal Delay** is how long the pointer must stay at the edge before the bar appears; leaving the edge sooner cancels the reveal. **Auto-Hide Hide Delay** is how long the bar stays after the pointer moves inward past it and interactions end; returning to the bar sooner cancels the hide. Both default to 0 ms, apply to every display that auto-hides, and accept up to 1000 ms.
+
+A reveal delay of 80 ms and a hide delay of 320 ms give a calm feel: a pointer that only crosses the edge does not flash the bar, and a short trip off the bar does not hide it.
+
+```toml
+[workspaceBar]
+autoHideRevealDelayMilliseconds = 80
+autoHideHideDelayMilliseconds = 320
+```
 
 Auto-hidden bars never reserve layout space, even while visible. Manual hiding, disabling, and native-fullscreen suppression take precedence. Touching the edge or holding the reveal modifier can reveal an auto-hidden bar. The modifier hold delay applies only to the modifier trigger, and the auto-hide delays only to the pointer.
 
@@ -134,6 +144,39 @@ To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like S
 3. Set **Notch handling** to **Fill Left of Notch**.
 
 The bar covers the app menus on the left, and the macOS icons stay on the right. On a display without a notch, it covers the left half of the menu bar. For one even strip, turn on **Solid Black Background**, and turn off the menu bar background in macOS's Menu Bar settings.
+
+## Coming from Noctalia
+
+**Unreleased.** This table maps each bar widget of a Noctalia setup on niri to the bundled OmniShell widget that fills the role. The right column lists what a widget lacks. A gap is a missing option, not a bug.
+
+| Noctalia widget | OmniShell widget | Gaps |
+|---|---|---|
+| `Workspace` | `workspaces` with the label, size, colour and wheel options | `hideUnoccupied`, `showBadge`, `groupedBorderOpacity`, `unfocusedIconsOpacity`, `colorizeIcons`, `followFocusedScreen` |
+| `Launcher` | `launcher` | A custom image path for the icon |
+| `Clock` | `clock` | Free-form `formatHorizontal` and `formatVertical` strings |
+| `SystemMonitor` | `stats` and `system-stats` | A toggle for each metric |
+| `ActiveWindow` | `active-window` | Text that scrolls on hover |
+| `MediaMini` | `media` | A visualizer on the bar |
+| `Tray` | `hidden-bar` and `hidden-bar-menu` for menu-bar items | macOS menu-bar items replace tray icons, so there are no `pinned` or `blacklist` lists |
+| `NotificationHistory` | `notifications` | None known |
+| `Battery` | `battery` and `battery-details` | Power profile switching |
+| `Volume` | `volume` | `middleClickCommand` |
+| `Brightness` | `brightness`, with a slider for each display | `applyToAllMonitors` |
+| `ControlCenter` | `control-center` | None known |
+| `Taskbar` | App icons in `workspaces` | Window titles and pinned apps |
+| `plugin:nightlight-slider` | `night-shift` | A temperature slider |
+| `plugin:keybind-cheatsheet` | `shortcuts` | Search |
+| `plugin:display-settings` | The **Displays** tab of `control-center` | Mode and layout editing |
+| `plugin:niri-session-health`, `process-lasso`, `podman-lasso`, `screen-toolkit` and `CustomButton` | None | These depend on niri or Linux. Write a [Luau widget](/omnishell/configuration/bars-drawers/) for a command button |
+
+The bar itself maps as follows.
+
+| Noctalia bar setting | OmniWM setting |
+|---|---|
+| `autoShowDelay = 80` and `autoHideDelay = 320` | `autoHideRevealDelayMilliseconds = 80` and `autoHideHideDelayMilliseconds = 320` |
+| `screenOverrides` with different widgets for each display | `leading`, `center`, `trailing` and `priority` in `monitorBarOverrides` |
+| `enableScrollWheel` on `Workspace` | `scrollSwitch`, `scrollWrap` and `scrollReverse` on `workspaces` |
+| `rightClickAction` and `middleClickAction` of the bar | Not available. The `workspaces` widget has its own `rightClick` and `middleClick` commands |
 
 ## Excluding apps and overriding icons
 
