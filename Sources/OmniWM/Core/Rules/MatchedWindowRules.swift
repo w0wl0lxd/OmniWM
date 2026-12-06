@@ -94,8 +94,8 @@ struct MatchedWindowRules {
         )
     }
 
-    func heuristicDecision(for facts: WindowRuleFacts) -> WindowDecision {
-        let heuristic = AXWindowService.heuristicDisposition(for: facts.ax)
+    func heuristicDecision(for facts: WindowRuleFacts, tilesStandardWindows: Bool = false) -> WindowDecision {
+        let heuristic = AXWindowService.heuristicDisposition(for: facts.ax, tilesStandardWindows: tilesStandardWindows)
         return makeDecision(
             disposition: heuristic.disposition,
             source: userRules.primary.map { .userRule($0.rule.id) } ?? .heuristic,

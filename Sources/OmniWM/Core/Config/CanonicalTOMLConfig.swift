@@ -52,6 +52,7 @@ struct CanonicalTOMLConfig: Codable, Equatable {
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
         var animationFeel: AnimationFeel?
+        var tileStandardWindows: Bool?
         var pausePalettePasteDuringSecureInput: Bool?
         var language: String?
         var workspaceAutoBackAndForth: Bool?
@@ -145,6 +146,7 @@ extension CanonicalTOMLConfig {
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
             animationFeel: export.animationFeel,
+            tileStandardWindows: export.tileStandardWindows,
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
             language: export.language,
             workspaceAutoBackAndForth: export.workspaceAutoBackAndForth,
@@ -227,6 +229,7 @@ extension CanonicalTOMLConfig {
             animationSpeed: AnimationSpeed.normalized(general.animationSpeed ?? 1),
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
             animationFeel: general.animationFeel ?? .balanced,
+            tileStandardWindows: general.tileStandardWindows ?? false,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             language: general.language,
             launcher: launcher,

@@ -34,6 +34,8 @@ enum SettingsSearchIndex {
         setting("Startup", section: .general, anchor: "Startup"),
         setting("Start at Login", section: .general, anchor: "Start at Login"),
         setting("Open Login Items Settings...", section: .general, anchor: "Open Login Items Settings..."),
+        setting("Windows", section: .general, anchor: "Windows"),
+        setting("Tile All Standard Windows", section: .general, anchor: "Tile All Standard Windows"),
         setting("Updates", section: .general, anchor: "Updates"),
         setting("Check for Updates Automatically", section: .general, anchor: "Check for Updates Automatically"),
         setting("Check for Updates...", section: .general, anchor: "Check for Updates..."),

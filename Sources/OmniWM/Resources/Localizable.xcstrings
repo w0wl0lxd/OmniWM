@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Tile All Standard Windows" : {
+
+    },
+    "Tiles every standard window of a regular app, even when it has no usable fullscreen button. Dialogs, sheets and system dialogs still float. App rules still win." : {
+
+    },
     "Animation Feel" : {
 
     },

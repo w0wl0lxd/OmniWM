@@ -31,6 +31,7 @@ final class SettingsStore {
 
     var onIPCEnabledChanged: (@MainActor (Bool) -> Void)?
     var onSlideWorkspaceSwitchesChanged: (@MainActor () -> Void)?
+    var onTileStandardWindowsChanged: (@MainActor () -> Void)?
     var onExternalSettingsReloaded: (@MainActor () -> Void)?
     var onConfigNoticeChanged: (@MainActor () -> Void)?
     var onTrackpadGestureAvailabilityChanged: (@MainActor (Bool) -> Void)?
@@ -185,6 +186,14 @@ final class SettingsStore {
 
     var animationFeel = SettingsStore.defaultExport.animationFeel {
         didSet { scheduleSave() }
+    }
+
+    var tileStandardWindows = SettingsStore.defaultExport.tileStandardWindows {
+        didSet {
+            guard oldValue != tileStandardWindows else { return }
+            onTileStandardWindowsChanged?()
+            scheduleSave()
+        }
     }
 
     var slideWorkspaceSwitchesUntracked: Bool {
@@ -492,6 +501,7 @@ extension SettingsStore {
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         animationFeel = export.animationFeel
+        tileStandardWindows = export.tileStandardWindows
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         language = export.language
         clipboard.apply(export.clipboard)

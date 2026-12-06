@@ -43,6 +43,7 @@ extension SettingsStore {
             animationSpeed: animationSpeed,
             slideWorkspaceSwitches: slideWorkspaceSwitches,
             animationFeel: animationFeel,
+            tileStandardWindows: tileStandardWindows,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             language: language,
             launcher: launcher,
