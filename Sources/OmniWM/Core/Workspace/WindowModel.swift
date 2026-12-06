@@ -24,6 +24,7 @@ final class WindowModel {
     }
 
     private(set) var entries: [WindowToken: WindowState] = [:]
+    private var admissions: UInt64 = 0
     private var windowIdToToken: [Int: WindowToken] = [:]
     private var handleByToken: [WindowToken: WindowHandle] = [:]
     private var constraintsCacheByToken: [WindowToken: ConstraintsCacheRecord] = [:]
@@ -125,6 +126,7 @@ final class WindowModel {
             return token
         }
 
+        admissions &+= 1
         let entry = WindowState(
             token: token,
             target: target,
@@ -133,7 +135,8 @@ final class WindowModel {
             managedReplacementMetadata: managedReplacementMetadata,
             ruleEffects: ruleEffects,
             admissionHints: admissionHints,
-            lifetimeAuthority: lifetimeAuthority
+            lifetimeAuthority: lifetimeAuthority,
+            admission: admissions
         )
         entries[token] = entry
         handleByToken[token] = WindowHandle(id: token)
