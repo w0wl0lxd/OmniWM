@@ -229,6 +229,7 @@ struct SettingsExport: Equatable {
         var showLayout: Bool? = false
         var enabled: Bool? = true
         var menuBarBackground: MenuBarBackground? = .system
+        var focusedAppItem: Bool? = false
     }
 
     struct StatusMenu: Codable, Equatable {

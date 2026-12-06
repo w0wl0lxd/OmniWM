@@ -380,8 +380,11 @@ Extra readouts beside the menu bar icon.
 | `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect while both `showWorkspaceName` and `showLayout` are off. |
 | `enabled` | boolean | `true` | Shows OmniWM’s item in the macOS menu bar. When off, OmniWM removes the item and its state icons. The status menu and Hidden Bar stay reachable from the OmniWM button on OmniShell bars, and opening OmniWM again brings up Settings. |
 | `menuBarBackground` | string | `"system"` | The macOS menu bar background. `system` leaves it alone. `blurred` and `transparent` change the system-wide "Show menu bar background" value. Switching back to `system` restores the value from before OmniWM changed it. Does nothing when macOS lacks the SkyLight call. |
+| `focusedAppItem` | boolean | `false` | **Unreleased — available when building from `main`.** Adds a second native menu bar item that shows the focused app's name (truncated to 15 characters). Its menu offers Focus Left, Right, Up and Down, Focus Previously Focused Window and Toggle Floating Focus. It works while `enabled` is off, and `omniwm_main` is not affected. |
 
 If workspace information is unavailable, the item falls back to the OmniWM icon; state icons retain precedence.
+
+The focused app item has the stable autosave name `omniwm_focused_app`, so [Thaw](https://github.com/stonerl/Thaw) lists it as `dev.w0wl0lxd.OmniWM:omniwm_focused_app`, apart from the main `omniwm_main` item. Order it by Command-dragging it in the menu bar, in Thaw's layout, or in System Settings → Menu Bar. macOS lets you remove it the same way. Turning `focusedAppItem` off removes the item, and OmniWM does not override a visibility you set in System Settings. The name comes from OmniWM's focused managed window on the active workspace, and the item shows a window symbol when there is none.
 
 ## statusMenu
 

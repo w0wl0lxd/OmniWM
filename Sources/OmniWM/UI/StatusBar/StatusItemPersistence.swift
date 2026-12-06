@@ -6,11 +6,25 @@ import AppKit
 enum StatusItemPersistence {
     enum OwnedItem: CaseIterable {
         case main
+        case focusedApp
 
         var autosaveName: String {
             switch self {
             case .main:
                 "omniwm_main"
+            case .focusedApp:
+                "omniwm_focused_app"
+            }
+        }
+
+        // A mandatory item must stay visible. An optional item follows the user's choice in
+        // System Settings > Menu Bar or a Command-drag, so its stored visibility is never repaired.
+        var isMandatory: Bool {
+            switch self {
+            case .main:
+                true
+            case .focusedApp:
+                false
             }
         }
     }
@@ -32,6 +46,17 @@ enum StatusItemPersistence {
         statusItem.isVisible = true
     }
 
+    // Gives the item a stable autosave name so Thaw and System Settings > Menu Bar can identify,
+    // order and hide it. The user can remove it, and its visibility is left as the user set it.
+    @MainActor
+    static func configureOptionalItem(
+        _ statusItem: NSStatusItem,
+        as ownedItem: OwnedItem
+    ) {
+        statusItem.autosaveName = ownedItem.autosaveName
+        statusItem.behavior = .removalAllowed
+    }
+
     @discardableResult
     static func repairOwnedRestoreState(
         defaults: UserDefaults = .standard,
@@ -50,14 +75,16 @@ enum StatusItemPersistence {
         defaults: UserDefaults = .standard,
         screenFrames: [CGRect]
     ) -> Bool {
-        let shouldClear = OwnedItem.allCases.contains { item in
+        // Each item is judged alone, so a stale position of one item never resets another.
+        var didClear = false
+        for item in OwnedItem.allCases {
             let key = preferredPositionKey(for: item.autosaveName)
-            return !storedPreferredPositionCanBeKept(defaults.object(forKey: key), screenFrames: screenFrames)
+            guard !storedPreferredPositionCanBeKept(defaults.object(forKey: key), screenFrames: screenFrames)
+            else { continue }
+            defaults.removeObject(forKey: key)
+            didClear = true
         }
-        guard shouldClear else { return false }
-
-        clearOwnedPreferredPositions(defaults: defaults)
-        return true
+        return didClear
     }
 
     static func clearOwnedPreferredPositions(defaults: UserDefaults = .standard) {
@@ -69,7 +96,9 @@ enum StatusItemPersistence {
     @discardableResult
     static func clearInvalidOwnedVisibilityPreferences(defaults: UserDefaults = .standard) -> Bool {
         var didClear = false
-        for item in OwnedItem.allCases where visibilityPreferencesNeedRepair(for: item, defaults: defaults) {
+        for item in OwnedItem.allCases where item.isMandatory
+            && visibilityPreferencesNeedRepair(for: item, defaults: defaults)
+        {
             clearVisibilityPreferences(for: item, defaults: defaults)
             didClear = true
         }
