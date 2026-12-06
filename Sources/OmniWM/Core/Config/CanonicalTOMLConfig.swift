@@ -130,7 +130,11 @@ extension CanonicalTOMLConfig {
 }
 
 extension CanonicalTOMLConfig {
-    init(export: SettingsExport) {
+    init(
+        export: SettingsExport,
+        persistingEveryHotkey: Bool = false,
+        keepingHotkeyIDs: Set<String> = []
+    ) {
         schemaVersion = SettingsTOMLCodec.currentSchemaVersion
         general = General(
             hotkeysEnabled: export.hotkeysEnabled,
@@ -172,7 +176,9 @@ extension CanonicalTOMLConfig {
         quakeTerminal = export.quakeTerminal
         scratchpads = export.scratchpads
         appearance = Appearance(tabRailAppIcons: export.tabRailAppIcons)
-        hotkeys = export.hotkeyBindings
+        hotkeys = export.hotkeyBindings.filter {
+            persistingEveryHotkey || keepingHotkeyIDs.contains($0.id) || HotkeyBindingRegistry.isPersistedExplicitly($0)
+        }
         workspaces = export.workspaceConfigurations
         appRules = export.appRules
         monitorBarOverrides = export.monitorBarSettings
@@ -248,7 +254,7 @@ extension CanonicalTOMLConfig {
     private static func decodeHotkeys(
         from container: KeyedDecodingContainer<CodingKeys>
     ) throws -> [HotkeyBinding] {
-        let persisted = try container.decode([PersistedHotkeyBinding].self, forKey: .hotkeys)
+        let persisted = try container.decodeIfPresent([PersistedHotkeyBinding].self, forKey: .hotkeys) ?? []
         return try HotkeyBindingRegistry.resolve(persisted)
     }
 

@@ -11,6 +11,48 @@ final class MonitorSettingsIdentityTests: XCTestCase {
     private let displayUUIDB = "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"
 
     @MainActor
+    func testResettingTheLastNiriOrDwindleOverrideRemovesTheDisplayRow() throws {
+        let monitor = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDA)
+        let settings = makeSettingsStore()
+
+        settings.niri.update(
+            MonitorNiriSettings(monitorName: monitor.name, monitorDisplayUUID: displayUUIDA, infiniteLoop: true),
+            for: monitor
+        )
+        settings.dwindle.update(
+            MonitorDwindleSettings(monitorName: monitor.name, monitorDisplayUUID: displayUUIDA, innerGap: 4),
+            for: monitor
+        )
+        XCTAssertEqual(settings.niri.monitorOverrides.count, 1)
+        XCTAssertEqual(settings.dwindle.monitorOverrides.count, 1)
+
+        var niri = try XCTUnwrap(settings.niri.settings(for: monitor))
+        niri.infiniteLoop = nil
+        var dwindle = try XCTUnwrap(settings.dwindle.settings(for: monitor))
+        dwindle.innerGap = nil
+        settings.niri.update(niri, for: monitor)
+        settings.dwindle.update(dwindle, for: monitor)
+
+        XCTAssertTrue(settings.niri.monitorOverrides.isEmpty)
+        XCTAssertTrue(settings.dwindle.monitorOverrides.isEmpty)
+        XCTAssertNil(settings.niri.settings(for: monitor))
+        XCTAssertNil(settings.dwindle.settings(for: monitor))
+    }
+
+    func testNiriAndDwindleRowsWithoutOverridesAreEmpty() {
+        var niri = MonitorNiriSettings(monitorName: "Panel", monitorDisplayUUID: displayUUIDA, infiniteLoop: true)
+        var dwindle = MonitorDwindleSettings(monitorName: "Panel", monitorDisplayUUID: displayUUIDA, innerGap: 4)
+        XCTAssertTrue(niri.hasOverrides)
+        XCTAssertTrue(dwindle.hasOverrides)
+
+        niri.infiniteLoop = nil
+        dwindle.innerGap = nil
+
+        XCTAssertFalse(niri.hasOverrides)
+        XCTAssertFalse(dwindle.hasOverrides)
+    }
+
+    @MainActor
     func testStableUUIDsKeepIdenticalNamesDistinctAfterDisplayIdsSwap() {
         let first = makeMonitor(displayId: 3, name: "Identical Panel", displayUUID: displayUUIDA)
         let second = makeMonitor(displayId: 2, name: "Identical Panel", displayUUID: displayUUIDB)

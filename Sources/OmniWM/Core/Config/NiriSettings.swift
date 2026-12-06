@@ -224,7 +224,11 @@ final class NiriSettings {
     }
 
     func update(_ settings: MonitorNiriSettings, for monitor: Monitor) {
-        MonitorSettingsStore.update(settings, for: monitor, in: &monitorOverrides)
+        if settings.hasOverrides {
+            MonitorSettingsStore.update(settings, for: monitor, in: &monitorOverrides)
+        } else {
+            MonitorSettingsStore.remove(for: monitor, from: &monitorOverrides)
+        }
     }
 
     func remove(for monitor: Monitor) {

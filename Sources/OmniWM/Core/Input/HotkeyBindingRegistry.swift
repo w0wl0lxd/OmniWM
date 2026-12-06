@@ -132,6 +132,18 @@ enum HotkeyBindingRegistry {
 
     static let idsGivenTheirDefaultWhenMissing: Set<String> = ["undo", "redo"]
 
+    // The file stores only the rows that `resolve` and the dynamic reconcilers cannot rebuild:
+    // an assigned row, a row with a mode key, undo and redo (a missing row gets its default),
+    // and a dynamic row that differs from its catalog default.
+    static func isPersistedExplicitly(_ row: HotkeyBinding) -> Bool {
+        if row.modeKey != nil { return true }
+        if bindingsByID[row.id] != nil {
+            return !row.binding.isUnassigned || idsGivenTheirDefaultWhenMissing.contains(row.id)
+        }
+        guard let rebuilt = defaultBinding(for: row.id) else { return true }
+        return row.binding != rebuilt.binding
+    }
+
     private static func triggerForMissingEntry(_ binding: HotkeyBinding, taken: [HotkeyTrigger]) -> HotkeyTrigger {
         guard idsGivenTheirDefaultWhenMissing.contains(binding.id),
               !taken.contains(where: { $0.conflicts(with: binding.binding) })

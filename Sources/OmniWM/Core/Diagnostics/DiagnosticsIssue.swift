@@ -205,7 +205,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .settingsPersistenceBlocked:
             "Resolve the reported schema or backup problem at \(configPath), then reload or restart OmniWM."
         case .settingsInvalidRejected:
-            "Correct the reported value at \(configPath); OmniWM applies the file once it decodes. Saving from the Settings window first secures the rejected bytes as a recovery file."
+            "Correct the reported value at \(configPath); OmniWM applies the file once it decodes."
         }
     }
 
@@ -410,7 +410,7 @@ extension DiagnosticsIssue {
             )
         case .settingsInvalidRejected:
             String(
-                localized: "Correct the reported value at \(configPath); OmniWM applies the file once it decodes. Saving from the Settings window first secures the rejected bytes as a recovery file."
+                localized: "Correct the reported value at \(configPath); OmniWM applies the file once it decodes."
             )
         }
     }

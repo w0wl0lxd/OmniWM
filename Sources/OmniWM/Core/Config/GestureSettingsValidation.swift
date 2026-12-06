@@ -35,16 +35,31 @@ struct TrackpadGestureConflict: Error, Equatable, LocalizedError {
 }
 
 enum GestureSettingsValidation {
-    static func validate(_ export: SettingsExport, monitorProvider: () -> [Monitor]) throws {
+    // Gesture pairs that conflict on any display set. A file that has one is rejected at load.
+    static func validate(_ export: SettingsExport) throws {
         guard export.gestures.overviewGestureEnabled == true || export.gestures.windowMoveEnabled == true
             || export.gestures.windowResizeEnabled == true else { return }
         if let conflict = conflict(
             gestures: export.gestures,
             orientationOverrides: export.monitorOrientationSettings,
-            monitors: export.gestures.overviewGestureEnabled == true ? monitorProvider() : []
+            monitors: []
         ) {
             throw conflict
         }
+    }
+
+    // A conflict that only the connected displays create, through their column scroll axis.
+    // The file stays valid, because another display set can open it without the conflict.
+    static func displayDependentConflict(
+        _ export: SettingsExport,
+        monitorProvider: () -> [Monitor]
+    ) -> TrackpadGestureConflict? {
+        guard export.gestures.overviewGestureEnabled == true else { return nil }
+        return conflict(
+            gestures: export.gestures,
+            orientationOverrides: export.monitorOrientationSettings,
+            monitors: monitorProvider()
+        )
     }
 
     static func conflict(
