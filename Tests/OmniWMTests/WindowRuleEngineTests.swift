@@ -15,7 +15,18 @@ final class WindowRuleEngineTests: XCTestCase {
         ("net.librewolf.librewolf", "Picture-in-Picture"),
         ("com.google.Chrome", "Picture-in-picture"),
         ("com.brave.Browser", "Picture-in-picture"),
-        ("com.microsoft.edgemac", "Picture in Picture")
+        ("com.microsoft.edgemac", "Picture in Picture"),
+        ("org.mozilla.firefoxdeveloperedition", "Picture-in-Picture"),
+        ("org.mozilla.nightly", "Picture-in-Picture"),
+        ("one.ablaze.floorp", "Picture-in-Picture"),
+        ("net.waterfox.waterfox", "Picture-in-Picture"),
+        ("company.thebrowser.browser", "Picture-in-Picture"),
+        ("com.vivaldi.Vivaldi", "Picture-in-picture"),
+        ("com.operasoftware.Opera", "Picture in picture"),
+        ("org.chromium.Chromium", "Picture-in-picture"),
+        ("com.google.Chrome.canary", "Picture-in-picture"),
+        ("com.brave.Browser.beta", "Picture-in-picture"),
+        ("com.microsoft.edgemac.Beta", "Picture-in-picture")
     ]
 
     private func facts(
