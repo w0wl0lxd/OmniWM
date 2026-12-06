@@ -7,6 +7,7 @@ import SwiftUI
 struct DiagnosticsHealthSection: View {
     let issues: [DiagnosticsIssue]
     var runtimeStateWrites: PersistenceWriteCounter?
+    var onDismiss: ((DiagnosticsIssue) -> Void)?
 
     @ViewBuilder
     var body: some View {
@@ -49,6 +50,11 @@ struct DiagnosticsHealthSection: View {
                             openSystemSettings(urlString)
                         }
                         .accessibilityLabel("Open System Settings for \(issue.localizedTitle)")
+                    }
+                    if issue.dismissalKey != nil, let onDismiss {
+                        Button("Dismiss") {
+                            onDismiss(issue)
+                        }
                     }
                     if issue.revealsConfigFolder {
                         Button("Reveal Config Folder") {

@@ -18,6 +18,7 @@ final class WMController {
     private var displaySpacesAlertShown = false
     var pendingCrashReport: FatalCapture.PendingCrashReport?
     var diagnosticsIssues: [DiagnosticsIssue] = []
+    @ObservationIgnored var windowTilingProbe = WindowTilingSettingsProbe()
 
     let settings: SettingsStore
     @ObservationIgnored

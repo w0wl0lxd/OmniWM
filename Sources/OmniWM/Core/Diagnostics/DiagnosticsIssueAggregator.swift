@@ -45,7 +45,10 @@ enum DiagnosticsIssueAggregator {
             notice: controller.settings.configNotice
         ))
 
-        return issues
+        let dismissed = controller.settings.runtimeState.dismissedDiagnostics
+        return issues.filter { issue in
+            issue.dismissalKey.map { !dismissed.contains($0) } ?? true
+        }
     }
 
     static func windowTilingIssues(probe: WindowTilingSettingsProbe) -> [DiagnosticsIssue] {
