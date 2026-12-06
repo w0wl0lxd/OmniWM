@@ -15613,6 +15613,28 @@
         }
       }
     },
+    "command.workspace.reorderDown" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Workspace Down in Order"
+          }
+        }
+      }
+    },
+    "command.workspace.reorderUp" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Workspace Up in Order"
+          }
+        }
+      }
+    },
     "command.workspace.swapWithMonitor.down" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
