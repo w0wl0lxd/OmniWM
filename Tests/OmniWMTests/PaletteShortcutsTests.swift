@@ -48,6 +48,18 @@ final class PaletteShortcutsTests: XCTestCase {
         XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_M, command)), [])
     }
 
+    func testControlNAndPCollideOnlyWithBareControl() {
+        let control = UInt32(controlKey)
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_N, control)), [.selectNext])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_P, control)), [.selectPrevious])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_N, controlOption)), [])
+        XCTAssertEqual(hits(ansiLetters, chord(kVK_ANSI_P, command)), [])
+        XCTAssertEqual(
+            notes(chord(kVK_ANSI_N, control)).count,
+            1
+        )
+    }
+
     func testSideSpecificGlobalShortcutsCollide() {
         let rightCommandOne = KeyBinding(keyCode: UInt32(kVK_ANSI_1), modifiers: command).settingSide(.right)
 

@@ -9,6 +9,8 @@ enum PaletteShortcut: Equatable {
     case reveal
     case setMark
     case removeMark
+    case selectNext
+    case selectPrevious
 }
 
 struct PaletteShortcutChord: Equatable {
@@ -42,6 +44,12 @@ struct PaletteShortcutChord: Equatable {
             String(
                 localized: "While the command palette is open, \(chord) is reserved for removing a mark from the selected window in \(CommandPaletteMode.windows.localizedDisplayName) mode."
             )
+        case .selectNext:
+            String(localized: "While the command palette is open, \(chord) is reserved for selecting the next result.")
+        case .selectPrevious:
+            String(
+                localized: "While the command palette is open, \(chord) is reserved for selecting the previous result."
+            )
         }
     }
 }
@@ -57,6 +65,7 @@ struct PaletteShortcuts {
     ]
     private static let command = UInt32(cmdKey)
     private static let markModifiers = UInt32(controlKey | optionKey | shiftKey)
+    private static let control = UInt32(controlKey)
     private static let letters: InlineArray<2, UniChar> = [
         KeyboardLayoutKeyCode.letter("y"),
         KeyboardLayoutKeyCode.letter("r")
@@ -78,7 +87,9 @@ struct PaletteShortcuts {
             chord(.reveal, UInt32(kVK_ANSI_KeypadEnter), Self.command),
             chord(.reveal, revealKey, Self.command),
             chord(.setMark, UInt32(kVK_ANSI_M), Self.markModifiers),
-            chord(.removeMark, UInt32(kVK_ANSI_R), Self.markModifiers)
+            chord(.removeMark, UInt32(kVK_ANSI_R), Self.markModifiers),
+            chord(.selectNext, UInt32(kVK_ANSI_N), Self.control),
+            chord(.selectPrevious, UInt32(kVK_ANSI_P), Self.control)
         ]
     }
 

@@ -38,6 +38,11 @@ extension CommandPaletteController {
             return true
         }
 
+        if let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
+            moveSelection(by: delta)
+            return true
+        }
+
         switch event.keyCode {
         case 53:
             dismiss(reason: .cancel)
@@ -90,6 +95,11 @@ extension CommandPaletteController {
             return true
         }
 
+        if let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
+            moveSelection(by: delta)
+            return true
+        }
+
         switch event.keyCode {
         case 53:
             dismiss(reason: .cancel)
@@ -131,6 +141,22 @@ extension CommandPaletteController {
             removeMarkFromSelectedWindow()
         }
         return true
+    }
+
+    // Control-N and Control-P step through results like the down and up arrows.
+    static func controlNavigationDelta(for event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Int? {
+        guard modifiers == .control else { return nil }
+        func typed(_ letter: String, _ ansiKeyCode: Int) -> Bool {
+            KeyEquivalent.matches(
+                letter,
+                ansiKeyCode: ansiKeyCode,
+                keyCode: event.keyCode,
+                charactersIgnoringModifiers: event.charactersIgnoringModifiers
+            )
+        }
+        if typed("n", kVK_ANSI_N) { return 1 }
+        if typed("p", kVK_ANSI_P) { return -1 }
+        return nil
     }
 
     private static func selectionTrigger(
