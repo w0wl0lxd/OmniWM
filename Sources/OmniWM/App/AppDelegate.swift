@@ -457,7 +457,9 @@ extension AppDelegate {
                 Task { @MainActor in
                     guard await self.prepareShellForQuit(
                         controller: controller,
-                        confirmDiscard: self.confirmQuitWithoutSavingClipboardHistory
+                        confirmDiscard: { error in
+                            TerminationSignal.received || self.confirmQuitWithoutSavingClipboardHistory(error)
+                        }
                     ) else {
                         self.terminationPending = false
                         application.reply(toApplicationShouldTerminate: false)

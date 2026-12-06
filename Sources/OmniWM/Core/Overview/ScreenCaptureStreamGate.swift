@@ -15,14 +15,19 @@ final class ScreenCaptureStreamGate {
     private var startsInFlight = 0
     private var startWaiters: [CheckedContinuation<Void, Never>] = []
     private var idleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-    private var runningStops: [ObjectIdentifier: @MainActor () -> Void] = [:]
+    private var running: [ObjectIdentifier: Registration] = [:]
 
-    init(maximumStartsInFlight: Int = 4) {
+    private struct Registration {
+        weak var stream: AnyObject?
+        let stop: @MainActor () -> Void
+    }
+
+    init(maximumStartsInFlight: Int = 6) {
         self.maximumStartsInFlight = max(1, maximumStartsInFlight)
     }
 
     var runningCount: Int {
-        runningStops.count
+        running.values.filter { $0.stream != nil }.count
     }
 
     func start(_ start: @MainActor () async throws -> Void) async throws {
@@ -40,11 +45,12 @@ final class ScreenCaptureStreamGate {
     }
 
     func register(_ stream: AnyObject, stop: @escaping @MainActor () -> Void) {
-        runningStops[ObjectIdentifier(stream)] = stop
+        running = running.filter { $0.value.stream != nil }
+        running[ObjectIdentifier(stream)] = Registration(stream: stream, stop: stop)
     }
 
     func unregister(_ stream: AnyObject) {
-        runningStops.removeValue(forKey: ObjectIdentifier(stream))
+        running.removeValue(forKey: ObjectIdentifier(stream))
     }
 
     func beginCall() {
@@ -62,21 +68,24 @@ final class ScreenCaptureStreamGate {
     func close() {
         guard !isClosed else { return }
         isClosed = true
-        let stops = Array(runningStops.values)
-        runningStops.removeAll()
+        let stops = running.values.filter { $0.stream != nil }.map(\.stop)
+        running.removeAll()
         for stop in stops { stop() }
     }
 
     func closeAndDrain(timeout: Duration) async {
         close()
-        guard pendingCalls > 0 else { return }
-        let id = UUID()
-        let timer = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: timeout)
-            self?.idleWaiters.removeValue(forKey: id)?.resume()
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while pendingCalls > 0, clock.now < deadline {
+            let id = UUID()
+            let timer = Task { @MainActor [weak self] in
+                try? await Task.sleep(until: deadline, clock: clock)
+                self?.idleWaiters.removeValue(forKey: id)?.resume()
+            }
+            await withCheckedContinuation { idleWaiters[id] = $0 }
+            timer.cancel()
         }
-        await withCheckedContinuation { idleWaiters[id] = $0 }
-        timer.cancel()
     }
 
     private func releaseStartSlot() {

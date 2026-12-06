@@ -93,6 +93,36 @@ final class ScreenCaptureStreamGateTests: XCTestCase {
         XCTAssertTrue(stuck.isClosed)
     }
 
+    func testDrainWaitsForACallThatStartsAsAnotherEnds() async {
+        let gate = ScreenCaptureStreamGate()
+        let probe = Probe()
+        gate.beginCall()
+        let drain = Task {
+            await gate.closeAndDrain(timeout: .seconds(30))
+            probe.drained = true
+        }
+        await settle { false }
+        gate.endCall()
+        gate.beginCall()
+        await settle { false }
+        XCTAssertFalse(probe.drained)
+        gate.endCall()
+        await drain.value
+        XCTAssertTrue(probe.drained)
+    }
+
+    func testReleasedStreamsLeaveTheRegistry() throws {
+        let gate = ScreenCaptureStreamGate()
+        let probe = Probe()
+        var released: Probe? = Probe()
+        gate.register(try XCTUnwrap(released)) { probe.stops += 1 }
+        XCTAssertEqual(gate.runningCount, 1)
+        released = nil
+        XCTAssertEqual(gate.runningCount, 0)
+        gate.close()
+        XCTAssertEqual(probe.stops, 0)
+    }
+
     private func settle(until condition: () -> Bool) async {
         var turns = 0
         while !condition(), turns < 200 {
