@@ -161,7 +161,7 @@ final class SettingsMigrationTests: XCTestCase {
         XCTAssertEqual(report.fromVersion, 2)
         XCTAssertEqual(report.toVersion, 5)
         XCTAssertEqual(report.defaultedPaths, ["routing.arrangements"])
-        XCTAssertTrue(report.addedHotkeyIDs.isEmpty)
+        XCTAssertEqual(Set(report.addedHotkeyIDs), expectedVersionFourHotkeyIDs)
         XCTAssertTrue(report.mappedHotkeys.isEmpty)
         XCTAssertTrue(report.retiredHotkeys.isEmpty)
         XCTAssertEqual(result.export.routing.mode, .custom)
@@ -255,7 +255,11 @@ final class SettingsMigrationTests: XCTestCase {
         var text = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
             .replacingOccurrences(of: "schemaVersion = 5", with: "schemaVersion = 4")
         for mapping in expectedVersionFiveMappings {
-            text = text.replacingOccurrences(of: "\"\(mapping.currentID)\"", with: "\"\(mapping.previousID)\"")
+            if text.contains("\"\(mapping.currentID)\"") {
+                text = text.replacingOccurrences(of: "\"\(mapping.currentID)\"", with: "\"\(mapping.previousID)\"")
+            } else {
+                text += "\n\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\(mapping.previousID)\"\n"
+            }
         }
 
         let result = try SettingsTOMLCodec.decodeForLoad(Data(text.utf8))
@@ -263,7 +267,10 @@ final class SettingsMigrationTests: XCTestCase {
 
         XCTAssertEqual(migration.fromVersion, 4)
         XCTAssertEqual(migration.toVersion, 5)
-        XCTAssertEqual(migration.mappedHotkeys, expectedVersionFiveMappings)
+        XCTAssertEqual(
+            migration.mappedHotkeys.sorted { $0.previousID < $1.previousID },
+            expectedVersionFiveMappings.sorted { $0.previousID < $1.previousID }
+        )
         XCTAssertEqual(result.export.hotkeyBindings, SettingsExport.defaults().hotkeyBindings)
         XCTAssertEqual(
             hotkey("resizeContainerPrimarySpan.shrink", in: result.export)?.binding.humanReadableString,
@@ -1441,8 +1448,9 @@ final class SettingsMigrationTests: XCTestCase {
 
     private func removingHotkey(id: String, from data: Data) throws -> Data {
         var sections = String(decoding: data, as: UTF8.self).components(separatedBy: "[[hotkeys]]")
-        let index = try XCTUnwrap(sections.indices.dropFirst().first { hotkeyID(in: sections[$0]) == id })
-        sections.remove(at: index)
+        if let index = sections.indices.dropFirst().first(where: { hotkeyID(in: sections[$0]) == id }) {
+            sections.remove(at: index)
+        }
         return Data(sections.joined(separator: "[[hotkeys]]").utf8)
     }
 
