@@ -152,6 +152,28 @@ final class SettingsConfigIntegrityTests: XCTestCase {
     }
 
     @MainActor
+    func testUnknownKeyOnAnOmittedHotkeyRowSurvivesTheSparseSave() throws {
+        let sparse = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
+        let present = Set(hotkeyRows(in: sparse).compactMap(rowID))
+        let rebuilt = HotkeyBindingRegistry.idsGivenTheirDefaultWhenMissing
+        let omitted = HotkeyBindingRegistry.defaults()
+            .filter { !present.contains($0.id) && !rebuilt.contains($0.id) }.map(\.id)
+        let carrier = try XCTUnwrap(omitted.last)
+        let legacyRows = omitted.map { id in
+            let extra = id == carrier ? "futureNote = \"keep\"\n" : ""
+            return "\n[[hotkeys]]\nbinding = \"Unassigned\"\n\(extra)id = \"\(id)\"\n"
+        }
+        let full = Data((sparse + legacyRows.joined()).utf8)
+        let decoded = try SettingsTOMLCodec.decode(full)
+
+        let saved = try SettingsTOMLCodec.encode(decoded, preservingUnknownKeysFrom: full)
+
+        let text = String(decoding: saved, as: UTF8.self)
+        XCTAssertTrue(text.contains("futureNote = \"keep\""), text)
+        XCTAssertEqual(hotkeyRows(in: text).compactMap(rowID), hotkeyRows(in: sparse).compactMap(rowID) + [carrier])
+        XCTAssertEqual(try SettingsTOMLCodec.decode(saved).hotkeyBindings, decoded.hotkeyBindings)
+    }
+
     func testSaveWithIdenticalEncodedBytesDoesNotRewriteTheFile() throws {
         let fixture = try makeFixture()
         defer { fixture.remove() }
@@ -263,6 +285,23 @@ final class SettingsConfigIntegrityTests: XCTestCase {
             return XCTFail("Expected the explicit save to back up the rejected file")
         }
         XCTAssertEqual(try Data(contentsOf: backupURL), data)
+    }
+
+    @MainActor
+    func testExplicitSaveResumesAutosaveAfterARejectedLaunch() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        let data = try canonicalData(appending: "[[hotkeys]]\nbinding = \"Option+H\"\nid = \"focus.nowhere\"\n")
+        try data.write(to: fixture.fileURL)
+        let persistence = makePersistence(in: fixture)
+        XCTAssertNil(persistence.loadOutcome().export)
+        try persistence.saveImmediately(.defaults())
+
+        var changed = SettingsExport.defaults()
+        changed.gaps.size += 7
+        persistence.save(changed)
+
+        XCTAssertEqual(try SettingsTOMLCodec.decode(Data(contentsOf: fixture.fileURL)).gaps.size, changed.gaps.size)
     }
 
     // MARK: Helpers
