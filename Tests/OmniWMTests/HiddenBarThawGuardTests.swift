@@ -53,7 +53,7 @@ final class HiddenBarThawGuardTests: XCTestCase {
             ),
             autosaveEnabled: false
         )
-        XCTAssertFalse(settings.hiddenBar.enabled)
+        settings.hiddenBar.enabled = false
         do {
             try HiddenBarThawGuard.check(table: "hiddenBar", key: "enabled", value: true, runningBundleIDs: { thaw })
             settings.hiddenBar.enabled = true

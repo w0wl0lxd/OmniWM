@@ -12,8 +12,12 @@ final class MenuBarLaunchWiringTests: XCTestCase {
         .appendingPathComponent("OmniWMMenuBarLaunchTests-\(UUID().uuidString)", isDirectory: true)
 
     override func tearDownWithError() throws {
+        retainedController = nil
         try? FileManager.default.removeItem(at: root)
     }
+
+    // The manager holds its controller weakly, so the test keeps it alive.
+    private var retainedController: WMController?
 
     private let monitor = Monitor(
         id: .init(displayId: 78_001),
@@ -45,6 +49,7 @@ final class MenuBarLaunchWiringTests: XCTestCase {
         settings.workspaceBar.fullWidth = fullWidth
         settings.workspaceBar.position = position
         let controller = WMController(settings: settings)
+        retainedController = controller
         let manager = controller.workspaceBarManager
         manager.controller = controller
         manager.menuBarHold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
