@@ -35,12 +35,14 @@ final class OverviewAccessibilityElement: NSAccessibilityElement {
     }
 
     override func accessibilityFrame() -> NSRect {
-        guard let overview, let window = overview.window else { return .zero }
-        return window.convertToScreen(overview.convert(frameInView(overview), to: nil))
+        MainActor.assumeIsolated {
+            guard let overview, let window = overview.window else { return .zero }
+            return window.convertToScreen(overview.convert(frameInView(overview), to: nil))
+        }
     }
 
     override func accessibilityPerformPress() -> Bool {
-        press()
+        MainActor.assumeIsolated { press() }
         return true
     }
 }
