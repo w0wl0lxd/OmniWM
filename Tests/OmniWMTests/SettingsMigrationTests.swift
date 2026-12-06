@@ -1408,12 +1408,14 @@ final class SettingsMigrationTests: XCTestCase {
         }).union(["closeFocusedWindow"])
     }
 
-    // The encoder omits unassigned rows. Older files held every row, so fixtures add them back.
+    // The encoder omits unassigned rows and default undo and redo. Older files held the unassigned rows,
+    // so fixtures add those back.
     private func encodedWithEveryHotkeyRow(_ export: SettingsExport) throws -> Data {
         let data = try SettingsTOMLCodec.encode(export)
         let present = Set(hotkeyIDs(in: data))
+        let rebuilt = HotkeyBindingRegistry.idsGivenTheirDefaultWhenMissing
         var text = String(decoding: data, as: UTF8.self)
-        for row in export.hotkeyBindings where !present.contains(row.id) {
+        for row in export.hotkeyBindings where !present.contains(row.id) && !rebuilt.contains(row.id) {
             text += "\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\(row.id)\"\n"
         }
         return Data(text.utf8)
