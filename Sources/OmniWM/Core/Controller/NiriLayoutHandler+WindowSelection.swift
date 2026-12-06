@@ -45,6 +45,8 @@ extension NiriLayoutHandler {
                 .detachedNiriContainerSizingState
             {
                 state = detached
+            } else if controller.workspaceManager.admissionHints(for: token)?.initialNiriColumnMaximized == true {
+                state = pass.engine.initialMaximizedContainerSizingState(in: pass.wsId)
             } else if let initial = controller.workspaceManager.admissionHints(for: token)?
                 .initialNiriContainerPrimarySpan
             {
@@ -85,8 +87,9 @@ extension NiriLayoutHandler {
         let opening = engine.takeOpeningWindow(token)
         guard engine.keepsEnteringWindowWidth(
                   opening: opening,
-                  hasRuleWidth: controller.workspaceManager.admissionHints(for: token)?
-                      .initialNiriContainerPrimarySpan != nil,
+                  hasRuleWidth: controller.workspaceManager.admissionHints(for: token).map {
+                      $0.initialNiriContainerPrimarySpan != nil || $0.initialNiriColumnMaximized
+                  } ?? false,
                   keepsExistingWidth: controller.settings.niri.keepExistingWindowWidth,
                   in: workspaceId
               ),

@@ -76,6 +76,10 @@ the match.
 - **Assign to Scratchpad** — **Unreleased — available when building from `main`.** Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
+- **Maximum Size** — **Unreleased.** Prevent the layout engine from sizing windows above a threshold. If the app reports a lower maximum, that value stays.
+- **Open on Monitor** — **Unreleased.** Open each new matching window on the active workspace of a monitor, named `main`, `secondary`, `tertiary` or by display name. This matches the niri `open-on-output` rule. An Assign to Workspace rule on the same window wins, and a scratchpad destination ignores it. An unknown monitor leaves default placement.
+- **Open With Column Maximized (Niri)** — **Unreleased.** Start the window in a full-width column, like niri `open-maximized`. A later full-width toggle restores the default width.
+- **Hide Focus Border** — **Unreleased.** Do not draw the focus border around matching windows. The rule has no effect on other windows.
 
 :::note
 Initial container primary span is a one-time seed. It controls width in horizontal orientation and height in vertical orientation. Niri's Single Window Fit still takes visual precedence for a lone window, and physical minimum-size constraints can clamp the resolved pixel size without changing the stored initial proportion.

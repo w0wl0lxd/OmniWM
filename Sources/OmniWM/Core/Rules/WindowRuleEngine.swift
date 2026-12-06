@@ -99,6 +99,7 @@ final class WindowRuleEngine {
             layoutDecisionKind: .explicitLayout,
             workspaceName: decision.workspaceName,
             assignToWorkspaceForAllWindows: decision.assignToWorkspaceForAllWindows,
+            assignToMonitor: decision.assignToMonitor,
             ruleEffects: decision.ruleEffects,
             admissionHints: decision.admissionHints,
             ruleProvenance: provenance,

@@ -85,6 +85,7 @@ enum SurfaceDerivation {
         else {
             return nil
         }
+        guard !entry.ruleEffects.hidesBorder else { return nil }
         guard !world.hasPendingNativeFullscreenTransition(for: token) else { return nil }
         let lifecycle = world.borderLifecycle
         guard !lifecycle.hasPendingClose(for: entry) else { return nil }

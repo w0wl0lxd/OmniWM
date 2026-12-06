@@ -11,6 +11,11 @@ struct ComposedUserRules {
     private(set) var destination: CompiledWindowRule?
     private(set) var minWidth: CompiledWindowRule?
     private(set) var minHeight: CompiledWindowRule?
+    private(set) var maxWidth: CompiledWindowRule?
+    private(set) var maxHeight: CompiledWindowRule?
+    private(set) var monitor: CompiledWindowRule?
+    private(set) var initialState: CompiledWindowRule?
+    private(set) var border: CompiledWindowRule?
     private(set) var initialContainerPrimarySpan: CompiledWindowRule?
 
     var isEmpty: Bool {
@@ -31,6 +36,21 @@ struct ComposedUserRules {
         }
         if rule.minHeight != nil {
             Self.keepHigherRanked(&minHeight, candidate)
+        }
+        if rule.validMaxWidth != nil {
+            Self.keepHigherRanked(&maxWidth, candidate)
+        }
+        if rule.validMaxHeight != nil {
+            Self.keepHigherRanked(&maxHeight, candidate)
+        }
+        if rule.assignedMonitorName != nil {
+            Self.keepHigherRanked(&monitor, candidate)
+        }
+        if rule.requestsMaximizedColumn {
+            Self.keepHigherRanked(&initialState, candidate)
+        }
+        if rule.hidesBorder {
+            Self.keepHigherRanked(&border, candidate)
         }
         if rule.validInitialContainerPrimarySpan != nil {
             Self.keepHigherRanked(&initialContainerPrimarySpan, candidate)
@@ -141,13 +161,18 @@ struct MatchedWindowRules {
             workspaceName: workspaceName,
             assignToWorkspaceForAllWindows: workspaceName != nil && destinationRule?
                 .assignToWorkspaceForAllWindows == true,
+            assignToMonitor: scratchpad == nil ? userRules.monitor?.rule.assignedMonitorName : nil,
             ruleEffects: ManagedWindowRuleEffects(
                 minWidth: userRules.minWidth?.rule.minWidth,
-                minHeight: userRules.minHeight?.rule.minHeight
+                minHeight: userRules.minHeight?.rule.minHeight,
+                maxWidth: userRules.maxWidth?.rule.validMaxWidth,
+                maxHeight: userRules.maxHeight?.rule.validMaxHeight,
+                hidesBorder: userRules.border != nil
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule
                     .validInitialContainerPrimarySpan,
+                initialNiriColumnMaximized: userRules.initialState != nil,
                 scratchpad: scratchpad
             ),
             ruleProvenance: WindowRuleProvenance(
@@ -155,6 +180,11 @@ struct MatchedWindowRules {
                 workspace: scratchpad == nil ? destinationRule?.id : nil,
                 minWidth: userRules.minWidth?.rule.id,
                 minHeight: userRules.minHeight?.rule.id,
+                maxWidth: userRules.maxWidth?.rule.id,
+                maxHeight: userRules.maxHeight?.rule.id,
+                monitor: scratchpad == nil ? userRules.monitor?.rule.id : nil,
+                initialState: userRules.initialState?.rule.id,
+                border: userRules.border?.rule.id,
                 initialContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule.id,
                 scratchpad: scratchpad == nil ? nil : destinationRule?.id
             ),

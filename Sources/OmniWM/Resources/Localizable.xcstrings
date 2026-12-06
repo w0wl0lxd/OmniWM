@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Maximum Size (Layout Constraint)" : {
+
+    },
+    "Maximum Width" : {
+
+    },
+    "Maximum Height" : {
+
+    },
+    "Prevents the layout engine from sizing the window larger than these values." : {
+
+    },
+    "Open Behavior" : {
+
+    },
+    "Open on Monitor" : {
+
+    },
+    "main, secondary, tertiary or a name" : {
+
+    },
+    "Open With Column Maximized" : {
+
+    },
+    "Hide Focus Border" : {
+
+    },
+    "A new matching window opens on the active workspace of that monitor. The maximized column applies only when the window first enters the Niri layout." : {
+
+    },
+    "Maximum width must be a positive number." : {
+
+    },
+    "Maximum height must be a positive number." : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },
