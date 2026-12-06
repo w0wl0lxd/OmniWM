@@ -90,6 +90,8 @@ final class NiriPictureStreamTestDriver {
     let failureDeadline: TimeInterval = 5
     var eligible = true
     var overviewOpen = false
+    var liveStreamsEnabled = true
+    var liveStreamStartDelay: Duration = .zero
     var preparations: [Preparation] = []
     var captures: [@MainActor (CGImage?) -> Void] = []
     var controls: [Control] = []
@@ -110,6 +112,7 @@ final class NiriPictureStreamTestDriver {
                 return surface
             },
             isCaptureEligible: { [self] _ in eligible }, isOverviewOpen: { [self] in overviewOpen },
+            isLiveStreamEnabled: { [self] in liveStreamsEnabled }, liveStreamStartDelay: liveStreamStartDelay,
             activate: { [self] token, _ in activations.append(token) }
         )
     }

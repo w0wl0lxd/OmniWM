@@ -120,6 +120,8 @@ final class NiriEdgePictures {
     var removeCaptureObservers: (@MainActor () -> Void)?
     var onPresentationChanged: @MainActor () -> Void = {}
     let isCaptureEligible: @MainActor (WindowToken) -> Bool
+    let isLiveStreamEnabled: @MainActor () -> Bool
+    let liveStreamStartDelay: Duration
 
     init(
         capture: @escaping Capture = NiriEdgePictures.captureWindow,
@@ -129,8 +131,12 @@ final class NiriEdgePictures {
         displayFrames: @escaping @MainActor () -> [CGRect] = { [] },
         isCaptureEligible: @escaping @MainActor (WindowToken) -> Bool = { _ in true },
         isOverviewOpen: @escaping @MainActor () -> Bool = { false },
+        isLiveStreamEnabled: @escaping @MainActor () -> Bool = { true },
+        liveStreamStartDelay: Duration = .zero,
         activate: @escaping @MainActor (WindowToken, WorkspaceDescriptor.ID) -> Void
     ) {
+        self.isLiveStreamEnabled = isLiveStreamEnabled
+        self.liveStreamStartDelay = liveStreamStartDelay
         self.orderingWindowId = orderingWindowId
         self.displayFrames = displayFrames
         self.isCaptureEligible = isCaptureEligible
@@ -320,6 +326,8 @@ extension WMController {
                     .isGranted
             },
             isOverviewOpen: { [weak self] in self?.windowActionHandler.overviewState.isOpen == true },
+            isLiveStreamEnabled: { [weak self] in self?.settings.niri.liveEdgePictures == true },
+            liveStreamStartDelay: .milliseconds(750),
             activate: { [weak self] in self?.activateEdgePicture($0, in: $1) }
         )
         pictures.onPresentationChanged = { [weak self] in self?.surfaceReconciler.noteWorldChanged() }

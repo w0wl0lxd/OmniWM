@@ -185,6 +185,7 @@ extension WMController {
             edgePeekShare: edgePeekShare
         )
         applyNiriStripPolicies()
+        niriEdgePictures.reconcileLiveStreams()
 
         if dwindleEngine == nil {
             enableDwindleLayout()
