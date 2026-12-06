@@ -104,6 +104,10 @@ A scratchpad destination works differently from a workspace destination:
 
 When a workspace destination now wins for a scratchpad member, the window leaves its slot, comes back on screen if it was parked, and moves to that workspace with its layout from the rules. When no rule sets a destination, scratchpad membership doesn't change.
 
+## Compared with niri
+
+A niri `window-rule` with `open-on-workspace` or `open-on-output` applies to every window that opens. Assign to Workspace differs on one point. By default it places the first window of an app and leaves later windows where the app opens them. Turn on **Apply to Every New Matching Window** (`assignToWorkspaceForAllWindows = true`) for the niri behavior. Open on Monitor applies to every new matching window and needs no switch. If a rule sets both a workspace and a monitor, the workspace wins, because it already names a monitor.
+
 ## TOML
 
 Rules can also be written in `settings.toml` (see [Configuration](/config/configuration/)). To send every new
