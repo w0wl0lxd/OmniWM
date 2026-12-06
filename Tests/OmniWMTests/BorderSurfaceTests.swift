@@ -463,7 +463,6 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
-    @MainActor
     func testDesktopBorderHidesOnlyForFullscreenOnItsOwnDisplay() throws {
         let (controller, entry) = try reconcileFixture()
         let manager = controller.workspaceManager
