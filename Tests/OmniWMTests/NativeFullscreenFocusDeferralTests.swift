@@ -31,7 +31,8 @@ final class NativeFullscreenFocusDeferralTests: XCTestCase {
     }
 
     private func activation(of window: Int, in base: NiriGatherFixture) -> [String] {
-        ["focusSpecificWindow \(base.token(window).windowId)", "raiseWindow"]
+        let token = base.token(window)
+        return ["activateApp \(token.pid)", "focusSpecificWindow \(token.windowId)", "raiseWindow"]
     }
 
     // Window 1 is on the desktop workspace "1". Window 2 owns the suspended fullscreen Space on workspace "2".
@@ -62,6 +63,7 @@ final class NativeFullscreenFocusDeferralTests: XCTestCase {
         base.manager.commitSpaceTopology(topology)
         let controller = base.controller
         let now = controller.intentLedger.clock()
+        controller.intentLedger.clock = { now }
         _ = controller.intentLedger.beginManagedRequest(token: source, workspaceId: one)
         XCTAssertNotNil(controller.intentLedger.confirmManagedRequest(token: source, source: .focusedWindowChanged))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
