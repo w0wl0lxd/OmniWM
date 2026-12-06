@@ -379,6 +379,7 @@ export type Brightness = {
 export type NightShift = {
     available: boolean,
     enabled: boolean,
+    strength: number?,
 }
 
 export type Hotkey = {

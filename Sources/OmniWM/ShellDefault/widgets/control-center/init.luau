@@ -11,6 +11,7 @@ local bluetooth = require("../lib/bluetooth")
 local battery = require("../lib/battery")
 local stats = require("../lib/stats")
 local brightness = require("../lib/brightness")
+local nightShiftLib = require("../lib/night-shift")
 
 local CONTENT = look.panelWidth("control-center")
 local INNER = CONTENT - 24
@@ -45,7 +46,7 @@ local function displaysTab(ctx)
     local available = nightShift and nightShift.available
     local enabled = available and nightShift.enabled
     local nightShiftStatus = if not available then unavailable elseif enabled then omniwm.l10n("On") else omniwm.l10n("Off")
-    return ui.column{ w = CONTENT, gap = 8, center = false,
+    local rows = { w = CONTENT, gap = 8, center = false,
         brightnessCard(ctx, unavailable),
         card{ hover = if available then look.hover else nil,
             onClick = if not available then nil elseif enabled then "night-shift off" else "night-shift on",
@@ -53,12 +54,17 @@ local function displaysTab(ctx)
                 look.glyph{ name = "sun.horizon", w = 22, h = 16,
                     color = if enabled then "accent" else "secondaryForeground" },
                 look.text{ text = omniwm.l10n("Night Shift"), size = 13, grow = 1 },
-                look.text{ text = nightShiftStatus, size = 13, color = "secondaryForeground" } } },
-        card{ hover = look.hover, onClick = "brightness settings",
-            ui.row{ w = INNER, gap = 8,
-                look.glyph{ name = "display", w = 22, h = 16 },
-                look.text{ text = omniwm.l10n("Displays Settings…"), size = 13, grow = 1 },
-                look.glyph{ name = "chevron.right", w = 10, h = 10, color = "secondaryForeground" } } } }
+                look.text{ text = nightShiftStatus, size = 13, color = "secondaryForeground" } } } }
+    local warmth = nightShiftLib.slider(ctx, INNER)
+    if warmth then
+        rows[#rows + 1] = card{ warmth }
+    end
+    rows[#rows + 1] = card{ hover = look.hover, onClick = "brightness settings",
+        ui.row{ w = INNER, gap = 8,
+            look.glyph{ name = "display", w = 22, h = 16 },
+            look.text{ text = omniwm.l10n("Displays Settings…"), size = 13, grow = 1 },
+            look.glyph{ name = "chevron.right", w = 10, h = 10, color = "secondaryForeground" } } }
+    return ui.column(rows)
 end
 
 local function gauge(label: string, row)
