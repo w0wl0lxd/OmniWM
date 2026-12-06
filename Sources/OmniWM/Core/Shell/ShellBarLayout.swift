@@ -31,6 +31,7 @@ struct ShellBarLayout: Equatable, Sendable {
     var leading: [String]
     var center: [String] = []
     var trailing: [String]
+    var priority: [String] = []
     let widgets: [Widget]
     let profile: String
     let customized: Bool
@@ -50,6 +51,7 @@ struct ShellBarLayout: Equatable, Sendable {
         leading = config.leading
         center = config.center
         trailing = config.trailing
+        priority = config.priority
         widgets = Self.available(config: config, shellDirectory: shellDirectory)
         profile = config.profile
         customized = ShellProfiles.hasTopLevel(Self.keys(of: config.profile), in: shellDirectory)

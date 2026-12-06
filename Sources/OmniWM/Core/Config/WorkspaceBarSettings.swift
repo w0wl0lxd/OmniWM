@@ -370,7 +370,8 @@ extension WorkspaceBarSettings {
             accentColor: _profileOverride?.accentColor ?? (usesThemeColors ? nil : accentColor),
             textColor: _profileOverride?.textColor ?? (usesThemeColors ? nil : textColor),
             barFill: _profileOverride?.barFill,
-            barBorder: _profileOverride?.barBorder
+            barBorder: _profileOverride?.barBorder,
+            lanes: ShellBarLanes(override)
         )
     }
 

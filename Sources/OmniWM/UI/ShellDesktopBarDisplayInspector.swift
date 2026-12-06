@@ -136,6 +136,7 @@ struct ShellDesktopBarDisplayInspector: View {
             )
             .help("Show the focused-workspace outline and focused-icon accent glow.")
         }
+        lanes
         Section("Workspace Bar Behavior") {
             toggle(
                 String(localized: "Enable Workspace Bar"),
@@ -175,6 +176,38 @@ struct ShellDesktopBarDisplayInspector: View {
                 "Show at the bar edge; hide when the pointer moves inward past the bar and interactions end. Never reserves layout space."
             )
         }
+    }
+
+    @ViewBuilder
+    private var lanes: some View {
+        Section("Widget Lanes") {
+            laneField(String(localized: "Leading"), key: "leading", path: \.leading, inherited: editor.layout?.leading)
+            laneField(String(localized: "Center"), key: "center", path: \.center, inherited: editor.layout?.center)
+            laneField(
+                String(localized: "Trailing"), key: "trailing", path: \.trailing, inherited: editor.layout?.trailing
+            )
+            laneField(
+                String(localized: "Priority"), key: "priority", path: \.priority, inherited: editor.layout?.priority
+            )
+            SettingsCaption(
+                localized: "Separate widget names with commas. A lane you set replaces the style's lane on this display only."
+            )
+        }
+    }
+
+    private func laneField(
+        _ label: String, key: String, path: WritableKeyPath<MonitorBarSettings, [String]?>, inherited: [String]?
+    ) -> some View {
+        ShellDesktopBarLaneField(
+            label: label,
+            names: editor.pending(editor.displayTarget(monitor, key: key), as: [String].self)
+                ?? settings[keyPath: path] ?? inherited ?? [],
+            overridden: hasOverride(key, path: path),
+            commit: { names in
+                editor.setDisplay(monitor, key: key, value: names) { $0[keyPath: path] = $1 }
+            },
+            reset: { reset(key, path: path) }
+        )
     }
 
     private func binding<Value: Sendable>(
