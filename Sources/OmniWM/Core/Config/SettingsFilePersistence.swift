@@ -35,6 +35,9 @@ final class SettingsFilePersistence {
     private var lastRejectedFingerprint: SettingsFileAccess.Fingerprint?
     private var lastPersistedExport: SettingsExport?
     private var writeBlockNotice: SettingsConfigNotice?
+    // Set when the first load rejected the file. Automatic saves stay off until the file decodes,
+    // so the defaults that replace the rejected settings in memory never overwrite the file.
+    private var holdsAutosaveAfterRejectedLoad = false
     private var onExternalChange: (@MainActor (SettingsFileLoadOutcome) -> Void)?
     private var onSaveNotice: (@MainActor (SettingsConfigNotice) -> Void)?
 
@@ -73,6 +76,7 @@ final class SettingsFilePersistence {
     }
 
     func loadOutcome() -> SettingsFileLoadOutcome {
+        holdsAutosaveAfterRejectedLoad = false
         do {
             try SettingsFileAccess.ensureDirectoryExists(at: directoryURL)
             let targetURL = try SettingsFileAccess.settingsTarget(for: fileURL)
@@ -103,6 +107,11 @@ final class SettingsFilePersistence {
     }
 
     func save(_ export: SettingsExport) {
+        guard !holdsAutosaveAfterRejectedLoad else {
+            let message = "Not saving settings: \(fileURL.path) was rejected at launch and is left untouched."
+            Log.config.notice(message)
+            return
+        }
         do {
             if let notice = try saveImmediately(export) {
                 onSaveNotice?(notice)
@@ -222,7 +231,9 @@ final class SettingsFilePersistence {
                 hyperTrigger: result.export.systemHyperTrigger,
                 hotkeyBindings: result.export.hotkeyBindings
             )
-            try GestureSettingsValidation.validate(result.export, monitorProvider: monitorProvider)
+            try GestureSettingsValidation.validate(result.export)
+            warnAboutDisplayDependentGestureConflict(in: result.export)
+            holdsAutosaveAfterRejectedLoad = false
             guard let migration = result.migration else {
                 writeBlockNotice = nil
                 lastObservedFingerprint = contents.fingerprint
@@ -301,6 +312,9 @@ final class SettingsFilePersistence {
         let reason = SettingsTOMLCodec.diagnosticDescription(for: error)
         writeBlockNotice = nil
         lastRejectedFingerprint = contents.fingerprint
+        if isInitialLoad {
+            holdsAutosaveAfterRejectedLoad = true
+        }
         report("Ignoring invalid settings at \(fileURL.path): \(reason)")
         return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
     }
@@ -325,8 +339,20 @@ extension SettingsFilePersistence {
         onExternalChange?(outcome)
     }
 
+    private func warnAboutDisplayDependentGestureConflict(in export: SettingsExport) {
+        guard let conflict = GestureSettingsValidation.displayDependentConflict(
+            export,
+            monitorProvider: monitorProvider
+        ) else { return }
+        let reason = conflict.errorDescription ?? "Trackpad gestures conflict."
+        let message = "Loaded \(fileURL.path) with a gesture conflict on the current displays: \(reason)"
+        Log.config.notice(message)
+    }
+
     private func persist(_ data: Data, at targetURL: URL, export: SettingsExport) throws {
-        try SettingsFileAccess.writeAtomically(data, at: targetURL)
+        if (try? SettingsFileAccess.existingData(at: targetURL)) != data {
+            try SettingsFileAccess.writeAtomically(data, at: targetURL)
+        }
         writeBlockNotice = nil
         let fingerprint = SettingsFileAccess.currentFingerprint(at: fileURL)
         lastWrittenFingerprint = fingerprint
