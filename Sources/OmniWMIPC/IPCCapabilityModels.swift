@@ -26,6 +26,7 @@ public struct IPCCommandsQueryResult: Codable, Equatable, Sendable {
     public let windowMarkActions: [IPCWindowMarkActionDescriptor]
     public let windowGatherActions: [IPCWindowGatherActionDescriptor]
     public let shellActions: [IPCShellActionDescriptor]
+    public let configActions: [IPCConfigActionDescriptor]
 
     public init(
         commands: [IPCCommandDescriptor],
@@ -33,7 +34,8 @@ public struct IPCCommandsQueryResult: Codable, Equatable, Sendable {
         windowActions: [IPCWindowActionDescriptor],
         windowMarkActions: [IPCWindowMarkActionDescriptor],
         windowGatherActions: [IPCWindowGatherActionDescriptor],
-        shellActions: [IPCShellActionDescriptor]
+        shellActions: [IPCShellActionDescriptor],
+        configActions: [IPCConfigActionDescriptor] = []
     ) {
         self.commands = commands
         self.workspaceActions = workspaceActions
@@ -41,6 +43,7 @@ public struct IPCCommandsQueryResult: Codable, Equatable, Sendable {
         self.windowMarkActions = windowMarkActions
         self.windowGatherActions = windowGatherActions
         self.shellActions = shellActions
+        self.configActions = configActions
     }
 }
 
@@ -67,6 +70,7 @@ public struct IPCCapabilitiesQueryResult: Codable, Equatable, Sendable {
     public let windowGatherActions: [IPCWindowGatherActionDescriptor]
     public let shellActions: [IPCShellActionDescriptor]
     public let subscriptions: [IPCSubscriptionDescriptor]
+    public let configActions: [IPCConfigActionDescriptor]
 
     public init(
         protocolVersion: Int = OmniWMIPCProtocol.version,
@@ -82,7 +86,8 @@ public struct IPCCapabilitiesQueryResult: Codable, Equatable, Sendable {
         windowMarkActions: [IPCWindowMarkActionDescriptor],
         windowGatherActions: [IPCWindowGatherActionDescriptor],
         shellActions: [IPCShellActionDescriptor],
-        subscriptions: [IPCSubscriptionDescriptor]
+        subscriptions: [IPCSubscriptionDescriptor],
+        configActions: [IPCConfigActionDescriptor] = []
     ) {
         self.protocolVersion = protocolVersion
         self.appVersion = appVersion
@@ -98,5 +103,6 @@ public struct IPCCapabilitiesQueryResult: Codable, Equatable, Sendable {
         self.windowGatherActions = windowGatherActions
         self.shellActions = shellActions
         self.subscriptions = subscriptions
+        self.configActions = configActions
     }
 }

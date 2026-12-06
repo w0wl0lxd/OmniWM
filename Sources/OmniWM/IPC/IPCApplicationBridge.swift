@@ -117,10 +117,9 @@ actor IPCApplicationBridge {
                 sessionToken: sessionToken
             )
         case let .windowGather(windowGather):
-            return await MainActor.run {
-                IPCWindowGatherRequestExecutor(controller: controller, sessionToken: sessionToken)
-                    .response(for: windowGather, id: request.id)
-            }
+            return await Self.windowGatherResponse(windowGather, request.id, controller, sessionToken)
+        case let .config(config):
+            return await Self.configResponse(for: config, id: request.id, controller: controller)
         case let .shell(shell):
             return await Self.shellResponse(for: shell, id: request.id, controller: controller)
         case let .subscribe(subscribe):
@@ -159,6 +158,7 @@ actor IPCApplicationBridge {
              .window,
              .windowMark,
              .windowGather,
+             .config,
              .shell,
              .subscribe:
             return IPCResponse(failing: request, code: .invalidRequest)

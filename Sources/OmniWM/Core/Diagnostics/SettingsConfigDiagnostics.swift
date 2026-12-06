@@ -42,7 +42,7 @@ enum SettingsConfigDiagnostics {
 
     // Issues that the file text alone causes. A file that does not decode has none: the
     // notice reports why it was rejected.
-    private static func fileIssues(in data: Data, settingsURL: URL, monitors: [Monitor]) -> [DiagnosticsIssue] {
+    static func fileIssues(in data: Data, settingsURL: URL, monitors: [Monitor]) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
         let unknown = SettingsTOMLCodec.unknownKeys(in: data)
         if !unknown.isEmpty {

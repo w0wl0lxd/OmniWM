@@ -14,4 +14,15 @@ extension IPCApplicationBridge {
     ) -> IPCResponse {
         IPCWindowMarkRequestExecutor(controller: controller, sessionToken: sessionToken).response(for: request, id: id)
     }
+
+    @MainActor
+    static func windowGatherResponse(
+        _ request: IPCWindowGatherRequest,
+        _ id: String,
+        _ controller: WMController,
+        _ sessionToken: String
+    ) -> IPCResponse {
+        let executor = IPCWindowGatherRequestExecutor(controller: controller, sessionToken: sessionToken)
+        return executor.response(for: request, id: id)
+    }
 }

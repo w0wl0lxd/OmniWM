@@ -11,9 +11,9 @@ sidebar:
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<uuid>",
-  "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|shell|subscribe>",
+  "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|config|shell|subscribe>",
   "authorizationToken": "<token>",
   "payload": { ... }
 }
@@ -203,13 +203,13 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": true,
-  "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|shell|subscribe>",
+  "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|config|shell|subscribe>",
   "status": "<success|executed|ignored|error|subscribed>",
   "result": {
-    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|unmanaged-windows|workspaces|displays|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|environment>",
+    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|unmanaged-windows|workspaces|displays|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|environment|config>",
     "payload": { ... }
   }
 }
@@ -228,11 +228,21 @@ A `window-gather` response has `kind: "window-gather"` and, unless OmniWM is dis
 
 A gather returns `status: "executed"` once OmniWM has published the whole change in one model update and requested one relayout; window frames settle afterwards. An already satisfied request returns `no_change` with `status: "ignored"`. A refusal changes nothing and returns `status: "error"`; its `code` comes from the request-level reason, or for `window_refused` from the first refused window in request order: `invalid_arguments` for malformed or duplicate IDs and an empty list, `stale_window_id`, `not_found` for unknown windows or no destination, `unsupported_layout`, `ineligible_window`, `does_not_fit`, or `workspace_state_conflict` for `layout_conflict`. While OmniWM is disabled or Overview is open, the request returns `ignored_disabled` or `ignored_overview` with `status: "ignored"`.
 
+A `config` request carries `payload.name` (`status`, `validate` or `reload`) and, for `validate` only, an optional absolute `payload.file`. OmniWM reads the file, so the path must be absolute and name a regular file of at most 4 MiB. Any other combination returns `invalid_arguments`. The response has `kind: "config"` and `result.kind: "config"` with this payload:
+
+- `action` and `outcome`: `outcome` is `ok`, `migrated` (the file declares an older schema and loads after migration), `recovered`, `rejected` (the file failed to decode or validate; the live settings are kept), `blocked` (a newer schema version or another condition blocks writes), or `unreadable`.
+- `filePath`, `schemaVersion` (the version the file declares, when readable), `reason` (why the file was rejected or blocked), `writesBlocked`, and `applied` (`reload` only: the live settings now come from the file).
+- `unknownKeys`: each unrecognized key `path` with an optional `suggestion` for the nearest known key.
+- `clampedValues`: each numeric setting whose file value OmniWM replaces on load, with `key`, the file `value` and the `applied` value. The file is never rewritten.
+- `issues`: the matching diagnostics, each with `id`, `severity` and `message`.
+
+`status` always succeeds, even for a rejected file; read `outcome`. `validate` and `reload` return `status: "error"` with `config_invalid` and the same payload when the file is rejected or blocked and not applied. `validate` returns `not_found` with outcome `unreadable` for a missing, oversized or non-regular file. `validate` never changes the live settings, and `reload` of a rejected file keeps them.
+
 Authorization, protocol, validation, and routing failures keep the originating response `kind`. For example:
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": false,
   "kind": "query",
@@ -249,7 +259,7 @@ Events are sent on subscription connections after the initial response.
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<event-id>",
   "kind": "event",
   "channel": "focus",
@@ -312,6 +322,7 @@ This envelope is produced locally by the CLI, so it does not include IPC fields 
 | `invalid_mark` | The mark name is empty or contains control characters |
 | `ineligible_window` | A gathered window is outside the requested reach, hidden, minimized, withdrawn, in the scratchpad, fullscreen, or floating |
 | `does_not_fit` | The gathered windows' minimum sizes do not fit one destination column |
+| `config_invalid` | `config validate` or `config reload` found a settings file that is rejected or blocked; the live settings are unchanged |
 | `internal_error` | Unexpected server-side error |
 
 Malformed opaque window IDs return `invalid_arguments`. For window actions, a valid current-session ID whose window is no longer managed returns `not_found`.

@@ -67,6 +67,9 @@ enum CLICompletionSelector {
             return workspaceCandidates(positionals: positionals, action: action)
         case "window":
             return windowCandidates(positionals: positionals, action: action)
+        case "config":
+            if positionals.count == 1 { return Catalog.configActionNames }
+            return action == "validate" ? [Catalog.configFileFlag] : []
         case "shell":
             return positionals.count == 1 ? Catalog.shellActionNames : []
         case "subscribe":

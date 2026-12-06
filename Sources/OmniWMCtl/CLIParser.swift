@@ -96,6 +96,8 @@ enum CLIParser {
             return try parseWindowRequest(id: id, arguments: arguments)
         case "shell":
             return try parseShellRequest(id: id, arguments: arguments)
+        case "config":
+            return try parseConfigRequest(id: id, arguments: arguments)
         default:
             throw CLIParseError.usage(usageText)
         }
@@ -272,6 +274,7 @@ enum CLIParser {
         let windowLines = IPCAutomationManifest.windowActionDescriptors.map(\.path)
         let windowMarkLines = IPCAutomationManifest.windowMarkActionDescriptors.map(\.path)
         let windowGatherLines = IPCAutomationManifest.windowGatherActionDescriptors.map(\.path)
+        let configLines = IPCAutomationManifest.configActionDescriptors.map(\.path)
         let shellLines = IPCAutomationManifest.shellActionDescriptors.map(\.path)
         let captureLines = IPCAutomationManifest.captureActionDescriptors.map(\.path)
 
@@ -293,6 +296,7 @@ enum CLIParser {
         lines += windowLines.map { "  omniwmctl \($0)" }
         lines += windowMarkLines.map { "  omniwmctl \($0)" }
         lines += windowGatherLines.map { "  omniwmctl \($0)" }
+        lines += configLines.map { "  omniwmctl \($0)" }
         lines += shellLines.map { "  omniwmctl \($0)" }
         lines += [
             "  omniwmctl subscribe <\(subscriptionNames)> [--no-send-initial] [--reconnect] [--format json|ndjson]",

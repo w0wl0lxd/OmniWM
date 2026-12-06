@@ -4,6 +4,201 @@
 import Foundation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCResult.Payload) throws {
+        switch value {
+        case let .pong(payload):
+            try self.value(payload)
+        case let .version(payload):
+            try self.value(payload)
+        case let .capture(payload):
+            try self.value(payload)
+        case let .workspaceBar(payload):
+            try self.value(payload)
+        case let .activeWorkspace(payload):
+            try self.value(payload)
+        case let .focusedMonitor(payload):
+            try self.value(payload)
+        case let .apps(payload):
+            try self.value(payload)
+        case let .focusedWindow(payload):
+            try self.value(payload)
+        case let .windows(payload):
+            try self.value(payload)
+        case let .unmanagedWindows(payload):
+            try self.value(payload)
+        case let .workspaces(payload):
+            try self.value(payload)
+        case let .displays(payload):
+            try self.value(payload)
+        case let .rules(payload):
+            try self.value(payload)
+        case let .ruleActions(payload):
+            try self.value(payload)
+        case let .queries(payload):
+            try self.value(payload)
+        case let .commands(payload):
+            try self.value(payload)
+        case let .subscriptions(payload):
+            try self.value(payload)
+        case let .capabilities(payload):
+            try self.value(payload)
+        case let .subscribed(payload):
+            try self.value(payload)
+        case let .windowMarks(payload):
+            try self.value(payload)
+        case let .windowGather(payload):
+            try self.value(payload)
+        case let .config(payload):
+            try self.value(payload)
+        case let .metrics(payload):
+            try self.value(payload)
+        case let .shellWidgets(payload):
+            try self.value(payload)
+        case let .environment(payload):
+            try self.value(payload)
+        }
+    }
+
+    mutating func value(_ value: borrowing IPCResult) throws {
+        begin(123)
+        var first = true
+        self.key("kind", &first)
+        try self.value(value.kind)
+        self.key("payload", &first)
+        try self.value(value.payload)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCResponseStatus) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCResponse) throws {
+        begin(123)
+        var first = true
+        if let fieldValue = value.code {
+            self.key("code", &first)
+            try self.value(fieldValue)
+        }
+        self.key("id", &first)
+        try self.value(value.id)
+        self.key("kind", &first)
+        try self.value(value.kind)
+        self.key("ok", &first)
+        try self.value(value.ok)
+        if let fieldValue = value.result {
+            self.key("result", &first)
+            try self.value(fieldValue)
+        }
+        self.key("status", &first)
+        try self.value(value.status)
+        self.key("version", &first)
+        try self.value(value.version)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCEventKind) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCEventEnvelope) throws {
+        begin(123)
+        var first = true
+        self.key("channel", &first)
+        try self.value(value.channel)
+        if let fieldValue = value.code {
+            self.key("code", &first)
+            try self.value(fieldValue)
+        }
+        self.key("id", &first)
+        try self.value(value.id)
+        self.key("kind", &first)
+        try self.value(value.kind)
+        self.key("ok", &first)
+        try self.value(value.ok)
+        self.key("result", &first)
+        try self.value(value.result)
+        self.key("status", &first)
+        try self.value(value.status)
+        self.key("version", &first)
+        try self.value(value.version)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCRequestKind) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCNoPayload) throws {
+        begin(123)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCDirection) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func argument(_ name: StaticString, _ value: borrowing IPCDirection, _ first: inout Bool) throws {
+        self.key("arguments", &first)
+        begin(123)
+        var argumentFirst = true
+        self.key(name, &argumentFirst)
+        try self.value(value)
+        end(125)
+    }
+
+    mutating func argument(_ name: StaticString, _ value: borrowing Int, _ first: inout Bool) throws {
+        self.key("arguments", &first)
+        begin(123)
+        var argumentFirst = true
+        self.key(name, &argumentFirst)
+        try self.value(value)
+        end(125)
+    }
+
+    mutating func arguments(_ value: borrowing IPCFocusCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .spatial(direction):
+            try argument("direction", direction, &first)
+        case let .windowInColumn(windowIndex):
+            try argument("windowIndex", windowIndex, &first)
+        case let .column(columnIndex):
+            try argument("columnIndex", columnIndex, &first)
+        case .previous,
+             .downOrLeft,
+             .upOrRight,
+             .windowTop,
+             .windowBottom,
+             .windowDownOrTop,
+             .windowUpOrBottom,
+             .windowOrWorkspaceDown,
+             .windowOrWorkspaceUp,
+             .columnFirst,
+             .columnLast,
+             .centerColumn,
+             .centerVisibleColumns,
+             .alignColumnLeft,
+             .alignColumnRight:
+            break
+        }
+    }
+
+    mutating func arguments(_ value: borrowing IPCWindowMovementCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .spatial(direction):
+            try argument("direction", direction, &first)
+        case .down,
+             .up,
+             .downOrToWorkspaceDown,
+             .upOrToWorkspaceUp,
+             .consumeOrExpelLeft,
+             .consumeOrExpelRight,
+             .consumeIntoColumn,
+             .expelFromColumn:
+            break
+        }
+    }
+
     mutating func arguments(_ value: borrowing IPCWorkspaceCommand, _ first: inout Bool) throws {
         switch value {
         case let .switchTo(workspaceNumber):
@@ -58,219 +253,5 @@ extension IPCJSONWriter {
 
     mutating func value(_ value: borrowing IPCSizeChangeKind) throws {
         try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCSizeChange) throws {
-        begin(123)
-        var first = true
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("value", &first)
-        try self.value(value.value)
-        end(125)
-    }
-
-    mutating func argument(_ name: StaticString, _ value: borrowing IPCSizeChange, _ first: inout Bool) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key(name, &argumentFirst)
-        try self.value(value)
-        end(125)
-    }
-
-    mutating func arguments(_ value: borrowing IPCSizingCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .setContainerPrimarySpan(change):
-            try argument("change", change, &first)
-        case let .setWindowPrimarySpan(change):
-            try argument("change", change, &first)
-        case let .setWindowSecondarySpan(change):
-            try argument("change", change, &first)
-        case .cycleSizeForward,
-             .cycleSizeBackward,
-             .cycleWindowPrimarySpanForward,
-             .cycleWindowPrimarySpanBackward,
-             .cycleWindowSecondarySpanForward,
-             .cycleWindowSecondarySpanBackward,
-             .toggleContainerFullPrimarySpan,
-             .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan:
-            break
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCResizeAxis) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCResizeOperation) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func argument(_ name: StaticString, _ value: borrowing IPCResizeOperation, _ first: inout Bool) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key(name, &argumentFirst)
-        try self.value(value)
-        end(125)
-    }
-
-    mutating func arguments(_ value: borrowing IPCDwindleCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .resize(axis, operation):
-            self.key("arguments", &first)
-            begin(123)
-            var argumentFirst = true
-            self.key("axis", &argumentFirst)
-            try self.value(axis)
-            self.key("operation", &argumentFirst)
-            try self.value(operation)
-            end(125)
-        case let .resizeFocused(operation):
-            try argument("operation", operation, &first)
-        case let .preselect(direction):
-            try argument("direction", direction, &first)
-        case .balanceSizes,
-             .moveToRoot,
-             .toggleSplit,
-             .swapSplit,
-             .preselectClear:
-            break
-        }
-    }
-
-    mutating func argument(_ name: StaticString, _ value: borrowing IPCWorkspaceLayout, _ first: inout Bool) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key(name, &argumentFirst)
-        try self.value(value)
-        end(125)
-    }
-
-    mutating func arguments(_ value: borrowing IPCWorkspaceLayoutCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .set(layout):
-            try argument("layout", layout, &first)
-        case .toggle:
-            break
-        }
-    }
-
-    mutating func arguments(_ value: borrowing IPCScratchpadCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .assign(index):
-            try argument("scratchpadIndex", index, &first)
-        case let .toggle(index):
-            try argument("scratchpadIndex", index, &first)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCCommandPaletteMode) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func argument(_ name: StaticString, _ value: borrowing String, _ first: inout Bool) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key(name, &argumentFirst)
-        try self.value(value)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowSwitcherDirection) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCWindowSwitcherScope) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func windowSwitcherArguments(
-        _ direction: IPCWindowSwitcherDirection,
-        _ scope: IPCWindowSwitcherScope?,
-        _ first: inout Bool
-    ) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key("direction", &argumentFirst)
-        try self.value(direction)
-        switch scope {
-        case let fieldValue?:
-            self.key("scope", &argumentFirst)
-            try self.value(fieldValue)
-        case nil:
-            break
-        }
-        end(125)
-    }
-
-    mutating func hiddenBarRevealArguments(_ bundleID: borrowing String, _ seconds: Int?, _ first: inout Bool) throws {
-        self.key("arguments", &first)
-        begin(123)
-        var argumentFirst = true
-        self.key("bundleId", &argumentFirst)
-        try self.value(bundleID)
-        switch seconds {
-        case let fieldValue?:
-            self.key("seconds", &argumentFirst)
-            try self.value(fieldValue)
-        case nil:
-            break
-        }
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCCommandRequest) throws {
-        begin(123)
-        var first = true
-        switch value {
-        case let .shellAppOpen(appID),
-             let .shellAppNewWindow(appID):
-            try argument("appId", appID, &first)
-        case let .focus(command):
-            try arguments(command, &first)
-        case let .windowMovement(command):
-            try arguments(command, &first)
-        case let .workspace(command):
-            try arguments(command, &first)
-        case let .column(command):
-            try arguments(command, &first)
-        case let .sizing(command):
-            try arguments(command, &first)
-        case let .dwindle(command):
-            try arguments(command, &first)
-        case let .workspaceLayout(command):
-            try arguments(command, &first)
-        case let .scratchpad(command):
-            try arguments(command, &first)
-        case let .swapWorkspaceWithMonitor(argument):
-            try self.argument("direction", argument, &first)
-        case let .openCommandPaletteMode(argument):
-            try self.argument("mode", argument.rawValue, &first)
-        case let .windowSwitcher(direction, scope):
-            try windowSwitcherArguments(direction, scope, &first)
-        case let .hiddenBarReveal(bundleID, seconds):
-            try hiddenBarRevealArguments(bundleID, seconds, &first)
-        case .monitorFocus,
-             .openCommandPalette,
-             .raiseAllFloatingWindows,
-             .toggleFloatingFocus,
-             .rescueOffscreenWindows,
-             .fullscreen,
-             .presentation,
-             .media,
-             .keyboardMode,
-             .windowState,
-             .openMenuAnywhere:
-            break
-        }
-        self.key("name", &first)
-        try self.value(value.name)
-        end(125)
     }
 }

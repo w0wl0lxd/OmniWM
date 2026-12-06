@@ -200,6 +200,13 @@ enum SettingsTOMLCodec {
         }
     }
 
+    // The version the file declares, or nil when the file is not TOML or the key is malformed.
+    // A file without the key reports 0, the legacy version.
+    static func declaredSchemaVersion(in data: Data) -> Int? {
+        guard let raw = try? TOMLDecoder().decode([String: TOMLNode].self, from: data) else { return nil }
+        return try? schemaVersion(in: raw)
+    }
+
     private static func schemaVersion(in raw: [String: TOMLNode]) throws -> Int {
         guard let node = raw["schemaVersion"] else { return 0 }
         guard case let .integer(rawVersion) = node,
