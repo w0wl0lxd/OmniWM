@@ -785,14 +785,17 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         assertChainFellBack(controller, swipe, monitor, from: first, to: target)
     }
 
-    func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() throws {
+    func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() async throws {
         // previewFixture puts one niri window in the swipe source, so the check has a participant to test.
+        // The setup before commitSwipe is the one the handoff tests use.
         let fixture = try previewFixture()
+        defer { fixture.swipe.cancel(reason: "test") }
+        try await cachePreviewThroughContact(fixture)
+        let sleeper = ManualSleeper()
+        fixture.swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        fixture.swipe.handoffWindowInfo = { _ in nil }
+        commitSwipe(fixture)
         let token = fixture.handle.token
-        _ = fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1)
-        fixture.swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
-        XCTAssertTrue(fixture.swipe.update(cumulative: 260, timestamp: 1.11))
-        XCTAssertTrue(fixture.swipe.release(timestamp: 1.4, allowFlick: true))
         let flight = try XCTUnwrap(fixture.swipe.flight)
         XCTAssertEqual(flight.preparation.source.items.map(\.handle.token), [token])
         XCTAssertTrue(fixture.swipe.participantsAreCurrent(flight))
