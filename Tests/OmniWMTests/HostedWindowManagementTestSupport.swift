@@ -232,6 +232,12 @@ final class HostedManagementWindow: NSWindow {
         reportsKey && reportsVisible && !reportsMinimized
     }
 
+    // orderFront never shows the real window, so the WindowServer reports it occluded. A late occlusion
+    // notification would then mark the hosted content hidden while the fake reports it visible.
+    override var occlusionState: NSWindow.OcclusionState {
+        reportsVisible && !reportsMinimized ? [.visible] : []
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
         frameRect
     }
