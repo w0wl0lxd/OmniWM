@@ -77,7 +77,12 @@ enum SettingsSearchIndex {
         setting("Show OmniWM Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
         setting("Controls Grid", section: .menuBar, tab: "statusMenu", anchor: "Show Controls"),
         setting("Status Menu Items", section: .menuBar, tab: "statusMenu", anchor: "Show OmniWM Items"),
-        setting("Default Layout", section: .workspaces, anchor: "Default Layout", keywords: ["defaultLayoutType"]),
+        setting(
+            "Default Layout",
+            section: .workspaces,
+            anchor: "Default Layout",
+            keywords: ["general.defaultLayoutType", "defaultLayoutType"]
+        ),
         setting("Layout Algorithm", section: .workspaces, anchor: "Layout Algorithm"),
         setting("Delete Workspace", section: .workspaces, anchor: "Delete Workspace"),
         setting("Display Name (optional)", section: .workspaces, anchor: "Display Name (optional)"),

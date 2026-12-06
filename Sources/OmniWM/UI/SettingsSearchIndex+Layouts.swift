@@ -13,7 +13,7 @@ extension SettingsSearchIndex {
             section: .layouts,
             tab: "spacing",
             anchor: "Outer Margins",
-            keywords: ["gaps.outer", "gaps.outer.left", "gaps.outer.right", "gaps.outer.top", "gaps.outer.bottom"]
+            keywords: ["gaps.outer.left", "gaps.outer.right", "gaps.outer.top", "gaps.outer.bottom"]
         ),
         setting("Left", section: .layouts, tab: "spacing", anchor: "Left", keywords: ["gaps.outer.left"]),
         setting("Right", section: .layouts, tab: "spacing", anchor: "Right", keywords: ["gaps.outer.right"]),

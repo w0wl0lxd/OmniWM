@@ -29,7 +29,10 @@ final class PermissionRecheckTests: XCTestCase {
         XCTAssertFalse(hotkeys.retryEventTapAfterPermissionChange(inputMonitoringGranted: { true }))
         hotkeys.start()
         defer { hotkeys.stop() }
-        guard hotkeys.hyperTriggerTap == nil else { return }
+        if hotkeys.hyperTriggerTap != nil {
+            XCTAssertFalse(hotkeys.retryEventTapAfterPermissionChange(inputMonitoringGranted: { true }))
+            return
+        }
         hotkeys.windowSwitcherEnabled = true
         XCTAssertFalse(hotkeys.retryEventTapAfterPermissionChange(inputMonitoringGranted: { false }))
         XCTAssertTrue(hotkeys.retryEventTapAfterPermissionChange(inputMonitoringGranted: { true }))
