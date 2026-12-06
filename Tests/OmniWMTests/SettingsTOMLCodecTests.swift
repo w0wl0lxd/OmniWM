@@ -198,7 +198,7 @@ final class SettingsTOMLCodecTests: XCTestCase {
     }
 
     func testTOMLTreatsAMissingKnownHotkeyActionAsUnassigned() throws {
-        let firstID = try XCTUnwrap(HotkeyBindingRegistry.defaults().first?.id)
+        let firstID = try XCTUnwrap(HotkeyBindingRegistry.defaults().first { !$0.binding.isUnassigned }?.id)
         let withoutEntry = try canonicalDefaultLines { lines in
             let idIndex = try XCTUnwrap(lines.firstIndex(of: #"id = "\#(firstID)""#))
             XCTAssertEqual(lines[idIndex - 2], "[[hotkeys]]")
@@ -217,21 +217,18 @@ final class SettingsTOMLCodecTests: XCTestCase {
     }
 
     func testVersionFourFileWithoutFloatingFocusToggleLoadsWithoutMigration() throws {
-        let withoutToggle = try canonicalDefaultLines { lines in
-            let idIndex = try XCTUnwrap(lines.firstIndex(of: #"id = "toggleFloatingFocus""#))
-            XCTAssertEqual(lines[idIndex - 2], "[[hotkeys]]")
-            lines.removeSubrange((idIndex - 2) ... idIndex)
-        }
-        XCTAssertTrue(String(decoding: withoutToggle, as: UTF8.self).contains("schemaVersion = 5"))
+        let canonical = try SettingsTOMLCodec.encode(.defaults())
+        XCTAssertTrue(String(decoding: canonical, as: UTF8.self).contains("schemaVersion = 5"))
+        XCTAssertFalse(String(decoding: canonical, as: UTF8.self).contains(#"id = "toggleFloatingFocus""#))
 
-        let result = try SettingsTOMLCodec.decodeForLoad(withoutToggle)
+        let result = try SettingsTOMLCodec.decodeForLoad(canonical)
 
         XCTAssertNil(result.migration)
         XCTAssertEqual(result.export.hotkeyBindings, SettingsExport.defaults().hotkeyBindings)
     }
 
     func testTOMLRejectsDuplicateHotkeyAction() throws {
-        let firstID = try XCTUnwrap(HotkeyBindingRegistry.defaults().first?.id)
+        let firstID = try XCTUnwrap(HotkeyBindingRegistry.defaults().first { !$0.binding.isUnassigned }?.id)
         let duplicated = try canonicalDefaultLines { lines in
             let idIndex = try XCTUnwrap(lines.firstIndex(of: #"id = "\#(firstID)""#))
             XCTAssertEqual(lines[idIndex - 2], "[[hotkeys]]")
