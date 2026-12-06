@@ -121278,6 +121278,39 @@
         }
       }
     },
+    "Fill Width" : {
+
+    },
+    "Fill Width Override" : {
+
+    },
+    "Automatic fills up to the notch, or half the menu bar without one" : {
+
+    },
+    "Menu Bar Background" : {
+
+    },
+    "Blurred" : {
+
+    },
+    "Transparent" : {
+
+    },
+    "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value" : {
+
+    },
+    "Hidden Bar can’t be enabled while Thaw is running. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Show OmniWM in Menu Bar" : {
+
+    },
+    "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again" : {
+
+    },
     "Show Menu Bar Icon" : {
       "localizations" : {
         "ja" : {

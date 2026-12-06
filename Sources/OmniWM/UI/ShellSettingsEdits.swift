@@ -10,16 +10,20 @@ enum ShellSettingsEdits {
         key: String,
         table: String = "workspaceBar",
         settings: SettingsStore,
-        controller: WMController
+        controller: WMController,
+        runningBundleIDs: () -> Set<String> = { HiddenBarRunningAppsSnapshot.current().bundleIDs }
     ) async throws {
+        try HiddenBarThawGuard.check(table: table, key: key, value: value, runningBundleIDs: runningBundleIDs)
         try await controller.workspaceBarManager.shellConfiguration.set(value, key: key, table: table)
     }
 
     static func reset(
         table: String = "workspaceBar",
         settings: SettingsStore,
-        controller: WMController
+        controller: WMController,
+        runningBundleIDs: () -> Set<String> = { HiddenBarRunningAppsSnapshot.current().bundleIDs }
     ) async throws {
+        try HiddenBarThawGuard.checkReset(table: table, runningBundleIDs: runningBundleIDs)
         try await controller.workspaceBarManager.shellConfiguration.reset(table: table)
     }
 }

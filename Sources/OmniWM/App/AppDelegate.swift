@@ -76,6 +76,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var didFinishBootstrap = false
     private var terminationPending = false
 
+    public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        Self.sharedBootstrap?.showSettingsAndCloseRedirectWindow(nil)
+        return false
+    }
+
     public func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
         _ = OmniWMBuildInfo.executableSHA256
@@ -161,7 +166,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             clipboardHistoryDirectory: storagePaths.stateDirectory
         )
         controller.workspaceBarManager.menuBarHold = menuBarHold
-        controller.workspaceBarManager.menuBarOverflow = NativeMenuBarOverflowWatcher()
+        controller.workspaceBarManager.installNativeObservers()
         controller.applyPersistedSettings(settings)
         controller.shellAppCatalog.startObserving()
         startSystemPreferenceObservation(controller)

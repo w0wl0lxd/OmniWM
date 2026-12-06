@@ -413,6 +413,15 @@ extension SettingsStore {
         get { runtimeState.appVolumes }
         set { runtimeState.appVolumes = newValue }
     }
+
+    func flushRuntimeState() {
+        runtimeState.flushNow()
+    }
+
+    var menuBarBackgroundHold: MenuBarBackgroundHold? {
+        get { runtimeState.menuBarBackgroundHold }
+        set { runtimeState.menuBarBackgroundHold = newValue }
+    }
 }
 
 extension SettingsStore {
