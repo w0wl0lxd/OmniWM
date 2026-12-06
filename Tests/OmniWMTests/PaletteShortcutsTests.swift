@@ -61,6 +61,7 @@ final class PaletteShortcutsTests: XCTestCase {
         )
     }
 
+    @MainActor
     private func keyEvent(_ keyCode: Int, _ letter: String, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
         try XCTUnwrap(NSEvent.keyEvent(
             with: .keyDown,
@@ -76,6 +77,7 @@ final class PaletteShortcutsTests: XCTestCase {
         ))
     }
 
+    @MainActor
     func testControlNAndPMoveTheSelectionByOne() throws {
         let next = try keyEvent(kVK_ANSI_N, "n", .control)
         let previous = try keyEvent(kVK_ANSI_P, "p", .control)
