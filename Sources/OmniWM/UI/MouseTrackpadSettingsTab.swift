@@ -107,10 +107,12 @@ struct MouseTrackpadSettingsTab: View {
             ) {
                 Text("Drag edge scroll delay: \(settings.gestures.dragEdgeScrollDelayMs) ms")
             }
+            .id("Drag edge scroll delay")
             Toggle("Fixed drag edge zone width", isOn: Binding(
                 get: { settings.gestures.dragEdgeZoneWidth != nil },
                 set: { settings.gestures.dragEdgeZoneWidth = $0 ? 48 : nil }
             ))
+            .id("Fixed drag edge zone width")
             if let width = settings.gestures.dragEdgeZoneWidth {
                 Stepper(
                     value: Binding(

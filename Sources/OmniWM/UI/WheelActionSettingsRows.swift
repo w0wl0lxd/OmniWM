@@ -12,11 +12,13 @@ struct WheelActionSettingsRows: View {
                 Text(modifier.localizedDisplayName).tag(modifier)
             }
         }
+        .id("Wheel: switch workspace")
         Picker("Wheel: move column to workspace", selection: Bindable(settings.gestures).wheelMoveColumnModifier) {
             ForEach(WorkspaceBarRevealModifier.allCases, id: \.self) { modifier in
                 Text(modifier.localizedDisplayName).tag(modifier)
             }
         }
+        .id("Wheel: move column to workspace")
         Stepper(
             value: Bindable(settings.gestures).wheelActionCooldownMs,
             in: GestureSettings.wheelActionCooldownRange,
@@ -24,6 +26,7 @@ struct WheelActionSettingsRows: View {
         ) {
             Text("Wheel action cooldown: \(settings.gestures.wheelActionCooldownMs) ms")
         }
+        .id("Wheel action cooldown")
         SettingsCaption(
             localized: "Hold the chosen modifier and turn the mouse wheel to switch workspace or move the focused column to the next or previous workspace. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match."
         )
