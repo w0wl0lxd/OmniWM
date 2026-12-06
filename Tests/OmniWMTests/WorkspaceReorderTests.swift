@@ -4,8 +4,8 @@
 import ApplicationServices
 import CoreGraphics
 import Foundation
-import OmniWMIPC
 @testable import OmniWM
+import OmniWMIPC
 import XCTest
 
 @MainActor
