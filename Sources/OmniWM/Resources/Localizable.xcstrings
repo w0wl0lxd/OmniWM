@@ -102393,6 +102393,9 @@
         }
       }
     },
+    "Relaunch OmniWM" : {
+
+    },
     "Quit OmniWM" : {
       "localizations" : {
         "ja" : {

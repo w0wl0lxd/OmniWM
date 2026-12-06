@@ -193,7 +193,7 @@ final class HotkeyCenter {
         updateEventTapEnablement()
     }
 
-    private func refreshCommandHotkeyRegistrations() {
+    func refreshCommandHotkeyRegistrations() {
         carbonRegistrations.unregister()
         let plan = Self.registrationPlan(for: configuration.bindings)
         registrationFailures = plan.failures

@@ -40,7 +40,7 @@ struct SettingsView: View {
         }
         .onDisappear { controller.workspaceBarManager.shellConfiguration.stopObserving() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            controller.refreshDiagnosticsIssues()
+            controller.recheckInputPermissions()
             guard [.styles, .menuBar, .advanced].contains(navigation.section) else { return }
             Task {
                 do { try await controller.workspaceBarManager.shellConfiguration.refresh() }
