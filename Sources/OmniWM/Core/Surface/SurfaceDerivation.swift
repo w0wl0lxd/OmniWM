@@ -86,8 +86,10 @@ enum SurfaceDerivation {
         else {
             return nil
         }
+        guard !entry.ruleEffects.hidesBorder else { return nil }
         guard !world.hasPendingNativeFullscreenTransition(for: token) else { return nil }
-        guard !world.hasPendingWindowClose(for: entry) else { return nil }
+        let lifecycle = world.borderLifecycle
+        guard !lifecycle.hasPendingClose(for: entry) else { return nil }
         guard world.systemModalFocusToken != token else { return nil }
         let picture = world.edgePicturePresentation(for: entry)
         guard world.suppressedFocusToken != token,
@@ -95,6 +97,7 @@ enum SurfaceDerivation {
               !world.isWindowFullscreenInLayout(entry),
               picture != nil ||
               (world.isManagedWindowDisplayable(entry)
+                  && !lifecycle.isSuppressedByOrderOut(for: entry)
                   && !world.spaceTopology.isDesktopWindowCoveredByFullscreen(entry.windowId)),
               world.isWorkspaceVisible(entry.workspaceId)
         else {

@@ -110,7 +110,8 @@ extension NiriLayoutHandler {
     func toggleContainerFullPrimarySpan(target: WindowTarget = .focused) -> Bool {
         performWindowSizing(on: target) { engine, windowNode, context, state in
             guard let column = engine.findColumn(containing: windowNode, in: context.workspaceId) else { return nil }
-            engine.toggleContainerFullPrimarySpan(column, context: context, state: &state)
+            let scrolling = controller?.workspaceManager.animationDriver.hasGesture(in: context.workspaceId) == true
+            engine.toggleContainerFullPrimarySpan(column, context: context, state: &state, restoresViewport: !scrolling)
             return .containerPrimarySpanChanged
         }
     }
@@ -134,6 +135,25 @@ extension NiriLayoutHandler {
     func centerColumn() {
         withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
             guard engine.centerColumn(
+                context: .init(
+                    workspaceId: wsId,
+                    motion: motion,
+                    workingFrame: workingFrame,
+                    gaps: gaps,
+                    orientation: orientation
+                ),
+                state: &state
+            ) else { return }
+
+            requestLayoutCommandRelayout(in: wsId)
+            startScrollAnimationIfNeeded(for: wsId, state: state, engine: engine)
+        }
+    }
+
+    func alignColumn(_ edge: ViewportAlignEdge) {
+        withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
+            guard engine.alignColumn(
+                edge,
                 context: .init(
                     workspaceId: wsId,
                     motion: motion,
@@ -274,6 +294,24 @@ extension NiriLayoutHandler {
         }
     }
 
+    // The primary span that a sizing command asked for, before the window minimums raise it.
+    static func requestedPrimarySpan(
+        of column: NiriContainer,
+        context: NiriInteractionContext
+    ) -> CGFloat {
+        let horizontal = context.orientation == .horizontal
+        let spec: ProportionalSize = if horizontal {
+            column.isFullWidth ? .proportion(1) : column.width
+        } else {
+            column.isFullHeight ? .proportion(1) : column.height
+        }
+        let axisSpan = horizontal ? context.workingFrame.width : context.workingFrame.height
+        return switch spec {
+        case let .proportion(proportion): (axisSpan - context.gaps) * proportion - context.gaps
+        case let .fixed(size): size
+        }
+    }
+
     @discardableResult
     func performWindowSizing(
         on target: WindowTarget,
@@ -281,14 +319,27 @@ extension NiriLayoutHandler {
         _ operation: (NiriLayoutEngine, NiriWindow, NiriInteractionContext, inout ViewportState) -> LayoutOperation?
     ) -> Bool {
         var sized: (workspaceId: WorkspaceDescriptor.ID, token: WindowToken)?
+        var probeTokens: [WindowToken] = []
+        var probeOrientation = Monitor.Orientation.horizontal
+        var probeRequested: CGFloat = 0
         withNiriWindowContext(target) { engine, windowNode, context, state in
             guard let layoutOperation = operation(engine, windowNode, context, &state) else { return }
             let workspaceId = context.workspaceId
             recordLayoutOperation(layoutOperation, in: workspaceId)
             startScrollAnimationIfNeeded(for: workspaceId, state: state, engine: engine)
             sized = (workspaceId, windowNode.token)
+            if layoutOperation == .containerPrimarySpanChanged,
+               let column = engine.findColumn(containing: windowNode, in: workspaceId)
+            {
+                probeTokens = column.windowNodes.map(\.token)
+                probeOrientation = context.orientation
+                probeRequested = Self.requestedPrimarySpan(of: column, context: context)
+            }
         }
         guard let sized else { return false }
+        for token in probeTokens {
+            controller?.probeObservedMinimum(for: token, orientation: probeOrientation, requested: probeRequested)
+        }
         requestLayoutCommandRelayout(
             in: sized.workspaceId,
             postLayout: focusesWindowAfterLayout

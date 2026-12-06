@@ -20,6 +20,8 @@ enum FocusNavigationAction: Equatable, Hashable {
     case column(Int)
     case centerColumn
     case centerVisibleColumns
+    case alignColumnLeft
+    case alignColumnRight
 }
 
 extension FocusNavigationAction {
@@ -49,6 +51,14 @@ extension FocusNavigationAction {
             )
         case .centerVisibleColumns: LocalizedStringResource(
                 "command.focus.centerVisibleColumns", defaultValue: "Center Visible Columns", table: "Commands",
+                bundle: .omniWM
+            )
+        case .alignColumnLeft: LocalizedStringResource(
+                "command.focus.alignColumnLeft", defaultValue: "Align Focused Column Left", table: "Commands",
+                bundle: .omniWM
+            )
+        case .alignColumnRight: LocalizedStringResource(
+                "command.focus.alignColumnRight", defaultValue: "Align Focused Column Right", table: "Commands",
                 bundle: .omniWM
             )
         case .windowInColumn,
@@ -99,7 +109,9 @@ extension FocusNavigationAction {
              .columnLast,
              .column,
              .centerColumn,
-             .centerVisibleColumns:
+             .centerVisibleColumns,
+             .alignColumnLeft,
+             .alignColumnRight:
             actionDisplayName()
         }
     }
@@ -136,6 +148,10 @@ extension FocusNavigationAction {
             .focus(.centerColumn)
         case .centerVisibleColumns:
             .focus(.centerVisibleColumns)
+        case .alignColumnLeft:
+            .focus(.alignColumnLeft)
+        case .alignColumnRight:
+            .focus(.alignColumnRight)
         }
     }
 
@@ -156,7 +172,9 @@ extension FocusNavigationAction {
              .columnLast,
              .column,
              .centerColumn,
-             .centerVisibleColumns:
+             .centerVisibleColumns,
+             .alignColumnLeft,
+             .alignColumnRight:
             .niri
         }
     }

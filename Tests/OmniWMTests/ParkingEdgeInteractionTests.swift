@@ -212,6 +212,45 @@ final class ParkingEdgeInteractionTests: XCTestCase {
         XCTAssertNil(fin.contentView?.layer?.animation(forKey: "parkingEdge.reveal"))
     }
 
+    func testDisabledFinShowsNoPanelAndNeverDwellsButClicksStillActivate() throws {
+        let fixture = try Fixture.make(hover: true)
+        defer { fixture.destroy() }
+        fixture.manager.finEnabled = { false }
+        fixture.manager.apply([fixture.mask(hover: true)])
+        let window = try fixture.window()
+
+        window.updateHover()
+
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs(kind: .parkingEdgeMask).contains(
+            "parking-edge-fin-989001-left"
+        ))
+        XCTAssertNil(window.dwellTask)
+        XCTAssertTrue(fixture.dwell.durations.isEmpty)
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: CGPoint(x: 0.5, y: 400), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        ))
+        window.contentView?.mouseDown(with: click)
+        XCTAssertEqual(fixture.activations, 1)
+    }
+
+    func testTurningTheFinOffHidesAFinThatIsAlreadyShown() throws {
+        let fixture = try Fixture.make(hover: false)
+        defer { fixture.destroy() }
+        let window = try fixture.window()
+        window.updateHover()
+        XCTAssertTrue(SurfaceCoordinator.shared.visibleSurfaceIDs(kind: .parkingEdgeMask).contains(
+            "parking-edge-fin-989001-left"
+        ))
+
+        fixture.manager.finEnabled = { false }
+        fixture.manager.apply([fixture.mask(hover: false)])
+
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs(kind: .parkingEdgeMask).contains(
+            "parking-edge-fin-989001-left"
+        ))
+    }
+
     func testDwellWaitsForDefaultIntervalAndFreshTargetBeforeRepeating() async throws {
         let fixture = try Fixture.make(hover: true)
         defer { fixture.destroy() }

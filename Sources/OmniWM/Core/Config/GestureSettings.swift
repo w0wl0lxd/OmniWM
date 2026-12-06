@@ -18,7 +18,15 @@ final class GestureSettings {
     nonisolated static let mouseWheelSensitivityRange = 0.1 ... 10.0
     nonisolated static let workspaceSwipeSensitivityRange = 0.5 ... 5.0
 
+    nonisolated static let wheelActionCooldownRange = 0 ... 2_000
+    nonisolated static let dragEdgeScrollDelayRange = 0 ... 2_000
+    nonisolated static let dragEdgeZoneWidthRange = 8.0 ... 400.0
+
     private nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
+
+    private nonisolated static func clamped(_ value: Int, to range: ClosedRange<Int>) -> Int {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
 
     private nonisolated static func normalizedWindowSensitivity(_ value: Double, defaultValue: Double) -> Double {
         guard value.isFinite else { return defaultValue }
@@ -67,6 +75,54 @@ final class GestureSettings {
             let normalized = GestureSettings.normalizedMouseWheelSensitivity(mouseWheelSensitivity)
             guard normalized == mouseWheelSensitivity else {
                 mouseWheelSensitivity = normalized
+                return
+            }
+            notifyChange()
+        }
+    }
+
+    var wheelWorkspaceModifier = GestureSettings.defaults.wheelWorkspaceModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelMoveColumnModifier = GestureSettings.defaults.wheelMoveColumnModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelActionCooldownMs = SettingsExport.Gestures.defaultWheelActionCooldownMs {
+        didSet {
+            let normalized = Self.clamped(wheelActionCooldownMs, to: Self.wheelActionCooldownRange)
+            guard normalized == wheelActionCooldownMs else {
+                wheelActionCooldownMs = normalized
+                return
+            }
+            notifyChange()
+        }
+    }
+
+    var dragEdgeScrollDelayMs = SettingsExport.Gestures.defaultDragEdgeScrollDelayMs {
+        didSet {
+            let normalized = Self.clamped(dragEdgeScrollDelayMs, to: Self.dragEdgeScrollDelayRange)
+            guard normalized == dragEdgeScrollDelayMs else {
+                dragEdgeScrollDelayMs = normalized
+                return
+            }
+            notifyChange()
+        }
+    }
+
+    // nil keeps the automatic width, 3 percent of the display with a 40 point minimum.
+    var dragEdgeZoneWidth: Double? = GestureSettings.defaults.dragEdgeZoneWidth {
+        didSet {
+            guard let width = dragEdgeZoneWidth else {
+                if oldValue != nil { notifyChange() }
+                return
+            }
+            let normalized = width.isFinite
+                ? width.clamped(to: Self.dragEdgeZoneWidthRange)
+                : Self.dragEdgeZoneWidthRange.lowerBound
+            guard normalized == width else {
+                dragEdgeZoneWidth = normalized
                 return
             }
             notifyChange()
@@ -209,7 +265,12 @@ final class GestureSettings {
             windowMoveSensitivity: windowMoveSensitivity,
             windowGestureSensitivity: windowResizeSensitivity,
             dwindleGroupDragAcrossDisplays: dwindleGroupDragAcrossDisplays,
-            mouseWheelSensitivity: mouseWheelSensitivity
+            mouseWheelSensitivity: mouseWheelSensitivity,
+            wheelWorkspaceModifier: wheelWorkspaceModifier,
+            wheelMoveColumnModifier: wheelMoveColumnModifier,
+            wheelActionCooldownMs: wheelActionCooldownMs,
+            dragEdgeScrollDelayMs: dragEdgeScrollDelayMs,
+            dragEdgeZoneWidth: dragEdgeZoneWidth
         )
     }
 
@@ -243,6 +304,11 @@ final class GestureSettings {
         windowMoveSensitivity = gestures.windowMoveSensitivity ?? SettingsExport.Gestures.defaultMoveSensitivity
         windowResizeSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures.defaultResizeSensitivity
         dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
+        wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures.defaultWheelActionCooldownMs
+        dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures.defaultDragEdgeScrollDelayMs
+        dragEdgeZoneWidth = gestures.dragEdgeZoneWidth
         isApplying = false
         if export() != previous {
             notifyChange()

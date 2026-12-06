@@ -38,7 +38,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "keepSizesOnDisplayMove": .boolean(false),
             "keepSizesOnSettingsChange": .boolean(false),
             "keepStripEndsOnScreen": .boolean(false),
-            "liveEdgePictures": .boolean(true)
+            "liveEdgePictures": .boolean(true),
+            "edgeFin": .boolean(true)
         ]))
         XCTAssertEqual(tree["dwindle"], .table([
             "smartSplit": .boolean(false),
@@ -184,6 +185,32 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             settings.apply(result.export.niri, baseline: .defaults())
             XCTAssertFalse(settings[keyPath: control.setting], control.key)
         }
+    }
+
+    @MainActor
+    func testEdgeFinDefaultsOnRoundTripsOffAndLoadsOnWhenOmitted() throws {
+        XCTAssertEqual(SettingsExport.defaults().niri.edgeFin, true)
+        XCTAssertTrue(NiriSettings().edgeFin)
+
+        var export = SettingsExport.defaults()
+        export.niri.edgeFin = false
+        let encoded = try SettingsTOMLCodec.encode(export)
+        XCTAssertTrue(String(decoding: encoded, as: UTF8.self).contains("edgeFin = false"))
+        XCTAssertEqual(try SettingsTOMLCodec.decode(encoded), export)
+        XCTAssertTrue(SettingsTOMLCodec.unknownKeyPaths(in: encoded).isEmpty)
+
+        let settings = NiriSettings()
+        settings.apply(export.niri, baseline: .defaults())
+        XCTAssertFalse(settings.edgeFin)
+        XCTAssertEqual(settings.export().edgeFin, false)
+
+        let source = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
+        let omitted = try removing(key: "edgeFin", from: "niri", in: source)
+        let result = try SettingsTOMLCodec.decodeForLoad(Data(omitted.utf8))
+        XCTAssertNil(result.migration)
+        XCTAssertNil(result.export.niri.edgeFin)
+        settings.apply(result.export.niri, baseline: .defaults())
+        XCTAssertTrue(settings.edgeFin)
     }
 
     @MainActor

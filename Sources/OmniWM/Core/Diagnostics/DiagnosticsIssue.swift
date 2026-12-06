@@ -53,6 +53,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             firstDisplayId: CGDirectDisplayID,
             secondDisplayId: CGDirectDisplayID
         )
+        case windowTilingConflict(settings: [String])
         case unknownConfigKeys(keyPaths: [String])
         case settingsFileCorrupt
         case settingsMigrated(report: SettingsMigrationReport, backupURL: URL)
@@ -77,6 +78,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .hotkeySidedHyper(actionID, _, _, _): "hotkey-sided-hyper:\(actionID)"
         case let .fixedDock(_, edge, _, displayId): "fixedDock:\(displayId):\(edge.rawValue)"
         case let .horizontalDisplayArrangement(_, _, first, second): "displayArrangement:\(first):\(second)"
+        case .windowTilingConflict: "window-tiling-conflict"
         case .unknownConfigKeys: "unknown-config-keys"
         case .settingsFileCorrupt: "settings-corrupt"
         case .settingsMigrated: "settings-migrated"
@@ -96,6 +98,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .hotkeySidedHyper,
              .fixedDock,
              .horizontalDisplayArrangement,
+             .windowTilingConflict,
              .unknownConfigKeys,
              .settingsFileCorrupt,
              .settingsMigrated,
@@ -113,6 +116,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .hotkeySidedHyper(_, command, _, _): "Hyper shortcut may not fire: \(command)"
         case let .fixedDock(monitorName, _, _, _): "Fixed Dock detected on \(monitorName)"
         case .horizontalDisplayArrangement: "Unsupported vertical display overlap detected"
+        case .windowTilingConflict: "macOS window tiling is on"
         case .unknownConfigKeys: "Unrecognized settings keys"
         case .settingsFileCorrupt: "Settings recovery file available"
         case .settingsMigrated: "Settings upgraded"
@@ -144,6 +148,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .horizontalDisplayArrangement(firstName, secondName, _, _):
             "\(firstName) and \(secondName) overlap vertically in the display arrangement. "
                 + "Horizontally parked windows can bleed onto the neighboring display."
+        case let .windowTilingConflict(settings):
+            "macOS window tiling interferes with dragging. Turn off these settings in Desktop & Dock: "
+                + settings.joined(separator: ", ")
         case let .unknownConfigKeys(keyPaths):
             "settings.toml contains keys OmniWM does not recognize: \(keyPaths.joined(separator: ", ")). "
                 + "They are ignored."
@@ -183,6 +190,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "Enable Dock auto-hide in System Settings → Desktop & Dock, or move the Dock off the parking edge."
         case .horizontalDisplayArrangement:
             "Arrange displays vertically or diagonally in System Settings → Displays so frames do not overlap."
+        case .windowTilingConflict:
+            "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them."
         case .unknownConfigKeys:
             "Remove or fix the keys in \(configPath)."
         case .settingsFileCorrupt:
@@ -208,6 +217,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "x-apple.systempreferences:com.apple.preference.dock"
         case .horizontalDisplayArrangement:
             "x-apple.systempreferences:com.apple.preference.displays"
+        case .windowTilingConflict:
+            WindowTilingSettingsProbe.desktopAndDockSettingsURLString
         case .hotkeyRegistration,
              .hotkeyCoFireAdvisory:
             "x-apple.systempreferences:com.apple.preference.keyboard"
@@ -259,6 +270,7 @@ extension DiagnosticsIssue {
             String(localized: "Fixed Dock detected on \(monitorName)")
         case .horizontalDisplayArrangement:
             String(localized: "Unsupported vertical display overlap detected")
+        case .windowTilingConflict: String(localized: "macOS window tiling is on")
         case .unknownConfigKeys: String(localized: "Unrecognized settings keys")
         case .settingsFileCorrupt: String(localized: "Settings recovery file available")
         case .settingsMigrated: String(localized: "Settings upgraded")
@@ -308,6 +320,10 @@ extension DiagnosticsIssue {
             return String(
                 localized: "\(firstName) and \(secondName) overlap vertically in the display arrangement. Horizontally parked windows can bleed onto the neighboring display."
             )
+        case let .windowTilingConflict(settings):
+            return String(
+                localized: "macOS window tiling interferes with dragging. Turn off these settings in Desktop & Dock:"
+            ) + " " + settings.joined(separator: ", ")
         case let .unknownConfigKeys(keyPaths):
             return String(
                 localized: "settings.toml contains keys OmniWM does not recognize: \(keyPaths.joined(separator: ", ")). They are ignored."
@@ -369,6 +385,10 @@ extension DiagnosticsIssue {
         case .horizontalDisplayArrangement:
             String(
                 localized: "Arrange displays vertically or diagonally in System Settings → Displays so frames do not overlap."
+            )
+        case .windowTilingConflict:
+            String(
+                localized: "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them."
             )
         case .unknownConfigKeys:
             String(localized: "Remove or fix the keys in \(configPath).")

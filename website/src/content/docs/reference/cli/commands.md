@@ -133,6 +133,10 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command focus-monitor prev` | — | shared | Move focus to the previous monitor |
 | `command focus-monitor next` | — | shared | Move focus to the next monitor |
 | `command focus-monitor last` | — | shared | Move focus back to the previous monitor |
+| `command focus-monitor left` | — | shared | Move focus to the monitor on the left by display position |
+| `command focus-monitor right` | — | shared | Move focus to the monitor on the right by display position |
+| `command focus-monitor up` | — | shared | Move focus to the monitor above by display position |
+| `command focus-monitor down` | — | shared | Move focus to the monitor below by display position |
 | `command move-to-monitor` | `<left\|right\|up\|down>` | shared | Move the focused window to the active workspace on an adjacent monitor |
 | `command move-to-monitor next` | — | shared | **Unreleased:** available when building from `main`. Move the focused window to the active workspace on the next monitor in order |
 | `command move-to-monitor prev` | — | shared | **Unreleased:** available when building from `main`. Move the focused window to the active workspace on the previous monitor in order |
@@ -146,6 +150,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 |---------|-----------|--------|-------------|
 | `command center-column` | — | niri | Center the focused Niri column without changing focus |
 | `command center-visible-columns` | — | niri | Center the current block of fully visible Niri columns in the viewport |
+| `command align-column left` | — | niri | Pin the focused Niri column to the left edge of the working area (the top edge in a vertical strip), inside the outer gap |
+| `command align-column right` | — | niri | Pin the focused Niri column to the right edge of the working area (the bottom edge in a vertical strip), inside the outer gap |
 | `command move-column` | `<left\|right\|up\|down>` | shared left/right; dwindle up/down | Move a Niri column horizontally or swap a complete Dwindle tile/group without monitor fallback |
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |
@@ -153,6 +159,7 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-column-to-workspace` | `<number>` | niri | Move the focused Niri column to a Niri workspace by workspace ID |
 | `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
 | `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
+| `command move-column-to-monitor` | `<left\|right\|up\|down>` | niri | Move the whole focused column to the active workspace on an adjacent monitor; the target workspace must use the Niri layout |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
 | `command toggle-container-full-primary-span` | — | niri | Toggle full-primary-span mode for the focused container |
 | `command expand-container-to-available-primary-span` | — | niri | Expand the focused container into available primary-axis space |
@@ -164,6 +171,8 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-container-primary-span` | `<size-change>` | niri | Set or adjust the focused container primary span |
 | `command set-window-primary-span` | `<size-change>` | niri | Set or adjust the focused window primary span |
 | `command set-window-secondary-span` | `<size-change>` | niri | Set or adjust the focused window secondary span |
+
+With **Center Focused Column** set to `always`, the next focus change recenters a column that `align-column` pinned. The pin holds only until then.
 
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
 

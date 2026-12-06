@@ -9,6 +9,7 @@ public enum IPCColumnCommandName: String, CaseIterable, Hashable, Sendable {
     case moveToWorkspace = "move-column-to-workspace"
     case moveToWorkspaceUp = "move-column-to-workspace-up"
     case moveToWorkspaceDown = "move-column-to-workspace-down"
+    case moveToMonitor = "move-column-to-monitor"
     case toggleTabbed = "toggle-column-tabbed"
 }
 
@@ -20,6 +21,7 @@ public enum IPCColumnCommand: Equatable, Sendable {
     case moveToWorkspace(workspaceNumber: Int)
     case moveToWorkspaceUp
     case moveToWorkspaceDown
+    case moveToMonitor(direction: IPCDirection)
     case toggleTabbed
 
     public var name: IPCColumnCommandName {
@@ -38,6 +40,8 @@ public enum IPCColumnCommand: Equatable, Sendable {
             .moveToWorkspaceUp
         case .moveToWorkspaceDown:
             .moveToWorkspaceDown
+        case .moveToMonitor:
+            .moveToMonitor
         case .toggleTabbed:
             .toggleTabbed
         }
@@ -59,6 +63,8 @@ public enum IPCColumnCommand: Equatable, Sendable {
             self = try arguments.requireNoArguments(.moveToWorkspaceUp)
         case .moveToWorkspaceDown:
             self = try arguments.requireNoArguments(.moveToWorkspaceDown)
+        case .moveToMonitor:
+            self = try .moveToMonitor(direction: arguments.direction())
         case .toggleTabbed:
             self = try arguments.requireNoArguments(.toggleTabbed)
         }
@@ -66,7 +72,8 @@ public enum IPCColumnCommand: Equatable, Sendable {
 
     func encodeArguments(to writer: inout IPCCommandArgumentWriter) throws {
         switch self {
-        case let .move(direction):
+        case let .move(direction),
+             let .moveToMonitor(direction):
             try writer.encode(direction: direction)
         case let .moveToIndex(columnIndex):
             try writer.encode(integer: columnIndex, field: .columnIndex)

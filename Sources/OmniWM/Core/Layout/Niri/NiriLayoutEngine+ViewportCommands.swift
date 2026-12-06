@@ -43,6 +43,49 @@ extension NiriLayoutEngine {
     }
 
     @discardableResult
+    func alignColumn(
+        _ edge: ViewportAlignEdge,
+        context: NiriInteractionContext,
+        state: inout ViewportState
+    ) -> Bool {
+        assertSanctionedMutation()
+        resolvePrimaryContainerSpans(
+            in: context.workspaceId,
+            workingFrame: context.workingFrame,
+            gaps: context.gaps,
+            orientation: context.orientation
+        )
+        let scale = displayScale(in: context.workspaceId)
+        let viewFrame = monitorForWorkspace(context.workspaceId)?.frame
+        return withProjectedViewport(
+            state: &state,
+            context: context
+        ) { columns, projectedState in
+            let singleOrigin = singleWindowGestureOrigin(context: context)
+            projectedState.rebaseOffset(by: singleOrigin)
+            defer { projectedState.rebaseOffset(by: -singleOrigin) }
+            let activeIndex = projectedState.activeColumnIndex.clamped(to: 0 ... columns.count - 1)
+            projectedState.activeColumnIndex = activeIndex
+            cancelInteractiveResize(for: columns[activeIndex], in: context.workspaceId)
+            let targetOffset = projectedState.computeAlignedOffset(
+                edge: edge,
+                containerIndex: activeIndex,
+                containers: columns,
+                context: context,
+                viewFrame: viewFrame,
+                scale: scale
+            )
+            projectedState.preservesGestureOffset = false
+            projectedState.animateToOffset(
+                targetOffset,
+                motion: context.motion,
+                scale: scale
+            )
+            return true
+        } ?? false
+    }
+
+    @discardableResult
     func centerVisibleColumns(context: NiriInteractionContext, state: inout ViewportState) -> Bool {
         assertSanctionedMutation()
         let settings = effectiveSettings(in: context.workspaceId)

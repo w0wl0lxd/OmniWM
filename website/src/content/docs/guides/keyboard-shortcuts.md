@@ -179,6 +179,8 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Cycle Window Secondary Span Forward / Backward | `Unassigned` | `Niri` |
 | Center Focused Column | `Unassigned` | `Niri` |
 | Center Visible Columns | `Unassigned` | `Niri` |
+| Align Focused Column Left | `Unassigned` | `Niri` |
+| Align Focused Column Right | `Unassigned` | `Niri` |
 
 Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `[niri].resizeStepPercent` in TOML (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
 

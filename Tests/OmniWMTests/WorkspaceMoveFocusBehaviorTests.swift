@@ -651,6 +651,40 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: moved.id), workspaceId)
     }
 
+    func testDirectMonitorMoveHonorsTheNiriStackMovedWindowSetting() throws {
+        for stacks in [false, true] {
+            let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)
+            let controller = fixture.controller
+            let engine = try XCTUnwrap(controller.niriEngine)
+            controller.settings.niri.moveWindowStacksIntoColumn = stacks
+            let source = fixture.sourceWorkspaceId
+            let target = fixture.activeTargetWorkspaceId
+            let moved = try addManagedWindow(pid: 488_301, windowId: 1, to: source, controller: controller)
+            let anchor = try addManagedWindow(pid: 488_301, windowId: 2, to: target, controller: controller)
+            let sourceWindow = try XCTUnwrap(engine.findNode(for: moved, in: source))
+            let targetWindow = try XCTUnwrap(engine.findNode(for: anchor, in: target))
+            sourceWindow.renderedFrame = fixture.sourceMonitor.visibleFrame
+            targetWindow.renderedFrame = fixture.targetMonitor.visibleFrame
+            try select(
+                moved,
+                in: source,
+                on: fixture.sourceMonitor,
+                controller: controller,
+                focusRecorder: fixture.focusRecorder
+            )
+
+            try withBlockedLayoutRefreshes(controller: controller, affectedWorkspaceId: source) {
+                XCTAssertEqual(controller.commandHandler.performCommand(.workspace(.moveToMonitor(.right))), .executed)
+                XCTAssertEqual(engine.columns(in: target).count, stacks ? 1 : 2)
+                XCTAssertEqual(
+                    engine.findColumn(containing: targetWindow, in: target)?.windowNodes.count,
+                    stacks ? 2 : 1
+                )
+                XCTAssertEqual(controller.workspaceManager.workspace(for: moved.id), target)
+            }
+        }
+    }
+
     func testDirectMonitorMoveNoOpsWithoutFocusOrAdjacentMonitor() throws {
         let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)
         let controller = fixture.controller
@@ -696,6 +730,73 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
 }
 
 extension WorkspaceMoveFocusBehaviorTests {
+    func testColumnMoveToMonitorSendsEveryWindowOfTheColumnToTheActiveTargetWorkspace() throws {
+        for followsFocus in [false, true] {
+            let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: followsFocus)
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let pid = pid_t(488_300 + (followsFocus ? 10 : 0))
+            let fallback = try addManagedWindow(
+                pid: pid, windowId: 1, to: fixture.sourceWorkspaceId, controller: controller
+            )
+            let selected = try addManagedWindow(
+                pid: pid, windowId: 2, to: fixture.sourceWorkspaceId, controller: controller
+            )
+            let stacked = try addManagedWindow(
+                pid: pid, windowId: 3, to: fixture.sourceWorkspaceId, controller: controller
+            )
+            _ = try addManagedWindow(
+                pid: pid, windowId: 4, to: fixture.activeTargetWorkspaceId, controller: controller
+            )
+            XCTAssertTrue(
+                controller.niriLayoutHandler.consumeOrExpelWindow(handle: stacked, direction: .left).didMutate
+            )
+            try select(
+                selected,
+                in: fixture.sourceWorkspaceId,
+                on: fixture.sourceMonitor,
+                controller: controller,
+                focusRecorder: fixture.focusRecorder
+            )
+
+            try withBlockedLayoutRefreshes(controller: controller, affectedWorkspaceId: fixture.sourceWorkspaceId) {
+                XCTAssertEqual(controller.commandHandler.performCommand(.column(.moveToMonitor(.right))), .executed)
+
+                XCTAssertEqual(manager.workspace(for: fallback.id), fixture.sourceWorkspaceId)
+                XCTAssertEqual(manager.workspace(for: selected.id), fixture.activeTargetWorkspaceId)
+                XCTAssertEqual(manager.workspace(for: stacked.id), fixture.activeTargetWorkspaceId)
+                let engine = try XCTUnwrap(controller.niriEngine)
+                let node = try XCTUnwrap(engine.findNode(for: selected, in: fixture.activeTargetWorkspaceId))
+                let column = try XCTUnwrap(engine.findColumn(containing: node, in: fixture.activeTargetWorkspaceId))
+                XCTAssertEqual(Set(column.windowNodes.map(\.token)), [selected.id, stacked.id])
+                XCTAssertEqual(
+                    manager.interactionMonitorId,
+                    followsFocus ? fixture.targetMonitor.id : fixture.sourceMonitor.id
+                )
+            }
+        }
+    }
+
+    func testColumnMoveToMonitorWithoutAnAdjacentMonitorLeavesTheColumnInPlace() throws {
+        let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: true)
+        let controller = fixture.controller
+        let column = try addManagedWindow(
+            pid: 488_320, windowId: 1, to: fixture.sourceWorkspaceId, controller: controller
+        )
+        try select(
+            column,
+            in: fixture.sourceWorkspaceId,
+            on: fixture.sourceMonitor,
+            controller: controller,
+            focusRecorder: fixture.focusRecorder
+        )
+
+        for direction in [Direction.left, .up, .down] {
+            XCTAssertEqual(controller.commandHandler.performCommand(.column(.moveToMonitor(direction))), .executed)
+            XCTAssertEqual(controller.workspaceManager.workspace(for: column.id), fixture.sourceWorkspaceId)
+        }
+    }
+
     private func makeMonitorMoveFixture(
         layout: LayoutType,
         followsFocus: Bool,

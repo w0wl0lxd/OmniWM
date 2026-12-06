@@ -10,7 +10,7 @@ With **macOS Fusion**, you arrange the Niri (scrolling) layout with the mouse, t
 There is nothing to turn on. Native title-bar movement works on landscape and portrait Niri strips and in Dwindle. The examples below show horizontal Niri; vertical strips use the corresponding vertical and horizontal directions. Dwindle uses its own tile and group placement rules; see [drag guidance](/guides/tips/#swap-windows-by-dragging).
 
 :::tip
-macOS has its own tiling, which starts when you drag a window to a screen edge or hold `Option`. It gets in the way of dragging. If any of it is on, the Niri settings list the macOS settings to turn off and give you a button that opens **Desktop & Dock**.
+macOS has its own tiling, which starts when you drag a window to a screen edge or hold `Option`. It gets in the way of dragging. If any of it is on, Settings > Diagnostics lists the macOS settings to turn off. The same issue shows as a badge on the Diagnostics sidebar item and in the status menu issue count. Its **Open Settings** button opens **Desktop & Dock**.
 :::
 
 ## Moving a window

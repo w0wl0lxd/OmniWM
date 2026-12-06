@@ -377,6 +377,7 @@ extension SettingsFilePersistence {
             writeCounter.record()
         }
         writeBlockNotice = nil
+        holdsAutosaveAfterRejectedLoad = false
         let fingerprint = SettingsFileAccess.currentFingerprint(at: fileURL)
         lastWrittenFingerprint = fingerprint
         lastObservedFingerprint = fingerprint

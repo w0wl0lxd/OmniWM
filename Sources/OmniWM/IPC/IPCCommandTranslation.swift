@@ -44,6 +44,10 @@ extension HotkeyCommand {
             self = .focusNavigation(.centerColumn)
         case .centerVisibleColumns:
             self = .focusNavigation(.centerVisibleColumns)
+        case .alignColumnLeft:
+            self = .focusNavigation(.alignColumnLeft)
+        case .alignColumnRight:
+            self = .focusNavigation(.alignColumnRight)
         }
     }
 
@@ -92,6 +96,8 @@ extension HotkeyCommand {
             self = .column(.moveToWorkspaceUp)
         case .moveToWorkspaceDown:
             self = .column(.moveToWorkspaceDown)
+        case let .moveToMonitor(ipcDirection):
+            self = .column(.moveToMonitor(Direction(ipc: ipcDirection)))
         case .toggleTabbed:
             self = .column(.toggleTabbed)
         }

@@ -41,6 +41,10 @@ extension CommandHandler {
             controller.niriLayoutHandler.centerColumn()
         case .centerVisibleColumns:
             controller.niriLayoutHandler.centerVisibleColumns()
+        case .alignColumnLeft:
+            controller.niriLayoutHandler.alignColumn(.start)
+        case .alignColumnRight:
+            controller.niriLayoutHandler.alignColumn(.end)
         }
         return .executed
     }
@@ -153,6 +157,8 @@ extension CommandHandler {
             controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .up)
         case .moveToWorkspaceDown:
             controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .down)
+        case let .moveToMonitor(direction):
+            controller.workspaceNavigationHandler.moveColumnToMonitor(direction: direction)
         case .moveToFirst:
             controller.niriLayoutHandler.moveColumnToFirst()
         case .moveToLast:
@@ -173,6 +179,14 @@ extension CommandHandler {
             controller.workspaceNavigationHandler.focusMonitorCyclic(previous: false)
         case .last:
             controller.workspaceNavigationHandler.focusLastMonitor()
+        case .left:
+            controller.workspaceNavigationHandler.focusMonitorInDirection(.left)
+        case .right:
+            controller.workspaceNavigationHandler.focusMonitorInDirection(.right)
+        case .up:
+            controller.workspaceNavigationHandler.focusMonitorInDirection(.up)
+        case .down:
+            controller.workspaceNavigationHandler.focusMonitorInDirection(.down)
         }
         return .executed
     }

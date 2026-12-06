@@ -18,6 +18,8 @@ struct SkyLightSpaceFunctions {
     ) -> Unmanaged<CFArray>?
     typealias GetSpaceManagementModeFunc = @convention(c) (Int32) -> Int32
     typealias SetMenuBarAutohideEnabledFunc = @convention(c) (Int32, Bool) -> CGError
+    typealias SetMenuBarUseBlurredAppearanceFunc = @convention(c) (Bool) -> Void
+    typealias GetMenuBarUseBlurredAppearanceFunc = @convention(c) () -> Bool
 
     let copyManagedDisplaySpaces: CopyManagedDisplaySpacesFunc
     let getActiveSpace: GetActiveSpaceFunc
@@ -25,6 +27,8 @@ struct SkyLightSpaceFunctions {
     let copyWindowsWithOptionsAndTags: CopyWindowsWithOptionsAndTagsFunc?
     let getSpaceManagementMode: GetSpaceManagementModeFunc
     let setMenuBarAutohideEnabled: SetMenuBarAutohideEnabledFunc?
+    let setMenuBarUseBlurredAppearance: SetMenuBarUseBlurredAppearanceFunc?
+    let getMenuBarUseBlurredAppearance: GetMenuBarUseBlurredAppearanceFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
         copyManagedDisplaySpaces = resolver.resolve(
@@ -41,6 +45,14 @@ struct SkyLightSpaceFunctions {
         setMenuBarAutohideEnabled = resolver.resolveOptional(
             "SLSSetMenuBarAutohideEnabled",
             as: SetMenuBarAutohideEnabledFunc.self
+        )
+        setMenuBarUseBlurredAppearance = resolver.resolveOptional(
+            "SLSSetMenuBarUseBlurredAppearance",
+            as: SetMenuBarUseBlurredAppearanceFunc.self
+        )
+        getMenuBarUseBlurredAppearance = resolver.resolveOptional(
+            "SLSGetMenuBarUseBlurredAppearance",
+            as: GetMenuBarUseBlurredAppearanceFunc.self
         )
     }
 }

@@ -116,14 +116,7 @@ final class IPCCommandRouter {
     }
 
     private func handle(_ command: IPCMonitorFocusCommand) -> ExternalCommandResult {
-        switch command {
-        case .previous:
-            return focusMonitor(previous: true)
-        case .next:
-            return focusMonitor(previous: false)
-        case .last:
-            return focusLastMonitor()
-        }
+        focusMonitor(using: command)
     }
 
     private func handle(_ command: IPCWorkspaceLayoutCommand) -> ExternalCommandResult {
@@ -142,20 +135,10 @@ final class IPCCommandRouter {
         IPCWindowRequestExecutor(controller: controller, sessionToken: sessionToken).handle(request)
     }
 
-    private func focusMonitor(previous: Bool) -> ExternalCommandResult {
+    private func focusMonitor(using command: IPCMonitorFocusCommand) -> ExternalCommandResult {
         let previousMonitorId = controller.workspaceManager.interactionMonitorId ?? controller.monitorForInteraction()?
             .id
-        let result = controller.commandHandler.performCommand(.monitorFocus(previous ? .previous : .next))
-        guard result == .executed else { return result }
-        let currentMonitorId = controller.workspaceManager.interactionMonitorId ?? controller.monitorForInteraction()?
-            .id
-        return currentMonitorId == previousMonitorId ? .noChange : .executed
-    }
-
-    private func focusLastMonitor() -> ExternalCommandResult {
-        let previousMonitorId = controller.workspaceManager.interactionMonitorId ?? controller.monitorForInteraction()?
-            .id
-        let result = controller.commandHandler.performCommand(.monitorFocus(.last))
+        let result = controller.commandHandler.performCommand(.monitorFocus(command))
         guard result == .executed else { return result }
         let currentMonitorId = controller.workspaceManager.interactionMonitorId ?? controller.monitorForInteraction()?
             .id

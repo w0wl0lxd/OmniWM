@@ -32,6 +32,8 @@ final class MouseEventHandler {
     var multitouchSourceFactory: @MainActor () -> MultitouchGestureSource = { MultitouchGestureSource() }
     var pressedMouseButtonsProvider: @MainActor () -> Int = { Int(NSEvent.pressedMouseButtons) }
     var liveDragClock: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
+    var wheelActionClock: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
+    var wheelActionGate = MouseWheelActionGate()
     var nativeWindowFrameProvider: @MainActor (AXWindowRef) -> CGRect? = {
         AXWindowService.framePreferFast($0)
     }
@@ -289,6 +291,7 @@ final class MouseEventHandler {
         let otherButtonMask = resolvedOtherButtonMask
         let capturesNativeResizeBaseline = controller != nil
         let scrollFlags = controller?.settings.gestures.scrollModifierKey.cgEventFlag ?? []
+        let wheelActionFlags = wheelActionModifierFlags()
         let minFingers: Int
         if let controller, controller.settings.effectiveTrackpadGesturesEnabled {
             let minCount = trackpadGestureConfig?.minimumFingerCount ?? 3
@@ -306,6 +309,7 @@ final class MouseEventHandler {
             snapshot.claimedOtherButtonMask = otherButtonMask
             snapshot.capturesNativeResizeBaseline = capturesNativeResizeBaseline
             snapshot.scrollModifier = scrollFlags
+            snapshot.wheelActionModifiers = wheelActionFlags
             snapshot.minGestureFingers = minFingers
             snapshot.gestureActiveOrLatched = latched
             snapshot.isInputSuppressed = inputSuppressed

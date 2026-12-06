@@ -66,6 +66,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
+    var menuBarBackgroundHold: MenuBarBackgroundHold?
 }
 
 @MainActor
@@ -343,6 +344,15 @@ final class RuntimeStateStore {
         set {
             guard menuBarHideHold != newValue else { return }
             state.menuBarHideHold = newValue
+            scheduleSave()
+        }
+    }
+
+    var menuBarBackgroundHold: MenuBarBackgroundHold? {
+        get { state.menuBarBackgroundHold }
+        set {
+            guard menuBarBackgroundHold != newValue else { return }
+            state.menuBarBackgroundHold = newValue
             scheduleSave()
         }
     }

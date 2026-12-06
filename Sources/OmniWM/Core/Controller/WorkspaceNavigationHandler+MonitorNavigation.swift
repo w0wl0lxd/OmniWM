@@ -32,6 +32,17 @@ extension WorkspaceNavigationHandler {
         switchToMonitor(previousId, fromMonitor: currentMonitorId)
     }
 
+    // Geometric monitor focus for stacked and L-shaped layouts. It lands on a window when the target
+    // display has one and on the target's active workspace when it does not.
+    func focusMonitorInDirection(_ direction: Direction) {
+        guard let controller,
+              let currentMonitorId = interactionMonitorId(for: controller),
+              let target = controller.workspaceManager.adjacentMonitor(from: currentMonitorId, direction: direction)
+        else { return }
+        if focusMonitor(direction: direction) { return }
+        switchToMonitor(target.id, fromMonitor: currentMonitorId)
+    }
+
     @discardableResult
     func focusMonitor(direction: Direction) -> Bool {
         guard let controller else { return false }

@@ -55,6 +55,14 @@ struct AppRuleDraft: Identifiable, Equatable {
     var minWidth: Double
     var minHeightEnabled: Bool
     var minHeight: Double
+    var maxWidthEnabled: Bool
+    var maxWidth: Double
+    var maxHeightEnabled: Bool
+    var maxHeight: Double
+    var assignToMonitorEnabled: Bool
+    var assignToMonitor: String
+    var maximizeColumnEnabled: Bool
+    var borderOff: Bool
     var appNameMatcherEnabled: Bool
     var appNameSubstring: String
     var titleMatcherMode: TitleMatcherMode
@@ -80,6 +88,14 @@ struct AppRuleDraft: Identifiable, Equatable {
         minWidth = 400
         minHeightEnabled = false
         minHeight = 300
+        maxWidthEnabled = false
+        maxWidth = 1920
+        maxHeightEnabled = false
+        maxHeight = 1080
+        assignToMonitorEnabled = false
+        assignToMonitor = ""
+        maximizeColumnEnabled = false
+        borderOff = false
         appNameMatcherEnabled = false
         appNameSubstring = ""
         titleMatcherMode = .none
@@ -107,6 +123,14 @@ struct AppRuleDraft: Identifiable, Equatable {
         minWidth = rule.minWidth ?? 400
         minHeightEnabled = rule.minHeight != nil
         minHeight = rule.minHeight ?? 300
+        maxWidthEnabled = rule.maxWidth != nil
+        maxWidth = rule.maxWidth ?? 1920
+        maxHeightEnabled = rule.maxHeight != nil
+        maxHeight = rule.maxHeight ?? 1080
+        assignToMonitorEnabled = rule.assignToMonitor != nil
+        assignToMonitor = rule.assignToMonitor ?? ""
+        maximizeColumnEnabled = rule.requestsMaximizedColumn
+        borderOff = rule.hidesBorder
         appNameMatcherEnabled = rule.appNameSubstring?.isEmpty == false
         appNameSubstring = rule.appNameSubstring ?? ""
         if rule.titleRegex?.isEmpty == false {
@@ -139,6 +163,14 @@ struct AppRuleDraft: Identifiable, Equatable {
             nanStableEqual(lhs.minWidth, rhs.minWidth) &&
             lhs.minHeightEnabled == rhs.minHeightEnabled &&
             nanStableEqual(lhs.minHeight, rhs.minHeight) &&
+            lhs.maxWidthEnabled == rhs.maxWidthEnabled &&
+            nanStableEqual(lhs.maxWidth, rhs.maxWidth) &&
+            lhs.maxHeightEnabled == rhs.maxHeightEnabled &&
+            nanStableEqual(lhs.maxHeight, rhs.maxHeight) &&
+            lhs.assignToMonitorEnabled == rhs.assignToMonitorEnabled &&
+            lhs.assignToMonitor == rhs.assignToMonitor &&
+            lhs.maximizeColumnEnabled == rhs.maximizeColumnEnabled &&
+            lhs.borderOff == rhs.borderOff &&
             lhs.appNameMatcherEnabled == rhs.appNameMatcherEnabled &&
             lhs.appNameSubstring == rhs.appNameSubstring &&
             lhs.titleMatcherMode == rhs.titleMatcherMode &&
@@ -207,6 +239,16 @@ struct AppRuleDraft: Identifiable, Equatable {
         return nil
     }
 
+    var maxSizeError: String? {
+        if maxWidthEnabled, !(maxWidth.isFinite && maxWidth > 0) {
+            return String(localized: "Maximum width must be a positive number.")
+        }
+        if maxHeightEnabled, !(maxHeight.isFinite && maxHeight > 0) {
+            return String(localized: "Maximum height must be a positive number.")
+        }
+        return nil
+    }
+
     var initialContainerPrimarySpanError: String? {
         AppRuleDraftValidation.initialContainerPrimarySpanError(
             for: initialContainerPrimarySpanEnabled ? initialContainerPrimarySpan : nil
@@ -228,7 +270,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var isValid: Bool {
         let rule = makeRule()
         return bundleIdError == nil && titleRegexError == nil && initialContainerPrimarySpanError == nil &&
-            scratchpadError == nil && minSizeError == nil
+            scratchpadError == nil && minSizeError == nil && maxSizeError == nil
             && rule.hasIdentifyingMatcher && rule.hasEffect
     }
 
@@ -264,6 +306,11 @@ struct AppRuleDraft: Identifiable, Equatable {
             initialContainerPrimarySpan: initialContainerPrimarySpanEnabled ? initialContainerPrimarySpan : nil,
             minWidth: minWidthEnabled ? minWidth : nil,
             minHeight: minHeightEnabled ? minHeight : nil,
+            maxWidth: maxWidthEnabled ? maxWidth : nil,
+            maxHeight: maxHeightEnabled ? maxHeight : nil,
+            assignToMonitor: assignToMonitorEnabled ? trimmedRuleValue(assignToMonitor) : nil,
+            initialState: maximizeColumnEnabled ? .maximizeColumn : nil,
+            border: borderOff ? .off : nil,
             scratchpad: scratchpadEnabled ? scratchpad : nil
         )
     }

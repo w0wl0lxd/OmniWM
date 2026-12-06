@@ -10,6 +10,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
         let decoded = try SettingsTOMLCodec.decode(Data(removingCommandPaletteTable().utf8))
 
         XCTAssertFalse(decoded.commandPalette.unifiedSearch)
+        XCTAssertTrue(decoded.commandPalette.disabledModes.isEmpty)
         XCTAssertEqual(decoded.commandPalette.searchedModes, [.windows, .applications, .commands, .files])
     }
 
@@ -17,6 +18,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
         var settings = SettingsExport.defaults()
         settings.commandPalette.unifiedSearch = true
         settings.commandPalette.searchedModes = [.files, .clipboard, .windows]
+        settings.commandPalette.disabledModes = [.applications, .clipboard]
 
         let decoded = try SettingsTOMLCodec.decode(SettingsTOMLCodec.encode(settings))
 
@@ -52,6 +54,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
         var export = SettingsExport.defaults()
         export.commandPalette.unifiedSearch = true
         export.commandPalette.searchedModes = [.menu, .commands]
+        export.commandPalette.disabledModes = [.commands, .files]
 
         settings.applyExport(export)
 

@@ -13,6 +13,7 @@ struct HotkeyBindingRow: View {
     let binding: HotkeyBinding
     @Binding var recordingTarget: HotkeyRecordingTarget?
     let failureReason: HotkeyRegistrationFailureReason?
+    var sharesChordWithDisabledCommand = false
     let modeKeyFailure: KeyboardModeKeyFailure?
     let showsModeKey: Bool
     let pausedDuringSecureInput: Bool
@@ -37,6 +38,13 @@ struct HotkeyBindingRow: View {
                         .help(failureMessage(for: failureReason))
                         .accessibilityLabel("Registration issue")
                         .accessibilityValue(failureMessage(for: failureReason))
+                } else if sharesChordWithDisabledCommand {
+                    Label("Shared shortcut", systemImage: "exclamationmark.triangle")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.secondary)
+                        .help(Self.sharedChordMessage)
+                        .accessibilityLabel("Shared shortcut")
+                        .accessibilityValue(Self.sharedChordMessage)
                 }
 
                 HotkeyBindingControl(
@@ -98,6 +106,11 @@ struct HotkeyBindingRow: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if sharesChordWithDisabledCommand {
+                        Text(Self.sharedChordMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if let modeKeyFailure {
@@ -133,6 +146,8 @@ struct HotkeyBindingRow: View {
         }
         if let failureReason {
             parts.append(failureMessage(for: failureReason))
+        } else if sharesChordWithDisabledCommand {
+            parts.append(Self.sharedChordMessage)
         }
         parts += paletteShortcutNotes
         return parts.joined(separator: ", ")
@@ -142,6 +157,10 @@ struct HotkeyBindingRow: View {
         String(
             localized: "Shortcuts marked “Paused during Secure Input” stop working while another app uses Secure Input. Add Control or Command to keep them working."
         )
+    }
+
+    static var sharedChordMessage: String {
+        String(localized: "Another OmniWM command uses this key combination and stays disabled. This command keeps it.")
     }
 
     private func failureMessage(for reason: HotkeyRegistrationFailureReason) -> String {

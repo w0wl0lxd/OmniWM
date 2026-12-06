@@ -463,6 +463,58 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testRuleBorderOffRemovesTheFocusBorderOfThatWindow() throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: makeApplier(recorder))
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: entry.token),
+            pid: entry.pid,
+            windowId: entry.windowId,
+            to: entry.workspaceId,
+            ruleEffects: ManagedWindowRuleEffects(hidesBorder: true)
+        )
+        XCTAssertEqual(controller.workspaceManager.entry(for: entry.token)?.ruleEffects.hidesBorder, true)
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+
+        XCTAssertNil(reconciler.appliedScene.border)
+    }
+
+    @MainActor
+    func testNativeOrderOutImmediatelyHidesOnlyTheMatchingBorder() throws {
+        let (controller, entry) = try reconcileFixture()
+        let recorder = BorderOperationsRecorder()
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: makeApplier(recorder))
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+        let orderCount = recorder.orderCalls.count
+
+        reconciler.hideNativeBorder(for: WindowToken(pid: entry.pid, windowId: entry.windowId + 1))
+        XCTAssertEqual(recorder.orderCalls.count, orderCount)
+        XCTAssertEqual(reconciler.appliedScene.border?.token, entry.token)
+
+        reconciler.hideNativeBorder(for: entry.token)
+        XCTAssertEqual(recorder.orderCalls.count, orderCount + 1)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .out)
+        XCTAssertNil(reconciler.appliedScene.border)
+        XCTAssertFalse(reconciler.reconcileScheduled)
+    }
+
+    @MainActor
     func testDesktopBorderHidesOnlyForFullscreenOnItsOwnDisplay() throws {
         let (controller, entry) = try reconcileFixture()
         let manager = controller.workspaceManager
@@ -556,7 +608,10 @@ final class BorderSurfaceTests: XCTestCase {
         recorder.reportsBorderBelowOnQuery = 2
         reconciler.recheckBorderOrderingAfterMouseUp(at: frame.center)
         await reconciler.borderOrderCheckTask?.value
-        reconciler.reconcileNow()
+        // The restack flag schedules its reconcile on the run loop, which can flush before or after this
+        // line. Flush only a reconcile that is still pending: a second reconcileNow() would run a full
+        // pass with no scope and order the ring again.
+        if reconciler.reconcileScheduled { reconciler.reconcileNow() }
 
         XCTAssertEqual(recorder.orderQueries, [[ring, target], [ring, target]])
         XCTAssertEqual(recorder.orderCalls.count, previousOrders + 1)

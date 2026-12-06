@@ -686,7 +686,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
         )
         XCTAssertTrue(fixture.controller.intentLedger.defersRetryRaise(for: liveRequest))
 
-        XCTAssertFalse(fixture.controller.deferManagedFocusRetry(liveRequest))
+        XCTAssertFalse(fixture.controller.retryManagedFocusFronting(liveRequest))
 
         XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
     }

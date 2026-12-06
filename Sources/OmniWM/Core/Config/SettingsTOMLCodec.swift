@@ -54,10 +54,11 @@ enum SettingsTOMLCodec {
     }
 
     static func encode(_ export: SettingsExport, preservingUnknownKeysFrom previous: Data?) throws -> Data {
-        let canonicalData = try encodeCanonical(omittingRebuiltForkOnlyHotkeys(export, listedIn: previous))
         let decoder = TOMLDecoder()
-        let newCanonicalTree = try decoder.decode([String: TOMLNode].self, from: canonicalData)
-        guard let previous else { return try encodeFile(newCanonicalTree) }
+        guard let previous else {
+            let canonicalData = try encodeCanonical(omittingRebuiltForkOnlyHotkeys(export, listedIn: nil))
+            return try encodeFile(decoder.decode([String: TOMLNode].self, from: canonicalData))
+        }
         let oldRawTree: [String: TOMLNode]
         let oldExport: SettingsExport
         do {
@@ -71,10 +72,18 @@ enum SettingsTOMLCodec {
         } catch {
             throw SettingsTOMLCodecError.cannotSafelyPreservePreviousData
         }
+        // The old schema tree lists every hotkey row, so each row of the previous file finds its
+        // schema by id or index. The new file stays sparse, except for rows that carry unknown keys.
         let oldSchemaKnownTree = try decoder.decode(
             [String: TOMLNode].self,
-            from: encodeCanonical(oldExport)
+            from: encodeCanonical(oldExport, persistingEveryHotkey: true)
         )
+        let rowsWithUnknownKeys = hotkeyIDsWithUnknownKeys(raw: oldRawTree, known: oldSchemaKnownTree)
+        let canonicalData = try encodeCanonical(
+            omittingRebuiltForkOnlyHotkeys(export, listedIn: previous),
+            keepingHotkeyIDs: rowsWithUnknownKeys
+        )
+        let newCanonicalTree = try decoder.decode([String: TOMLNode].self, from: canonicalData)
 
         let merged = try TOMLNode.mergeUnknownKeys(
             base: newCanonicalTree,
@@ -82,6 +91,28 @@ enum SettingsTOMLCodec {
             oldSchemaKnown: oldSchemaKnownTree
         )
         return try encodeFile(merged)
+    }
+
+    private static func hotkeyIDsWithUnknownKeys(
+        raw: [String: TOMLNode],
+        known: [String: TOMLNode]
+    ) -> Set<String> {
+        guard case let .array(rawRows)? = raw["hotkeys"], case let .array(knownRows)? = known["hotkeys"] else {
+            return []
+        }
+        var ids: Set<String> = []
+        for case let .table(rawRow) in rawRows {
+            guard case let .string(id)? = rawRow["id"] else { continue }
+            let knownRow = knownRows.lazy.compactMap { node -> [String: TOMLNode]? in
+                guard case let .table(table) = node, table["id"] == .string(id) else { return nil }
+                return table
+            }.first
+            guard let knownRow,
+                  !TOMLNode.unknownKeyPaths(raw: rawRow, known: knownRow, prefix: "").isEmpty
+            else { continue }
+            ids.insert(id)
+        }
+        return ids
     }
 
     private static func encodeFile(_ tree: [String: TOMLNode]) throws -> Data {
@@ -98,12 +129,20 @@ enum SettingsTOMLCodec {
         return try encoder.encode(output)
     }
 
-    private static func encodeCanonical(_ export: SettingsExport) throws -> Data {
+    private static func encodeCanonical(
+        _ export: SettingsExport,
+        persistingEveryHotkey: Bool = false,
+        keepingHotkeyIDs: Set<String> = []
+    ) throws -> Data {
         let activeHyperKeyModifiers = HyperKeyModifiers(carbonMask: KeySymbolMapper.hyperModifiers) ?? .default
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
         defer { KeySymbolMapper.setHyperKeyModifiers(activeHyperKeyModifiers) }
 
-        let canonical = CanonicalTOMLConfig(export: export)
+        let canonical = CanonicalTOMLConfig(
+            export: export,
+            persistingEveryHotkey: persistingEveryHotkey,
+            keepingHotkeyIDs: keepingHotkeyIDs
+        )
         let encoder = TOMLEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
         return try encoder.encode(canonical)

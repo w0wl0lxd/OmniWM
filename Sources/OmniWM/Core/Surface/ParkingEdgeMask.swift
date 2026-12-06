@@ -11,6 +11,7 @@ final class ParkingEdgeMaskManager {
     var canInteract: @MainActor (Bool) -> Bool = { _ in true }
     var animationsEnabled: @MainActor () -> Bool = { true }
     var navigationInterval: @MainActor () -> TimeInterval = { SettingsExport.Focus.defaults().edgeNavigationInterval }
+    var finEnabled: @MainActor () -> Bool = { true }
     var onActivate: (@MainActor (ParkingEdgeMaskKey, ParkingEdgeNavigation) -> Bool)?
 
     init(
@@ -42,6 +43,7 @@ final class ParkingEdgeMaskManager {
                     navigationInterval: { [weak self] in
                         self?.navigationInterval() ?? SettingsExport.Focus.defaults().edgeNavigationInterval
                     },
+                    finEnabled: { [weak self] in self?.finEnabled() != false },
                     onActivate: { [weak self] in self?.onActivate?(mask.key, $0) == true }
                 )
                 windowsByKey[mask.key] = window
@@ -79,6 +81,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
     private let canInteract: @MainActor (Bool) -> Bool
     private let animationsEnabled: @MainActor () -> Bool
     private let navigationInterval: @MainActor () -> TimeInterval
+    private let finEnabled: @MainActor () -> Bool
     private let onActivate: @MainActor (ParkingEdgeNavigation) -> Bool
     private var appliedMask: DesiredParkingEdgeMask?
     private var phase = HoverPhase.outside
@@ -94,6 +97,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
         navigationInterval: @escaping @MainActor () -> TimeInterval = {
             SettingsExport.Focus.defaults().edgeNavigationInterval
         },
+        finEnabled: @escaping @MainActor () -> Bool = { true },
         onActivate: @escaping @MainActor (ParkingEdgeNavigation) -> Bool
     ) {
         self.key = key
@@ -102,6 +106,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
         self.canInteract = canInteract
         self.animationsEnabled = animationsEnabled
         self.navigationInterval = navigationInterval
+        self.finEnabled = finEnabled
         self.onActivate = onActivate
         surfaceId = "parking-edge-mask-\(key.monitorId.displayId)-\(key.side.rawValue)"
 
@@ -177,7 +182,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
                 phase = .consumed
             }
         }
-        if mask.navigation == nil {
+        if mask.navigation == nil || !finEnabled() {
             cancelDwell()
             fin?.hide()
         } else {
@@ -197,7 +202,8 @@ final class ParkingEdgeMaskWindow: NSPanel {
         }
         guard phase == .outside else { return }
         phase = .entered
-        guard appliedMask?.navigation != nil, canInteract(false) else { return }
+        // Without a fin the pointer cannot dwell, so only a click on the mask navigates.
+        guard appliedMask?.navigation != nil, finEnabled(), canInteract(false) else { return }
         let fin = fin ?? {
             let window = ParkingEdgeFinWindow(
                 key: key,
