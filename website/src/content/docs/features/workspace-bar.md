@@ -95,9 +95,19 @@ autoHideHideDelayMilliseconds = 0 # 0-1000
 
 The bar appears when the pointer touches the edge along its span, not anywhere along the display edge. Once visible, it stays up while the pointer moves along that edge on the same display. It hides when the pointer moves inward beyond the bar's thickness (height for horizontal bars, width for side bars) and interactions end. Menus, popups, previews, renaming, and sheets retain their display's bar; dragging can retain visible bars across displays.
 
-The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding and no animation.
+The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding.
+
+**Unreleased:** the bar fades in and out in 160 ms (scaled by **Animation Speed**) instead of appearing at once. A hide orders the panel out only when the fade ends. A new request during a fade takes over from the current opacity, so rapid pointer moves end in the last state requested. With **Reduce motion** on, or with animations off, the bar appears and disappears at once. The bar fades in place and does not slide.
 
 **Auto-Hide Reveal Delay** is how long the pointer must stay at the edge before the bar appears; leaving the edge sooner cancels the reveal. **Auto-Hide Hide Delay** is how long the bar stays after the pointer moves inward past it and interactions end; returning to the bar sooner cancels the hide. Both default to 0 ms, apply to every display that auto-hides, and accept up to 1000 ms.
+
+A reveal delay of 80 ms and a hide delay of 320 ms give a calm feel: a pointer that only crosses the edge does not flash the bar, and a short trip off the bar does not hide it.
+
+```toml
+[workspaceBar]
+autoHideRevealDelayMilliseconds = 80
+autoHideHideDelayMilliseconds = 320
+```
 
 Auto-hidden bars never reserve layout space, even while visible. Manual hiding, disabling, and native-fullscreen suppression take precedence. Touching the edge or holding the reveal modifier can reveal an auto-hidden bar. The modifier hold delay applies only to the modifier trigger, and the auto-hide delays only to the pointer.
 
