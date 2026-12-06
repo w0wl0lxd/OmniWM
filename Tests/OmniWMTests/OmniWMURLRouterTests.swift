@@ -90,8 +90,11 @@ final class OmniWMURLRouterTests: XCTestCase {
     func testWorkspaceMoveCommandsAreDeniedOverURLs() throws {
         for command in IPCWorkspaceCommandName.allCases {
             let permitted = OmniWMURLRouter.isURLPermitted(.workspace(command))
-            if command.rawValue.hasPrefix("move-") {
-                XCTAssertFalse(permitted, "\(command.rawValue) moves a window and must stay socket-only")
+            if command.rawValue.hasPrefix("move-") || command.rawValue.hasPrefix("reorder-") {
+                XCTAssertFalse(
+                    permitted,
+                    "\(command.rawValue) changes window or workspace state and must stay socket-only"
+                )
             } else {
                 XCTAssertTrue(permitted, "\(command.rawValue) only changes the view")
             }
