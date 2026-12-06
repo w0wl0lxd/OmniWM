@@ -349,6 +349,33 @@ final class ShellDesktopVMTests: XCTestCase {
         XCTAssertEqual(omni_vm_service_stats(fixture.vm).reserved, 0)
     }
 
+    func testOpenBackgroundOptionEncodesOnlyForUrlsAndKeepsTheCallbackSlot() throws {
+        let fixture = try Fixture("""
+        for _,options in {{background='yes'}, {unknown=true}, {background=true,unknown=true}} do
+            local handle,message=omniwm.open('https://example.test',options)
+            assert(handle==nil and message=='invalid_request')
+        end
+        assert(omniwm.open({id='invented-id'},{background=true})==nil)
+        assert(omniwm.open('https://example.test',{background=true},42)==nil)
+        assert(omniwm.open('https://example.test',{background=true},function() end,1)==nil)
+        assert(omniwm.open('https://example.test/background',{background=true}))
+        assert(omniwm.open('https://example.test/foreground',{background=false}))
+        assert(omniwm.open('https://example.test/callback',{background=true},function() end))
+        assert(omniwm.open('https://example.test/plain'))
+        """)
+        let requests = fixture.drain()
+        XCTAssertEqual(requests.count, 4)
+        let fields = try requests.map { try XCTUnwrap(ShellServiceValue.decode($0.bytes).fields) }
+        XCTAssertEqual(fields.map { $0["url"]?.string }, [
+            "https://example.test/background",
+            "https://example.test/foreground",
+            "https://example.test/callback",
+            "https://example.test/plain"
+        ])
+        XCTAssertEqual(fields.map { $0["background"]?.boolean }, [true, false, true, nil])
+        XCTAssertEqual(fields[3].count, 2)
+    }
+
     func testPickerBuildsImmutableProxiesReleasesBeforeCallbackAndRejectsCapturedReplay() throws {
         let fixture = try Fixture("""
         local wrapper, resource

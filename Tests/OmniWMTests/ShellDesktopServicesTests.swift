@@ -57,7 +57,7 @@ final class ShellDesktopServicesTests: XCTestCase {
                 return { self.cancellations += 1
                     self.cancelled.fire()
                 }
-            }, open: { [self] url, completion in
+            }, open: { [self] url, _, completion in
                 opens.append(url)
                 openCompletion = completion
                 opened.fire()

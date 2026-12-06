@@ -14,9 +14,9 @@ extension ShellDesktopServices {
         switch request.action {
         case let .pick(multiple):
             pick(operation, multiple: multiple, source: source)
-        case let .openURL(url):
+        case let .openURL(url, background):
             if let error = Self.urlError(url) { finish(operation, result: ShellDesktopResult(error: error)) }
-            else { open(url, operation: operation) }
+            else { open(url, operation: operation, background: background) }
         case let .clipboardText(text):
             let copied = text.utf8.count <= 1 << 20 && platform.clipboardCopy(.text(text))
             finish(operation, result: ShellDesktopResult(error: copied ? nil : "clipboard_copy_failed"))

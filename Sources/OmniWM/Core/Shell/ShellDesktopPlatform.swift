@@ -31,7 +31,7 @@ struct ShellDesktopPlatform {
     typealias CancelPresentation = @MainActor () -> Void
     typealias PickCompletion = @MainActor @Sendable (Result<[URL], ShellResourceFailure>) -> Void
     let pick: @MainActor (Bool, ShellDesktopSource, @escaping PickCompletion) throws -> CancelPresentation
-    let open: @MainActor (URL, @escaping @Sendable (String?) -> Void) -> Void
+    let open: @MainActor (URL, Bool, @escaping @Sendable (String?) -> Void) -> Void
     let reveal: @MainActor (URL) -> Bool
     var clipboardCopy: @MainActor (ShellClipboardContent) -> Bool = { _ in false }
     var clipboardRead: @MainActor () throws -> [ShellDropItem] = { throw ShellResourceFailure("clipboard_unavailable") }
@@ -51,6 +51,13 @@ struct ShellDesktopPlatform {
     }
 
     typealias PresentationCompletion = @MainActor @Sendable (String?) -> Void
+
+    // `background` opens the target without activating it, like `open -g`.
+    static func openConfiguration(background: Bool) -> NSWorkspace.OpenConfiguration {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = !background
+        return configuration
+    }
 
     static var appKit: Self {
         Self(pick: { multiple, source, completion in
@@ -79,12 +86,16 @@ struct ShellDesktopPlatform {
             }
             panel.beginSheetModal(for: parent, completionHandler: receive)
             return { panel.cancel(nil) }
-        }, open: { url, completion in
+        }, open: { url, background, completion in
             let receive: @Sendable (NSRunningApplication?, (any Error)?) -> Void = { application, error in
                 completion(error
                     .map { String($0.localizedDescription.prefix(1024)) } ?? (application == nil ? "open_failed" : nil))
             }
-            NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: receive)
+            NSWorkspace.shared.open(
+                url,
+                configuration: openConfiguration(background: background),
+                completionHandler: receive
+            )
         }, reveal: { url in
             NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
         }, clipboardCopy: { ShellClipboard.copy($0) }, clipboardRead: { try ShellClipboard.read()
