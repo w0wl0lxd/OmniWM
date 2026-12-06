@@ -6,6 +6,11 @@ import Foundation
 @testable import OmniWM
 import XCTest
 
+// Carries the window dictionaries across the isolation hop; the test reads them on one thread.
+private struct WindowListBox: @unchecked Sendable {
+    let value: [[String: Any]]
+}
+
 @MainActor
 private final class DetectorProbe {
     var calls: [(option: CGWindowListOption, windowId: CGWindowID)] = []
@@ -16,10 +21,11 @@ private final class DetectorProbe {
     func detector() -> ScreenshotSelectionDetector {
         ScreenshotSelectionDetector(
             windowList: { [self] option, windowId in
-                MainActor.assumeIsolated {
+                let box = MainActor.assumeIsolated {
                     calls.append((option, windowId))
-                    return windows
+                    return WindowListBox(value: windows)
                 }
+                return box.value
             },
             isSelectionWindow: { $0["selection"] as? Bool == true },
             now: { [self] in MainActor.assumeIsolated { origin + elapsed } }
