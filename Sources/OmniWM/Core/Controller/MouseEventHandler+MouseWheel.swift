@@ -20,9 +20,17 @@ extension MouseEventHandler {
     func handleScrollWheelFromTap(_ payload: MouseScrollIntake) {
         let modifiers = payload.modifiers
         guard let controller else { return }
-        guard canHandleMouseWheel(controller: controller, at: payload.location) else { return }
 
         let isTrackpad = payload.momentumPhase != 0 || payload.phase != 0
+        if !isTrackpad, let action = resolvedWheelAction(
+            modifiers: modifiers,
+            deltaY: Self.wheelActionDelta(deltaX: payload.deltaX, deltaY: payload.deltaY, modifiers: modifiers)
+        ) {
+            performWheelAction(action, controller: controller, at: payload.location)
+            return
+        }
+        guard canHandleMouseWheel(controller: controller, at: payload.location) else { return }
+
         if isTrackpad {
             return
         }

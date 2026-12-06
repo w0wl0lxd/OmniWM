@@ -14,7 +14,11 @@ extension ActionCatalog {
         specs.append(contentsOf: [
             IPCMonitorFocusCommand.next.actionSpec(),
             IPCMonitorFocusCommand.previous.actionSpec(),
-            IPCMonitorFocusCommand.last.actionSpec()
+            IPCMonitorFocusCommand.last.actionSpec(),
+            IPCMonitorFocusCommand.left.actionSpec(),
+            IPCMonitorFocusCommand.right.actionSpec(),
+            IPCMonitorFocusCommand.up.actionSpec(),
+            IPCMonitorFocusCommand.down.actionSpec()
         ])
     }
 
@@ -96,5 +100,21 @@ extension ActionCatalog {
                 keywords: windowMonitorMoveKeywords
             )
         ])
+    }
+
+    static func appendColumnMonitorBindings(_ specs: inout [ActionSpec]) {
+        let keywords = ["display", "adjacent monitor", "send column", "whole column"]
+        for (suffix, direction) in [("left", Direction.left), ("right", .right), ("up", .up), ("down", .down)] {
+            specs.append(
+                action(
+                    id: "moveColumnToMonitor.\(suffix)",
+                    command: .column(.moveToMonitor(direction)),
+                    category: .monitor,
+                    binding: .unassigned,
+                    visibility: .advanced,
+                    keywords: keywords
+                )
+            )
+        }
     }
 }

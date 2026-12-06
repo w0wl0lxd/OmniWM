@@ -136,6 +136,20 @@ extension ActionCatalog {
                 category: .layout,
                 binding: .unassigned,
                 visibility: .advanced
+            ),
+            action(
+                id: "alignColumnLeft",
+                command: .focusNavigation(.alignColumnLeft),
+                category: .layout,
+                binding: .unassigned,
+                visibility: .advanced
+            ),
+            action(
+                id: "alignColumnRight",
+                command: .focusNavigation(.alignColumnRight),
+                category: .layout,
+                binding: .unassigned,
+                visibility: .advanced
             )
         ])
     }

@@ -56,6 +56,20 @@ struct AppearanceSettingsPage: View {
                     localized: "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
+                Picker("Animation Feel", selection: Binding(
+                    get: { controller.motionPolicy.animationFeel },
+                    set: { controller.setAnimationFeel($0) }
+                )) {
+                    ForEach(AnimationFeel.allCases) { feel in
+                        Text(feel.displayName).tag(feel)
+                    }
+                }
+                .id("Animation Feel")
+                .disabled(!controller.motionPolicy.animationsEnabled)
+                SettingsCaption(
+                    localized: "Retunes the springs of window, workspace and scroll animations. Balanced is the default. Tiling Animation Speed applies on top."
+                )
+
                 SettingsSliderRow(
                     label: String(localized: "Tiling Animation Speed"),
                     value: Binding(

@@ -182,12 +182,7 @@ extension LayoutRefreshController {
         entry: borrowing WindowState,
         controller: WMController
     ) -> ObservedPackingHints {
-        if let minW = entry.ruleEffects.minWidth {
-            mergedConstraints.minSize.width = max(mergedConstraints.minSize.width, minW)
-        }
-        if let minH = entry.ruleEffects.minHeight {
-            mergedConstraints.minSize.height = max(mergedConstraints.minSize.height, minH)
-        }
+        entry.ruleEffects.apply(to: &mergedConstraints)
         let evidence = controller.workspaceManager.observedSizeEvidence(for: entry.token)
         if let observedMin = evidence?.minSize {
             mergedConstraints.minSize.width = max(mergedConstraints.minSize.width, observedMin.width)

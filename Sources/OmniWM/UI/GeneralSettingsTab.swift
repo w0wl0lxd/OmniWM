@@ -22,6 +22,7 @@ struct GeneralSettingsTab: View {
                 }
                 .id("App Language")
                 SettingsCaption(localized: "Language changes take effect after you restart OmniWM.")
+                Button("Relaunch OmniWM") { AppRelauncher.relaunch() }
             }
             .id("Language")
 
@@ -49,6 +50,15 @@ struct GeneralSettingsTab: View {
                 SettingsCaption(localized: "Launches OmniWM automatically when you log in.")
             }
             .id("Startup")
+
+            Section("Windows") {
+                Toggle("Tile All Standard Windows", isOn: $settings.tileStandardWindows)
+                    .id("Tile All Standard Windows")
+                SettingsCaption(
+                    localized: "Tiles every standard window of a regular app, even when it has no usable fullscreen button. Dialogs, sheets and system dialogs still float. App rules still win."
+                )
+            }
+            .id("Windows")
 
             Section("Updates") {
                 Toggle("Check for Updates Automatically", isOn: $settings.updateChecksEnabled)

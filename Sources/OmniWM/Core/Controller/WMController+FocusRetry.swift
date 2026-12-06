@@ -5,14 +5,12 @@ import AppKit
 import Foundation
 
 extension WMController {
-    func deferManagedFocusRetry(_ request: ManagedFocusRequest) -> Bool {
-        if let entry = workspaceManager.entry(for: request.token), entry.axRef == nil { return false }
-        guard intentLedger.defersRetryRaise(for: request) else { return false }
-        return dispatchRetryRaise(for: request, refronting: true)
-    }
-
     @discardableResult
-    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool) -> Bool {
+    func dispatchRetryRaise(
+        for request: ManagedFocusRequest,
+        refronting: Bool,
+        acrossFullscreen: Bool = false
+    ) -> Bool {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
               let expectedWindow = entry.axRef,
@@ -22,7 +20,7 @@ extension WMController {
         guard let job = intentLedger.beginDeferredRetryRaise(for: request) else { return true }
         let handleIdentity = ObjectIdentifier(handle)
         let applied = !refronting || applyManagedFocusRequest(
-            request, entry: entry, validatesPointer: true, isRetry: true, raisesWindow: false
+            request, entry: entry, validatesPointer: true, allowsRaise: true, isRetry: true, raisesWindow: false
         )
         let completion: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
@@ -56,7 +54,7 @@ extension WMController {
                 origin: .retry
             )
         }
-        let allowsLayoutHiddenWindow = permitsParkedVerticalRetryRaise(for: entry)
+        let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, acrossFullscreen: acrossFullscreen)
         if !applied || job.isCancelled
             || !windowFocusOperations.enqueueRetryRaise(
                 entry.pid,
@@ -71,28 +69,35 @@ extension WMController {
         return true
     }
 
-    private func permitsParkedVerticalRetryRaise(for entry: WindowState) -> Bool {
+    private func permitsParkedRetryRaise(for entry: WindowState, acrossFullscreen: Bool) -> Bool {
         guard entry.hiddenState?.offscreenSide != nil,
               workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri,
               let monitor = workspaceManager.monitor(for: entry.workspaceId)
         else { return false }
-        return settings.monitors.effectiveOrientation(for: monitor) == .vertical
+        return acrossFullscreen || settings.monitors.effectiveOrientation(for: monitor) == .vertical
     }
 
-    func retryManagedFocusFronting(_ request: ManagedFocusRequest) {
+    @discardableResult
+    func retryManagedFocusFronting(_ request: ManagedFocusRequest) -> Bool {
         guard let liveRequest = intentLedger.activeManagedRequest(requestId: request.requestId),
               liveRequest.token == request.token,
               let entry = workspaceManager.entry(for: liveRequest.token),
               entry.workspaceId == request.workspaceId,
               !isManagedWindowSuppressedByMacOS(liveRequest.token)
         else {
-            return
+            return false
+        }
+        let allowsRaise = shouldRaiseManagedFocus(origin: liveRequest.origin, entry: entry)
+        if allowsRaise, entry.axRef != nil, intentLedger.defersRetryRaise(for: liveRequest) {
+            if dispatchRetryRaise(for: liveRequest, refronting: true) { return true }
         }
         _ = applyManagedFocusRequest(
             liveRequest,
             entry: entry,
             validatesPointer: true,
+            allowsRaise: allowsRaise,
             isRetry: true
         )
+        return false
     }
 }

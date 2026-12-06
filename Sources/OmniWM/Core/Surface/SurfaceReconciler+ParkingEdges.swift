@@ -15,13 +15,19 @@ extension SurfaceReconciler {
             self?.controller?.settings.focus.edgeNavigationInterval ?? SettingsExport.Focus.defaults()
                 .edgeNavigationInterval
         }
+        manager.finEnabled = { [weak self] in
+            self?.controller?.settings.niri.edgeFin != false
+        }
         manager.onActivate = { [weak self] key, navigation in
             self?.activateParkingEdge(key, navigation: navigation) == true
         }
     }
 
     func pointerEdgeFinSpans() -> [ParkingEdgeMaskKey: CGRect] {
-        guard let monitors = controller?.workspaceManager.monitors, canInteractWithParkingEdge(isHover: false) else {
+        guard let monitors = controller?.workspaceManager.monitors,
+              controller?.settings.niri.edgeFin != false,
+              canInteractWithParkingEdge(isHover: false)
+        else {
             return [:]
         }
         var spans: [ParkingEdgeMaskKey: CGRect] = [:]

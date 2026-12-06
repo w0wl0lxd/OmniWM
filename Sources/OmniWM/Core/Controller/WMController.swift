@@ -27,6 +27,7 @@ final class WMController {
     let windowMarkRegistry = WindowMarkRegistry()
     let hotkeys = HotkeyCenter()
     private(set) var hotkeyRegistrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
+    private(set) var hotkeyClashWinners: Set<HotkeyCommand> = []
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
     private(set) var windowSwitcherInputAvailable = false
     var keyboardModeKind = KeyboardModeKind.normal
@@ -292,7 +293,8 @@ final class WMController {
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
         motionPolicy = MotionPolicy(
             animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
+            animationSpeed: settings.animationSpeed,
+            animationFeel: settings.animationFeel
         )
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)
@@ -420,6 +422,7 @@ extension WMController {
 
     func refreshHotkeyFailureSnapshots() {
         hotkeyRegistrationFailures = hotkeys.registrationFailures
+        hotkeyClashWinners = hotkeys.registrationClashWinners
         systemHyperTriggerFailure = hotkeys.systemHyperTriggerFailure
         windowSwitcherInputAvailable = hotkeys.isWindowSwitcherAvailable
     }

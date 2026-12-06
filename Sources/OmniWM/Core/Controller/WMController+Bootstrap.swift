@@ -54,6 +54,9 @@ extension WMController {
         settings.onSlideWorkspaceSwitchesChanged = { [weak self] in
             self?.layoutRefreshController.workspaceSwipe.syncAvailability()
         }
+        settings.onTileStandardWindowsChanged = { [weak self] in
+            self?.updateAppRules()
+        }
         motionPolicy.onAnimationsEnabledChange = { [weak self] in
             self?.layoutRefreshController.workspaceSwipe.syncAvailability()
             self?.workspaceBarManager.refreshShellShaders()

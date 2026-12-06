@@ -51,6 +51,8 @@ struct CanonicalTOMLConfig: Codable, Equatable {
         var animationsEnabled: Bool
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
+        var animationFeel: AnimationFeel?
+        var tileStandardWindows: Bool?
         var pausePalettePasteDuringSecureInput: Bool?
         var language: String?
         var workspaceAutoBackAndForth: Bool?
@@ -130,7 +132,11 @@ extension CanonicalTOMLConfig {
 }
 
 extension CanonicalTOMLConfig {
-    init(export: SettingsExport) {
+    init(
+        export: SettingsExport,
+        persistingEveryHotkey: Bool = false,
+        keepingHotkeyIDs: Set<String> = []
+    ) {
         schemaVersion = SettingsTOMLCodec.currentSchemaVersion
         general = General(
             hotkeysEnabled: export.hotkeysEnabled,
@@ -143,6 +149,8 @@ extension CanonicalTOMLConfig {
             animationsEnabled: export.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
+            animationFeel: export.animationFeel,
+            tileStandardWindows: export.tileStandardWindows,
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
             language: export.language,
             workspaceAutoBackAndForth: export.workspaceAutoBackAndForth,
@@ -172,7 +180,9 @@ extension CanonicalTOMLConfig {
         quakeTerminal = export.quakeTerminal
         scratchpads = export.scratchpads
         appearance = Appearance(tabRailAppIcons: export.tabRailAppIcons)
-        hotkeys = export.hotkeyBindings
+        hotkeys = export.hotkeyBindings.filter {
+            persistingEveryHotkey || keepingHotkeyIDs.contains($0.id) || HotkeyBindingRegistry.isPersistedExplicitly($0)
+        }
         workspaces = export.workspaceConfigurations
         appRules = export.appRules
         monitorBarOverrides = export.monitorBarSettings
@@ -224,6 +234,8 @@ extension CanonicalTOMLConfig {
             animationsEnabled: general.animationsEnabled,
             animationSpeed: AnimationSpeed.normalized(general.animationSpeed ?? 1),
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
+            animationFeel: general.animationFeel ?? .balanced,
+            tileStandardWindows: general.tileStandardWindows ?? false,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             language: general.language,
             launcher: launcher,
@@ -248,7 +260,7 @@ extension CanonicalTOMLConfig {
     private static func decodeHotkeys(
         from container: KeyedDecodingContainer<CodingKeys>
     ) throws -> [HotkeyBinding] {
-        let persisted = try container.decode([PersistedHotkeyBinding].self, forKey: .hotkeys)
+        let persisted = try container.decodeIfPresent([PersistedHotkeyBinding].self, forKey: .hotkeys) ?? []
         return try HotkeyBindingRegistry.resolve(persisted)
     }
 
@@ -280,6 +292,8 @@ extension CanonicalTOMLConfig {
         var statusBar = statusBar
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
+        statusBar.enabled = statusBar.enabled ?? true
+        statusBar.menuBarBackground = statusBar.menuBarBackground ?? .system
         return statusBar
     }
 
@@ -299,6 +313,12 @@ extension CanonicalTOMLConfig {
         gestures.windowGestureSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures
             .defaultResizeSensitivity
         gestures.dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        gestures.wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
+        gestures.wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        gestures.wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures
+            .defaultWheelActionCooldownMs
+        gestures.dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures
+            .defaultDragEdgeScrollDelayMs
         return gestures
     }
 }

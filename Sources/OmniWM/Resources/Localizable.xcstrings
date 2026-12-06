@@ -28,6 +28,120 @@
     "A cheat sheet of your OmniWM keyboard shortcuts." : {
 
     },
+    "Max size" : {
+
+    },
+    "Maximum size set" : {
+
+    },
+    "Opens on a set monitor" : {
+
+    },
+    "Maximized" : {
+
+    },
+    "Opens as a maximized column" : {
+
+    },
+    "No border" : {
+
+    },
+    "Border hidden" : {
+
+    },
+    "Tile All Standard Windows" : {
+
+    },
+    "Tiles every standard window of a regular app, even when it has no usable fullscreen button. Dialogs, sheets and system dialogs still float. App rules still win." : {
+
+    },
+    "Animation Feel" : {
+
+    },
+    "Retunes the springs of window, workspace and scroll animations. Balanced is the default. Tiling Animation Speed applies on top." : {
+
+    },
+    "Maximum Size (Layout Constraint)" : {
+
+    },
+    "Maximum Width" : {
+
+    },
+    "Maximum Height" : {
+
+    },
+    "Prevents the layout engine from sizing the window larger than these values." : {
+
+    },
+    "Open Behavior" : {
+
+    },
+    "Open on Monitor" : {
+
+    },
+    "main, secondary, tertiary or a name" : {
+
+    },
+    "Open With Column Maximized" : {
+
+    },
+    "Hide Focus Border" : {
+
+    },
+    "A new matching window opens on the active workspace of that monitor. The maximized column applies only when the window first enters the Niri layout." : {
+
+    },
+    "Maximum width must be a positive number." : {
+
+    },
+    "Maximum height must be a positive number." : {
+
+    },
+    "Drag edge scroll delay" : {
+
+    },
+    "Wheel action cooldown" : {
+
+    },
+    "Drag edge scroll delay: %lld ms" : {
+
+    },
+    "Fixed drag edge zone width" : {
+
+    },
+    "Edge zone width: %lld pt" : {
+
+    },
+    "Wheel: switch workspace" : {
+
+    },
+    "Wheel: move column to workspace" : {
+
+    },
+    "Wheel action cooldown: %lld ms" : {
+
+    },
+    "Shared shortcut" : {
+
+    },
+    "Another OmniWM command uses this key combination and stays disabled. This command keeps it." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the next result." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the previous result." : {
+
+    },
+    "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum." : {
+
+    },
+    "Hold the chosen modifier and turn the mouse wheel to switch workspace or move the focused column to the next or previous workspace. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match." : {
+
+    },
+    "Available Modes" : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },
@@ -1623,6 +1737,7 @@
       }
     },
     "Open Desktop & Dock Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -1871,6 +1986,7 @@
       }
     },
     "Opens macOS Desktop & Dock settings, where window tiling can be turned off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -38314,126 +38430,126 @@
         }
       }
     },
-    "Correct the reported value at %@; OmniWM applies the file once it decodes. Saving from the Settings window first secures the rejected bytes as a recovery file." : {
+    "Correct the reported value at %@; OmniWM applies the file once it decodes." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@の報告された値を修正してください。ファイルをデコードできるようになると、OmniWMがそれを適用します。設定ウィンドウから保存すると、まず拒否されたバイトがリカバリーファイルとして保護されます。"
+            "value" : "%@の報告された値を修正してください。ファイルをデコードできるようになると、OmniWMがそれを適用します。"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Korrigieren Sie den gemeldeten Wert in %@; OmniWM übernimmt die Datei, sobald sie wieder eingelesen werden kann. Wenn Sie zuerst im Einstellungsfenster speichern, werden die zurückgewiesenen Bytes als Wiederherstellungsdatei gesichert."
+            "value" : "Korrigieren Sie den gemeldeten Wert in %@; OmniWM übernimmt die Datei, sobald sie wieder eingelesen werden kann."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rett den rapporterte verdien i %@; OmniWM tar filen i bruk når den kan dekodes. Hvis du lagrer fra Innstillinger først, sikres de avviste bytene i en gjenopprettingsfil."
+            "value" : "Rett den rapporterte verdien i %@; OmniWM tar filen i bruk når den kan dekodes."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rätta det rapporterade värdet i %@; OmniWM tillämpar filen när den kan läsas in. Om du först sparar från Inställningar bevaras de avvisade byten i en återställningsfil."
+            "value" : "Rätta det rapporterade värdet i %@; OmniWM tillämpar filen när den kan läsas in."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corrige el valor indicado en %@; OmniWM aplica el archivo en cuanto puede descodificarlo. Si guardas primero desde la ventana de Configuración, los bytes rechazados se conservan en un archivo de recuperación."
+            "value" : "Corrige el valor indicado en %@; OmniWM aplica el archivo en cuanto puede descodificarlo."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请修正 %@ 中报告的值；OmniWM 成功解析文件后会应用它。先在“设置”窗口中保存，可将无法解析的原始数据保存为恢复文件。"
+            "value" : "请修正 %@ 中报告的值；OmniWM 成功解析文件后会应用它。"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ में बताए गए मान को ठीक करें; फ़ाइल को सफलतापूर्वक पढ़ पाने पर OmniWM उसे लागू करेगा। पहले सेटिंग्स विंडो से सहेजने पर अस्वीकृत मूल डेटा रिकवरी फ़ाइल में सुरक्षित हो जाता है।"
+            "value" : "%@ में बताए गए मान को ठीक करें; फ़ाइल को सफलतापूर्वक पढ़ पाने पर OmniWM उसे लागू करेगा।"
           }
         },
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "صحّح القيمة المذكورة في %@؛ سيطبّق OmniWM الملف بعد أن يتمكّن من فك ترميزه. إذا حفظت من نافذة الإعدادات أولًا، فستُحفظ البيانات المرفوضة في ملف استعادة."
+            "value" : "صحّح القيمة المذكورة في %@؛ سيطبّق OmniWM الملف بعد أن يتمكّن من فك ترميزه."
           }
         },
         "sr-Latn" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ispravite prijavljenu vrednost u %@; OmniWM primenjuje datoteku čim je uspešno dekodira. Čuvanje iz prozora Podešavanja najpre čuva odbijene bajtove kao datoteku za oporavak."
+            "value" : "Ispravite prijavljenu vrednost u %@; OmniWM primenjuje datoteku čim je uspešno dekodira."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Διορθώστε την τιμή που αναφέρεται στο %@· το OmniWM εφαρμόζει το αρχείο μόλις αποκωδικοποιηθεί. Αν αποθηκεύσετε πρώτα από το παράθυρο Ρυθμίσεων, τα απορριφθέντα byte διασφαλίζονται ως αρχείο ανάκτησης."
+            "value" : "Διορθώστε την τιμή που αναφέρεται στο %@· το OmniWM εφαρμόζει το αρχείο μόλις αποκωδικοποιηθεί."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "תקנו את הערך שדווח ב-%@; OmniWM יחיל את הקובץ ברגע שניתן יהיה לפענח אותו. שמירה מחלון ההגדרות תחילה מגבה את הבייטים שנדחו כקובץ שחזור."
+            "value" : "תקנו את הערך שדווח ב-%@; OmniWM יחיל את הקובץ ברגע שניתן יהיה לפענח אותו."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Исправьте указанное значение в %@; OmniWM применит файл, как только его удастся декодировать. Сохранение из окна настроек сначала сохраняет отклонённые байты в файл восстановления."
+            "value" : "Исправьте указанное значение в %@; OmniWM применит файл, как только его удастся декодировать."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Popraw zgłoszoną wartość w %@; OmniWM zastosuje plik, gdy uda się go zdekodować. Zapisanie z okna Ustawień najpierw zabezpiecza odrzucone bajty jako plik odzyskiwania."
+            "value" : "Popraw zgłoszoną wartość w %@; OmniWM zastosuje plik, gdy uda się go zdekodować."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Виправте вказане значення в %@. OmniWM застосує файл, щойно зможе його прочитати. Якщо спочатку зберегти зміни у вікні параметрів, відхилені байти буде збережено у файлі відновлення."
+            "value" : "Виправте вказане значення в %@. OmniWM застосує файл, щойно зможе його прочитати."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corrigez la valeur signalée dans %@ ; OmniWM appliquera le fichier dès qu’il pourra le décoder. Enregistrer d’abord depuis la fenêtre Réglages préserve les octets rejetés dans un fichier de récupération."
+            "value" : "Corrigez la valeur signalée dans %@ ; OmniWM appliquera le fichier dès qu’il pourra le décoder."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Corrigeer de gerapporteerde waarde bij %@; OmniWM past het bestand toe zodra het is gedecodeerd. Opslaan uit het venster Instellingen beveiligt eerst de afgewezen bytes als een herstelbestand."
+            "value" : "Corrigeer de gerapporteerde waarde bij %@; OmniWM past het bestand toe zodra het is gedecodeerd."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Correggi il valore segnalato in %@; OmniWM applicherà il file non appena potrà decodificarlo. Se salvi prima dalla finestra Impostazioni, i byte rifiutati vengono messi al sicuro in un file di recupero."
+            "value" : "Correggi il valore segnalato in %@; OmniWM applicherà il file non appena potrà decodificarlo."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Korjaa ilmoitettu arvo tiedostossa %@; OmniWM ottaa tiedoston käyttöön, kun sen voi purkaa. Jos tallennat ensin Asetukset-ikkunasta, hylätyt tavut turvataan palautustiedostoksi."
+            "value" : "Korjaa ilmoitettu arvo tiedostossa %@; OmniWM ottaa tiedoston käyttöön, kun sen voi purkaa."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ret den rapporterede værdi i %@; OmniWM anvender filen, når den kan afkodes. Hvis du først gemmer fra vinduet Indstillinger, sikres de afviste bytes som en gendannelsesfil."
+            "value" : "Ret den rapporterede værdi i %@; OmniWM anvender filen, når den kan afkodes."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에 표시된 잘못된 값을 수정하세요. 파일을 해독할 수 있게 되면 OmniWM이 적용합니다. 먼저 설정 창에서 저장하면 거부된 원본 바이트가 복구 파일에 보존됩니다."
+            "value" : "%@에 표시된 잘못된 값을 수정하세요. 파일을 해독할 수 있게 되면 OmniWM이 적용합니다."
           }
         }
       }
@@ -102420,6 +102536,15 @@
         }
       }
     },
+    "Relaunch OmniWM" : {
+
+    },
+    "macOS window tiling is on" : {
+
+    },
+    "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them." : {
+
+    },
     "Quit OmniWM" : {
       "localizations" : {
         "ja" : {
@@ -121304,6 +121429,39 @@
           }
         }
       }
+    },
+    "Fill Width" : {
+
+    },
+    "Fill Width Override" : {
+
+    },
+    "Automatic fills up to the notch, or half the menu bar without one" : {
+
+    },
+    "Menu Bar Background" : {
+
+    },
+    "Blurred" : {
+
+    },
+    "Transparent" : {
+
+    },
+    "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value" : {
+
+    },
+    "Hidden Bar can’t be enabled while Thaw is running. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
+    "Show OmniWM in Menu Bar" : {
+
+    },
+    "When off, open Settings from the command palette, with its shortcut or omniwmctl, or by opening OmniWM again" : {
+
     },
     "Show Menu Bar Icon" : {
       "localizations" : {

@@ -62,6 +62,10 @@ final class WorkspaceBarSettings {
         didSet { onChange?() }
     }
 
+    var fillLeftOfNotchWidth = WorkspaceBarSettings.defaults.fillLeftOfNotchWidth {
+        didSet { onChange?() }
+    }
+
     var fullWidth = WorkspaceBarSettings.defaults.fullWidth {
         didSet { onChange?() }
     }
@@ -212,6 +216,7 @@ extension WorkspaceBarSettings {
         position = bar.position
         notchMode = bar.notchMode
         notchActiveZoneWidth = min(max(bar.notchActiveZoneWidth, 100), 400)
+        fillLeftOfNotchWidth = bar.fillLeftOfNotchWidth
         fullWidth = bar.fullWidth
         fullWidthNotchMode = bar.fullWidthNotchMode
         systemStatsButton = bar.systemStatsButton
@@ -332,15 +337,12 @@ extension WorkspaceBarSettings {
         let position = override?.position ?? self.position
         let fullWidth = override?.fullWidth ?? self.fullWidth
         let fullWidthNotchMode = override?.fullWidthNotchMode ?? self.fullWidthNotchMode
-        let notchMode: WorkspaceBarNotchMode = if !position.usesNotch {
-            .off
-        } else if fullWidth {
-            fullWidthNotchMode == .moveBelowMenuBar ? .moveBelowMenuBar : .off
-        } else if position == .belowMenuBar, (override?.notchMode ?? self.notchMode) == .fillLeftOfNotch {
-            .off
-        } else {
-            override?.notchMode ?? self.notchMode
-        }
+        let notchMode = WorkspaceBarNotchMode.effective(
+            override?.notchMode ?? self.notchMode,
+            position: position,
+            fullWidth: fullWidth,
+            fullWidthNotchMode: fullWidthNotchMode
+        )
         let usesThemeColors = _profileOverride?.usesThemeColors == true
         return ResolvedBarSettings(
             enabled: enabled && (override?.enabled ?? true),
@@ -353,6 +355,7 @@ extension WorkspaceBarSettings {
             autoHide: override?.autoHide ?? autoHide,
             notchMode: notchMode,
             notchActiveZoneWidth: override?.notchActiveZoneWidth ?? notchActiveZoneWidth,
+            fillLeftOfNotchWidth: override?.fillLeftOfNotchWidth ?? fillLeftOfNotchWidth,
             fullWidth: fullWidth,
             fullWidthNotchMode: fullWidthNotchMode,
             systemStatsButton: _profileOverride?.systemStatsButton ?? systemStatsButton,

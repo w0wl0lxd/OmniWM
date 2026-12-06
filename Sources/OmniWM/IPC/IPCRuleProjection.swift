@@ -36,7 +36,7 @@ enum IPCRuleProjection {
             validation.initialContainerPrimarySpanError,
             validation.workspaceAssignmentError,
             validation.scratchpadError,
-            validation.effectError,
+            rule.hasEffect ? nil : validation.effectError,
             validation.minSizeError
         ].compactMap { $0 }
         let isValid = validationMessages.isEmpty
@@ -84,7 +84,21 @@ enum IPCRuleProjection {
         )
     }
 
-    static func appRule(from definition: IPCRuleDefinition, id: UUID = UUID()) -> AppRule {
+    // The IPC rule shape has no maximum size, monitor, initial state or border fields. A replace keeps
+    // the values that the existing rule holds for them.
+    static func appRule(from definition: IPCRuleDefinition, id: UUID = UUID(), keepingFieldsOf existing: AppRule? = nil)
+        -> AppRule
+    {
+        var rule = baseRule(from: definition, id: id)
+        rule.maxWidth = existing?.maxWidth
+        rule.maxHeight = existing?.maxHeight
+        rule.assignToMonitor = existing?.assignToMonitor
+        rule.initialState = existing?.initialState
+        rule.border = existing?.border
+        return rule
+    }
+
+    private static func baseRule(from definition: IPCRuleDefinition, id: UUID) -> AppRule {
         let normalized = normalized(definition)
         return AppRule(
             id: id,

@@ -30,6 +30,30 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         XCTAssertEqual(capture.contents.first(where: { $0.type == "public.heic" })?.itemIndex, 2)
     }
 
+    func testSkipsDisplayNameTypesBeforeReadingThem() throws {
+        let displayNames = ["Apple Web Archive pasteboard type", "iOS rich content paste pasteboard type"]
+        let item = NSPasteboardItem()
+        item.setData(Data("plain".utf8), forType: .string)
+        for name in displayNames {
+            item.setData(Data([1, 2]), forType: NSPasteboard.PasteboardType(name))
+        }
+        item.setData(Data([3]), forType: NSPasteboard.PasteboardType("com.adobe.pdf"))
+
+        let capture = try XCTUnwrap(ClipboardHistoryPasteboard.capture(
+            pasteboardItems: [item],
+            configuration: configuration()
+        ))
+
+        XCTAssertEqual(
+            Set(capture.contents.map(\.type)),
+            [NSPasteboard.PasteboardType.string.rawValue, "com.adobe.pdf"]
+        )
+        XCTAssertFalse(ClipboardHistoryPasteboard.isReadableTypeIdentifier(displayNames[0]))
+        XCTAssertFalse(ClipboardHistoryPasteboard.isReadableTypeIdentifier(""))
+        XCTAssertTrue(ClipboardHistoryPasteboard.isReadableTypeIdentifier("public.utf8-plain-text"))
+        XCTAssertTrue(ClipboardHistoryPasteboard.isReadableTypeIdentifier("NSStringPboardType"))
+    }
+
     func testConfiguredIgnoredTypeRejectsEntireCopy() {
         let item = NSPasteboardItem()
         item.setData(Data("secret".utf8), forType: .string)

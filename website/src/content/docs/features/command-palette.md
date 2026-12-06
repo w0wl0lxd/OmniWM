@@ -75,6 +75,12 @@ App discovery combines macOS's registered app catalog with standard app folders,
 
 For declarative entries and execution defaults, see the [Launcher settings reference](/config/settings-reference/#launcher).
 
+## Moving through results
+
+`Down Arrow` and `Control + N` select the next result. `Up Arrow` and `Control + P` select the previous result. The two `Control` keys also work in Launcher and Files. While the palette is open, a global shortcut on `Control + N` or `Control + P` yields to the palette.
+
+Turn a mode off in Settings > Command Palette > Available Modes (`disabledModes`). A disabled mode leaves the picker, the mode menu, the `Tab` cycle and unified search. Its shortcut and CLI command do nothing.
+
 ## Files
 
 Files opens as a browse grid, with a remembered grid/list choice. Type to search the macOS metadata index, use type chips to narrow results, and press `Enter` to open or `Cmd + Enter` to reveal the selection. Before typing, Files shows recent documents and, when the local prediction cache is readable, suggested documents.

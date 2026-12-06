@@ -68,6 +68,25 @@ final class ContiguousSectionsSettingsExportTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testStatusBarEnabledDefaultsOnForExistingFilesAndRoundTrips() throws {
+        let source = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
+        let omitted = try removing(key: "enabled", from: "statusBar", in: source)
+        let decoded = try SettingsTOMLCodec.decode(Data(omitted.utf8))
+        let settings = StatusBarSettings()
+        settings.enabled = false
+        settings.apply(decoded.statusBar)
+        XCTAssertTrue(settings.enabled)
+        XCTAssertEqual(decoded.statusBar.enabled, true)
+
+        for enabled in [false, true] {
+            settings.enabled = enabled
+            var export = SettingsExport.defaults()
+            export.statusBar = settings.export()
+            XCTAssertEqual(try SettingsTOMLCodec.decode(SettingsTOMLCodec.encode(export)).statusBar.enabled, enabled)
+        }
+    }
+
     private func removing(key: String, from section: String, in source: String) throws -> String {
         var lines = source.components(separatedBy: "\n")
         let header = try XCTUnwrap(lines.firstIndex(of: "[\(section)]"))

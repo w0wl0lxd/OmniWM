@@ -20,6 +20,7 @@ final class WorkspaceBarManager {
     }
 
     var menuBarIsDark = false
+    private(set) var menuBarHiddenByShellBars = false
 
     private(set) var barsByMonitor: [Monitor.ID: WorkspaceBarInstance] = [:]
     weak var controller: WMController?
@@ -76,6 +77,9 @@ final class WorkspaceBarManager {
     var shellHiddenBarBitmaps: Set<String> = []
     var retiredShellHiddenBarBitmaps: Set<String> = []
     var menuBarHold: MenuBarAutohideHold?
+    var bannerWatcher: NativeNotificationBannerWatcher?
+    var menuTitles: FrontmostMenuTitleWatcher?
+
     var menuBarOverflow: NativeMenuBarOverflowWatcher? {
         didSet {
             oldValue?.setActive(false)
@@ -124,9 +128,18 @@ final class WorkspaceBarManager {
     }
 
     func apply(_ bars: [DesiredBarSurface]) {
-        guard controller != nil, let settings else { return }
+        guard let controller, let settings else { return }
 
+        menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+        let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
+        if (shellHost != nil) != shellHostWasRunning {
+            let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
+            if settledMenuBarHidden != menuBarHiddenByShellBars {
+                menuBarHiddenByShellBars = settledMenuBarHidden
+                shellHost?.updateBars()
+            }
+        }
         var staleMonitorIds = Set(barsByMonitor.keys)
         for bar in bars where bar.isRetained {
             staleMonitorIds.remove(bar.monitor.id)
@@ -158,13 +171,9 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
-        if let menuBarHold, let controller {
-            menuBarHold.update(hiding: bars.contains { bar in
-                let resolved = settings.workspaceBar.resolved(for: bar.monitor)
-                return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
-                    && Self.hidesMenuBar(resolved)
-            })
-        }
+        syncMenuTitleWatcher(for: bars)
+        menuBarHold?.update(hiding: menuBarHiddenByShellBars)
+        bannerWatcher?.setActive(!barsByMonitor.isEmpty)
     }
 
     func updateAppearance() {
@@ -193,6 +202,7 @@ final class WorkspaceBarManager {
             monitor: monitor,
             appearance: appearance
         )
+        if let bannerWatcher { primary.applyNotificationBanners(bannerWatcher.banners) }
 
         let instance = WorkspaceBarInstance(
             monitor: monitor,
@@ -293,6 +303,8 @@ final class WorkspaceBarManager {
         }
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
+        bannerWatcher?.setActive(false)
+        menuTitles?.setActive(false)
         menuBarHold?.update(hiding: false)
     }
 
@@ -302,7 +314,7 @@ final class WorkspaceBarManager {
         snapshot: WorkspaceBarSnapshot,
         instance: WorkspaceBarInstance
     ) {
-        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+        let geometry = barGeometry(for: monitor, resolved: resolved)
         if let split = instance.splitLayout(
             geometry: geometry,
             snapshot: snapshot,
@@ -422,6 +434,7 @@ extension WorkspaceBarManager {
             monitor: instance.monitor,
             appearance: instance.primary.panel.appearance
         )
+        if let bannerWatcher { island.applyNotificationBanners(bannerWatcher.banners) }
         surfaceCoordinator.register(
             window: island.panel,
             id: instance.secondarySurfaceId(),

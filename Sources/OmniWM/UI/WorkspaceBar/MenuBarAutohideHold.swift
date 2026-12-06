@@ -83,6 +83,11 @@ final class MenuBarAutohideHold {
         request == true
     }
 
+    func restoreStaleHold(unlessHiding hiding: Bool) {
+        guard !hiding, request == nil, runtimeState.menuBarHideHold != nil else { return }
+        apply(hiding: false)
+    }
+
     func update(hiding: Bool) {
         if !menuAccess.isEmpty {
             deferredRequest = hiding
@@ -196,11 +201,30 @@ final class MenuBarAutohideHold {
 
 extension WorkspaceBarManager {
     static func hidesMenuBar(_ resolved: ResolvedBarSettings) -> Bool {
-        resolved.fullWidth && resolved.position != .belowMenuBar
+        resolved.fullWidth && resolved.position == .overlappingMenuBar
     }
 
-    static func coversAppMenus(_ resolved: ResolvedBarSettings) -> Bool {
-        hidesMenuBar(resolved) || resolved.notchMode == .fillLeftOfNotch
+    static func coversAppMenus(_ resolved: ResolvedBarSettings, menuBarHidden: Bool) -> Bool {
+        menuBarHidden || resolved.notchMode == .fillLeftOfNotch
+    }
+
+    func restoreStaleMenuBarHold(settings: SettingsStore, monitors: [Monitor] = Monitor.current()) {
+        guard let controller, let menuBarHold else { return }
+        let hides = monitors.contains { monitor in
+            let resolved = settings.workspaceBar.resolved(for: monitor)
+            return controller.isWorkspaceBarEnabled(on: monitor, resolved: resolved) && Self.hidesMenuBar(resolved)
+        }
+        menuBarHold.restoreStaleHold(unlessHiding: hides)
+    }
+
+    func anyBarRequestsMenuBarAutohide(
+        _ bars: [DesiredBarSurface], controller: WMController, settings: SettingsStore
+    ) -> Bool {
+        bars.contains { bar in
+            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
+            return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
+                && Self.hidesMenuBar(resolved)
+        }
     }
 
     static func coversStatusItems(_ resolved: ResolvedBarSettings, on monitor: Monitor) -> Bool {

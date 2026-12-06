@@ -45,8 +45,29 @@ enum ManualWindowOverride: String, Codable, Equatable {
 struct ManagedWindowRuleEffects: Equatable, Sendable {
     var minWidth: Double?
     var minHeight: Double?
+    var maxWidth: Double?
+    var maxHeight: Double?
+    var hidesBorder = false
 
     static let none = ManagedWindowRuleEffects()
+
+    // Rule minimums raise the observed minimum. Rule maximums lower the observed maximum, where zero means no limit.
+    func apply(to constraints: inout WindowSizeConstraints) {
+        if let minWidth {
+            constraints.minSize.width = max(constraints.minSize.width, minWidth)
+        }
+        if let minHeight {
+            constraints.minSize.height = max(constraints.minSize.height, minHeight)
+        }
+        if let maxWidth {
+            constraints.maxSize.width = constraints.hasMaxWidth ? min(constraints.maxSize.width, maxWidth) : maxWidth
+        }
+        if let maxHeight {
+            constraints.maxSize.height = constraints.hasMaxHeight
+                ? min(constraints.maxSize.height, maxHeight)
+                : maxHeight
+        }
+    }
 }
 
 struct WindowRuleProvenance: Equatable, Sendable {
@@ -54,6 +75,11 @@ struct WindowRuleProvenance: Equatable, Sendable {
     var workspace: UUID?
     var minWidth: UUID?
     var minHeight: UUID?
+    var maxWidth: UUID?
+    var maxHeight: UUID?
+    var monitor: UUID?
+    var initialState: UUID?
+    var border: UUID?
     var initialContainerPrimarySpan: UUID?
     var scratchpad: UUID?
 
@@ -62,6 +88,7 @@ struct WindowRuleProvenance: Equatable, Sendable {
 
 struct ManagedWindowAdmissionHints: Equatable, Sendable {
     var initialNiriContainerPrimarySpan: Double?
+    var initialNiriColumnMaximized = false
     var scratchpad: ScratchpadIndex?
 
     static let none = ManagedWindowAdmissionHints()
@@ -73,6 +100,7 @@ struct WindowDecision: Equatable, Sendable {
     let layoutDecisionKind: WindowDecisionLayoutKind
     let workspaceName: String?
     var assignToWorkspaceForAllWindows = false
+    var assignToMonitor: String?
     let ruleEffects: ManagedWindowRuleEffects
     let admissionHints: ManagedWindowAdmissionHints
     let ruleProvenance: WindowRuleProvenance

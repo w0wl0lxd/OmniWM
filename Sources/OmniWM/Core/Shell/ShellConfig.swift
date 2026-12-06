@@ -388,6 +388,8 @@ extension ShellConfig {
             bar.position = value
         } else if key == "notchMode", case let .string(raw) = node, let value = WorkspaceBarNotchMode(rawValue: raw) {
             bar.notchMode = value
+        } else if key == "fillLeftOfNotchWidth", let value = fillWidth(node) {
+            bar.fillLeftOfNotchWidth = value
         } else if key == "fullWidthNotchMode", case let .string(raw) = node,
                   let value = WorkspaceBarFullWidthNotchMode(rawValue: raw)
         {

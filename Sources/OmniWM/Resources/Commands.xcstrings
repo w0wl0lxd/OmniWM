@@ -1,6 +1,94 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "command.column.moveToMonitor.left" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Focused Column to Monitor on Left"
+          }
+        }
+      }
+    },
+    "command.column.moveToMonitor.right" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Focused Column to Monitor on Right"
+          }
+        }
+      }
+    },
+    "command.column.moveToMonitor.up" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Focused Column to Monitor Above"
+          }
+        }
+      }
+    },
+    "command.column.moveToMonitor.down" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move Focused Column to Monitor Below"
+          }
+        }
+      }
+    },
+    "command.monitor.left" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus Monitor on Left"
+          }
+        }
+      }
+    },
+    "command.monitor.right" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus Monitor on Right"
+          }
+        }
+      }
+    },
+    "command.monitor.up" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus Monitor Above"
+          }
+        }
+      }
+    },
+    "command.monitor.down" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Focus Monitor Below"
+          }
+        }
+      }
+    },
     "command.category.column" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -4058,6 +4146,28 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "열을 가운데로"
+          }
+        }
+      }
+    },
+    "command.focus.alignColumnLeft" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Align Focused Column Left"
+          }
+        }
+      }
+    },
+    "command.focus.alignColumnRight" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Align Focused Column Right"
           }
         }
       }

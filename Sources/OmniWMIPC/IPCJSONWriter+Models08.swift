@@ -215,7 +215,9 @@ extension IPCJSONWriter {
              .columnFirst,
              .columnLast,
              .centerColumn,
-             .centerVisibleColumns:
+             .centerVisibleColumns,
+             .alignColumnLeft,
+             .alignColumnRight:
             break
         }
     }

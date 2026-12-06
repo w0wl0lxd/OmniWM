@@ -23,19 +23,25 @@ extension WMController {
             requiresWorkerRaise: requiresWorkerRaise
         )
 
+        let allowsRaise = shouldRaiseManagedFocus(origin: request.origin, entry: entry)
         let applied = applyManagedFocusRequest(
             request,
             entry: entry,
             validatesPointer: false,
+            allowsRaise: allowsRaise,
             preferredSameAppSourceToken: handoff.preferredSourceToken,
             raisesWindow: raisesWindow
         )
         settleFocusHandoff(handoff, request: request, applied: applied)
-        if applied,
+        if applied, allowsRaise,
            requiresWorkerRaise || (defersRetryRaise
                && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid)
         {
-            dispatchRetryRaise(for: request, refronting: false)
+            dispatchRetryRaise(
+                for: request,
+                refronting: false,
+                acrossFullscreen: requiresWorkerRaise && defersRetryRaise
+            )
         }
         guard entry.axRef != nil else { return request }
         windowFocusOperations.afterSubmittedFocus { [weak self] in
@@ -185,7 +191,7 @@ extension WMController {
 
     private func settleFocusHandoff(_ handoff: FocusHandoffSelection, request: ManagedFocusRequest, applied: Bool) {
         if let promotedHandoffSourceToken = handoff.promotedSourceToken,
-           request.origin != .focusFollowsMouse,
+           !request.origin.allowsSameAppHandoff,
            !applied
         {
             cancelManagedFocusRequestAndRestoreSource(

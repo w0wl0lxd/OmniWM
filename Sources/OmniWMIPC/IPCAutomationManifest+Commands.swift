@@ -94,6 +94,18 @@ extension IPCAutomationManifest {
             layoutCompatibility: .niri
         ),
         .init(
+            commandWords: ["align-column", "left"],
+            name: .focus(.alignColumnLeft),
+            summary: "Pin the focused Niri column to the left edge of the working area, or the top edge in a vertical strip.",
+            layoutCompatibility: .niri
+        ),
+        .init(
+            commandWords: ["align-column", "right"],
+            name: .focus(.alignColumnRight),
+            summary: "Pin the focused Niri column to the right edge of the working area, or the bottom edge in a vertical strip.",
+            layoutCompatibility: .niri
+        ),
+        .init(
             name: .windowMovement(.spatial),
             summary: "Move with layout-aware consume/expel or Dwindle join/extract behavior.",
             arguments: [.direction]
@@ -226,6 +238,26 @@ extension IPCAutomationManifest {
             summary: "Move interaction focus back to the previous monitor."
         ),
         .init(
+            commandWords: ["focus-monitor", "left"],
+            name: .monitorFocus(.left),
+            summary: "Move interaction focus to the monitor on the left by display geometry."
+        ),
+        .init(
+            commandWords: ["focus-monitor", "right"],
+            name: .monitorFocus(.right),
+            summary: "Move interaction focus to the monitor on the right by display geometry."
+        ),
+        .init(
+            commandWords: ["focus-monitor", "up"],
+            name: .monitorFocus(.up),
+            summary: "Move interaction focus to the monitor above by display geometry."
+        ),
+        .init(
+            commandWords: ["focus-monitor", "down"],
+            name: .monitorFocus(.down),
+            summary: "Move interaction focus to the monitor below by display geometry."
+        ),
+        .init(
             name: .column(.move),
             summary: "Move a Niri column horizontally or a complete Dwindle tile/group without monitor fallback.",
             arguments: [.direction]
@@ -262,6 +294,12 @@ extension IPCAutomationManifest {
             commandWords: ["move-column-to-workspace", "down"],
             name: .column(.moveToWorkspaceDown),
             summary: "Move the focused Niri column to the adjacent workspace below.",
+            layoutCompatibility: .niri
+        ),
+        .init(
+            name: .column(.moveToMonitor),
+            summary: "Move the focused Niri column to the active workspace on an adjacent monitor.",
+            arguments: [.direction],
             layoutCompatibility: .niri
         ),
         .init(

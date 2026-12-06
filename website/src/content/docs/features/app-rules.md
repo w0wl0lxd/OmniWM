@@ -38,6 +38,31 @@ layout = "float"
 
 Use the target's actual bundle ID and AX values. This escape hatch does not admit a parented surface.
 
+### Wine and CrossOver programs
+
+Windows programs running under Wine or CrossOver often report buttonless `AXWindow` / `AXUnknown` windows, which
+OmniWM leaves unmanaged by default. A fullscreen game can also sit above the status-window level. To manage such a
+program's windows, add a precise rule that matches the program's app name:
+
+```toml
+[[appRules]]
+bundleId = ""
+appNameSubstring = "Aurora15Connector.exe"
+axRole = "AXWindow"
+axSubrole = "AXUnknown"
+layout = "float"
+```
+
+Use `layout = "tile"` to tile the window instead. Wine processes usually have no bundle ID, so the rule matches the
+app name instead: the `appName` value in the inspector's debug dump, which **New Rule from Focused Window** fills in
+for you. That name is often the `.exe` file name, but it can differ from it. `appNameSubstring = ".exe"` covers every
+program whose app name contains `.exe`. A program that CrossOver launches through a helper may report a
+`com.codeweavers.CrossOverHelper.*` bundle ID instead. Check the inspector's debug dump for the actual values.
+
+The rule matches every parentless `AXWindow` / `AXUnknown` window of the program, so it can also catch the program's
+own popups. If the main window's title is known and differs from the popups' titles, add `titleSubstring` to narrow
+the match.
+
 ## Rule actions
 
 - **Layout (Automatic / Tile / Float)** — leave classification automatic, or request tiling or floating.
@@ -51,6 +76,10 @@ Use the target's actual bundle ID and AX values. This escape hatch does not admi
 - **Assign to Scratchpad** — **Unreleased — available when building from `main`.** Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
+- **Maximum Size** — **Unreleased.** Prevent the layout engine from sizing windows above a threshold. If the app reports a lower maximum, that value stays.
+- **Open on Monitor** — **Unreleased.** Open each new matching window on the active workspace of a monitor, named `main`, `secondary`, `tertiary` or by display name. This matches the niri `open-on-output` rule. An Assign to Workspace rule on the same window wins, and a scratchpad destination ignores it. An unknown monitor leaves default placement.
+- **Open With Column Maximized (Niri)** — **Unreleased.** Start the window in a full-width column, like niri `open-maximized`. A later full-width toggle restores the default width.
+- **Hide Focus Border** — **Unreleased.** Do not draw the focus border around matching windows. The rule has no effect on other windows.
 
 :::note
 Initial container primary span is a one-time seed. It controls width in horizontal orientation and height in vertical orientation. Niri's Single Window Fit still takes visual precedence for a lone window, and physical minimum-size constraints can clamp the resolved pixel size without changing the stored initial proportion.
@@ -74,6 +103,10 @@ A scratchpad destination works differently from a workspace destination:
 - A joining window that you set to tile by hand is floated again.
 
 When a workspace destination now wins for a scratchpad member, the window leaves its slot, comes back on screen if it was parked, and moves to that workspace with its layout from the rules. When no rule sets a destination, scratchpad membership doesn't change.
+
+## Compared with niri
+
+A niri `window-rule` with `open-on-workspace` or `open-on-output` applies to every window that opens. Assign to Workspace differs on one point. By default it places the first window of an app and leaves later windows where the app opens them. Turn on **Apply to Every New Matching Window** (`assignToWorkspaceForAllWindows = true`) for the niri behavior. Open on Monitor applies to every new matching window and needs no switch. If a rule sets both a workspace and a monitor, the workspace wins, because it already names a monitor.
 
 ## TOML
 

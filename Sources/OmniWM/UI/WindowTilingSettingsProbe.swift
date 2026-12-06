@@ -29,7 +29,7 @@ final class WindowTilingSettingsProbe {
         }
     }
 
-    static let desktopAndDockSettingsURLString = "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
+    nonisolated static let desktopAndDockSettingsURLString = "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
 
     private static let windowManagerDomain = "com.apple.WindowManager"
 
