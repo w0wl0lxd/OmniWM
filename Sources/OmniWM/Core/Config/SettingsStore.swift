@@ -22,7 +22,7 @@ final class SettingsStore {
     let workspaces = WorkspaceSettings()
 
     private let persistence: SettingsFilePersistence
-    private let runtimeState: RuntimeStateStore
+    let runtimeState: RuntimeStateStore
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     private var isApplyingRuntimeState = false

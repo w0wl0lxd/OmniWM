@@ -6,6 +6,7 @@ import SwiftUI
 
 struct DiagnosticsHealthSection: View {
     let issues: [DiagnosticsIssue]
+    var runtimeStateWrites: PersistenceWriteCounter?
 
     @ViewBuilder
     var body: some View {
@@ -18,7 +19,20 @@ struct DiagnosticsHealthSection: View {
                     issueRow(issue)
                 }
             }
+            if let runtimeStateWrites {
+                // Verbatim: a developer metric that needs no translation.
+                LabeledContent {
+                    Text(verbatim: Self.writeSummary(for: runtimeStateWrites))
+                        .monospacedDigit()
+                } label: {
+                    Text(verbatim: "Runtime state writes")
+                }
+            }
         }
+    }
+
+    static func writeSummary(for counter: PersistenceWriteCounter, now: ContinuousClock.Instant = .now) -> String {
+        "\(counter.writesInLastMinute(at: now)) in the last minute, \(counter.totalWrites) since launch"
     }
 
     @ViewBuilder

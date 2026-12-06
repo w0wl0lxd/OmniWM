@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
 import Darwin
 import Foundation
@@ -82,24 +83,32 @@ final class RuntimeStateStore {
         let state: RuntimeState
     }
 
+    let writeCounter = PersistenceWriteCounter()
     private let deferSaves: Bool
+    private let debounce: SaveDebounce
     private let saveQueue = DispatchQueue(label: "OmniWM.RuntimeStateStore", qos: .utility)
     private let writeState: @Sendable (RuntimeState, URL) throws -> Void
     private var state: RuntimeState
     private var pendingSave: PendingSave?
     private var saveRevision: UInt64 = 0
+    private var lastWrittenState: RuntimeState?
+    private var lastWrittenRevision: UInt64 = 0
     private var saveTask: Task<Void, Never>?
 
     init(
         directory: URL = RuntimeStateStore.defaultDirectoryURL,
         deferSaves: Bool = true,
+        debounce: SaveDebounce = .runtimeState,
         writeState: @escaping @Sendable (RuntimeState, URL) throws -> Void = RuntimeStateStore.writeState
     ) {
         directoryURL = directory
         fileURL = directory.appendingPathComponent(Self.fileName, isDirectory: false)
         self.deferSaves = deferSaves
+        self.debounce = debounce
         self.writeState = writeState
-        state = Self.readState(from: directory.appendingPathComponent(Self.fileName, isDirectory: false))
+        let loaded = Self.readState(from: directory.appendingPathComponent(Self.fileName, isDirectory: false))
+        state = loaded ?? RuntimeState()
+        lastWrittenState = loaded
     }
 
     func scheduleSave() {
@@ -113,7 +122,18 @@ final class RuntimeStateStore {
         saveTask = Task { [weak self] in
             guard let self else { return }
             defer { saveTask = nil }
-            while let pendingSave {
+            // Wait first so that setter calls inside the delay share one write.
+            while pendingSave != nil {
+                do {
+                    try await debounce.sleep(debounce.delay)
+                } catch {
+                    return
+                }
+                guard let pendingSave else { return }
+                if pendingSave.state == lastWrittenState {
+                    discardUnchanged(pendingSave)
+                    continue
+                }
                 let write = writeState
                 let url = fileURL
                 let result: Result<Void, Error> = await withCheckedContinuation { continuation in
@@ -130,6 +150,10 @@ final class RuntimeStateStore {
 
     func flushNow() {
         guard let pendingSave else { return }
+        if pendingSave.state == lastWrittenState {
+            discardUnchanged(pendingSave)
+            return
+        }
         let write = writeState
         let url = fileURL
         let result = saveQueue.sync { Result { try write(pendingSave.state, url) } }
@@ -143,6 +167,12 @@ final class RuntimeStateStore {
     private func completeSave(_ save: PendingSave, result: Result<Void, Error>) -> Bool {
         switch result {
         case .success:
+            writeCounter.record()
+            // An older acknowledgment must not replace the record of a newer flush.
+            if save.revision >= lastWrittenRevision {
+                lastWrittenRevision = save.revision
+                lastWrittenState = save.state
+            }
             if pendingSave?.revision == save.revision {
                 pendingSave = nil
             }
@@ -150,6 +180,12 @@ final class RuntimeStateStore {
         case let .failure(error):
             Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
             return false
+        }
+    }
+
+    private func discardUnchanged(_ save: PendingSave) {
+        if pendingSave?.revision == save.revision {
+            pendingSave = nil
         }
     }
 
@@ -326,6 +362,22 @@ final class RuntimeStateStore {
         }
     }
 
+    private static func readState(from url: URL) -> RuntimeState? {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+
+        do {
+            let data = try Data(contentsOf: url)
+            return try JSONDecoder().decode(RuntimeState.self, from: data)
+        } catch {
+            Log.config.error("Failed to load \(url.path): \(error.localizedDescription)")
+            return nil
+        }
+    }
+}
+
+extension RuntimeStateStore {
     nonisolated static func writeState(_ state: RuntimeState, to fileURL: URL) throws {
         let directoryURL = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
@@ -373,22 +425,16 @@ final class RuntimeStateStore {
         }
     }
 
-    private static func readState(from url: URL) -> RuntimeState {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return RuntimeState()
-        }
-
-        do {
-            let data = try Data(contentsOf: url)
-            return try JSONDecoder().decode(RuntimeState.self, from: data)
-        } catch {
-            Log.config.error("Failed to load \(url.path): \(error.localizedDescription)")
-            return RuntimeState()
+    // The 2 s save delay must not hold state back across a sleep, so write it when the Mac goes to sleep.
+    @discardableResult
+    func flushOnSystemSleep(center: NotificationCenter = NSWorkspace.shared
+        .notificationCenter) -> any NSObjectProtocol
+    {
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flushNow() }
         }
     }
-}
 
-extension RuntimeStateStore {
     var screenRecordingPromptDeclined: Bool {
         get { state.screenRecordingPromptDeclined ?? false }
         set {
