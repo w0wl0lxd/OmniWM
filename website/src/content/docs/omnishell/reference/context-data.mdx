@@ -84,6 +84,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `cpu`, `memory`, `gpu`, `disk`, `network`, `system` | System statistics and host details, including uptime |
 | `networkHistory` | The last 30 seconds of download and upload speed, and the totals since the Mac started |
 | `thermal` | CPU and GPU temperatures in °C |
+| `thaw` | State of the [Thaw](https://github.com/stonerl/Thaw) menu bar manager: `running`, `hiddenExpanded` (the hidden section is shown) and `thawBarOpen`. Absent Thaw reports `running = false`. Thaw posts no state event, so OmniWM reads its window list once a second, and only while a widget reads `thaw` and Thaw runs. Window titles need Screen Recording access; without it OmniWM infers `hiddenExpanded` from the width of Thaw's windows and cannot see `thawBarOpen` |
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
