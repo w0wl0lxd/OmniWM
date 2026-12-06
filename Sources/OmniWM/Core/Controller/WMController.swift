@@ -290,7 +290,8 @@ final class WMController {
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
         motionPolicy = MotionPolicy(
             animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
+            animationSpeed: settings.animationSpeed,
+            animationFeel: settings.animationFeel
         )
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)

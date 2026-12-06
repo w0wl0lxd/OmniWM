@@ -183,6 +183,10 @@ final class SettingsStore {
         }
     }
 
+    var animationFeel = SettingsStore.defaultExport.animationFeel {
+        didSet { scheduleSave() }
+    }
+
     var slideWorkspaceSwitchesUntracked: Bool {
         _slideWorkspaceSwitches
     }
@@ -487,6 +491,7 @@ extension SettingsStore {
         animationsEnabled = export.animationsEnabled
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
+        animationFeel = export.animationFeel
         pausePalettePasteDuringSecureInput = export.pausePalettePasteDuringSecureInput
         language = export.language
         clipboard.apply(export.clipboard)

@@ -1,6 +1,12 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Animation Feel" : {
+
+    },
+    "Retunes the springs of window, workspace and scroll animations. Balanced is the default. Tiling Animation Speed applies on top." : {
+
+    },
     "Maximum Size (Layout Constraint)" : {
 
     },
