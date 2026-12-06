@@ -9,6 +9,14 @@ extension MouseEventHandler {
         liveDragSession?.edgeScroll?.isScrolling == true
     }
 
+    // Seconds the pointer waits in the edge zone before a window drag scrolls the view.
+    var liveEdgeScrollDelay: TimeInterval {
+        guard let milliseconds = controller?.settings.gestures.dragEdgeScrollDelayMs else {
+            return MoveConfiguration.liveEdgeScrollDelay
+        }
+        return TimeInterval(milliseconds) / 1_000
+    }
+
     func trackLiveEdgeZone(
         at location: CGPoint,
         monitorFrame: CGRect,
@@ -28,7 +36,7 @@ extension MouseEventHandler {
         endLiveEdgeScroll()
         controller?.niriEngine?.liveColumnMoveEdgeScrolls(toward: nil)
         guard let engine = controller?.niriEngine, let workspaceId = engine.liveColumnMove?.workspaceId else { return }
-        let timer = scheduleLiveDragTimer(after: MoveConfiguration.liveEdgeScrollDelay) { [weak self] in
+        let timer = scheduleLiveDragTimer(after: liveEdgeScrollDelay) { [weak self] in
             self?.startLiveEdgeScrollIfDue()
         }
         liveDragSession?.edgeScroll = .init(
@@ -62,7 +70,7 @@ extension MouseEventHandler {
               let engine = controller.niriEngine,
               let move = engine.liveColumnMove,
               move.phase == .dragging || move.home != .stackSlot,
-              liveDragClock() - edgeScroll.enteredAt >= MoveConfiguration.liveEdgeScrollDelay - 0.005,
+              liveDragClock() - edgeScroll.enteredAt >= liveEdgeScrollDelay - 0.005,
               let context = liveColumnContext(for: move.workspaceId)
         else { return }
 
@@ -330,6 +338,12 @@ extension MouseEventHandler {
         liveDragSession?.edgeScroll = nil
     }
 
+    // The configured zone width, or the automatic width for the display span.
+    func liveEdgeZoneWidth(forSpan span: CGFloat) -> CGFloat {
+        controller?.settings.gestures.dragEdgeZoneWidth.map { CGFloat($0) }
+            ?? MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: span)
+    }
+
     private func liveEdgeZone(
         containing location: CGPoint,
         monitorFrame: CGRect,
@@ -340,7 +354,7 @@ extension MouseEventHandler {
         let start = orientation == .horizontal ? monitorFrame.minX : monitorFrame.minY
         let end = orientation == .horizontal ? monitorFrame.maxX : monitorFrame.maxY
         let primary = orientation == .horizontal ? location.x : location.y
-        let width = MoveConfiguration.liveEdgeZoneWidth(forDisplayWidth: span)
+        let width = liveEdgeZoneWidth(forSpan: span)
         if primary < start + width { return .leading }
         if primary >= end - width { return .trailing }
         return nil

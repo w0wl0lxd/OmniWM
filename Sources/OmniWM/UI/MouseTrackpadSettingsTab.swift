@@ -99,6 +99,35 @@ struct MouseTrackpadSettingsTab: View {
             SettingsCaption(
                 localized: "Choose what dragging a Dwindle group by its title bar moves onto another display. A whole group moved into Niri becomes one tabbed column. Dragging an individual group tab moves only that tab."
             )
+
+            Stepper(
+                value: Bindable(settings.gestures).dragEdgeScrollDelayMs,
+                in: GestureSettings.dragEdgeScrollDelayRange,
+                step: 50
+            ) {
+                Text("Drag edge scroll delay: \(settings.gestures.dragEdgeScrollDelayMs) ms")
+            }
+            .id("Drag edge scroll delay")
+            Toggle("Fixed drag edge zone width", isOn: Binding(
+                get: { settings.gestures.dragEdgeZoneWidth != nil },
+                set: { settings.gestures.dragEdgeZoneWidth = $0 ? 48 : nil }
+            ))
+            .id("Fixed drag edge zone width")
+            if let width = settings.gestures.dragEdgeZoneWidth {
+                Stepper(
+                    value: Binding(
+                        get: { width },
+                        set: { settings.gestures.dragEdgeZoneWidth = $0 }
+                    ),
+                    in: GestureSettings.dragEdgeZoneWidthRange,
+                    step: 4
+                ) {
+                    Text("Edge zone width: \(Int(width)) pt")
+                }
+            }
+            SettingsCaption(
+                localized: "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum."
+            )
         }
         .id("Mouse Move & Resize")
     }

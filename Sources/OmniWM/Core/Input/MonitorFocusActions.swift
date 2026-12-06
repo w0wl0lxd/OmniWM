@@ -18,6 +18,18 @@ extension IPCMonitorFocusCommand {
         case .last: LocalizedStringResource(
                 "command.monitor.last", defaultValue: "Focus Last Active Monitor", table: "Commands", bundle: .omniWM
             )
+        case .left: LocalizedStringResource(
+                "command.monitor.left", defaultValue: "Focus Monitor on Left", table: "Commands", bundle: .omniWM
+            )
+        case .right: LocalizedStringResource(
+                "command.monitor.right", defaultValue: "Focus Monitor on Right", table: "Commands", bundle: .omniWM
+            )
+        case .up: LocalizedStringResource(
+                "command.monitor.up", defaultValue: "Focus Monitor Above", table: "Commands", bundle: .omniWM
+            )
+        case .down: LocalizedStringResource(
+                "command.monitor.down", defaultValue: "Focus Monitor Below", table: "Commands", bundle: .omniWM
+            )
         }
     }
 
@@ -34,12 +46,37 @@ extension IPCMonitorFocusCommand {
         case .last:
             id = "focusMonitorLast"
             binding = KeyBinding(keyCode: UInt32(kVK_ANSI_Grave), modifiers: UInt32(controlKey | cmdKey))
+        case .left:
+            id = "focusMonitor.left"
+            binding = .unassigned
+        case .right:
+            id = "focusMonitor.right"
+            binding = .unassigned
+        case .up:
+            id = "focusMonitor.up"
+            binding = .unassigned
+        case .down:
+            id = "focusMonitor.down"
+            binding = .unassigned
         }
         return ActionCatalog.action(
             id: id,
             command: .monitorFocus(self),
             category: .monitor,
-            binding: binding
+            binding: binding,
+            keywords: isDirectional ? ["display", "screen", "geometric"] : []
         )
+    }
+
+    var isDirectional: Bool {
+        switch self {
+        case .left,
+             .right,
+             .up,
+             .down: true
+        case .previous,
+             .next,
+             .last: false
+        }
     }
 }

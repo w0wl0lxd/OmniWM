@@ -10,6 +10,7 @@ struct TapFilterSnapshot: Sendable {
     var claimedOtherButtonMask: UInt32 = 0
     var capturesNativeResizeBaseline = false
     var scrollModifier: CGEventFlags = []
+    var wheelActionModifiers: [CGEventFlags] = []
     var minGestureFingers: Int = 3
     var gestureActiveOrLatched: Bool = false
     var isInputSuppressed: Bool = false
@@ -242,8 +243,11 @@ final class InputTapThread: @unchecked Sendable {
         let flags = event.flags
 
         if !isTrackpad {
-            let isModified = !snap.scrollModifier.isEmpty
-                && MouseEventHandler.mouseWheelModifiersMatch(flags, required: snap.scrollModifier)
+            let isModified = (!snap.scrollModifier.isEmpty
+                && MouseEventHandler.mouseWheelModifiersMatch(flags, required: snap.scrollModifier))
+                || snap.wheelActionModifiers.contains {
+                    MouseEventHandler.mouseWheelModifiersMatch(flags, required: $0)
+                }
             guard isModified else {
                 let payload = MouseEventHandler.scrollPayload(event, at: location, modifiersRawValue: flags.rawValue)
                 EventIntake.post(.mouseScroll(payload.payload))

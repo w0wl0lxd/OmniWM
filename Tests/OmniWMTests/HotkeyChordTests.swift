@@ -236,9 +236,30 @@ final class HotkeyChordTests: XCTestCase {
 
         let plan = HotkeyCenter.registrationPlan(for: bindings)
 
-        XCTAssertEqual(plan.failures[.focus(.left)], .duplicateBinding)
+        XCTAssertNil(plan.failures[.focus(.left)])
         XCTAssertEqual(plan.failures[.focus(.right)], .duplicateBinding)
-        XCTAssertTrue(plan.registrations.isEmpty)
+        XCTAssertEqual(plan.registrations.map(\.command), [.focus(.left)])
+        XCTAssertEqual(plan.clashWinners, [.focus(.left)])
+    }
+
+    func testRegistrationPlanKeepsTheFirstBindingOfAThreeWayClash() {
+        let binding = KeyBinding(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey))
+        let other = KeyBinding(keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(optionKey))
+        let bindings = [
+            HotkeyBinding(id: "focus.up", command: .focus(.up), binding: other),
+            HotkeyBinding(id: "focus.left", command: .focus(.left), binding: binding),
+            HotkeyBinding(id: "focus.right", command: .focus(.right), binding: binding),
+            HotkeyBinding(id: "focus.down", command: .focus(.down), binding: binding)
+        ]
+
+        let plan = HotkeyCenter.registrationPlan(for: bindings)
+
+        XCTAssertEqual(plan.registrations.map(\.command), [.focus(.up), .focus(.left)])
+        XCTAssertEqual(plan.failures, [.focus(.right): .duplicateBinding, .focus(.down): .duplicateBinding])
+        XCTAssertEqual(plan.clashWinners, [.focus(.left)])
+        XCTAssertEqual(HotkeyCenter.bindingFacts(for: bindings).map(\.route), [
+            "carbon", "carbon", "unregistered(duplicateBinding)", "unregistered(duplicateBinding)"
+        ])
     }
 
     func testRegistrationPlanRegistersHyperBindingLiterally() {
@@ -705,7 +726,7 @@ final class HotkeyChordTests: XCTestCase {
 
         let plan = HotkeyCenter.registrationPlan(for: bindings)
 
-        XCTAssertEqual(plan.failures[.focus(.left)], .duplicateBinding)
+        XCTAssertNil(plan.failures[.focus(.left)])
         XCTAssertEqual(plan.failures[.focus(.right)], .duplicateBinding)
     }
 

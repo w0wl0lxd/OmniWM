@@ -89,6 +89,11 @@ extension CommandPaletteController {
     }
 
     private func handleLauncherNavigationKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
+        if let delta = Self.controlNavigationDelta(for: event, modifiers: modifiers) {
+            launcherResultsFocused = true
+            moveLauncherSelection(horizontal: 0, vertical: delta)
+            return true
+        }
         guard modifiers.isEmpty else { return false }
 
         switch event.keyCode {

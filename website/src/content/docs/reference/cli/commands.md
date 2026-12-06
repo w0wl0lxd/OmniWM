@@ -133,6 +133,10 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command focus-monitor prev` | — | shared | Move focus to the previous monitor |
 | `command focus-monitor next` | — | shared | Move focus to the next monitor |
 | `command focus-monitor last` | — | shared | Move focus back to the previous monitor |
+| `command focus-monitor left` | — | shared | Move focus to the monitor on the left by display position |
+| `command focus-monitor right` | — | shared | Move focus to the monitor on the right by display position |
+| `command focus-monitor up` | — | shared | Move focus to the monitor above by display position |
+| `command focus-monitor down` | — | shared | Move focus to the monitor below by display position |
 | `command move-to-monitor` | `<left\|right\|up\|down>` | shared | Move the focused window to the active workspace on an adjacent monitor |
 | `command move-to-monitor next` | — | shared | **Unreleased:** available when building from `main`. Move the focused window to the active workspace on the next monitor in order |
 | `command move-to-monitor prev` | — | shared | **Unreleased:** available when building from `main`. Move the focused window to the active workspace on the previous monitor in order |
@@ -155,6 +159,7 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-column-to-workspace` | `<number>` | niri | Move the focused Niri column to a Niri workspace by workspace ID |
 | `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
 | `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
+| `command move-column-to-monitor` | `<left\|right\|up\|down>` | niri | Move the whole focused column to the active workspace on an adjacent monitor; the target workspace must use the Niri layout |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
 | `command toggle-container-full-primary-span` | — | niri | Toggle full-primary-span mode for the focused container |
 | `command expand-container-to-available-primary-span` | — | niri | Expand the focused container into available primary-axis space |

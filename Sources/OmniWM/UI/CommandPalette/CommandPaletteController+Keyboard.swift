@@ -7,7 +7,10 @@ import Carbon
 @MainActor
 extension CommandPaletteController {
     func handleKeyDown(_ event: NSEvent) -> Bool {
-        if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode),
+        guard sessionModesEnabled else { return true }
+        let isControlNavigationKey = event.modifierFlags.contains(.control)
+            && [UInt16(kVK_ANSI_N), UInt16(kVK_ANSI_P)].contains(event.keyCode)
+        if [UInt16(36), 48, 49, 51, 53, 76, 123, 124, 125, 126].contains(event.keyCode) || isControlNavigationKey,
            let inputClient = presentation.panel?.firstResponder as? NSTextInputClient,
            inputClient.hasMarkedText()
         {
@@ -19,7 +22,7 @@ extension CommandPaletteController {
             return handleUnifiedKeyDown(event, relevantModifiers: relevantModifiers)
         }
 
-        if handleMarkKeyDown(event, relevantModifiers: relevantModifiers) { return true }
+        if handleMarkOrControlKey(event, relevantModifiers: relevantModifiers) { return true }
 
         if handleLauncherKeyDown(event, relevantModifiers: relevantModifiers) {
             return true
@@ -28,6 +31,7 @@ extension CommandPaletteController {
         if let targetMode = CommandPalettePresentation.modeNavigationTarget(
             currentMode: selectedMode,
             isMenuModeAvailable: isMenuModeAvailable,
+            enabledModes: enabledModes,
             keyCode: event.keyCode,
             relevantModifiers: relevantModifiers,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers
@@ -80,10 +84,16 @@ extension CommandPaletteController {
         if CommandPalettePresentation.modeNavigationTarget(
             currentMode: selectedMode,
             isMenuModeAvailable: isMenuModeAvailable,
+            enabledModes: enabledModes,
             keyCode: event.keyCode,
             relevantModifiers: relevantModifiers,
             charactersIgnoringModifiers: event.charactersIgnoringModifiers
         ) != nil {
+            return true
+        }
+
+        if let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
+            moveSelection(by: delta)
             return true
         }
 
@@ -109,6 +119,15 @@ extension CommandPaletteController {
         }
     }
 
+    private func handleMarkOrControlKey(_ event: NSEvent, relevantModifiers: NSEvent.ModifierFlags) -> Bool {
+        // Launcher modes move through their own grid in handleLauncherNavigationKey.
+        if !isLauncherMode, let delta = Self.controlNavigationDelta(for: event, modifiers: relevantModifiers) {
+            moveSelection(by: delta)
+            return true
+        }
+        return handleMarkKeyDown(event, relevantModifiers: relevantModifiers)
+    }
+
     private func handleMarkKeyDown(_ event: NSEvent, relevantModifiers: NSEvent.ModifierFlags) -> Bool {
         guard isUnifiedSearch || selectedMode == .windows,
               let markAction = CommandPalettePresentation.markAction(
@@ -128,6 +147,22 @@ extension CommandPaletteController {
             removeMarkFromSelectedWindow()
         }
         return true
+    }
+
+    // Control-N and Control-P step through results like the down and up arrows.
+    static func controlNavigationDelta(for event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Int? {
+        guard modifiers == .control else { return nil }
+        func typed(_ letter: String, _ ansiKeyCode: Int) -> Bool {
+            KeyEquivalent.matches(
+                letter,
+                ansiKeyCode: ansiKeyCode,
+                keyCode: event.keyCode,
+                charactersIgnoringModifiers: event.charactersIgnoringModifiers
+            )
+        }
+        if typed("n", kVK_ANSI_N) { return 1 }
+        if typed("p", kVK_ANSI_P) { return -1 }
+        return nil
     }
 
     private static func selectionTrigger(

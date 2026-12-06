@@ -337,6 +337,11 @@ The seven optional `overviewGesture…` and `window…` keys below configure Ove
 | `scrollEnabled` | boolean | `true` | Trackpad column scrolling (`fingerCount`) and modifier + mouse scroll wheel scrolling along the Niri primary axis; `false` turns off both. |
 | `scrollSensitivity` | float | `5.0` | Trackpad scroll gesture sensitivity. |
 | `mouseWheelSensitivity` (optional) | float | `1.0` | Smooth mouse-wheel navigation multiplier, clamped to `0.1`–`10.0`. Higher values require less wheel movement to switch columns. Standard discrete wheel steps still move one column per notch. Applies only while the mouse scroll modifier is held. Normal app scrolling is unchanged. |
+| `wheelWorkspaceModifier` *(optional)* | string | `"off"` | Modifier that turns the mouse wheel into next/previous workspace, like niri `Mod+WheelScrollDown`. Wheel down goes to the next workspace and wheel up to the previous one. Values: `off`, `option`, `control`, `command`, `shift`, `controlOption`, `optionCommand`, `optionShift`, `controlCommand`, `controlShift`, `commandShift`, `controlOptionCommand`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, `controlOptionCommandShift`. The modifier must match exactly. `scrollModifierKey` keeps priority when scroll is on and both match. |
+| `wheelMoveColumnModifier` *(optional)* | string | `"off"` | Same values as `wheelWorkspaceModifier`. Wheel down moves the focused column to the next workspace and wheel up to the previous one. |
+| `wheelActionCooldownMs` *(optional)* | integer | `150` | Minimum time between two wheel actions, clamped to `0`-`2000`. Extra ticks inside the cooldown are dropped. |
+| `dragEdgeScrollDelayMs` *(optional)* | integer | `300` | How long a window drag waits in the screen edge zone before the Niri view scrolls, clamped to `0`-`2000`. The matching niri setting is `dnd-edge-view-scroll delay-ms`. |
+| `dragEdgeZoneWidth` *(optional)* | float | automatic | Width of the drag edge zone in points, clamped to `8`-`400`. Leave it out to use 3 percent of the display with a 40 point minimum. The matching niri setting is `dnd-edge-view-scroll trigger-width`. |
 | `scrollModifierKey` | string | `"optionShift"` | Modifier for wheel scrolling: `optionShift`, `controlShift`, `commandShift`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, or `controlOptionCommandShift`. The System Hyper Trigger does not add modifiers to wheel events. |
 | `fingerCount` | integer | `3` | Trackpad column-scroll finger count: `3` or `4`. |
 | `invertDirection` | boolean | `true` | Inverts trackpad gesture direction. |
@@ -480,6 +485,7 @@ terminal = "background"
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `unifiedSearch` | boolean | `false` | Open Command Palette shows unified search instead of the last-used mode. Each mode's own Command Palette shortcut still opens just that mode. |
+| `disabledModes` | string array | `[]` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `["windows", "applications", "commands", "files"]` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
 
 What unified search learns from your picks is stored in the state directory, not in the config file.
@@ -619,6 +625,7 @@ id = "toggleScratchpad.1"
 - `toggleShellWidget.<name>` toggles the shell drawer, widget popout or island root named `<name>`. Settings lists one for every drawer, every widget with a popout, and the island's root widget when it has a `trigger` hook; a bound one stays while its drawer or widget is missing.
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
+- `focusMonitor.left`, `.right`, `.up` and `.down` focus the monitor next to the current one by display position, so stacked and L-shaped layouts work. `moveColumnToMonitor.left`, `.right`, `.up` and `.down` send the whole focused Niri column to the active workspace of that monitor. All eight are unassigned by default.
 
 The default bindings are listed in the [keyboard shortcuts guide](/guides/keyboard-shortcuts/); assignable actions appear in **Settings > Keyboard Shortcuts**.
 

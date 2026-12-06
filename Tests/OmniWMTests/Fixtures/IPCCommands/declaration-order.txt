@@ -42,6 +42,10 @@ move-to-monitor-previous
 focus-monitor-previous
 focus-monitor-next
 focus-monitor-last
+focus-monitor-left
+focus-monitor-right
+focus-monitor-up
+focus-monitor-down
 move-column
 move-column-to-first
 move-column-to-last
@@ -49,6 +53,7 @@ move-column-to-index
 move-column-to-workspace
 move-column-to-workspace-up
 move-column-to-workspace-down
+move-column-to-monitor
 toggle-column-tabbed
 cycle-size-forward
 cycle-size-backward

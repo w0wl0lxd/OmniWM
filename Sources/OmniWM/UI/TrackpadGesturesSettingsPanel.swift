@@ -245,6 +245,7 @@ struct TrackpadGesturesSettingsPanel: View {
             SettingsCaption(
                 localized: "Increase to switch columns with less wheel movement. Affects smooth mouse-wheel navigation only. Trackpad gestures and normal app scrolling are unchanged."
             )
+            WheelActionSettingsRows(settings: settings)
         }
     }
 

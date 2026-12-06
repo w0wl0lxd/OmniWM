@@ -11,6 +11,7 @@ enum ColumnAction: Equatable, Hashable {
     case moveToWorkspace(Int)
     case moveToWorkspaceUp
     case moveToWorkspaceDown
+    case moveToMonitor(Direction)
     case toggleTabbed
 }
 
@@ -31,6 +32,7 @@ extension ColumnAction {
                 table: "Commands",
                 bundle: .omniWM
             )
+        case let .moveToMonitor(direction): Self.moveToMonitorTitle(direction)
         case .moveToFirst: LocalizedStringResource(
                 "command.column.moveToFirst", defaultValue: "Move Focused Column to First Position", table: "Commands",
                 bundle: .omniWM
@@ -50,6 +52,27 @@ extension ColumnAction {
         }
     }
 
+    private static func moveToMonitorTitle(_ direction: Direction) -> LocalizedStringResource {
+        switch direction {
+        case .left: LocalizedStringResource(
+                "command.column.moveToMonitor.left", defaultValue: "Move Focused Column to Monitor on Left",
+                table: "Commands", bundle: .omniWM
+            )
+        case .right: LocalizedStringResource(
+                "command.column.moveToMonitor.right", defaultValue: "Move Focused Column to Monitor on Right",
+                table: "Commands", bundle: .omniWM
+            )
+        case .up: LocalizedStringResource(
+                "command.column.moveToMonitor.up", defaultValue: "Move Focused Column to Monitor Above",
+                table: "Commands", bundle: .omniWM
+            )
+        case .down: LocalizedStringResource(
+                "command.column.moveToMonitor.down", defaultValue: "Move Focused Column to Monitor Below",
+                table: "Commands", bundle: .omniWM
+            )
+        }
+    }
+
     func ipcCommandName() -> IPCCommandName? {
         switch self {
         case .moveToFirst:
@@ -64,6 +87,8 @@ extension ColumnAction {
             .column(.moveToWorkspaceUp)
         case .moveToWorkspaceDown:
             .column(.moveToWorkspaceDown)
+        case .moveToMonitor:
+            .column(.moveToMonitor)
         case .toggleTabbed:
             .column(.toggleTabbed)
         }
@@ -77,6 +102,7 @@ extension ColumnAction {
              .moveToWorkspace,
              .moveToWorkspaceUp,
              .moveToWorkspaceDown,
+             .moveToMonitor,
              .toggleTabbed:
             .niri
         }

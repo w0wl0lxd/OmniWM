@@ -62,6 +62,7 @@ final class HotkeyCenter {
     private var capsLockHyperRemapActive = false
 
     var registrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
+    private(set) var registrationClashWinners: Set<HotkeyCommand> = []
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
 
     private static var hyperFlagMask: UInt64 {
@@ -197,6 +198,7 @@ final class HotkeyCenter {
         carbonRegistrations.unregister()
         let plan = Self.registrationPlan(for: configuration.bindings)
         registrationFailures = plan.failures
+        registrationClashWinners = plan.clashWinners
 
         guard !commandHotkeysSuspended else {
             sideSpecificDispatch = []

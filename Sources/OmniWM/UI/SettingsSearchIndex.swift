@@ -215,6 +215,21 @@ enum SettingsSearchIndex {
             tab: "mouse",
             anchor: "Dwindle Group Across Displays"
         ),
+        setting("Drag edge scroll delay", section: .mouseTrackpad, tab: "mouse", anchor: "Drag edge scroll delay"),
+        setting(
+            "Fixed drag edge zone width",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Fixed drag edge zone width"
+        ),
+        setting("Wheel: switch workspace", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel: switch workspace"),
+        setting(
+            "Wheel: move column to workspace",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Wheel: move column to workspace"
+        ),
+        setting("Wheel action cooldown", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel action cooldown"),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(
             "Enable Focus Follows Mouse",

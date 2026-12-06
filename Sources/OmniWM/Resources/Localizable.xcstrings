@@ -1,6 +1,51 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Drag edge scroll delay" : {
+
+    },
+    "Wheel action cooldown" : {
+
+    },
+    "Drag edge scroll delay: %lld ms" : {
+
+    },
+    "Fixed drag edge zone width" : {
+
+    },
+    "Edge zone width: %lld pt" : {
+
+    },
+    "Wheel: switch workspace" : {
+
+    },
+    "Wheel: move column to workspace" : {
+
+    },
+    "Wheel action cooldown: %lld ms" : {
+
+    },
+    "Shared shortcut" : {
+
+    },
+    "Another OmniWM command uses this key combination and stays disabled. This command keeps it." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the next result." : {
+
+    },
+    "While the command palette is open, %@ is reserved for selecting the previous result." : {
+
+    },
+    "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum." : {
+
+    },
+    "Hold the chosen modifier and turn the mouse wheel to switch workspace or move the focused column to the next or previous workspace. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match." : {
+
+    },
+    "Available Modes" : {
+
+    },
     "Wrap Around at the First and Last Workspace" : {
 
     },
