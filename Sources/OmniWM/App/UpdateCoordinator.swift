@@ -189,7 +189,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             alert.messageText = title
             alert.informativeText = message
             alert.addButton(withTitle: String(localized: "OK"))
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            AppActivation.activate()
             _ = alert.runModal()
         },
         openURL: @escaping (URL) -> Void = { url in

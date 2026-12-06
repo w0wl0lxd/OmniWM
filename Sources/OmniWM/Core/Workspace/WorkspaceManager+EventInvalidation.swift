@@ -4,9 +4,10 @@
 import Foundation
 
 extension WorkspaceManager {
-    func noteInvalidation(for event: WMEvent, preservesPlacement: Bool = false) {
+    func noteInvalidation(for event: WMEvent, preservesPlacement: Bool = false, titleOnly: Bool = false) {
         switch event.reconcileDomain {
-        case .window: noteWindowInvalidation(for: event, preservesPlacement: preservesPlacement)
+        case .window:
+            noteWindowInvalidation(for: event, preservesPlacement: preservesPlacement, titleOnly: titleOnly)
         case .focus: noteFocusEventInvalidation(for: event)
         case .session: noteSessionEventInvalidation(for: event)
         case .viewport: break
@@ -30,6 +31,14 @@ extension WorkspaceManager {
         return current == metadata
     }
 
+    func metadataChangeIsTitleOnly(_ event: WMEvent) -> Bool {
+        guard case let .managedReplacementMetadataChanged(token, _, _, metadata?, _) = event,
+              var current = managedReplacementMetadata(for: token)
+        else { return false }
+        current.title = metadata.title
+        return current == metadata
+    }
+
     private func noteHiddenStateInvalidation(
         _ hiddenState: HiddenState?,
         of token: WindowToken,
@@ -50,7 +59,7 @@ extension WorkspaceManager {
         )
     }
 
-    private func noteWindowInvalidation(for event: WMEvent, preservesPlacement: Bool) {
+    private func noteWindowInvalidation(for event: WMEvent, preservesPlacement: Bool, titleOnly: Bool) {
         switch event {
         case let .windowAdmitted(_, workspaceId, _, _, _, _, _, _, _, _, _, _),
              let .windowModeChanged(_, workspaceId, _, _, _),
@@ -62,7 +71,8 @@ extension WorkspaceManager {
             noteInvalidation(
                 workspaceId: workspaceId,
                 domains: [.layout, .focus],
-                runtimeDomains: preservesPlacement ? .focus : nil
+                runtimeDomains: preservesPlacement ? .focus : nil,
+                surfaceScope: titleOnly ? .title : .full
             )
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):
