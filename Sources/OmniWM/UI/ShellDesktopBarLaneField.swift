@@ -11,6 +11,7 @@ struct ShellDesktopBarLaneField: View {
     let commit: ([String]) -> Void
     let reset: () -> Void
     @State private var text = ""
+    @FocusState private var focused: Bool
 
     static func parse(_ text: String) -> [String] {
         var seen: Set<String> = []
@@ -23,10 +24,21 @@ struct ShellDesktopBarLaneField: View {
         names.joined(separator: ", ")
     }
 
+    // An edit commits on Return and when the field loses focus. An unchanged list never commits,
+    // so a field that shows the inherited names does not turn them into an override.
+    private func submit() {
+        let parsed = Self.parse(text)
+        if parsed != names { commit(parsed) }
+    }
+
     var body: some View {
         HStack {
             TextField(label, text: $text, prompt: Text("widget, widget"))
-                .onSubmit { commit(Self.parse(text)) }
+                .focused($focused)
+                .onSubmit(submit)
+                .onChange(of: focused) { _, isFocused in
+                    if !isFocused { submit() }
+                }
             if overridden {
                 ResetIconButton(title: String(localized: "Reset \(label) to Style default"), action: reset)
             } else {
@@ -37,6 +49,8 @@ struct ShellDesktopBarLaneField: View {
             }
         }
         .onAppear { text = Self.text(names) }
-        .onChange(of: names) { _, names in text = Self.text(names) }
+        .onChange(of: names) { _, names in
+            if !focused { text = Self.text(names) }
+        }
     }
 }

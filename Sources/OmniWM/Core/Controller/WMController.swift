@@ -62,7 +62,7 @@ final class WMController {
     let traceCaptureCoordinator: RuntimeTraceCaptureCoordinator
     let appInfoCache = AppInfoCache()
     @ObservationIgnored
-    var shellHotkeyCache: (bindings: [HotkeyBinding], hotkeys: [ShellHotkey])?
+    var shellHotkeyCache: ShellHotkeyCache?
     @ObservationIgnored
     lazy var niriEdgePictures = makeEdgePictures()
 

@@ -81,4 +81,20 @@ final class ShellShortcutsWidgetTests: XCTestCase {
         XCTAssertEqual(after.count, all.count - 1)
         XCTAssertEqual(controller.shellHotkeys(), after)
     }
+
+    func testTheWorldDropsTheShortcutOfACommandWhoseFeatureIsTurnedOff() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMShellShortcutsTests")
+        let bindings = HotkeyBindingRegistry.defaults()
+        controller.settings.hotkeyBindings = bindings
+        controller.settings.overview.enabled = true
+        let overview = try XCTUnwrap(bindings.first {
+            $0.command == .presentation(.overview) && !$0.binding.isUnassigned
+        })
+        XCTAssertTrue(controller.shellHotkeys().contains { $0.id == overview.id })
+
+        controller.settings.overview.enabled = false
+        XCTAssertFalse(controller.shellHotkeys().contains { $0.id == overview.id })
+        controller.settings.overview.enabled = true
+        XCTAssertTrue(controller.shellHotkeys().contains { $0.id == overview.id })
+    }
 }

@@ -21,6 +21,9 @@ final class WorkspaceBarVisibilityFader {
         }
     }
 
+    // Panels whose fade to full alpha already runs. A real animator reports the alpha mid-fade,
+    // so the alpha alone cannot tell a running reveal from a stalled one.
+    private var revealing: Set<ObjectIdentifier> = []
     private var hides: [Monitor.ID: (task: Task<Void, Never>, panels: [NSWindow])] = [:]
 
     var hidingIds: Set<Monitor.ID> {
@@ -30,28 +33,20 @@ final class WorkspaceBarVisibilityFader {
     func apply(visible: Bool, on id: Monitor.ID, panels: [NSWindow], animated: Bool, speed: Double = 1) {
         guard animated else {
             cancel(id)
-            for panel in panels {
-                panel.alphaValue = 1
-                if panel.isVisible != visible {
-                    if visible { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
-                }
-            }
+            setAtOnce(visible: visible, panels)
             return
         }
         let seconds = Self.fadeSeconds / AnimationSpeed.normalized(speed)
         if visible {
             cancel(id)
             for panel in panels {
-                if !panel.isVisible {
-                    panel.alphaValue = 0
-                    panel.orderFrontRegardless()
-                }
-                if panel.alphaValue != 1 { fade(panel, 1, seconds) }
+                reveal(panel, seconds: seconds)
             }
             return
         }
         guard hides[id] == nil, panels.contains(where: \.isVisible) else { return }
         for panel in panels where panel.isVisible {
+            revealing.remove(ObjectIdentifier(panel))
             fade(panel, 0, seconds)
         }
         let sleep = sleep
@@ -64,6 +59,26 @@ final class WorkspaceBarVisibilityFader {
             }
         }
         hides[id] = (task, panels)
+    }
+
+    private func setAtOnce(visible: Bool, _ panels: [NSWindow]) {
+        for panel in panels {
+            revealing.remove(ObjectIdentifier(panel))
+            panel.alphaValue = 1
+            if panel.isVisible != visible {
+                if visible { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+            }
+        }
+    }
+
+    private func reveal(_ panel: NSWindow, seconds: TimeInterval) {
+        let key = ObjectIdentifier(panel)
+        if !panel.isVisible {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            revealing.remove(key)
+        }
+        if panel.alphaValue != 1, revealing.insert(key).inserted { fade(panel, 1, seconds) }
     }
 
     func cancel(_ id: Monitor.ID) {

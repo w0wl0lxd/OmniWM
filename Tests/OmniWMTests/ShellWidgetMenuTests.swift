@@ -37,6 +37,22 @@ final class ShellWidgetMenuTests: XCTestCase {
         XCTAssertEqual(layoutMenus, 2)
     }
 
+    func testAWidgetOutsideTheProfileLanesOffersNoLayoutEdit() {
+        let layout = ShellBarLayout(
+            leading: ["omniwm"],
+            trailing: [],
+            widgets: [],
+            profile: ShellDefaults.profile,
+            customized: false
+        )
+        XCTAssertEqual(WorkspaceBarManager.widgetMenuItems(
+            for: "clock", layout: layout, vertical: false, permissions: false
+        ), [
+            .header(ShellBarLayout.title(of: "clock")),
+            .action(String(localized: "Bar Widgets…"), .openBarWidgetSettings)
+        ])
+    }
+
     func testTheLayoutMenuMovesWithinASideAcrossSidesAndOffTheBar() {
         let layout = ShellBarLayout(
             leading: ["omniwm", "workspaces"],

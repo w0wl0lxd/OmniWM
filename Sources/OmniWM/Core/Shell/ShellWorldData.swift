@@ -89,12 +89,15 @@ extension WMController {
         )
     }
 
-    /// The assigned hotkeys of enabled commands, in the order of Settings > Hotkeys.
+    // The assigned hotkeys of enabled commands, in the order of Settings > Hotkeys.
     func shellHotkeys() -> [ShellHotkey] {
         let bindings = settings.hotkeyBindings
-        if let cached = shellHotkeyCache, cached.bindings == bindings { return cached.hotkeys }
-        let hotkeys = bindings.compactMap { binding -> ShellHotkey? in
-            guard !binding.binding.isUnassigned, settings.isCommandFeatureEnabled(binding.command) else { return nil }
+        let enabled = bindings.map { settings.isCommandFeatureEnabled($0.command) }
+        if let cached = shellHotkeyCache, cached.bindings == bindings, cached.enabled == enabled {
+            return cached.hotkeys
+        }
+        let hotkeys = zip(bindings, enabled).compactMap { binding, isEnabled -> ShellHotkey? in
+            guard !binding.binding.isUnassigned, isEnabled else { return nil }
             return ShellHotkey(
                 id: binding.id,
                 name: binding.command.localizedDisplayName,
@@ -102,7 +105,7 @@ extension WMController {
                 keys: HotkeySettingsDisplayModel.displayString(for: binding.binding)
             )
         }
-        shellHotkeyCache = (bindings, hotkeys)
+        shellHotkeyCache = ShellHotkeyCache(bindings: bindings, enabled: enabled, hotkeys: hotkeys)
         return hotkeys
     }
 
@@ -137,4 +140,10 @@ extension WMController {
             hotkeys: shellHotkeys()
         )
     }
+}
+
+struct ShellHotkeyCache {
+    let bindings: [HotkeyBinding]
+    let enabled: [Bool]
+    let hotkeys: [ShellHotkey]
 }
