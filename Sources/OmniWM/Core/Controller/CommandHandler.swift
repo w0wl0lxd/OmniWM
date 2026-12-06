@@ -349,7 +349,8 @@ extension CommandHandler {
                  .toggleTabbed: .ownWorkspace
             case .moveToWorkspace,
                  .moveToWorkspaceUp,
-                 .moveToWorkspaceDown: .everyNiriWorkspace
+                 .moveToWorkspaceDown,
+                 .moveToMonitor: .everyNiriWorkspace
             }
         case let .workspace(action):
             switch action {

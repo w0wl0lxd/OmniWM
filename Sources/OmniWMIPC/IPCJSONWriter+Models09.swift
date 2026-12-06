@@ -40,7 +40,8 @@ extension IPCJSONWriter {
 
     mutating func arguments(_ value: borrowing IPCColumnCommand, _ first: inout Bool) throws {
         switch value {
-        case let .move(direction):
+        case let .move(direction),
+             let .moveToMonitor(direction):
             try argument("direction", direction, &first)
         case let .moveToIndex(columnIndex):
             try argument("columnIndex", columnIndex, &first)
