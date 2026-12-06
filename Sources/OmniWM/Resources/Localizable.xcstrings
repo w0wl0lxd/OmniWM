@@ -121299,6 +121299,12 @@
     "Changes the macOS menu bar background for the whole system. macOS Default restores the earlier value" : {
 
     },
+    "Hidden Bar can’t be enabled while Thaw is running" : {
+
+    },
+    "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again." : {
+
+    },
     "Show OmniWM in Menu Bar" : {
 
     },

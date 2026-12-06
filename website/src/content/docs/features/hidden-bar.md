@@ -15,6 +15,7 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 - Menu checkmarks, shortcuts, disabled commands and submenus are preserved. Click a submenu to enter it and **Back** to return. Click outside or press Escape to dismiss the strip and menu.
 - Revealed icons re-hide automatically after a configurable interval — 5 seconds by default.
 - **Unreleased:** available when building from `main`. [`omniwmctl command hidden-bar reveal <bundle-id> [seconds]`](/reference/cli/commands/#ui-toggles) shows all items of one hidden app for 2 to 30 seconds, so a script can surface an icon that needs attention. It refuses with `menu_bar_covered` while a full-width workspace bar covers the menu bar.
+- OmniWM refuses to turn Hidden Bar on while Thaw (`com.stonerl.Thaw`) is running and shows a notice. Hidden Bar removes items through Control Center, so Thaw would no longer see them. Quit Thaw first.
 - An optional global hotkey is available and starts unassigned.
 - The panel is drawn by the `hidden-bar` [OmniShell](/omnishell/configuration/bars-drawers/#hidden-bar-menus) widget and can be navigated with Tab and the arrow keys.
 
