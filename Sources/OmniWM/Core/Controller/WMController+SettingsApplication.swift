@@ -54,6 +54,7 @@ extension WMController {
         if startServices {
             setEnabled(true)
         }
+        statusBarController?.applyStatusItemVisibility()
         refreshStatusBar()
     }
 
@@ -101,7 +102,7 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
-    private static var effectiveAppearanceUsesDarkAqua: Bool {
+    static var effectiveAppearanceUsesDarkAqua: Bool {
         NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 

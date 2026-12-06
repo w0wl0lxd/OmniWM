@@ -280,6 +280,7 @@ extension CanonicalTOMLConfig {
         var statusBar = statusBar
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
+        statusBar.enabled = statusBar.enabled ?? true
         return statusBar
     }
 

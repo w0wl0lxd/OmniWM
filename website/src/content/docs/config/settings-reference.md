@@ -369,6 +369,7 @@ Extra readouts beside the menu bar icon.
 | `showAppNames` | boolean | `false` | Also shows the focused app's name. |
 | `useWorkspaceId` | boolean | `false` | Shows the workspace number instead of its name. |
 | `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect while both `showWorkspaceName` and `showLayout` are off. |
+| `enabled` | boolean | `true` | Shows OmniWM’s item in the macOS menu bar. When off, OmniWM removes the item and its state icons. The status menu and Hidden Bar stay reachable from the OmniWM button on OmniShell bars, and opening OmniWM again brings up Settings. |
 
 If workspace information is unavailable, the item falls back to the OmniWM icon; state icons retain precedence.
 
