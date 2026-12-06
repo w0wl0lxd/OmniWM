@@ -786,10 +786,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     func testParticipantCheckRejectsAnEntryThatLeftTheStandardLayout() throws {
-        let (controller, swipe, monitor, _) = try chainFallbackFixture(targetLayout: nil) { 1.06 }
+        let (controller, swipe, monitor, ids) = try chainFallbackFixture(targetLayout: nil) { 1.06 }
         let manager = controller.workspaceManager
+        // The fixture's only window is on workspace 3, so give the destination (workspace 2) a participant.
+        let token = WindowToken(pid: 986_003, windowId: 986_004)
+        _ = WindowAdmissionTestSupport.track(token, in: try XCTUnwrap(ids["2"]), controller: controller)
         let flight = try settleForwardSwipe(swipe, on: monitor)
-        let token = try XCTUnwrap(flight.destination.items.first?.token)
+        XCTAssertEqual(flight.destination.items.map(\.token), [token])
         XCTAssertTrue(swipe.participantsAreCurrent(flight))
 
         manager.setLayoutReason(.nativeFullscreen, for: token)
