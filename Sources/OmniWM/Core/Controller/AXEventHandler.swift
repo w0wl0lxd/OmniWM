@@ -492,9 +492,7 @@ extension AXEventHandler {
 
     func continueNativeFocusProbe(pid: pid_t) {
         handleAppActivation(
-            pid: pid,
-            source: .focusedWindowChanged,
-            origin: .probe,
+            pid: pid, source: .focusedWindowChanged, origin: .probe,
             causalObservationGeneration: latestActivationObservationGeneration
         )
     }
