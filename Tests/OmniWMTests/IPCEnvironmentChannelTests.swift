@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Foundation
 @testable import OmniWM
 import OmniWMIPC
@@ -85,6 +86,45 @@ final class IPCEnvironmentChannelTests: XCTestCase {
         let unlocked = await iterator.next()
         XCTAssertEqual(unlocked?.result, IPCResult(environment: IPCEnvironmentResult(screenLocked: false)))
         XCTAssertEqual(unlocked?.channel, .session)
+    }
+
+    private func makeBridge(_ controller: WMController) -> IPCApplicationBridge {
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        addTeardownBlock { await bridge.shutdown() }
+        controller.ipcApplicationBridge = bridge
+        return bridge
+    }
+
+    func testOverviewVisibilityChangeEmitsAnOverviewEvent() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "IPCEnvironmentChannelTests")
+        let bridge = makeBridge(controller)
+        let registration = await bridge.registerStream(for: .overview)
+        var iterator = registration.stream.makeAsyncIterator()
+
+        controller.windowActionHandler.overviewVisibilityDidChange()
+        let event = await iterator.next()
+
+        XCTAssertEqual(event?.channel, .overview)
+        XCTAssertEqual(event?.result, IPCResult(environment: IPCEnvironmentResult(overviewOpen: false)))
+    }
+
+    func testAppearanceChangeEmitsAnAppearanceEvent() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "IPCEnvironmentChannelTests")
+        let bridge = makeBridge(controller)
+        let registration = await bridge.registerStream(for: .appearance)
+        var iterator = registration.stream.makeAsyncIterator()
+
+        controller.effectiveAppearanceDidChange()
+        let event = await iterator.next()
+
+        let expected = IPCEnvironmentResult(dark: ShellAppearance.of(NSApplication.shared.effectiveAppearance).dark)
+        XCTAssertEqual(event?.channel, .appearance)
+        XCTAssertEqual(event?.result, IPCResult(environment: expected))
     }
 }
 

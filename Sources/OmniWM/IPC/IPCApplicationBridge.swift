@@ -226,10 +226,6 @@ actor IPCApplicationBridge {
         await publisher.publish(channel)
     }
 
-    func publishStatistics() async -> IPCEventPublisher.Statistics {
-        await publisher.statistics
-    }
-
     func shutdown() async {
         await publisher.shutdown()
         await eventBroker.finishAll()

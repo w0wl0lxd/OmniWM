@@ -42,4 +42,34 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
             [.windowsChanged]
         )
     }
+
+    func testPublishWorkspaceDataChangesQueuesAWindowsChangedEvent() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "IPCWindowFlagsChannelTests")
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        addTeardownBlock { await bridge.shutdown() }
+        controller.ipcApplicationBridge = bridge
+        let registration = await bridge.registerStream(for: .windowsChanged)
+        var iterator = registration.stream.makeAsyncIterator()
+        var changed = DesiredSurfaceScene()
+        changed.windowFlags = [
+            WindowToken(pid: 802, windowId: 2): DesiredWindowFlags(
+                workspaceId: WorkspaceDescriptor.ID(),
+                mode: .floating,
+                layoutReason: .standard,
+                isFullscreen: false,
+                isHidden: false,
+                scratchpadIndex: nil
+            )
+        ]
+
+        controller.publishWorkspaceDataChanges(from: DesiredSurfaceScene(), to: changed)
+        let event = await iterator.next()
+
+        XCTAssertEqual(event?.channel, .windowsChanged)
+    }
 }
