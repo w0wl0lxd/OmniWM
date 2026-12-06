@@ -41,6 +41,7 @@ final class OverviewView: NSView {
     private var hoveredWindowHandle: WindowHandle?
     private var closeButtonHovered = false
     private var tabPicker: OverviewTabPicker?
+    var accessibilityState = OverviewAccessibilityState()
     var isTabPickerOpen: Bool {
         tabPicker != nil
     }
@@ -77,6 +78,7 @@ final class OverviewView: NSView {
         selection: OverviewSelection? = nil,
         update: OverviewLayoutUpdate = .preserve
     ) {
+        let previousSelection = self.selection
         self.layout = layout
         self.searchQuery = searchQuery
         self.selection = selection ?? selectedWindowHandle.map(OverviewSelection.window)
@@ -113,6 +115,7 @@ final class OverviewView: NSView {
             animationsEnabled: animationsEnabled
         )
         needsDisplay = true
+        announceAccessibilityChanges(previousSelection: previousSelection)
     }
 
     @discardableResult
@@ -139,14 +142,6 @@ final class OverviewView: NSView {
         needsDisplay = true
     }
 
-    func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle, animated: Bool = true) {
-        layerRenderer.updatePreview(frame, for: handle, animated: animated)
-    }
-
-    func clearPreviews() {
-        layerRenderer.clearPreviews()
-    }
-
     override var wantsUpdateLayer: Bool {
         true
     }
@@ -159,11 +154,6 @@ final class OverviewView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         layerRenderer.updateContentsScale(window?.backingScaleFactor ?? 1)
-    }
-
-    func updatePalette(_ palette: OverviewRenderPalette) {
-        self.palette = palette
-        needsDisplay = true
     }
 
     override func updateTrackingAreas() {
@@ -344,6 +334,19 @@ final class OverviewView: NSView {
 }
 
 extension OverviewView {
+    func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle, animated: Bool = true) {
+        layerRenderer.updatePreview(frame, for: handle, animated: animated)
+    }
+
+    func clearPreviews() {
+        layerRenderer.clearPreviews()
+    }
+
+    func updatePalette(_ palette: OverviewRenderPalette) {
+        self.palette = palette
+        needsDisplay = true
+    }
+
     func closeTabPicker() {
         tabPicker?.cancel()
         tabPicker = nil
