@@ -24,13 +24,15 @@ final class SettingsConfigIntegrityTests: XCTestCase {
 
     func testExportWritesOnlyAssignedAndUndoRedoRows() throws {
         let defaults = HotkeyBindingRegistry.defaults()
-        let expected = defaults.filter { !$0.binding.isUnassigned || ["undo", "redo"].contains($0.id) }.map(\.id)
+        // The codec leaves out undo and redo while they keep their default chord.
+        let rebuilt = HotkeyBindingRegistry.idsGivenTheirDefaultWhenMissing
+        let expected = defaults.filter { !$0.binding.isUnassigned && !rebuilt.contains($0.id) }.map(\.id)
         XCTAssertLessThan(expected.count, defaults.count)
 
         let toml = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
 
         XCTAssertEqual(hotkeyRows(in: toml).compactMap(rowID), expected)
-        for row in hotkeyRows(in: toml) where !["undo", "redo"].contains(rowID(row)) {
+        for row in hotkeyRows(in: toml) {
             XCTAssertFalse(row.contains("binding = \"Unassigned\""), row)
         }
     }
@@ -83,9 +85,11 @@ final class SettingsConfigIntegrityTests: XCTestCase {
     func testFullLegacyFileDecodesToTheSameBindingsAndReEncodesSparse() throws {
         let sparse = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         let present = Set(hotkeyRows(in: sparse).compactMap(rowID))
-        let legacyRows = HotkeyBindingRegistry.defaults().filter { !present.contains($0.id) }.map {
-            "\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\($0.id)\"\n"
-        }
+        let rebuilt = HotkeyBindingRegistry.idsGivenTheirDefaultWhenMissing
+        let legacyRows = HotkeyBindingRegistry.defaults()
+            .filter { !present.contains($0.id) && !rebuilt.contains($0.id) }.map {
+                "\n[[hotkeys]]\nbinding = \"Unassigned\"\nid = \"\($0.id)\"\n"
+            }
         XCTAssertFalse(legacyRows.isEmpty)
         let full = Data((sparse + legacyRows.joined()).utf8)
 
