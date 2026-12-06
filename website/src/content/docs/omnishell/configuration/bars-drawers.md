@@ -37,13 +37,34 @@ Select a widget to change supported choices visually. Options follow the actual 
 
 | Widget | Settings |
 |---|---|
-| `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"` |
+| `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"`; the label, colour, size and click options are listed under [Workspaces widget options](#workspaces-widget-options) |
 | `stats` | `variant`: `"meters"`, `"gauge"` or `"graph"` |
 | `world-clock` | `zones`: a list of `{ label = "Tokyo", zone = "Asia/Tokyo" }`; `bar`: how many to show on the bar |
 | `launcher` | `mode`: a command palette mode such as `"windows"`; `symbol`: an SF Symbol |
 | `active-window` | `display`: `"icon_and_text"`, `"icon_only"` or `"text_only"`; `maxWidth` |
 | `battery-details` | `percent`: `"beside"`, `"inside"` or `"off"` |
 | `control-center` | `tab`: `"overview"`, `"audio"`, `"displays"`, `"media"`, `"calendar"`, `"weather"` or `"system"` |
+
+### Workspaces widget options
+
+**Unreleased:** these options are available when building from `main`. Each default keeps the behaviour of earlier builds.
+
+| Option | Values | Effect |
+|---|---|---|
+| `labelMode` | `"name"` (default), `"index"`, `"none"` | Shows the workspace name, its position in the bar, or no label. |
+| `characterCount` | `0` to `8` (default `0`) | Cuts each label to that many characters. `0` keeps the whole label. |
+| `showLabelsOnlyWhenOccupied` | `false` (default) | When `true`, only workspaces with windows keep their label. |
+| `fontWeight` | `"auto"` (default), `"regular"`, `"medium"`, `"semibold"`, `"bold"` | Sets the label weight. `auto` uses semibold for the focused workspace and medium for the rest. |
+| `pillSize` | `0.5` to `2` (default `1`) | Scales the pill height. The bar height is the upper limit. |
+| `iconScale` | `0.5` to `2` (default `1`) | Scales the app icons. |
+| `focusedColor`, `occupiedColor`, `emptyColor` | A palette token such as `"accent"` or a hex colour such as `"#FF9500FF"` | Fills the focused, occupied and empty pills. An empty value keeps the style colour. |
+| `scrollSwitch` | `false` (default) | When `true`, the wheel switches to the previous or next workspace. |
+| `scrollWrap` | `false` (default) | With `scrollSwitch`, wraps from the last workspace to the first and back. |
+| `scrollReverse` | `false` (default) | With `scrollSwitch`, swaps the two directions. |
+| `rightClick` | Any `omniwmctl command`, such as `"switch-workspace next"` | Runs when you right-click a pill. It replaces the workspace menu of the pill. App icons keep their own menu. |
+| `middleClick` | Any `omniwmctl command`, such as `"switch-workspace back-and-forth"` | Runs when you middle-click a pill. A left click still focuses the workspace. |
+
+One wheel notch moves one workspace. A trackpad swipe moves one workspace for the whole gesture, and its momentum does nothing. A strip that is wider than its room scrolls its content, and the wheel stays with that scrolling instead of switching workspaces. Themed strips that draw their own workspace group ignore `scrollSwitch`, `rightClick` and `middleClick`.
 
 The Control Center’s **Displays** tab adjusts brightness for each display where macOS exposes that control, toggles Night Shift when available, and links to Displays in System Settings.
 

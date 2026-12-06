@@ -23,9 +23,39 @@ type Metrics = {
     focusCue: boolean,
     separator: boolean,
     tight: boolean,
+    labelMode: string,
+    characters: number,
+    labelOccupiedOnly: boolean,
+    weight: string?,
+    colors: { focused: string?, occupied: string?, empty: string? },
+    positions: { [string]: number },
+    rightClick: string?,
+    middleClick: string?,
+    scrollSwitch: boolean,
+    scrollWrap: boolean,
+    scrollReverse: boolean,
 }
 
 local INDICATORS = { pills = true, underline = true, dots = true, numbers = true, minimal = true }
+local LABEL_MODES = { name = true, index = true, none = true }
+local WEIGHTS = { regular = true, medium = true, semibold = true, bold = true }
+-- Trackpad points that one workspace step needs. A wheel notch always counts as one step.
+local WHEEL_POINTS = 12
+
+local function option(value, fallback: number, low: number, high: number): number
+    local number = tonumber(value)
+    if number == nil or number ~= number then
+        return fallback
+    end
+    return math.clamp(number, low, high)
+end
+
+local function setting(value): string?
+    if type(value) == "string" and value ~= "" then
+        return value
+    end
+    return nil
+end
 
 local function metrics(ctx: Context, style: BarStyle, settings): Metrics
     local capsule = style.transparent and style.backgrounds
@@ -35,14 +65,51 @@ local function metrics(ctx: Context, style: BarStyle, settings): Metrics
         icon = look.px(ctx, "icon"), slot = look.px(ctx, "slot"), scale = look.scale(ctx),
         vertical = style.vertical, capsule = capsule, indicator = indicator, compact = settings.compact == true,
         occupiedBackground = settings.occupiedBackground == true,
-        markerAlways = false, focusCue = false, separator = true, tight = false }
+        markerAlways = false, focusCue = false, separator = true, tight = false,
+        labelMode = if LABEL_MODES[settings.labelMode] then settings.labelMode else "name",
+        characters = math.floor(option(settings.characterCount, 0, 0, 8)),
+        labelOccupiedOnly = settings.showLabelsOnlyWhenOccupied == true,
+        weight = if WEIGHTS[settings.fontWeight] then settings.fontWeight else nil,
+        colors = { focused = setting(settings.focusedColor), occupied = setting(settings.occupiedColor),
+            empty = setting(settings.emptyColor) },
+        positions = {}, rightClick = setting(settings.rightClick), middleClick = setting(settings.middleClick),
+        scrollSwitch = settings.scrollSwitch == true, scrollWrap = settings.scrollWrap == true,
+        scrollReverse = settings.scrollReverse == true }
     if look.workspaceMetrics then
         for key, value in look.workspaceMetrics(ctx, style, m) or {} do
             m[key] = value
         end
     end
+    local iconScale = option(settings.iconScale, 1, 0.5, 2)
+    if iconScale ~= 1 then
+        m.icon *= iconScale
+        m.slot *= iconScale
+    end
+    local pillSize = option(settings.pillSize, 1, 0.5, 2)
+    if pillSize ~= 1 then
+        m.item = math.min(style.height, math.max(10, m.item * pillSize))
+    end
     m.margin = (m.slot - m.icon) / 2
     return m
+end
+
+local function labelText(workspace: BarWorkspace, m: Metrics, occupied: boolean): string
+    if m.labelMode == "none" or (m.labelOccupiedOnly and not occupied) then
+        return ""
+    end
+    local label = if m.labelMode == "index" then tostring(m.positions[workspace.id] or workspace.name)
+        else workspace.name
+    if m.characters > 0 and utf8.len(label) > m.characters then
+        return string.sub(label, 1, utf8.offset(label, m.characters + 1) - 1)
+    end
+    return label
+end
+
+local function stateColor(m: Metrics, focused: boolean, occupied: boolean): string?
+    if focused then
+        return m.colors.focused
+    end
+    return if occupied then m.colors.occupied else m.colors.empty
 end
 
 local function line(vertical: boolean, props)
@@ -245,35 +312,41 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
         end
     end
     local focused = workspace.focused
+    local custom = stateColor(m, focused, occupied)
     if m.indicator == "dots" or (m.compact and not style.labels) then
         local dot = math.max(6, math.round(m.icon * 0.32))
         local long = if focused then dot * 2.6 else dot
         return ui.stack{ w = if m.vertical then dot else long, h = if m.vertical then long else dot,
-            radius = dot / 2, fill = if focused then "accent" elseif occupied then "foreground/0.55" else nil,
-            border = if focused or occupied then nil else "foreground/0.45", borderWidth = 1 }
+            radius = dot / 2,
+            fill = custom or (if focused then "accent" elseif occupied then "foreground/0.55" else nil),
+            border = if custom or focused or occupied then nil else "foreground/0.45", borderWidth = 1 }
+    end
+    local shown = labelText(workspace, m, occupied)
+    if shown == "" then
+        return ui.stack{ w = if m.vertical then m.item - 4 else 16 * m.scale, h = m.icon }
     end
     if m.indicator == "numbers" then
         local size = math.max(16, math.round(m.icon * 0.95))
-        local pad = if utf8.len(workspace.name) <= 1 then size * 0.32 else 5
-        local label = look.text{ text = workspace.name, size = look.px(ctx, "text"), weight = "medium",
+        local pad = if utf8.len(shown) <= 1 then size * 0.32 else 5
+        local label = look.text{ text = shown, size = look.px(ctx, "text"), weight = m.weight or "medium",
             color = if focused then "accentForeground" else "secondaryForeground",
             maxWidth = if m.vertical then m.item - 10 else nil }
         local width = textWidth(ctx, label)
         return ui.row{ h = size, radius = look.radius(size * 0.3),
-            fill = if focused then "accent" else "foreground/0.1",
+            fill = custom or (if focused then "accent" else "foreground/0.1"),
             ui.box{ w = pad, h = 1 }, label, ui.box{ w = pad, h = 1 } }, width and pad * 2 + width
     end
     local minimal = m.indicator == "minimal"
-    local label = look.text{ text = workspace.name, size = look.px(ctx, "text"),
-        weight = focused and "semibold" or "medium",
+    local label = look.text{ text = shown, size = look.px(ctx, "text"),
+        weight = m.weight or (focused and "semibold" or "medium"),
         color = if minimal and not focused then "mutedForeground"
             elseif minimal or (m.capsule and focused) then "foreground"
             else labelColor(style, focused),
         maxWidth = m.vertical and m.item - 4 or nil, target = "workspace " .. workspace.id,
         help = omniwm.l10n("Focus workspace %@", workspace.name) }
-    if utf8.len(workspace.name) <= 2 then
+    if utf8.len(shown) <= 2 then
         return ui.stack{
-            w = m.vertical and m.item - 4 or (utf8.len(workspace.name) == 1 and 16 or 28) * m.scale,
+            w = m.vertical and m.item - 4 or (utf8.len(shown) == 1 and 16 or 28) * m.scale,
             h = m.icon, label }
     end
     return label, textWidth(ctx, label)
@@ -285,6 +358,11 @@ local function paint(pill, workspace: BarWorkspace, style: BarStyle, m: Metrics,
     pill.fill = if m.indicator == "pills" and workspace.focused then "foreground/0.1"
         elseif m.occupiedBackground and occupied and style.backgrounds then "foreground/0.08"
         elseif style.backgrounds then "foreground/0.04" else nil
+    local custom = if m.indicator == "dots" or (m.compact and not style.labels) then nil
+        else stateColor(m, workspace.focused, occupied)
+    if custom then
+        pill.fill = custom
+    end
     if look.workspacePill then
         look.workspacePill(pill, workspace, style, m, occupied)
     end
@@ -362,9 +440,19 @@ local function workspacePill(ctx: Context, workspace: BarWorkspace, bar: Bar, m:
         pill[#pill + 1] = child
     end
     pill.key = workspace.id
-    pill.onClick = "switch-workspace " .. workspace.id
+    local focus = "switch-workspace " .. workspace.id
+    local middle = m.middleClick
+    if middle then
+        pill.onClick = function(_, event)
+            omniwm.run(if event.button == "middle" then middle else focus)
+        end
+    else
+        pill.onClick = focus
+    end
     pill.target = "workspace " .. workspace.id
-    pill.menu = true
+    -- A right-click command replaces the workspace menu on the pill. Window icons keep their own menu.
+    pill.onRightClick = m.rightClick
+    pill.menu = if m.rightClick then nil else true
     pill.drop = true
     if dropTarget then
         pill.border = "accent"
@@ -415,14 +503,81 @@ local function strip(ctx: Context, bar: Bar, m: Metrics)
     return pills, cells, length and length + math.max(0, #pills - 1) * pills.gap
 end
 
+-- One wheel notch is one step. A trackpad gesture is one step when its travel passes WHEEL_POINTS,
+-- and the rest of that gesture does nothing. The host drops momentum events before they reach Luau.
+local function wheelStep(ctx: Context, event): number
+    local state = ctx.state
+    if event.phase == "ended" or event.phase == "cancelled" then
+        state.wheelTotal, state.wheelSpent = nil, nil
+        return 0
+    end
+    if event.phase == "began" then
+        state.wheelTotal, state.wheelSpent = nil, nil
+    end
+    local delta = if event.dy ~= 0 then event.dy else event.dx
+    if delta == 0 or state.wheelSpent then
+        return 0
+    end
+    if not event.precise then
+        return if delta > 0 then 1 else -1
+    end
+    local total = (state.wheelTotal or 0) + delta
+    if math.abs(total) < WHEEL_POINTS then
+        state.wheelTotal = total
+        return 0
+    end
+    state.wheelTotal = nil
+    state.wheelSpent = event.phase ~= nil
+    return if total > 0 then 1 else -1
+end
+
+local function neighbour(bar: Bar, m: Metrics, step: number): string?
+    local list = bar.workspaces
+    local current = 0
+    for index, workspace in ipairs(list) do
+        if workspace.focused then
+            current = index
+            break
+        end
+    end
+    if current == 0 then
+        return nil
+    end
+    local target = current + step
+    if target < 1 or target > #list then
+        if not m.scrollWrap then
+            return nil
+        end
+        target = (target - 1) % #list + 1
+    end
+    return if target == current then nil else list[target].id
+end
+
+local function wheel(m: Metrics)
+    return function(ctx: Context, event)
+        local sign = wheelStep(ctx, event)
+        if sign == 0 then
+            return
+        end
+        local id = neighbour(ctx.data.bar, m, if m.scrollReverse then sign else -sign)
+        if id then
+            omniwm.run("switch-workspace " .. id)
+        end
+    end
+end
+
 function render(ctx: Context)
     local bar = ctx.data.bar
     local m = metrics(ctx, bar.style, ctx.data.settings or {})
+    for index, workspace in ipairs(bar.workspaces) do
+        m.positions[workspace.id] = index
+    end
     local pills, cells, length = strip(ctx, bar, m)
     local capsule = m.capsule and m.indicator ~= "pills"
-    if bar.workspacesRoom and length and length + (if capsule then 4 else 0) > bar.workspacesRoom then
+    local extra = if capsule then 4 else 0
+    if bar.workspacesRoom and length and length + extra > bar.workspacesRoom then
         m.tight = true
-        pills, cells = strip(ctx, bar, m)
+        pills, cells, length = strip(ctx, bar, m)
     end
     if look.workspaceGroup then
         local custom = look.workspaceGroup(ctx, pills, cells, bar.style, m)
@@ -437,6 +592,12 @@ function render(ctx: Context)
         pills.pad = 2
     end
     pills.scroll = not m.vertical
+    -- A strip that overflows its room scrolls its content, so the wheel stays with that scrolling.
+    local overflows = not m.vertical and bar.workspacesRoom ~= nil and length ~= nil
+        and length + extra > bar.workspacesRoom
+    if m.scrollSwitch and not overflows then
+        pills.onScroll = wheel(m)
+    end
     return line(m.vertical, pills)
 end
 
