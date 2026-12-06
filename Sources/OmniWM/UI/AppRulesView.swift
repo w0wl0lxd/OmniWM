@@ -389,6 +389,34 @@ struct AppRuleSidebarRow: View {
                 accessibilityLabel: String(localized: "Minimum size set")
             )
         }
+        if rule.validMaxWidth != nil || rule.validMaxHeight != nil {
+            RuleBadge(
+                text: String(localized: "Max size"),
+                color: .orange,
+                accessibilityLabel: String(localized: "Maximum size set")
+            )
+        }
+        if rule.assignedMonitorName != nil {
+            RuleBadge(
+                text: String(localized: "Monitor"),
+                color: .teal,
+                accessibilityLabel: String(localized: "Opens on a set monitor")
+            )
+        }
+        if rule.requestsMaximizedColumn {
+            RuleBadge(
+                text: String(localized: "Maximized"),
+                color: .indigo,
+                accessibilityLabel: String(localized: "Opens as a maximized column")
+            )
+        }
+        if rule.hidesBorder {
+            RuleBadge(
+                text: String(localized: "No border"),
+                color: .gray,
+                accessibilityLabel: String(localized: "Border hidden")
+            )
+        }
         if rule.hasAdvancedMatchers {
             RuleBadge(
                 text: String(localized: "Advanced"),

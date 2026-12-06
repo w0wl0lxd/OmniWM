@@ -53,6 +53,8 @@ struct SettingsExport: Equatable {
     var animationsEnabled: Bool
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
+    var animationFeel = AnimationFeel.balanced
+    var tileStandardWindows = false
     var pausePalettePasteDuringSecureInput = true
     var language: String?
 

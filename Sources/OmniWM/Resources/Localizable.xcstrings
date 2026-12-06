@@ -1,6 +1,75 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Max size" : {
+
+    },
+    "Maximum size set" : {
+
+    },
+    "Opens on a set monitor" : {
+
+    },
+    "Maximized" : {
+
+    },
+    "Opens as a maximized column" : {
+
+    },
+    "No border" : {
+
+    },
+    "Border hidden" : {
+
+    },
+    "Tile All Standard Windows" : {
+
+    },
+    "Tiles every standard window of a regular app, even when it has no usable fullscreen button. Dialogs, sheets and system dialogs still float. App rules still win." : {
+
+    },
+    "Animation Feel" : {
+
+    },
+    "Retunes the springs of window, workspace and scroll animations. Balanced is the default. Tiling Animation Speed applies on top." : {
+
+    },
+    "Maximum Size (Layout Constraint)" : {
+
+    },
+    "Maximum Width" : {
+
+    },
+    "Maximum Height" : {
+
+    },
+    "Prevents the layout engine from sizing the window larger than these values." : {
+
+    },
+    "Open Behavior" : {
+
+    },
+    "Open on Monitor" : {
+
+    },
+    "main, secondary, tertiary or a name" : {
+
+    },
+    "Open With Column Maximized" : {
+
+    },
+    "Hide Focus Border" : {
+
+    },
+    "A new matching window opens on the active workspace of that monitor. The maximized column applies only when the window first enters the Niri layout." : {
+
+    },
+    "Maximum width must be a positive number." : {
+
+    },
+    "Maximum height must be a positive number." : {
+
+    },
     "Drag edge scroll delay" : {
 
     },

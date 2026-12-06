@@ -14,6 +14,7 @@ extension WMController {
         workspaceBarManager.updateShellPermissions(settings, reloadingManagedPolicy: true)
         setAnimationsEnabled(settings.animationsEnabled, persist: false)
         setAnimationSpeed(settings.animationSpeed, persist: false)
+        setAnimationFeel(settings.animationFeel, persist: false)
         applyCurrentAppearance()
 
         updateHotkeyBindings(settings.hotkeyBindings)
@@ -81,6 +82,15 @@ extension WMController {
         }
         if motionPolicy.animationSpeed != speed {
             motionPolicy.animationSpeed = speed
+        }
+    }
+
+    func setAnimationFeel(_ feel: AnimationFeel, persist: Bool = true) {
+        if persist, settings.animationFeel != feel {
+            settings.animationFeel = feel
+        }
+        if motionPolicy.animationFeel != feel {
+            motionPolicy.animationFeel = feel
         }
     }
 

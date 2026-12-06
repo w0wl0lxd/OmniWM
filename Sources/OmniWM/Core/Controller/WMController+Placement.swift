@@ -9,6 +9,7 @@ extension WMController {
     func resolveWorkspaceForNewWindow(
         workspaceName: String? = nil,
         assignToWorkspaceForAllWindows: Bool = false,
+        monitorName: String? = nil,
         axRef: AXWindowRef,
         pid: pid_t,
         parentWindowId: UInt32? = nil,
@@ -35,7 +36,8 @@ extension WMController {
                 assignToWorkspaceForAllWindows: assignToWorkspaceForAllWindows,
                 inheritTrackedParentWorkspace: inheritTrackedParentWorkspace,
                 structuralReplacementWorkspaceId: structuralReplacementWorkspaceId,
-                allowsFloatingSpawnPlacement: allowsFloatingSpawnPlacement
+                allowsFloatingSpawnPlacement: allowsFloatingSpawnPlacement,
+                monitorName: monitorName
             ),
             context: WorkspacePlacementContext(
                 origin: placementOrigin,
@@ -76,7 +78,8 @@ extension WMController {
                 allowsFloatingSpawnPlacement: allowsFloatingSpawnPlacement(
                     for: evaluation,
                     mode: placementMode
-                )
+                ),
+                monitorName: evaluation.decision.assignToMonitor
             ),
             context: placementContext
         ).workspaceId

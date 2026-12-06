@@ -21,6 +21,38 @@ enum WindowRuleLayoutAction: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum WindowRuleBorderAction: String, Codable, CaseIterable, Identifiable {
+    case auto
+    case off
+
+    var id: String {
+        rawValue
+    }
+
+    var displayName: String {
+        switch self {
+        case .auto: "Automatic"
+        case .off: "Off"
+        }
+    }
+}
+
+enum WindowRuleInitialState: String, Codable, CaseIterable, Identifiable {
+    case normal
+    case maximizeColumn
+
+    var id: String {
+        rawValue
+    }
+
+    var displayName: String {
+        switch self {
+        case .normal: "Normal"
+        case .maximizeColumn: "Maximize column"
+        }
+    }
+}
+
 enum AppRuleScratchpadConflict: Equatable, Sendable {
     case assignToWorkspace
     case tileLayout
@@ -41,6 +73,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         case initialContainerPrimarySpan
         case minWidth
         case minHeight
+        case maxWidth
+        case maxHeight
+        case assignToMonitor
+        case initialState
+        case border
         case scratchpad
     }
 
@@ -57,6 +94,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
     var initialContainerPrimarySpan: Double?
     var minWidth: Double?
     var minHeight: Double?
+    var maxWidth: Double?
+    var maxHeight: Double?
+    var assignToMonitor: String?
+    var initialState: WindowRuleInitialState?
+    var border: WindowRuleBorderAction?
     var scratchpad: Int?
 
     init(
@@ -73,6 +115,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         initialContainerPrimarySpan: Double? = nil,
         minWidth: Double? = nil,
         minHeight: Double? = nil,
+        maxWidth: Double? = nil,
+        maxHeight: Double? = nil,
+        assignToMonitor: String? = nil,
+        initialState: WindowRuleInitialState? = nil,
+        border: WindowRuleBorderAction? = nil,
         scratchpad: Int? = nil
     ) {
         self.id = id
@@ -88,6 +135,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         self.initialContainerPrimarySpan = initialContainerPrimarySpan
         self.minWidth = minWidth
         self.minHeight = minHeight
+        self.maxWidth = maxWidth
+        self.maxHeight = maxHeight
+        self.assignToMonitor = assignToMonitor
+        self.initialState = initialState
+        self.border = border
         self.scratchpad = scratchpad
         normalizeSingleTitle()
     }
@@ -115,6 +167,36 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         return trimmed
     }
 
+    var assignedMonitorName: String? {
+        guard let trimmed = assignToMonitor?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else {
+            return nil
+        }
+        return trimmed
+    }
+
+    var validMaxWidth: Double? {
+        Self.validSizeLimit(maxWidth)
+    }
+
+    var validMaxHeight: Double? {
+        Self.validSizeLimit(maxHeight)
+    }
+
+    var hidesBorder: Bool {
+        border == .off
+    }
+
+    var requestsMaximizedColumn: Bool {
+        initialState == .maximizeColumn
+    }
+
+    private static func validSizeLimit(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
     var scratchpadConflict: AppRuleScratchpadConflict? {
         guard scratchpad != nil else { return nil }
         if assignedWorkspaceName != nil { return .assignToWorkspace }
@@ -132,7 +214,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
             assignedWorkspaceName != nil ||
             validInitialContainerPrimarySpan != nil ||
             validScratchpad != nil ||
-            minWidth != nil || minHeight != nil
+            minWidth != nil || minHeight != nil ||
+            validMaxWidth != nil || validMaxHeight != nil ||
+            assignedMonitorName != nil ||
+            requestsMaximizedColumn ||
+            hidesBorder
     }
 
     var hasAdvancedMatchers: Bool {
@@ -178,6 +264,10 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
             assignToWorkspace != nil ||
             initialContainerPrimarySpan != nil ||
             minWidth != nil || minHeight != nil ||
+            maxWidth != nil || maxHeight != nil ||
+            assignToMonitor != nil ||
+            initialState != nil ||
+            border != nil ||
             scratchpad != nil ||
             hasAdvancedMatchers
     }
@@ -200,6 +290,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         initialContainerPrimarySpan = try container.decodeIfPresent(Double.self, forKey: .initialContainerPrimarySpan)
         minWidth = try container.decodeIfPresent(Double.self, forKey: .minWidth)
         minHeight = try container.decodeIfPresent(Double.self, forKey: .minHeight)
+        maxWidth = try container.decodeIfPresent(Double.self, forKey: .maxWidth)
+        maxHeight = try container.decodeIfPresent(Double.self, forKey: .maxHeight)
+        assignToMonitor = try container.decodeIfPresent(String.self, forKey: .assignToMonitor)
+        initialState = try container.decodeIfPresent(WindowRuleInitialState.self, forKey: .initialState)
+        border = try container.decodeIfPresent(WindowRuleBorderAction.self, forKey: .border)
         scratchpad = try container.decodeIfPresent(Int.self, forKey: .scratchpad)
         normalizeSingleTitle()
     }
@@ -219,6 +314,11 @@ struct AppRule: Codable, Identifiable, Equatable, Sendable {
         try container.encodeIfPresent(initialContainerPrimarySpan, forKey: .initialContainerPrimarySpan)
         try container.encodeIfPresent(minWidth, forKey: .minWidth)
         try container.encodeIfPresent(minHeight, forKey: .minHeight)
+        try container.encodeIfPresent(maxWidth, forKey: .maxWidth)
+        try container.encodeIfPresent(maxHeight, forKey: .maxHeight)
+        try container.encodeIfPresent(assignToMonitor, forKey: .assignToMonitor)
+        try container.encodeIfPresent(initialState, forKey: .initialState)
+        try container.encodeIfPresent(border, forKey: .border)
         try container.encodeIfPresent(scratchpad, forKey: .scratchpad)
     }
 

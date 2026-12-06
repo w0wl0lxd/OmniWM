@@ -64,6 +64,7 @@ extension WMController {
     }
 
     func rebuildAppRulesCache() {
+        windowRuleEngine.tilesStandardWindows = settings.tileStandardWindows
         windowRuleEngine.rebuild(rules: settings.appRules)
     }
 

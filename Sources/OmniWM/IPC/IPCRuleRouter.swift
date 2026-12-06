@@ -55,7 +55,7 @@ final class IPCRuleRouter {
             return .failure(.notFound)
         }
 
-        rules[index] = IPCRuleProjection.appRule(from: definition, id: ruleId)
+        rules[index] = IPCRuleProjection.appRule(from: definition, id: ruleId, keepingFieldsOf: rules[index])
         controller.settings.appRules = rules
         controller.updateAppRules()
         return .success(currentRulesResult())

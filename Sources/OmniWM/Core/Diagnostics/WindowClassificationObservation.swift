@@ -182,6 +182,11 @@ struct WindowClassificationRulesSnapshot: Codable, Equatable, Sendable {
             initialContainerPrimarySpan: rule.initialContainerPrimarySpan,
             minWidth: rule.minWidth,
             minHeight: rule.minHeight,
+            maxWidth: rule.maxWidth,
+            maxHeight: rule.maxHeight,
+            assignToMonitor: rule.assignToMonitor.map(RuntimeTraceLimits.boundedString),
+            initialState: rule.initialState,
+            border: rule.border,
             scratchpad: rule.scratchpad
         )
     }
@@ -195,5 +200,6 @@ struct WindowClassificationRulesSnapshot: Codable, Equatable, Sendable {
             + min(rule.axRole?.utf8.count ?? 0, RuntimeTraceLimits.diagnosticStringBytes)
             + min(rule.axSubrole?.utf8.count ?? 0, RuntimeTraceLimits.diagnosticStringBytes)
             + min(rule.assignToWorkspace?.utf8.count ?? 0, RuntimeTraceLimits.diagnosticStringBytes)
+            + min(rule.assignToMonitor?.utf8.count ?? 0, RuntimeTraceLimits.diagnosticStringBytes)
     }
 }

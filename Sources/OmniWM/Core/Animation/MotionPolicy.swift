@@ -14,31 +14,35 @@ enum AnimationSpeed {
 struct MotionSnapshot: Equatable, Sendable {
     let animationsEnabled: Bool
     let animationSpeed: Double
+    let animationFeel: AnimationFeel
 
-    init(animationsEnabled: Bool, animationSpeed: Double = 1) {
+    init(animationsEnabled: Bool, animationSpeed: Double = 1, animationFeel: AnimationFeel = .balanced) {
         self.animationsEnabled = animationsEnabled
         self.animationSpeed = AnimationSpeed.normalized(animationSpeed)
+        self.animationFeel = animationFeel
     }
 
     static let enabled = MotionSnapshot(animationsEnabled: true)
     static let disabled = MotionSnapshot(animationsEnabled: false)
 
     func scaled(_ config: SpringConfig) -> SpringConfig {
-        guard animationSpeed != 1 else { return config }
+        let tuned = animationFeel.tuned(config)
+        guard animationSpeed != 1 else { return tuned }
         return SpringConfig(
-            dampingRatio: config.dampingRatio,
-            stiffness: config.stiffness * animationSpeed * animationSpeed,
-            epsilon: config.epsilon,
-            velocityEpsilon: config.velocityEpsilon
+            dampingRatio: tuned.dampingRatio,
+            stiffness: tuned.stiffness * animationSpeed * animationSpeed,
+            epsilon: tuned.epsilon,
+            velocityEpsilon: tuned.velocityEpsilon
         )
     }
 
     func scaled(_ config: CubicConfig) -> CubicConfig {
-        guard animationSpeed != 1 else { return config }
+        let tuned = animationFeel.tuned(config)
+        guard animationSpeed != 1 else { return tuned }
         return CubicConfig(
-            duration: config.duration / animationSpeed,
-            controlPoint1: config.controlPoint1,
-            controlPoint2: config.controlPoint2
+            duration: tuned.duration / animationSpeed,
+            controlPoint1: tuned.controlPoint1,
+            controlPoint2: tuned.controlPoint2
         )
     }
 }
@@ -54,6 +58,7 @@ final class MotionPolicy {
     }
 
     @ObservationIgnored var onAnimationsEnabledChange: @MainActor () -> Void = {}
+    var animationFeel: AnimationFeel
     var animationSpeed: Double {
         didSet {
             let normalized = AnimationSpeed.normalized(animationSpeed)
@@ -68,12 +73,17 @@ final class MotionPolicy {
         set { userAnimationsEnabled = newValue }
     }
 
-    init(animationsEnabled: Bool = true, animationSpeed: Double = 1) {
+    init(animationsEnabled: Bool = true, animationSpeed: Double = 1, animationFeel: AnimationFeel = .balanced) {
         userAnimationsEnabled = animationsEnabled
         self.animationSpeed = AnimationSpeed.normalized(animationSpeed)
+        self.animationFeel = animationFeel
     }
 
     func snapshot() -> MotionSnapshot {
-        MotionSnapshot(animationsEnabled: animationsEnabled, animationSpeed: animationSpeed)
+        MotionSnapshot(
+            animationsEnabled: animationsEnabled,
+            animationSpeed: animationSpeed,
+            animationFeel: animationFeel
+        )
     }
 }

@@ -74,6 +74,12 @@ final class PlacementResolver {
             }
         }
 
+        if let monitorName = rules.monitorName,
+           let workspaceId = workspaceForMonitorRule(named: monitorName)
+        {
+            return WorkspacePlacementResolution(workspaceId: workspaceId, rung: .workspaceRule)
+        }
+
         if let existingEntry {
             return WorkspacePlacementResolution(
                 workspaceId: existingEntry.workspaceId,
@@ -87,6 +93,26 @@ final class PlacementResolver {
         var resolution = defaultWorkspacePlacement(placementTarget: placementTarget)
         resolution.ruleSkipReason = ruleSkipReason
         return resolution
+    }
+
+    // A monitor rule matches the position words main, secondary and tertiary, or a display name.
+    func monitorForRule(named name: String) -> Monitor? {
+        let context = workspaceManager.monitorResolutionContext()
+        let description: MonitorDescription? = switch name.lowercased() {
+        case "main": .main
+        case "secondary": .secondary
+        case "tertiary": .tertiary
+        default: nil
+        }
+        if let description {
+            return description.resolveMonitor(sortedMonitors: context.sortedMonitors, ranking: context.monitorRanking)
+        }
+        return context.sortedMonitors.first { Monitor.namesMatch($0.name, name) }
+    }
+
+    private func workspaceForMonitorRule(named name: String) -> WorkspaceDescriptor.ID? {
+        guard let monitor = monitorForRule(named: name) else { return nil }
+        return workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id
     }
 
     private func workspaceForTrackedParentWindow(

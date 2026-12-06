@@ -22,6 +22,8 @@ final class WindowRuleEngine {
     private(set) var invalidRegexMessagesByRuleId: [UUID: String] = [:]
 
     private(set) var hasDynamicReevaluationRules = false
+    // Opt-in: tile every standard window of a regular app that no rule claims. Set from settings.
+    var tilesStandardWindows = false
     private let eligibilityPolicy: WindowEligibilityPolicy
 
     init(
@@ -99,6 +101,7 @@ final class WindowRuleEngine {
             layoutDecisionKind: .explicitLayout,
             workspaceName: decision.workspaceName,
             assignToWorkspaceForAllWindows: decision.assignToWorkspaceForAllWindows,
+            assignToMonitor: decision.assignToMonitor,
             ruleEffects: decision.ruleEffects,
             admissionHints: decision.admissionHints,
             ruleProvenance: provenance,
@@ -146,7 +149,7 @@ final class WindowRuleEngine {
                 source: .builtInRule(Self.hiddenTitleBarWindowRuleName)
             )
         }
-        return matches.heuristicDecision(for: facts)
+        return matches.heuristicDecision(for: facts, tilesStandardWindows: tilesStandardWindows)
     }
 
     private func selectRules(for facts: WindowRuleFacts, eligibility: WindowStructuralEligibility) -> Selection {
