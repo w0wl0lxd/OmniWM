@@ -687,7 +687,6 @@ export type Data = {
     bluetooth: Bluetooth?,
     user: { name: string, account: string, avatar: string? }?,
     thermal: { cpu: number?, gpu: number?, gpuName: string? }?,
-    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,
     networkHistory: { down: { number }, up: { number }, received: number, sent: number }?,
     appearance: ("light" | "dark")?,
     lyrics: Lyrics?,
@@ -709,6 +708,7 @@ export type Data = {
     nightShift: NightShift?,
     wifiNetworks: WiFiNetworks?,
     hotkeys: { Hotkey },
+    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,
 }
 
 export type Format = {
