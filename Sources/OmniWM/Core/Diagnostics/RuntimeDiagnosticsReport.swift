@@ -34,6 +34,7 @@ enum RuntimeDiagnosticsReport {
             section("macOS App Visibility State", appVisibilitySection(controller)),
             section("Hidden Window Physical State", hiddenWindowPhysicalSection(controller)),
             section("Recent AX Notifications", RawAXNotificationTrace.shared.recentDump()),
+            section("Surface Reconcile Passes", controller.surfaceReconciler.passCounters.formatted()),
             section("Layout Build Metrics", controller.layoutRefreshController.layoutBuildMetricsDump()),
             section("Create-Focus Trace", controller.axEventHandler.createFocusTraceDump()),
             section("Managed Replacement Trace", controller.axEventHandler.managedReplacementTraceDump()),
