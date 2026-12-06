@@ -161,6 +161,14 @@ enum SettingsSearchIndex {
             tab: "mouse",
             anchor: "Wheel: move column to workspace"
         ),
+        setting("Wheel: focus column", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel: focus column"),
+        setting(
+            "Wheel: move column left or right",
+            section: .mouseTrackpad,
+            tab: "mouse",
+            anchor: "Wheel: move column left or right"
+        ),
+        setting("Invert wheel direction", section: .mouseTrackpad, tab: "mouse", anchor: "Invert wheel direction"),
         setting("Wheel action cooldown", section: .mouseTrackpad, tab: "mouse", anchor: "Wheel action cooldown"),
         setting("Focus Follows Mouse", section: .mouseTrackpad, tab: "mouse", anchor: "Focus Follows Mouse"),
         setting(

@@ -97,6 +97,31 @@ final class MouseWheelColumnActionTests: XCTestCase {
         withExtendedLifetime(controller) {}
     }
 
+    func testShiftedVerticalTickReachesWorkspaceSlotBeforeColumnSlot() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let controller = makeController(root)
+        let handler = controller.mouseEventHandler
+        let shift: CGEventFlags = .maskShift
+
+        // macOS sends Shift plus a vertical tick as a horizontal delta. A shared modifier gives the workspace slot.
+        controller.settings.gestures.wheelWorkspaceModifier = .shift
+        controller.settings.gestures.wheelColumnModifier = .shift
+        XCTAssertEqual(
+            handler.resolvedWheelAction(modifiers: shift, deltaX: -1, deltaY: 0), .focusWorkspace(next: true)
+        )
+
+        // A Shift column slot alone takes the shifted tick as a horizontal tick.
+        controller.settings.gestures.wheelWorkspaceModifier = .off
+        XCTAssertEqual(handler.resolvedWheelAction(modifiers: shift, deltaX: 1, deltaY: 0), .focusColumn(next: true))
+
+        // Without Shift held, a horizontal tick never reaches a vertical slot.
+        controller.settings.gestures.wheelColumnModifier = .off
+        controller.settings.gestures.wheelWorkspaceModifier = .option
+        XCTAssertNil(handler.resolvedWheelAction(modifiers: option, deltaX: 1, deltaY: 0))
+        withExtendedLifetime(controller) {}
+    }
+
     func testHandlerRunsTheWorkspaceCommandOncePerCooldown() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
