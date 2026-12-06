@@ -43,11 +43,8 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         let restoredMode = try XCTUnwrap(disabled.last)
         let fixture = CommandPaletteFocusFixture(initialMode: restoredMode)
         defer { fixture.cleanup() }
-        let names = disabled.map { "'\($0.rawValue)'" }.joined(separator: ", ")
-        let source = "return { commandPalette = { disabledModes = { \(names) } } }"
-        let config = try SettingsLuauFixture.decode(Data(source.utf8))
+        fixture.controller.settings.commandPalette.disabledModes = disabled
         let settings = fixture.controller.settings.commandPalette
-        settings.apply(config.commandPalette)
         fixture.palette.toggle(wmController: fixture.controller, mode: explicitMode)
         XCTAssertFalse(fixture.palette.isVisible)
 
