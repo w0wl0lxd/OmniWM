@@ -48,7 +48,6 @@ struct NiriSettingsTab: View {
 private struct GlobalNiriSettingsSection: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
-    @State private var windowTilingSettingsProbe = WindowTilingSettingsProbe()
 
     var body: some View {
         let spanMode = Binding<NiriDefaultSpanSettingsSection.Mode>(
@@ -235,15 +234,7 @@ private struct GlobalNiriSettingsSection: View {
         .id("Niri Layout")
 
         Section("Undo and Redo") {
-            if !windowTilingSettingsProbe.enabledSettings.isEmpty {
-                windowTilingNote
-            }
-
             LayoutHistoryHotkeyRow(actionId: "undo", anchor: "Undo", settings: settings, controller: controller)
-                .onAppear { windowTilingSettingsProbe.refresh() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    windowTilingSettingsProbe.refresh()
-                }
 
             LayoutHistoryHotkeyRow(actionId: "redo", anchor: "Redo", settings: settings, controller: controller)
 
@@ -317,26 +308,6 @@ private struct GlobalNiriSettingsSection: View {
             SettingsCaption(localized: "Span-cycling commands use these presets in order. Duplicates are allowed.")
         }
         .id(settings.niri.containerPrimarySpanPresets.count)
-    }
-}
-
-extension GlobalNiriSettingsSection {
-    private var windowTilingNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(
-                "macOS window tiling interferes with dragging. Turn off these settings in Desktop & Dock:",
-                systemImage: "exclamationmark.triangle.fill"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            ForEach(windowTilingSettingsProbe.enabledSettings, id: \.preferenceKey) { setting in
-                Text(verbatim: "• \(setting.localizedName)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Button("Open Desktop & Dock Settings", action: windowTilingSettingsProbe.openDesktopAndDockSettings)
-                .accessibilityHint("Opens macOS Desktop & Dock settings, where window tiling can be turned off.")
-        }
     }
 }
 

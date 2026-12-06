@@ -1596,6 +1596,7 @@
       }
     },
     "Open Desktop & Dock Settings" : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -1844,6 +1845,7 @@
       }
     },
     "Opens macOS Desktop & Dock settings, where window tiling can be turned off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -102394,6 +102396,12 @@
       }
     },
     "Relaunch OmniWM" : {
+
+    },
+    "macOS window tiling is on" : {
+
+    },
+    "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them." : {
 
     },
     "Quit OmniWM" : {
