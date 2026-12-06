@@ -87,6 +87,25 @@ final class OmniWMURLRouterTests: XCTestCase {
         }
     }
 
+    func testWorkspaceMoveCommandsAreDeniedOverURLs() throws {
+        for command in IPCWorkspaceCommandName.allCases {
+            let permitted = OmniWMURLRouter.isURLPermitted(.workspace(command))
+            if command.rawValue.hasPrefix("move-") {
+                XCTAssertFalse(permitted, "\(command.rawValue) moves a window and must stay socket-only")
+            } else {
+                XCTAssertTrue(permitted, "\(command.rawValue) only changes the view")
+            }
+        }
+        XCTAssertEqual(
+            try parse("omniwm://command/move-to-workspace/3"),
+            .failure(.deniedCommand("move-to-workspace"))
+        )
+        XCTAssertEqual(
+            OmniWMURLRouter.urlWorkspaceCommands,
+            Set(IPCWorkspaceCommandName.allCases.filter { $0.rawValue.hasPrefix("switch-workspace") })
+        )
+    }
+
     func testNavigationCommandsStayReachableOverURLs() throws {
         XCTAssertTrue(OmniWMURLRouter.isURLPermitted(.openMenuAnywhere))
         XCTAssertNoThrow(try parse("omniwm://command/focus/left").get())

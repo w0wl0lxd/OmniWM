@@ -31,10 +31,24 @@ enum OmniWMURLRouter {
     // A web page can open any omniwm:// link and the URL path skips the socket checks (0600
     // socket, peer UID, token). So only navigation commands are reachable here. Closing windows,
     // fullscreen, media keys, keyboard mode, window state and shell app launch stay socket-only.
+    // Workspace commands that move the focused window to another workspace or monitor also stay
+    // socket-only: only the switch commands, which change the view, are navigation.
+    static let urlWorkspaceCommands: Set<IPCWorkspaceCommandName> = [
+        .switchTo, .next, .previous, .backAndForth, .switchAnywhere, .switchSlot
+    ]
+
     static func isURLPermitted(_ name: IPCCommandName) -> Bool {
         switch name {
-        case .focus, .workspace, .monitorFocus, .openCommandPalette, .openCommandPaletteMode,
-             .windowSwitcher, .openMenuAnywhere, .raiseAllFloatingWindows, .toggleFloatingFocus:
+        case let .workspace(command):
+            urlWorkspaceCommands.contains(command)
+        case .focus,
+             .monitorFocus,
+             .openCommandPalette,
+             .openCommandPaletteMode,
+             .windowSwitcher,
+             .openMenuAnywhere,
+             .raiseAllFloatingWindows,
+             .toggleFloatingFocus:
             true
         default:
             false

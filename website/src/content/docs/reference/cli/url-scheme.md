@@ -27,7 +27,7 @@ omniwm://command/<word>[/<word>...][?<key>=<value>...]
 ## What a URL cannot do
 
 - **Queries.** A URL has no reply channel, so `omniwm://query/...` is refused. Use `omniwmctl query`.
-- **Anything but navigation.** Any web page can open an `omniwm://` link, and a URL skips the socket checks (socket mode, peer UID, token). So a URL runs only focus, workspace, monitor focus, the command palette, the window switcher, Menu Anywhere, and the floating-window raise and focus toggles. `close-focused-window`, window state, fullscreen, media, keyboard mode, `app-open` and `app-new-window` are refused. Use the socket for them.
+- **Anything but navigation.** Any web page can open an `omniwm://` link, and a URL skips the socket checks (socket mode, peer UID, token). So a URL runs only focus, the `switch-workspace` commands, monitor focus, the command palette, the window switcher, Menu Anywhere, and the floating-window raise and focus toggles. `close-focused-window`, the `move-to-workspace` and `move-to-monitor` commands, window state, fullscreen, media, keyboard mode, `app-open` and `app-new-window` are refused. Use the socket for them.
 - **Start-up and IPC off.** A URL that arrives before OmniWM finishes start-up, or while `ipcEnabled` is off, is dropped with the alert sound. OmniWM does not retry it.
 - **Forks.** A fork build with another bundle ID claims the same scheme as an upstream install on the same Mac. Run one of them.
 
