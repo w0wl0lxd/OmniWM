@@ -80,7 +80,7 @@ final class ConfigIPCContractTests: XCTestCase {
         defer { fixture.remove() }
         let base = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         let typo = base
-            .replacingOccurrences(of: "infiniteLoop = ", with: "infinteLoop = ")
+            .replacingOccurrences(of: "infiniteLoop = ", with: "infinteLoop = false\ninfiniteLoop = ")
             .replacingOccurrences(of: "wheelActionCooldownMs = 150", with: "wheelActionCooldownMs = 5000")
         try Data(typo.utf8).write(to: fixture.settingsURL)
 

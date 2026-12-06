@@ -32,7 +32,7 @@ final class ConfigValueDiagnosticsTests: XCTestCase {
     func testUnknownKeyCarriesNearestKeyHintWithTablePath() throws {
         let base = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         let range = try XCTUnwrap(base.range(of: "infiniteLoop = "))
-        let typo = base.replacingCharacters(in: range, with: "infinteLoop = ")
+        let typo = base.replacingCharacters(in: range, with: "infinteLoop = false\ninfiniteLoop = ")
 
         let unknown = SettingsTOMLCodec.unknownKeys(in: Data(typo.utf8))
 
@@ -49,7 +49,7 @@ final class ConfigValueDiagnosticsTests: XCTestCase {
     func testIssueMessageRendersDidYouMean() throws {
         let base = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         let range = try XCTUnwrap(base.range(of: "infiniteLoop = "))
-        let typo = base.replacingCharacters(in: range, with: "infinteLoop = ")
+        let typo = base.replacingCharacters(in: range, with: "infinteLoop = false\ninfiniteLoop = ")
         let fixture = try makeFixture(Data(typo.utf8))
         defer { fixture.remove() }
 
