@@ -51,9 +51,9 @@ enum StatusItemPersistence {
     @MainActor
     static func configureOptionalItem(
         _ statusItem: NSStatusItem,
-        as ownedItem: OwnedItem
+        autosaveName: String
     ) {
-        statusItem.autosaveName = ownedItem.autosaveName
+        statusItem.autosaveName = autosaveName
         statusItem.behavior = .removalAllowed
     }
 
@@ -159,7 +159,11 @@ enum StatusItemPersistence {
         for item: OwnedItem,
         defaults: UserDefaults
     ) {
-        for key in visibilityKeys(for: item.autosaveName) {
+        clearVisibilityPreferences(autosaveName: item.autosaveName, defaults: defaults)
+    }
+
+    static func clearVisibilityPreferences(autosaveName: String, defaults: UserDefaults = .standard) {
+        for key in visibilityKeys(for: autosaveName) {
             defaults.removeObject(forKey: key)
         }
     }

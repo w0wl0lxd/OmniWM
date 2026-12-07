@@ -49,11 +49,39 @@ final class FocusedAppStatusItemTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: focusedKey) as? Bool, false)
     }
 
-    func testTheItemShowsTruncatedNamesAndAFallbackSymbol() throws {
+    private static func testAutosaveName() -> String {
+        "omniwm_test_focused_\(UUID().uuidString)"
+    }
+
+    private static func discard(_ item: FocusedAppStatusItem, autosaveName: String) {
+        item.remove()
+        UserDefaults.standard.removeObject(forKey: StatusItemPersistence.preferredPositionKey(for: autosaveName))
+        StatusItemPersistence.clearVisibilityPreferences(autosaveName: autosaveName)
+    }
+
+    func testRemovingTheItemCanResetItsStoredHiddenState() throws {
+        let suite = "FocusedAppStatusItemTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let name = Self.testAutosaveName()
+        let key = try XCTUnwrap(StatusItemPersistence.visibilityKeys(for: name).first)
         let item = FocusedAppStatusItem { _ in }
-        item.install()
-        addTeardownBlock { item.remove() }
-        XCTAssertEqual(item.statusItem?.autosaveName, "omniwm_focused_app")
+        item.install(autosaveName: name)
+        addTeardownBlock { Self.discard(item, autosaveName: name) }
+        defaults.set(false, forKey: key)
+        item.remove()
+        XCTAssertEqual(defaults.object(forKey: key) as? Bool, false)
+        item.install(autosaveName: name)
+        item.remove(resettingStoredVisibility: defaults)
+        XCTAssertNil(defaults.object(forKey: key))
+    }
+
+    func testTheItemShowsTruncatedNamesAndAFallbackSymbol() throws {
+        let name = Self.testAutosaveName()
+        let item = FocusedAppStatusItem { _ in }
+        item.install(autosaveName: name)
+        addTeardownBlock { Self.discard(item, autosaveName: name) }
+        XCTAssertEqual(item.statusItem?.autosaveName, name)
         XCTAssertEqual(item.title, "")
         XCTAssertNotNil(item.statusItem?.button?.image)
         item.update(appName: "Xcode")
@@ -69,9 +97,10 @@ final class FocusedAppStatusItemTests: XCTestCase {
 
     func testTheMenuOffersTheFocusCommandsAndRunsThem() throws {
         var performed: [HotkeyCommand] = []
+        let name = Self.testAutosaveName()
         let item = FocusedAppStatusItem { performed.append($0) }
-        item.install()
-        addTeardownBlock { item.remove() }
+        item.install(autosaveName: name)
+        addTeardownBlock { Self.discard(item, autosaveName: name) }
         let menu = try XCTUnwrap(item.statusItem?.menu)
         XCTAssertEqual(
             menu.items.compactMap { $0.representedObject as? HotkeyCommand },
@@ -100,8 +129,12 @@ final class FocusedAppStatusItemTests: XCTestCase {
             statusItemDefaults: defaults
         )
         controller.statusBarController = statusBar
+        let name = Self.testAutosaveName()
+        statusBar.focusedAppAutosaveName = name
         addTeardownBlock {
             statusBar.cleanup()
+            UserDefaults.standard.removeObject(forKey: StatusItemPersistence.preferredPositionKey(for: name))
+            StatusItemPersistence.clearVisibilityPreferences(autosaveName: name)
             defaults.removePersistentDomain(forName: suite)
         }
         let focused = FocusedNameBox("Safari")
@@ -114,7 +147,7 @@ final class FocusedAppStatusItemTests: XCTestCase {
         controller.settings.statusBar.focusedAppItem = true
         statusBar.applyStatusItemVisibility()
         let item = try XCTUnwrap(statusBar.focusedAppItem)
-        XCTAssertEqual(item.statusItem?.autosaveName, "omniwm_focused_app")
+        XCTAssertEqual(item.statusItem?.autosaveName, name)
         XCTAssertEqual(item.title, "Safari")
         XCTAssertNotNil(statusBar.statusButton)
         XCTAssertTrue(controller.statusBarRefreshIsEnabled)

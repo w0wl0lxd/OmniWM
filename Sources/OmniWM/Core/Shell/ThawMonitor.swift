@@ -31,21 +31,18 @@ extension ShellThaw {
     static let bundleIdentifier = "com.stonerl.Thaw"
     static let hiddenItemTitle = "Thaw.ControlItem.Hidden"
     static let barTitle = "Thaw Bar"
-    // The collapsed hidden control item is about 10000 pt wide; an expanded one is a few dozen.
-    static let collapsedWidth = 1000.0
+    // Thaw 2.1.0 collapses the hidden control item to about 10000 pt. Newer builds collapse it to
+    // 0 or 1 pt. An expanded item is a few dozen pt wide, so both ends read as collapsed.
+    static let collapsedWideWidth = 1000.0
+    static let collapsedNarrowWidth = 2.0
 
     static func resolve(running: Bool, windows: [ThawWindow]) -> ShellThaw {
         guard running else { return ShellThaw() }
-        let hiddenExpanded: Bool
-        if let hidden = windows.first(where: { $0.title == hiddenItemTitle }) {
-            hiddenExpanded = hidden.width < collapsedWidth
-        } else if !windows.isEmpty, windows.contains(where: { $0.title == nil }) {
-            // Window titles need Screen Recording access. Without it, any very wide Thaw window is
-            // the collapsed hidden item.
-            hiddenExpanded = !windows.contains { $0.width >= collapsedWidth }
-        } else {
-            hiddenExpanded = false
-        }
+        // Window titles need Screen Recording access. Without them the hidden item is not found and
+        // hiddenExpanded stays false, because Thaw also owns other wide windows.
+        let hiddenExpanded = windows.first(where: { $0.title == hiddenItemTitle }).map {
+            $0.width > collapsedNarrowWidth && $0.width < collapsedWideWidth
+        } ?? false
         let barOpen = windows.contains { $0.title == barTitle && $0.onScreen }
         return ShellThaw(running: true, hiddenExpanded: hiddenExpanded, thawBarOpen: barOpen)
     }

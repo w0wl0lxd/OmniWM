@@ -89,19 +89,21 @@ final class ThawMonitorTests: XCTestCase {
         XCTAssertFalse(ShellThaw.resolve(running: true, windows: closed).thawBarOpen)
     }
 
-    func testUntitledWindowsFallBackToTheControlItemWidth() {
-        let collapsed = [ThawWindow(title: nil, width: 22, onScreen: true), ThawWindow(
-            title: nil,
-            width: 10000,
-            onScreen: true
-        )]
-        XCTAssertFalse(ShellThaw.resolve(running: true, windows: collapsed).hiddenExpanded)
-        let expanded = [ThawWindow(title: nil, width: 22, onScreen: true), ThawWindow(
-            title: nil,
-            width: 40,
-            onScreen: true
-        )]
-        XCTAssertTrue(ShellThaw.resolve(running: true, windows: expanded).hiddenExpanded)
+    func testNewerThawCollapsesTheControlItemToAHairline() {
+        for width in [0.0, 1.0] {
+            let windows = [ThawWindow(title: hidden, width: width, onScreen: true)]
+            XCTAssertFalse(ShellThaw.resolve(running: true, windows: windows).hiddenExpanded)
+        }
+    }
+
+    func testUntitledWindowsNeverReportAnExpandedSection() {
+        let untitled = [
+            ThawWindow(title: nil, width: 22, onScreen: true),
+            ThawWindow(title: nil, width: 40, onScreen: true)
+        ]
+        XCTAssertFalse(ShellThaw.resolve(running: true, windows: untitled).hiddenExpanded)
+        let overlay = [ThawWindow(title: nil, width: 1440, onScreen: true)]
+        XCTAssertFalse(ShellThaw.resolve(running: true, windows: overlay).hiddenExpanded)
         XCTAssertFalse(ShellThaw.resolve(running: true, windows: []).hiddenExpanded)
     }
 

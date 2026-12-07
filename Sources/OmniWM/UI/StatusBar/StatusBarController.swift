@@ -8,6 +8,7 @@ import QuartzCore
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private(set) var focusedAppItem: FocusedAppStatusItem?
+    var focusedAppAutosaveName = StatusItemPersistence.OwnedItem.focusedApp.autosaveName
     // Tests replace the focused app lookup. The default reads the active workspace summary.
     var focusedAppNameProvider: (@MainActor () -> String?)?
     private var menuHost: StatusMenuHost?
@@ -329,10 +330,10 @@ extension StatusBarController {
                 _ = self?.controller?.commandHandler.performCommand(command)
             }
             focusedAppItem = item
-            item.install()
+            item.install(autosaveName: focusedAppAutosaveName)
             refreshFocusedAppItem()
         } else {
-            removeFocusedAppItem()
+            removeFocusedAppItem(resettingStoredVisibility: true)
         }
     }
 
@@ -343,8 +344,8 @@ extension StatusBarController {
         focusedAppItem.update(appName: appName)
     }
 
-    private func removeFocusedAppItem() {
-        focusedAppItem?.remove()
+    private func removeFocusedAppItem(resettingStoredVisibility: Bool = false) {
+        focusedAppItem?.remove(resettingStoredVisibility: resettingStoredVisibility ? .standard : nil)
         focusedAppItem = nil
     }
 

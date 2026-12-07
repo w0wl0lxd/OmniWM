@@ -17,6 +17,7 @@ final class FocusedAppStatusItem: NSObject {
     ]
 
     private(set) var statusItem: NSStatusItem?
+    private var autosaveName = StatusItemPersistence.OwnedItem.focusedApp.autosaveName
     private let perform: @MainActor (HotkeyCommand) -> Void
 
     var title: String {
@@ -28,19 +29,26 @@ final class FocusedAppStatusItem: NSObject {
         super.init()
     }
 
-    func install() {
+    // Tests pass their own autosave name so they never write the user's real item preferences.
+    func install(autosaveName: String = StatusItemPersistence.OwnedItem.focusedApp.autosaveName) {
         guard statusItem == nil else { return }
+        self.autosaveName = autosaveName
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        StatusItemPersistence.configureOptionalItem(item, as: .focusedApp)
+        StatusItemPersistence.configureOptionalItem(item, autosaveName: autosaveName)
         item.menu = makeMenu()
         statusItem = item
         update(appName: nil)
     }
 
-    func remove() {
+    // Turning the setting off resets a stored hidden state, because AppKit can keep one after
+    // the removal and the next install would then show no item. Quitting keeps the user's choice.
+    func remove(resettingStoredVisibility defaults: UserDefaults? = nil) {
         guard let item = statusItem else { return }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
+        if let defaults {
+            StatusItemPersistence.clearVisibilityPreferences(autosaveName: autosaveName, defaults: defaults)
+        }
     }
 
     func update(appName: String?) {
