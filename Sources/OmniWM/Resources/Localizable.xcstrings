@@ -118,6 +118,15 @@
     "Wheel: move column to workspace" : {
 
     },
+    "Wheel: focus column" : {
+
+    },
+    "Wheel: move column left or right" : {
+
+    },
+    "Invert wheel direction" : {
+
+    },
     "Wheel action cooldown: %lld ms" : {
 
     },
@@ -136,7 +145,7 @@
     "Dragging a window into the edge zone scrolls the Niri view after the delay. The width is automatic by default, 3 percent of the display with a 40 point minimum." : {
 
     },
-    "Hold the chosen modifier and turn the mouse wheel to switch workspace or move the focused column to the next or previous workspace. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match." : {
+    "Hold the chosen modifier and turn the mouse wheel. A vertical tick switches workspace or moves the focused column to the next or previous workspace. A horizontal tick focuses or moves a column to the left or right. One tick runs per cooldown. Off by default. The mouse scroll modifier above keeps priority when both match." : {
 
     },
     "Available Modes" : {

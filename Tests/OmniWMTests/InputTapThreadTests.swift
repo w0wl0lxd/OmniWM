@@ -195,6 +195,47 @@ final class InputTapThreadTests: XCTestCase {
     }
 
     @MainActor
+    func testTapSuppressesAModifiedWheelOnlyWhileABindingMatches() throws {
+        let controller = makeController()
+        let handler = controller.mouseEventHandler
+        handler.setup()
+        defer { handler.cleanup() }
+        let source = try XCTUnwrap(CGEventSource(stateID: .combinedSessionState))
+        func wheelEvent(horizontal: Bool, flags: CGEventFlags) throws -> CGEvent {
+            let event = try XCTUnwrap(CGEvent(
+                scrollWheelEvent2Source: source,
+                units: .line,
+                wheelCount: 2,
+                wheel1: horizontal ? 0 : -1,
+                wheel2: horizontal ? 1 : 0,
+                wheel3: 0
+            ))
+            event.flags = flags
+            return event
+        }
+        func suppressed(horizontal: Bool = false, flags: CGEventFlags) throws -> Bool {
+            try MouseEventHandler.processTapCallback(
+                type: .scrollWheel, event: wheelEvent(horizontal: horizontal, flags: flags)
+            )
+        }
+
+        handler.syncTapFilterSnapshot()
+        XCTAssertFalse(try suppressed(flags: .maskAlternate), "the wheel action is off")
+
+        controller.settings.gestures.wheelWorkspaceModifier = .option
+        handler.syncTapFilterSnapshot()
+        XCTAssertTrue(try suppressed(flags: .maskAlternate), "a bound modifier suppresses the vertical tick")
+        XCTAssertFalse(try suppressed(flags: []), "an unmodified wheel reaches the app")
+        XCTAssertFalse(try suppressed(flags: .maskCommand), "an unbound modifier reaches the app")
+
+        controller.settings.gestures.wheelWorkspaceModifier = .off
+        controller.settings.gestures.wheelColumnModifier = .option
+        handler.syncTapFilterSnapshot()
+        XCTAssertTrue(try suppressed(horizontal: true, flags: .maskAlternate), "a column slot suppresses its tick")
+        XCTAssertFalse(try suppressed(horizontal: true, flags: []))
+    }
+
+    @MainActor
     func testAuthoritativePathSuppressesCapturedInteraction() throws {
         let controller = makeController()
         let handler = controller.mouseEventHandler

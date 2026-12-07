@@ -23,8 +23,7 @@ extension MouseEventHandler {
 
         let isTrackpad = payload.momentumPhase != 0 || payload.phase != 0
         if !isTrackpad, let action = resolvedWheelAction(
-            modifiers: modifiers,
-            deltaY: Self.wheelActionDelta(deltaX: payload.deltaX, deltaY: payload.deltaY, modifiers: modifiers)
+            modifiers: modifiers, deltaX: payload.deltaX, deltaY: payload.deltaY
         ) {
             performWheelAction(action, controller: controller, at: payload.location)
             return

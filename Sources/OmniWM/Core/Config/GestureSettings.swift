@@ -89,6 +89,18 @@ final class GestureSettings {
         didSet { notifyChange() }
     }
 
+    var wheelColumnModifier = GestureSettings.defaults.wheelColumnModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelColumnMoveModifier = GestureSettings.defaults.wheelColumnMoveModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelInvertDirection = GestureSettings.defaults.wheelInvertDirection ?? false {
+        didSet { notifyChange() }
+    }
+
     var wheelActionCooldownMs = SettingsExport.Gestures.defaultWheelActionCooldownMs {
         didSet {
             let normalized = Self.clamped(wheelActionCooldownMs, to: Self.wheelActionCooldownRange)
@@ -268,6 +280,9 @@ final class GestureSettings {
             mouseWheelSensitivity: mouseWheelSensitivity,
             wheelWorkspaceModifier: wheelWorkspaceModifier,
             wheelMoveColumnModifier: wheelMoveColumnModifier,
+            wheelColumnModifier: wheelColumnModifier,
+            wheelColumnMoveModifier: wheelColumnMoveModifier,
+            wheelInvertDirection: wheelInvertDirection,
             wheelActionCooldownMs: wheelActionCooldownMs,
             dragEdgeScrollDelayMs: dragEdgeScrollDelayMs,
             dragEdgeZoneWidth: dragEdgeZoneWidth
@@ -306,6 +321,9 @@ final class GestureSettings {
         dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
         wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
         wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        wheelColumnModifier = gestures.wheelColumnModifier ?? .off
+        wheelColumnMoveModifier = gestures.wheelColumnMoveModifier ?? .off
+        wheelInvertDirection = gestures.wheelInvertDirection ?? false
         wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures.defaultWheelActionCooldownMs
         dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures.defaultDragEdgeScrollDelayMs
         dragEdgeZoneWidth = gestures.dragEdgeZoneWidth
