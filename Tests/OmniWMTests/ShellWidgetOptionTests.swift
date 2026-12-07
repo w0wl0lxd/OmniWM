@@ -277,8 +277,9 @@ final class ShellWidgetOptionTests: XCTestCase {
             try scroll(all, dy: 1), ["brightness display AAAA set 56", "brightness display BBBB set 31"]
         )
         XCTAssertEqual(
-            try scroll(all, dy: -2), ["brightness display AAAA set 38", "brightness display BBBB set 13"]
+            try scroll(all, dy: -2), ["brightness display AAAA set 44", "brightness display BBBB set 19"]
         )
+        // The host has not republished, so the second scroll continues from the first write.
         let single = try brightness([:], displays: displays)
         XCTAssertEqual(try scroll(single, dy: 1), ["brightness up"])
     }
@@ -290,6 +291,6 @@ final class ShellWidgetOptionTests: XCTestCase {
         ]
         let all = try brightness(["applyToAllMonitors": .bool(true)], displays: displays)
         XCTAssertEqual(try scroll(all, dy: 1), ["brightness display AAAA set 100", "brightness display BBBB set 9"])
-        XCTAssertEqual(try scroll(all, dy: -1), ["brightness display AAAA set 92", "brightness display BBBB set 0"])
+        XCTAssertEqual(try scroll(all, dy: -1), ["brightness display AAAA set 94", "brightness display BBBB set 3"])
     }
 }
