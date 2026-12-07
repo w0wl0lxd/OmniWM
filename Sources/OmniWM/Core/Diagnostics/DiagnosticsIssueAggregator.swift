@@ -33,8 +33,9 @@ enum DiagnosticsIssueAggregator {
             currentBindings: controller.settings.hotkeyBindings
         ))
 
+        let monitors = Monitor.current()
         issues.append(contentsOf: DisplayEnvironmentDiagnostics.issues(
-            monitors: Monitor.current(),
+            monitors: monitors,
             spacesMode: controller.displaySpacesMode
         ))
 
@@ -42,10 +43,19 @@ enum DiagnosticsIssueAggregator {
 
         issues.append(contentsOf: SettingsConfigDiagnostics.issues(
             directoryURL: controller.settings.settingsFileURL.deletingLastPathComponent(),
-            notice: controller.settings.configNotice
+            notice: controller.settings.configNotice,
+            monitors: monitors
         ))
 
-        return issues
+        let dismissed = controller.settings.runtimeState.dismissedDiagnostics
+        // Drop dismissals that no live issue uses, so the stored set stays small.
+        let liveKeys = Set(issues.compactMap(\.dismissalKey))
+        if !dismissed.isSubset(of: liveKeys) {
+            controller.settings.runtimeState.dismissedDiagnostics = dismissed.intersection(liveKeys)
+        }
+        return issues.filter { issue in
+            issue.dismissalKey.map { !dismissed.contains($0) } ?? true
+        }
     }
 
     static func windowTilingIssues(probe: WindowTilingSettingsProbe) -> [DiagnosticsIssue] {

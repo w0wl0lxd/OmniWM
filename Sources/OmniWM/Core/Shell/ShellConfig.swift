@@ -369,9 +369,12 @@ extension ShellConfig {
             where !applyDisplayKey(key, node, to: &bar.settings) && !applyGlobalKey(key, node, theme: theme, to: &bar)
         {
             let color = WorkspaceBarProfileOverride.colorKeys.contains { $0.key == key }
+            let command = WorkspaceBarProfileOverride.stringKeys.contains { $0.key == key }
             report(
                 color
                     ? "[workspaceBar] \(key) must be a palette role such as \"surface\" or \"surface/0.8\""
+                    : command
+                    ? "[workspaceBar] \(key) must be a string with an OmniWM shell command"
                     : "[workspaceBar] \(key) is not a bar setting a shell profile or theme can override",
                 &problems
             )
@@ -422,6 +425,11 @@ extension ShellConfig {
                   case let .string(text) = node, let color = ShellThemeColor(text, theme: theme)
         {
             bar[keyPath: entry.path] = color
+        } else if let entry = WorkspaceBarProfileOverride.stringKeys.first(where: { $0.key == key }),
+                  case let .string(text) = node
+        {
+            let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            bar[keyPath: entry.path] = command.isEmpty ? nil : command
         } else if key == "accentColor" || key == "textColor",
                   let color = try? ShellTOMLText.decode(SettingsColor.self, from: node),
                   [color.red, color.green, color.blue, color.alpha]

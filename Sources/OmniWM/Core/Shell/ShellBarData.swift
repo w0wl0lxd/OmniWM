@@ -65,6 +65,13 @@ struct ShellBarStyle: Equatable, Sendable {
     var hideInFullscreen = true
     var hidesMenuBar = false
     var dark = false
+    var radius: Double = -1
+    var outline: Double = 0
+    var outlineOpacity: Double = 0.3
+    var spacing: Double = -1
+    var fontScale: Double = 1
+    var rightClick = ""
+    var middleClick = ""
 
     func write(to writer: inout ShellValueWriter) {
         let optional = { (value: String?) -> (inout ShellValueWriter) -> Void in
@@ -96,7 +103,14 @@ struct ShellBarStyle: Equatable, Sendable {
             ("keyboardMode", { $0.string(keyboardMode) }),
             ("previews", { $0.bool(previews) }),
             ("hideInFullscreen", { $0.bool(hideInFullscreen) }),
-            ("hidesMenuBar", { $0.bool(hidesMenuBar) })
+            ("hidesMenuBar", { $0.bool(hidesMenuBar) }),
+            ("radius", { $0.number(radius) }),
+            ("outline", { $0.number(outline) }),
+            ("outlineOpacity", { $0.number(outlineOpacity) }),
+            ("spacing", { $0.number(spacing) }),
+            ("fontScale", { $0.number(fontScale) }),
+            ("rightClick", { $0.string(rightClick) }),
+            ("middleClick", { $0.string(middleClick) })
         ]
         writer.map(fields.count)
         for (key, value) in fields {

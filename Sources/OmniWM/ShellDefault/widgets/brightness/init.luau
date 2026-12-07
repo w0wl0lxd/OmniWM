@@ -18,6 +18,11 @@ function render(ctx)
     local vertical = ctx.data.bar.style.vertical
     local props = { onClick = ui.popout, onScroll = brightness.scroll, help = omniwm.l10n("Brightness"),
         gap = if vertical then 1 else 5 * scale }
+    if settings.applyToAllMonitors == true then
+        props.onScroll = function(ctx, event)
+            brightness.scroll(ctx, event, true)
+        end
+    end
     props[1] = look.barGlyph(ctx, { name = symbol(data.value), size = 14 * scale })
     if settings.showPercent ~= false then
         props[2] = look.text{ text = if vertical then tostring(math.round(data.value)) else ctx.format.percent(data.value / 100),

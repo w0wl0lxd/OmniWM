@@ -16,6 +16,8 @@ public enum IPCWorkspaceCommandName: String, CaseIterable, Hashable, Sendable {
     case moveToMonitor = "move-to-monitor"
     case moveToNextMonitor = "move-to-monitor-next"
     case moveToPreviousMonitor = "move-to-monitor-previous"
+    case reorderUp = "reorder-workspace-up"
+    case reorderDown = "reorder-workspace-down"
 }
 
 public enum IPCWorkspaceCommand: Equatable, Sendable {
@@ -33,6 +35,8 @@ public enum IPCWorkspaceCommand: Equatable, Sendable {
     case moveToMonitor(direction: IPCDirection)
     case moveToNextMonitor
     case moveToPreviousMonitor
+    case reorderUp
+    case reorderDown
 
     public var name: IPCWorkspaceCommandName {
         switch self {
@@ -64,6 +68,10 @@ public enum IPCWorkspaceCommand: Equatable, Sendable {
             .moveToNextMonitor
         case .moveToPreviousMonitor:
             .moveToPreviousMonitor
+        case .reorderUp:
+            .reorderUp
+        case .reorderDown:
+            .reorderDown
         }
     }
 
@@ -98,6 +106,10 @@ public enum IPCWorkspaceCommand: Equatable, Sendable {
             self = try arguments.requireNoArguments(.moveToNextMonitor)
         case .moveToPreviousMonitor:
             self = try arguments.requireNoArguments(.moveToPreviousMonitor)
+        case .reorderUp:
+            self = try arguments.requireNoArguments(.reorderUp)
+        case .reorderDown:
+            self = try arguments.requireNoArguments(.reorderDown)
         }
     }
 
@@ -123,7 +135,9 @@ public enum IPCWorkspaceCommand: Equatable, Sendable {
              .moveUp,
              .moveDown,
              .moveToNextMonitor,
-             .moveToPreviousMonitor:
+             .moveToPreviousMonitor,
+             .reorderUp,
+             .reorderDown:
             break
         }
     }

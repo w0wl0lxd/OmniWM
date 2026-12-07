@@ -5,9 +5,32 @@ local look = require("./look")
 
 local brightness = {}
 local PRECISE_POINTS_PER_STEP = 12
+local STEP_PERCENT = 6.25
 
--- One step is the host's own brightness step (6.25 percent).
-function brightness.scroll(ctx, event)
+-- Moves every display that macOS lets OmniWM write. A display without an id is the main display.
+local function scrollAll(ctx, steps: number)
+    for _, display in brightness.displays(ctx) do
+        if display.available then
+            if display.id then
+                -- Track the value we wrote, so two scrolls before the host republishes both count.
+                local pending = ctx.state.brightnessPending or {}
+                ctx.state.brightnessPending = pending
+                local entry = pending[display.id]
+                local base = if entry and entry.seen == display.value then entry.target else display.value
+                local target = math.clamp(math.round(base + steps * STEP_PERCENT), 0, 100)
+                pending[display.id] = { seen = display.value, target = target }
+                omniwm.run(string.format("brightness display %s set %d", display.id, target))
+            else
+                for _ = 1, math.abs(steps) do
+                    omniwm.run(if steps > 0 then "brightness up" else "brightness down")
+                end
+            end
+        end
+    end
+end
+
+-- One step is the host's own brightness step (6.25 percent). With all set, every display moves by that step.
+function brightness.scroll(ctx, event, all: boolean?)
     local delta = if event.precise then event.dy / PRECISE_POINTS_PER_STEP else event.dy
     local total = ctx.state.scroll or 0
     if total * delta < 0 then
@@ -16,7 +39,14 @@ function brightness.scroll(ctx, event)
     total += delta
     local steps = if total >= 0 then math.floor(total) else math.ceil(total)
     ctx.state.scroll = total - steps
-    for _ = 1, math.min(math.abs(steps), 16) do
+    steps = math.clamp(steps, -16, 16)
+    if all then
+        if steps ~= 0 then
+            scrollAll(ctx, steps)
+        end
+        return
+    end
+    for _ = 1, math.abs(steps) do
         omniwm.run(if steps > 0 then "brightness up" else "brightness down")
     end
 end

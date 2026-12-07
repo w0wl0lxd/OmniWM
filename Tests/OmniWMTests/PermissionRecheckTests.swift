@@ -24,6 +24,35 @@ final class PermissionRecheckTests: XCTestCase {
         XCTAssertLessThanOrEqual(reads, 1)
     }
 
+    func testActivationAfterAGrantClearsTheFailureCaptionAndTheIssue() throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let command = try XCTUnwrap(HotkeyBindingRegistry.defaults().first).command
+        controller.hotkeys.windowSwitcherEnabled = true
+        controller.hotkeys.registrationFailures[command] = .requiresInputMonitoring
+
+        controller.recheckInputPermissions(inputMonitoringGranted: { false })
+
+        XCTAssertEqual(controller.hotkeyRegistrationFailures[command], .requiresInputMonitoring)
+        XCTAssertFalse(controller.windowSwitcherInputAvailable)
+        XCTAssertTrue(controller.diagnosticsIssues.contains {
+            $0.kind == .hotkeyRegistration(command: command.displayName, reason: .requiresInputMonitoring)
+        })
+
+        // After the grant the tap exists and the registration plan has no failure.
+        let tap = CFMachPortCreate(kCFAllocatorDefault, { _, _, _, _ in }, nil, nil)
+        controller.hotkeys.hyperTriggerTap = tap
+        defer { controller.hotkeys.hyperTriggerTap = nil }
+        controller.hotkeys.registrationFailures.removeAll()
+
+        controller.recheckInputPermissions(inputMonitoringGranted: { true })
+
+        XCTAssertTrue(controller.windowSwitcherInputAvailable)
+        XCTAssertTrue(controller.hotkeyRegistrationFailures.isEmpty)
+        XCTAssertFalse(controller.diagnosticsIssues.contains {
+            if case .hotkeyRegistration = $0.kind { true } else { false }
+        })
+    }
+
     func testRetryRunsOnlyWhenRunningWantedAndGranted() {
         let hotkeys = HotkeyCenter()
         XCTAssertFalse(hotkeys.retryEventTapAfterPermissionChange(inputMonitoringGranted: { true }))

@@ -39,7 +39,8 @@ extension MouseEventHandler {
             momentumPhase: payload.momentumPhase,
             phase: payload.phase,
             modifiers: payload.modifiers,
-            deltaY: Self.wheelActionDelta(deltaX: payload.deltaX, deltaY: payload.deltaY, modifiers: payload.modifiers)
+            deltaX: payload.deltaX,
+            deltaY: payload.deltaY
         )
         let suppress = decision.suppresses
         if suppress, MouseTrace.shared.isActive {
@@ -58,13 +59,14 @@ extension MouseEventHandler {
         momentumPhase: UInt32,
         phase: UInt32,
         modifiers: CGEventFlags,
+        deltaX: CGFloat = 0,
         deltaY: CGFloat = 0
     ) -> ScrollDecision {
         let isTrackpad = momentumPhase != 0 || phase != 0
         if isTrackpad { return trackpadScrollDecision(momentumPhase: momentumPhase, phase: phase) }
 
         guard let controller, controller.isEnabled else { return .wheelDisabled }
-        let wheelAction = resolvedWheelAction(modifiers: modifiers, deltaY: deltaY)
+        let wheelAction = resolvedWheelAction(modifiers: modifiers, deltaX: deltaX, deltaY: deltaY)
         guard controller.settings.effectiveTrackpadGesturesEnabled || wheelAction != nil else {
             return .wheelDisabled
         }

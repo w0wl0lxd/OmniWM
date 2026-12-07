@@ -143,9 +143,14 @@ final class ShellMarqueeCoreTests: XCTestCase {
     func testActiveWindowStyleOverrideKeepsItsOwnPlainClippingContent() throws {
         let source = try ShellRenderedWidget.bundledSource("active-window")
         let override = """
-        return {activeWindowBar = function(ctx, m)
-            return ui.row{ui.text{text=m.title,maxWidth=m.maxWidth}}
-        end}
+        return {
+            behave = function(ctx, button, behaviour)
+                for key, value in behaviour do button[key] = value end
+            end,
+            activeWindowBar = function(ctx, m)
+                return ui.row{ui.text{text=m.title,maxWidth=m.maxWidth}}
+            end
+        }
         """
         let modules = source.modules.map { module in
             module.path.hasSuffix("lib/look.luau")

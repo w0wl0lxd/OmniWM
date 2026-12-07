@@ -50,9 +50,12 @@ Confirm the binding and any registration warning in **Settings > Keyboard Shortc
 | Switch to Previous Workspace (Sequential) | `Unassigned` | `Shared` |
 | Move Focused Window to Workspace Up | `Control + Option + Shift + Up Arrow` | `Shared` |
 | Move Focused Window to Workspace Down | `Control + Option + Shift + Down Arrow` | `Shared` |
+| Move Workspace Up / Down in Order | `Unassigned` | `Shared` |
 | Move Focused Column to Workspace 1-9 | `Unassigned` | `Niri` |
 | Move Focused Column to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
 | Move Focused Column to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
+
+Move Workspace Up / Down in Order swaps the active workspace with its neighbour on the same monitor, as niri `move-workspace-up` and `move-workspace-down` do. The two workspaces swap their numeric IDs, so the windows stay with their workspace and each workspace changes its position in the bar and in the slot order. Both workspaces must use the same layout and monitor assignment. At the first or last position the action does nothing.
 
 Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Keyboard Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
 
@@ -181,6 +184,8 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Center Visible Columns | `Unassigned` | `Niri` |
 | Align Focused Column Left | `Unassigned` | `Niri` |
 | Align Focused Column Right | `Unassigned` | `Niri` |
+
+Align pins the focused column to the edge of the working area, inside the outer gap. A vertical strip uses the top and bottom edges. With **Center Focused Column** set to `always`, the next focus change recenters the column.
 
 Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `[niri].resizeStepPercent` in TOML (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
 

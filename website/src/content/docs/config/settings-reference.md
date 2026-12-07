@@ -19,6 +19,7 @@ The current schema is strict — a missing required key in a version 5 file inva
 - **Colors** are tables with `red`, `green`, `blue`, `alpha` floats in `0.0`–`1.0`.
 - **`singleWindowFit`** values are strings: `"fill"`, a custom size `"WIDTHxHEIGHT"` (e.g. `"1920x1080"`), or — Niri only — `"container_primary_span"`. `"fill"` is the Settings window's "Full Screen" fit: the lone window takes the fullscreen layout frame, so it follows `fullscreenUsesOuterGaps` rather than the regular tiling gaps.
 - Values listed as enums accept exactly the raw strings shown.
+- A numeric key that this reference marks as clamped is not an error: OmniWM applies the nearest allowed value. Diagnostics list the key with both values only for a short list of keys. Diagnostics also suggest the nearest known key for an unrecognized key. See [Live reload and recovery](/config/configuration/#live-reload-and-recovery).
 
 ## File schema
 
@@ -305,6 +306,15 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `solidBlackBackground` *(optional)* | boolean | `false` | Uses a solid black bar background. Takes precedence over `transparentBackground`. |
 | `showItemBackgrounds` *(optional)* | boolean | `true` | Shows backgrounds behind workspace groups, floating windows, scratchpads, and stats. |
 | `showAccentHighlights` *(optional)* | boolean | `true` | Shows the focused-workspace outline and focused-icon glow. |
+| `cornerRadius` *(optional)* | float | `-1.0` | Corner radius in points of every widget capsule or row that the bundled shell skin draws through `look.bar` (not the workspaces pills), clamped to `-1`–`200` and capped at half the widget's cross size. `-1` keeps the skin's own radius. Set in a shell profile's `[workspaceBar]` or in a display's [`monitorBarOverrides`](#per-monitor-overrides) entry. |
+| `outlineWidth` *(optional)* | float | `0.0` | Outline width in points around each widget, clamped to `0`–`8`. `0` draws no extra outline. A widget that sets its own border keeps its color. |
+| `outlineOpacity` *(optional)* | float | `0.3` | Opacity of the `outlineWidth` outline, clamped to `0.0`–`1.0`. |
+| `widgetSpacing` *(optional)* | float | `-1.0` | Gap in points between the items inside one widget, clamped to `-1`–`64`. A value of `0` or more replaces the gap that a widget sets itself. `-1` keeps each widget's own gap. It does not change the space between widgets. |
+| `fontScale` *(optional)* | float | `1.0` | Multiplier for the scale that the shell skin derives from the bar height, clamped to `0.5`–`2.0`. It grows text, icons, padding and radius together. The workspaces widget has its own pills and ignores the chrome keys. |
+| `rightClickCommand` | string | `""` | OmniWM shell command that a widget runs on right-click when the widget has no right-click handler of its own. Empty means the native menu or nothing. Set in a shell profile's `[workspaceBar]` only. Luau widgets read it as `ctx.data.bar.style.rightClick`. |
+| `middleClickCommand` | string | `""` | OmniWM shell command that a widget runs on middle-click. The widget's own left-click handler stays in place. A widget whose left click opens a popout ignores this command, because the host sends only left and right clicks to a popout. Empty means no middle-click action. Set in a shell profile's `[workspaceBar]` only. Luau widgets read it as `ctx.data.bar.style.middleClick`. |
+| `revealOnWorkspaceSwitch` *(optional)* | boolean | `false` | Shows an auto-hidden bar for one second after the active workspace of its display changes. The hide delay applies after that, unless the pointer is at the bar. Has no effect on a bar that is not auto-hidden. Set in a shell profile's `[workspaceBar]` or a display's `monitorBarOverrides` entry only. |
+| `hideOnOverview` *(optional)* | boolean | `false` | Hides the bar while Overview is open and shows it again when Overview closes. Set in a shell profile's `[workspaceBar]` or a display's `monitorBarOverrides` entry only. |
 | `xOffset` | float | `0.0` | Horizontal offset in points. |
 | `yOffset` | float | `0.0` | Vertical offset in points; positive values move the bar up, negative values move it down. |
 | `accentColor` *(optional)* | color table | unset | Accent color override; unset uses the built-in accent. |
@@ -339,8 +349,11 @@ The seven optional `overviewGesture…` and `window…` keys below configure Ove
 | `scrollEnabled` | boolean | `true` | Trackpad column scrolling (`fingerCount`) and modifier + mouse scroll wheel scrolling along the Niri primary axis; `false` turns off both. |
 | `scrollSensitivity` | float | `5.0` | Trackpad scroll gesture sensitivity. |
 | `mouseWheelSensitivity` (optional) | float | `1.0` | Smooth mouse-wheel navigation multiplier, clamped to `0.1`–`10.0`. Higher values require less wheel movement to switch columns. Standard discrete wheel steps still move one column per notch. Applies only while the mouse scroll modifier is held. Normal app scrolling is unchanged. |
-| `wheelWorkspaceModifier` *(optional)* | string | `"off"` | Modifier that turns the mouse wheel into next/previous workspace, like niri `Mod+WheelScrollDown`. Wheel down goes to the next workspace and wheel up to the previous one. Values: `off`, `option`, `control`, `command`, `shift`, `controlOption`, `optionCommand`, `optionShift`, `controlCommand`, `controlShift`, `commandShift`, `controlOptionCommand`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, `controlOptionCommandShift`. The modifier must match exactly. `scrollModifierKey` keeps priority when scroll is on and both match. |
+| `wheelWorkspaceModifier` *(optional)* | string | `"off"` | Modifier that turns the vertical mouse wheel into next/previous workspace, like niri `Mod+WheelScrollDown`. Wheel down goes to the next workspace and wheel up to the previous one. Values: `off`, `option`, `control`, `command`, `shift`, `controlOption`, `optionCommand`, `optionShift`, `controlCommand`, `controlShift`, `commandShift`, `controlOptionCommand`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, `controlOptionCommandShift`. The modifier must match exactly. `scrollModifierKey` keeps priority when scroll is on and both match. |
 | `wheelMoveColumnModifier` *(optional)* | string | `"off"` | Same values as `wheelWorkspaceModifier`. Wheel down moves the focused column to the next workspace and wheel up to the previous one. |
+| `wheelColumnModifier` *(optional)* | string | `"off"` | Same values as `wheelWorkspaceModifier`. A horizontal wheel tick focuses the column to the right (positive tick) or to the left. macOS sends a horizontal tick for a tilt wheel, and for a vertical tick while Shift is part of the modifier. A modifier can serve a vertical and a horizontal slot at once. Vertical slots resolve first. |
+| `wheelColumnMoveModifier` *(optional)* | string | `"off"` | Same values as `wheelWorkspaceModifier`. A horizontal wheel tick moves the focused column one place to the right or to the left. |
+| `wheelInvertDirection` *(optional)* | boolean | `false` | `true` flips the direction of every wheel action: workspace, column to workspace, focus column, and move column. |
 | `wheelActionCooldownMs` *(optional)* | integer | `150` | Minimum time between two wheel actions, clamped to `0`-`2000`. Extra ticks inside the cooldown are dropped. |
 | `dragEdgeScrollDelayMs` *(optional)* | integer | `300` | How long a window drag waits in the screen edge zone before the Niri view scrolls, clamped to `0`-`2000`. The matching niri setting is `dnd-edge-view-scroll delay-ms`. |
 | `dragEdgeZoneWidth` *(optional)* | float | automatic | Width of the drag edge zone in points, clamped to `8`-`400`. Leave it out to use 3 percent of the display with a 40 point minimum. The matching niri setting is `dnd-edge-view-scroll trigger-width`. |
@@ -605,9 +618,26 @@ Appearance of OmniWM's own UI.
 
 The **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** controls the same option. Changes apply live without restarting.
 
+### appearance.tabRail
+
+**Unreleased:** Available when building from `main`. Styles the compact tab rail of Niri and Dwindle tab groups. The app-icon rail ignores these keys. Defaults reproduce the current rail. Edit the values in the config file, because Settings has no control for them. Changes apply live without restarting.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `segmentWidth` *(optional)* | float | `3.0` | Width in points of each tab segment. Values clamp to `1.0`–`12.0`, and a non-finite value uses the default. The rail, and the width that Niri and Dwindle reserve beside a tab group, grow by the same amount (`10` points at the default). |
+| `segmentGap` *(optional)* | float | `4.0` | Preferred gap in points between segments. Values clamp to `0.0`–`16.0`. Crowded rails still shrink the gap to fit. |
+| `activeColor` *(optional)* | string | unset | Hex color (`#rrggbb` or `#rrggbbaa`) of the selected segment. Omit it to use the macOS accent color. An invalid value draws as unset, but a settings save keeps the text so you can fix it. A custom color brightens on hover, and Reduce transparency makes it opaque. |
+| `inactiveColor` *(optional)* | string | unset | Hex color of the other segments. Omit it to use the system label color. An invalid value draws as unset, but a settings save keeps the text. A custom color brightens on hover, and Increase contrast makes it opaque. |
+
 ```toml
 [appearance]
 tabRailAppIcons = true
+
+[appearance.tabRail]
+segmentWidth = 3.0
+segmentGap = 4.0
+activeColor = "#957fb8"
+inactiveColor = "#54546d"
 ```
 
 ## hotkeys
@@ -758,7 +788,7 @@ When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitor
 
 | Array | Overridable keys |
 | --- | --- |
-| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fillLeftOfNotchWidth`, `fullWidth`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset`, `leading`, `center`, `trailing`, `priority` — see [`workspaceBar`](#workspacebar) and [Per-display widget lanes](#per-display-widget-lanes). |
+| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fillLeftOfNotchWidth`, `fullWidth`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset`, `revealOnWorkspaceSwitch`, `hideOnOverview`, `cornerRadius`, `outlineWidth`, `outlineOpacity`, `widgetSpacing`, `fontScale`, `leading`, `center`, `trailing`, `priority` — see [`workspaceBar`](#workspacebar) and [Per-display widget lanes](#per-display-widget-lanes). |
 | `monitorOrientationOverrides` | `orientation`: `horizontal` or `vertical` layout orientation for that monitor |
 | `monitorNiriOverrides` | `visibleContainerCount`, `fitToVisibleContainerCount`, `defaultContainerPrimarySpan`, `centerFocusedColumn`, `alwaysCenterSingleColumn`, `singleWindowFit`, `infiniteLoop`, `allowOverscroll`, `overscrollVisibleStripPercent`, `edgePeekPercent` — see [`niri`](#niri) |
 | `monitorDwindleOverrides` | `smartSplit`, `defaultSplitRatio`, `splitWidthMultiplier`, `singleWindowFit`, `useGlobalGaps`, `innerGap` — see [`dwindle`](#dwindle) |

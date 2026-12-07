@@ -95,15 +95,25 @@ extension WMController {
     }
 
     var tabRailStyle: TabRailStyle {
-        TabRailStyle(appIcons: settings.tabRailAppIcons)
+        TabRailStyle(appIcons: settings.tabRailAppIcons, appearance: settings.tabRailAppearance.appearance)
+    }
+
+    func setTabRailAppearance(_ appearance: SettingsExport.TabRail, persist: Bool = true) {
+        if persist, settings.tabRailAppearance != appearance {
+            settings.tabRailAppearance = appearance
+        }
+        applyTabRailStyle()
     }
 
     func setTabRailAppIcons(_ enabled: Bool, persist: Bool = true) {
         if persist, settings.tabRailAppIcons != enabled {
             settings.tabRailAppIcons = enabled
         }
+        applyTabRailStyle()
+    }
 
-        let width = TabRailStyle(appIcons: enabled).reservedWidth
+    private func applyTabRailStyle() {
+        let width = tabRailStyle.reservedWidth
         workspaceManager.withEngineMutationScope {
             niriEngine?.updateTabIndicatorWidth(width, motion: motionPolicy.snapshot())
             dwindleEngine?.tabRailWidth = width

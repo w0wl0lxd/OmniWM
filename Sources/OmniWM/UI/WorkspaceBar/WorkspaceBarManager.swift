@@ -33,6 +33,8 @@ final class WorkspaceBarManager {
     var autoHideTargets: [WorkspaceBarAutoHideTarget] = []
     var autoHideState = WorkspaceBarAutoHideState()
     let autoHideDelays = WorkspaceBarAutoHideDelays()
+    let workspaceSwitchHolds = WorkspaceBarAutoHideDelays()
+    var workspaceSwitches = WorkspaceBarWorkspaceSwitchTracker()
     let visibilityFader = WorkspaceBarVisibilityFader()
     var hoverPreview: WorkspaceBarHoverPreviewController?
     let notificationBadges: WorkspaceBarBadgeService
@@ -156,6 +158,7 @@ final class WorkspaceBarManager {
             }
             applyVisibility(bar.visible, on: bar.monitor.id)
         }
+        revealForWorkspaceSwitches(bars, settings: settings)
 
         for monitorId in staleMonitorIds {
             removeBarForMonitor(monitorId)
@@ -283,6 +286,8 @@ final class WorkspaceBarManager {
 
     func cleanup(keepingShell: Bool = false) {
         autoHideDelays.cancelAll()
+        workspaceSwitchHolds.cancelAll()
+        autoHideState.releaseAll()
         visibilityFader.cancelAll()
         autoHideTargets = []
         handleAutoHideMouseMoved(at: .zero)

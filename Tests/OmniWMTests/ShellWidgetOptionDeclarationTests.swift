@@ -183,7 +183,9 @@ final class ShellWidgetOptionDeclarationTests: XCTestCase {
         for widget in options.keys {
             try FileManager.default.removeItem(at: layer.appendingPathComponent("widgets/\(widget)/settings.toml"))
         }
-        XCTAssertEqual(try undeclaredOptions(in: layer), Set(options.map { "\($0.key):\($0.value)" }))
+        var expected = Set(options.map { "\($0.key):\($0.value)" })
+        expected.formUnion(["volume:rightClick", "volume:middleClick"])
+        XCTAssertEqual(try undeclaredOptions(in: layer), expected)
     }
 
     func testSharedLibraryReadsRequireTheirComponentSchemas() throws {

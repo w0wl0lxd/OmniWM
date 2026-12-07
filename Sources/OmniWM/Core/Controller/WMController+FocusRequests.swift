@@ -118,7 +118,7 @@ extension WMController {
         }
         if isManagedWindowSuspendedForNativeFullscreen(token) {
             if workspaceManager.showsNativeFullscreenPlaceholder(for: token) {
-                selectNativeFullscreenPlaceholder(entry)
+                selectOrDeferNativeFullscreenPlaceholder(entry)
             }
             return nil
         }

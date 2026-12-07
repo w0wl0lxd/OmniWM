@@ -32,7 +32,7 @@ end
 - `interval` (seconds) sets how often timed data such as `seconds`, `cpu` and `network` updates this widget.
 - `trigger(ctx, event)` runs for `omniwmctl shell trigger <widget> <name> [value]`, the same `shell trigger` command from `onClick` or `omniwm.run`, and [host lifecycle events](/omnishell/reference/input-motion/#root-triggers). It runs on each of the widget's instances. A trigger hook must not run a trigger for its own widget unconditionally, because the event would queue itself again.
 - `require("./helpers")` and `require("@self/helpers")` load other files of the widget. `require("../lib/panel")` loads `lib/panel.luau` shared by every widget, from the shell folder, else the profile, else `default/`.
-- `ctx.state` keeps values between renders; `ctx.format` formats numbers, percentages and byte sizes for the user's locale. `ctx.format.date(seconds, template, zone)` formats a time from a date template such as `"jmm"` or `"EEEdMMM"`, following the user's 12- or 24-hour clock, and `ctx.format.offset(seconds, zone)` gives that zone's offset from UTC in seconds; `zone` is an identifier such as `"Asia/Tokyo"`, the local zone when omitted, and an unknown zone gives `nil`.
+- `ctx.state` keeps values between renders; `ctx.format` formats numbers, percentages and byte sizes for the user's locale. `ctx.format.date(seconds, template, zone)` formats a time from a date template such as `"jmm"` or `"EEEdMMM"`, following the user's 12- or 24-hour clock, `ctx.format.pattern(seconds, pattern, zone)` formats it with a literal ICU pattern such as `"HH:mm EEE, MMM dd"` and keeps the field order you write, and `ctx.format.offset(seconds, zone)` gives that zone's offset from UTC in seconds; `zone` is an identifier such as `"Asia/Tokyo"`, the local zone when omitted, and an unknown zone gives `nil`.
 - `onClick`, `onRightClick` and `onScroll` take a command string or a function `(ctx, event)`; `event` has the button, modifier keys, scroll `dx` and `dy`, and a slider's `value`.
 - `omniwm.run(command)` runs an [action](#actions), and `omniwm.log(...)` writes to the macOS log under the `shell` category.
 - `spanIslands = true` shows the widget on both islands of a bar split around the notch, instead of only its group's island.
@@ -152,7 +152,7 @@ Per-display brightness and Night Shift controls are available when building from
 
 An unavailable brightness control reports `value=0` and `available=false`. Each write requires a supported display and a successful brightness read. Brightness refreshes when demand starts or resumes, when the display configuration changes, and after a brightness command. A change made with an external brightness key appears at the next refresh. `brightness settings` opens Displays settings.
 
-`night-shift on` and `night-shift off` control the macOS Night Shift switch. Only show a working toggle when `ctx.data.nightShift.available` is true, and use the `enabled` Boolean for its state. Night Shift refreshes when demand starts or resumes and after a Night Shift command. Settings and schedule changes appear at the next refresh.
+`night-shift on` and `night-shift off` control the macOS Night Shift switch. Only show a working toggle when `ctx.data.nightShift.available` is true, and use the `enabled` Boolean for its state. `nightShift.strength` is the warmth from 0 to 100. It is absent when this macOS version has no warmth control. `night-shift strength <0-100>` sets it. Night Shift refreshes when demand starts or resumes and after a Night Shift command. Settings and schedule changes appear at the next refresh.
 
 Wi-Fi and Bluetooth power switches open System Settings through `wifi settings` and `bluetooth settings`. Reading these controls never requests access.
 
@@ -206,6 +206,7 @@ Use `reminders authorize` to request access, `reminders settings` to open Remind
 | `brightness set <0-100>`, `brightness up`, `brightness down`, `brightness settings` | Adjust a supported main display or open Displays settings |
 | `brightness display <UUID> set <0-100>` | Set brightness for a supported display |
 | `night-shift on\|off` | Turn macOS Night Shift on or off when available |
+| `night-shift strength <0-100>` | Set the Night Shift warmth when macOS reports `nightShift.strength` |
 | `microphone set <0-100>`, `microphone mute` | Default input volume and mute, when supported |
 | `session awake on\|off\|<minutes>` | OmniWM's Prevent Sleep, on until off or for a number of minutes |
 | `volume output <id>` | Switch the output |

@@ -42,10 +42,12 @@ struct WorkspaceBarAutoHideTarget {
 
 struct WorkspaceBarAutoHideState {
     private(set) var revealed: Set<Monitor.ID> = []
+    private(set) var held: Set<Monitor.ID> = []
 
     func desired(targets: [WorkspaceBarAutoHideTarget], pointer: CGPoint) -> Set<Monitor.ID> {
         Set(targets.filter { target in
             target.activates(pointer)
+                || held.contains(target.id)
                 || ((revealed.contains(target.id) || target.isVisible)
                     && (target.isPinned || target.retains(pointer)))
         }.map(\.id))
@@ -63,8 +65,41 @@ struct WorkspaceBarAutoHideState {
         }
     }
 
+    mutating func hold(_ id: Monitor.ID) {
+        held.insert(id)
+        revealed.insert(id)
+    }
+
+    mutating func release(_ id: Monitor.ID) {
+        held.remove(id)
+    }
+
+    mutating func releaseAll() {
+        held = []
+    }
+
     mutating func reset() {
         revealed = []
+        held = []
+    }
+}
+
+struct WorkspaceBarWorkspaceSwitchTracker {
+    static let holdMilliseconds: Double = 1000
+
+    private var active: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
+
+    mutating func didSwitch(on id: Monitor.ID, to workspace: WorkspaceDescriptor.ID?) -> Bool {
+        guard let workspace else {
+            active.removeValue(forKey: id)
+            return false
+        }
+        let previous = active.updateValue(workspace, forKey: id)
+        return previous != nil && previous != workspace
+    }
+
+    mutating func prune(keeping ids: Set<Monitor.ID>) {
+        active = active.filter { ids.contains($0.key) }
     }
 }
 

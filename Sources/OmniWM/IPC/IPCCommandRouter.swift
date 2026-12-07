@@ -112,6 +112,10 @@ final class IPCCommandRouter {
             return moveFocusedWindowToMonitorInOrder(previous: false)
         case .moveToPreviousMonitor:
             return moveFocusedWindowToMonitorInOrder(previous: true)
+        case .reorderUp:
+            return controller.commandHandler.performCommand(.workspace(.reorderUp))
+        case .reorderDown:
+            return controller.commandHandler.performCommand(.workspace(.reorderDown))
         }
     }
 

@@ -78,6 +78,7 @@ enum CLIRenderer {
              .invalidMark,
              .ineligibleWindow,
              .doesNotFit,
+             .configInvalid,
              .invalidArguments,
              .invalidRequest,
              .none:
@@ -166,6 +167,8 @@ enum CLIRenderer {
                 return "\(status)\n\(CLIDiagnosticsRenderer.formattedCapture(capture, format: format))"
             case let .windowGather(gather)?:
                 return "\(status)\n\(formattedWindowGather(gather, format: format))"
+            case let .config(config)?:
+                return "\(status)\n\(formattedConfig(config, format: format))"
             default:
                 return status
             }
@@ -220,6 +223,8 @@ enum CLIRenderer {
             return formattedWindowMarks(payload, format: format)
         case let .windowGather(payload):
             return formattedWindowGather(payload, format: format)
+        case let .config(payload):
+            return formattedConfig(payload, format: format)
         case let .shellWidgets(payload):
             return formattedShellWidgets(payload, format: format)
         case let .environment(payload):
@@ -342,10 +347,11 @@ extension CLIRenderer {
         let windowMarkRows = payload.windowMarkActions.map { [$0.path, $0.summary, "window-mark"] }
         let windowGatherRows = payload.windowGatherActions.map { [$0.path, $0.summary, "window-gather"] }
         let shellRows = payload.shellActions.map { [$0.path, $0.summary, "shell"] }
+        let configRows = formattedConfigActions(payload.configActions)
 
         return CLITableRenderer.formatRows(
             headers: ["PATH", "SUMMARY", "SURFACE"],
-            rows: commandRows + workspaceRows + windowRows + windowMarkRows + windowGatherRows + shellRows,
+            rows: commandRows + workspaceRows + windowRows + windowMarkRows + windowGatherRows + configRows + shellRows,
             format: format
         )
     }
@@ -377,6 +383,7 @@ extension CLIRenderer {
             ["window-actions", String(payload.windowActions.count)],
             ["window-mark-actions", String(payload.windowMarkActions.count)],
             ["window-gather-actions", String(payload.windowGatherActions.count)],
+            ["config-actions", String(payload.configActions.count)],
             ["shell-actions", String(payload.shellActions.count)],
             ["subscriptions", String(payload.subscriptions.count)]
         ]

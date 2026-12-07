@@ -61,8 +61,6 @@ function render(ctx: Context)
         props[2] = mark
         button, size = look.bar(ctx, props), item
     end
-    for key, value in behaviour do
-        button[key] = value
-    end
+    look.behave(ctx, button, behaviour)
     return keyboardMode.wrap(style, button, size)
 end

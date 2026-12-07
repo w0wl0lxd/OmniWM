@@ -33,6 +33,13 @@ struct MonitorBarSettings: MonitorSettingsType {
     var showAccentHighlights: Bool?
     var xOffset: Double?
     var yOffset: Double?
+    var revealOnWorkspaceSwitch: Bool?
+    var hideOnOverview: Bool?
+    var cornerRadius: Double?
+    var outlineWidth: Double?
+    var outlineOpacity: Double?
+    var widgetSpacing: Double?
+    var fontScale: Double?
     var leading: [String]?
     var center: [String]?
     var trailing: [String]?
@@ -66,6 +73,13 @@ struct MonitorBarSettings: MonitorSettingsType {
         showAccentHighlights: Bool? = nil,
         xOffset: Double? = nil,
         yOffset: Double? = nil,
+        revealOnWorkspaceSwitch: Bool? = nil,
+        hideOnOverview: Bool? = nil,
+        cornerRadius: Double? = nil,
+        outlineWidth: Double? = nil,
+        outlineOpacity: Double? = nil,
+        widgetSpacing: Double? = nil,
+        fontScale: Double? = nil,
         leading: [String]? = nil,
         center: [String]? = nil,
         trailing: [String]? = nil,
@@ -98,6 +112,13 @@ struct MonitorBarSettings: MonitorSettingsType {
         self.showAccentHighlights = showAccentHighlights
         self.xOffset = xOffset
         self.yOffset = yOffset
+        self.revealOnWorkspaceSwitch = revealOnWorkspaceSwitch
+        self.hideOnOverview = hideOnOverview
+        self.cornerRadius = cornerRadius
+        self.outlineWidth = outlineWidth
+        self.outlineOpacity = outlineOpacity
+        self.widgetSpacing = widgetSpacing
+        self.fontScale = fontScale
         self.leading = leading
         self.center = center
         self.trailing = trailing
@@ -113,6 +134,8 @@ struct MonitorBarSettings: MonitorSettingsType {
         case fullWidth, fullWidthNotchMode
         case height, backgroundOpacity, inactiveIconOpacity, transparentBackground, solidBlackBackground,
              showItemBackgrounds, showAccentHighlights, xOffset, yOffset
+        case revealOnWorkspaceSwitch, hideOnOverview
+        case cornerRadius, outlineWidth, outlineOpacity, widgetSpacing, fontScale
         case leading, center, trailing, priority
     }
 
@@ -148,6 +171,13 @@ struct MonitorBarSettings: MonitorSettingsType {
         showAccentHighlights = try container.decodeIfPresent(Bool.self, forKey: .showAccentHighlights)
         xOffset = try container.decodeIfPresent(Double.self, forKey: .xOffset)
         yOffset = try container.decodeIfPresent(Double.self, forKey: .yOffset)
+        revealOnWorkspaceSwitch = try container.decodeIfPresent(Bool.self, forKey: .revealOnWorkspaceSwitch)
+        hideOnOverview = try container.decodeIfPresent(Bool.self, forKey: .hideOnOverview)
+        cornerRadius = try container.decodeIfPresent(Double.self, forKey: .cornerRadius)
+        outlineWidth = try container.decodeIfPresent(Double.self, forKey: .outlineWidth)
+        outlineOpacity = try container.decodeIfPresent(Double.self, forKey: .outlineOpacity)
+        widgetSpacing = try container.decodeIfPresent(Double.self, forKey: .widgetSpacing)
+        fontScale = try container.decodeIfPresent(Double.self, forKey: .fontScale)
         leading = try container.decodeIfPresent([String].self, forKey: .leading)
         center = try container.decodeIfPresent([String].self, forKey: .center)
         trailing = try container.decodeIfPresent([String].self, forKey: .trailing)
@@ -188,6 +218,13 @@ struct MonitorBarSettings: MonitorSettingsType {
         try container.encodeIfPresent(showAccentHighlights, forKey: .showAccentHighlights)
         try container.encodeIfPresent(xOffset, forKey: .xOffset)
         try container.encodeIfPresent(yOffset, forKey: .yOffset)
+        try container.encodeIfPresent(revealOnWorkspaceSwitch, forKey: .revealOnWorkspaceSwitch)
+        try container.encodeIfPresent(hideOnOverview, forKey: .hideOnOverview)
+        try container.encodeIfPresent(cornerRadius, forKey: .cornerRadius)
+        try container.encodeIfPresent(outlineWidth, forKey: .outlineWidth)
+        try container.encodeIfPresent(outlineOpacity, forKey: .outlineOpacity)
+        try container.encodeIfPresent(widgetSpacing, forKey: .widgetSpacing)
+        try container.encodeIfPresent(fontScale, forKey: .fontScale)
         try container.encodeIfPresent(leading, forKey: .leading)
         try container.encodeIfPresent(center, forKey: .center)
         try container.encodeIfPresent(trailing, forKey: .trailing)
@@ -221,6 +258,15 @@ struct ResolvedBarSettings: Equatable {
     let showAccentHighlights: Bool
     let xOffset: Double
     let yOffset: Double
+    var revealOnWorkspaceSwitch = false
+    var hideOnOverview = false
+    var cornerRadius: Double = -1
+    var outlineWidth: Double = 0
+    var outlineOpacity: Double = 0.3
+    var widgetSpacing: Double = -1
+    var fontScale: Double = 1
+    var rightClickCommand = ""
+    var middleClickCommand = ""
     let accentColor: SettingsColor?
     let textColor: SettingsColor?
     var barFill: ShellThemeColor?
@@ -288,6 +334,8 @@ struct WorkspaceBarProfileOverride: Equatable {
     var revealHoldMilliseconds: Double?
     var barFill: ShellThemeColor?
     var barBorder: ShellThemeColor?
+    var rightClickCommand: String?
+    var middleClickCommand: String?
     var usesThemeColors = false
     var room: WorkspaceBarRoom?
 
@@ -297,6 +345,11 @@ struct WorkspaceBarProfileOverride: Equatable {
     )] = [
         ("barFill", \.barFill),
         ("barBorder", \.barBorder)
+    ]
+
+    static let stringKeys: [(key: String, path: WritableKeyPath<WorkspaceBarProfileOverride, String?> & Sendable)] = [
+        ("rightClickCommand", \.rightClickCommand),
+        ("middleClickCommand", \.middleClickCommand)
     ]
 
     static let flagKeys: [(key: String, path: WritableKeyPath<WorkspaceBarProfileOverride, Bool?> & Sendable)] = [
@@ -317,6 +370,7 @@ struct WorkspaceBarProfileOverride: Equatable {
             + Self.flagKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)
             + Self.numberKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)
             + Self.colorKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)
+            + Self.stringKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)
         for (key, isSet) in [
             ("notificationBadges", notificationBadges != nil),
             ("revealModifier", revealModifier != nil),
@@ -346,7 +400,9 @@ extension MonitorBarSettings {
         ("transparentBackground", \.transparentBackground),
         ("solidBlackBackground", \.solidBlackBackground),
         ("showItemBackgrounds", \.showItemBackgrounds),
-        ("showAccentHighlights", \.showAccentHighlights)
+        ("showAccentHighlights", \.showAccentHighlights),
+        ("revealOnWorkspaceSwitch", \.revealOnWorkspaceSwitch),
+        ("hideOnOverview", \.hideOnOverview)
     ]
 
     static let numberKeys: [BarNumberKey<MonitorBarSettings>] = [
@@ -355,8 +411,19 @@ extension MonitorBarSettings {
         BarNumberKey("backgroundOpacity", \.backgroundOpacity, 0 ... 1),
         BarNumberKey("inactiveIconOpacity", \.inactiveIconOpacity, 0 ... 1),
         BarNumberKey("xOffset", \.xOffset, -10000 ... 10000),
-        BarNumberKey("yOffset", \.yOffset, -10000 ... 10000)
+        BarNumberKey("yOffset", \.yOffset, -10000 ... 10000),
+        BarNumberKey("cornerRadius", \.cornerRadius, cornerRadiusRange),
+        BarNumberKey("outlineWidth", \.outlineWidth, outlineWidthRange),
+        BarNumberKey("outlineOpacity", \.outlineOpacity, outlineOpacityRange),
+        BarNumberKey("widgetSpacing", \.widgetSpacing, widgetSpacingRange),
+        BarNumberKey("fontScale", \.fontScale, fontScaleRange)
     ]
+
+    static let cornerRadiusRange: ClosedRange<Double> = -1 ... 200
+    static let outlineWidthRange: ClosedRange<Double> = 0 ... 8
+    static let outlineOpacityRange: ClosedRange<Double> = 0 ... 1
+    static let widgetSpacingRange: ClosedRange<Double> = -1 ... 64
+    static let fontScaleRange: ClosedRange<Double> = 0.5 ... 2
 
     var overriddenKeys: [String] {
         var keys = Self.flagKeys.filter { self[keyPath: $0.path] != nil }.map(\.key)

@@ -6,3 +6,38 @@ type = "choice"
 title = "Display style"
 default = "meters"
 choices = ["meters", "gauge", "graph"]
+
+[options.showCpu]
+type = "boolean"
+title = "Show CPU usage"
+default = true
+
+[options.showMemory]
+type = "boolean"
+title = "Show memory usage"
+default = true
+
+[options.showCpuTemp]
+type = "boolean"
+title = "Show CPU temperature (hidden when macOS gives none)"
+default = false
+
+[options.showGpuTemp]
+type = "boolean"
+title = "Show GPU temperature (hidden when macOS gives none)"
+default = false
+
+[options.showDisk]
+type = "boolean"
+title = "Show disk usage"
+default = false
+
+[options.showNetwork]
+type = "boolean"
+title = "Show network speed"
+default = false
+
+[options.compact]
+type = "boolean"
+title = "Compact (icon and number only)"
+default = false

@@ -6,7 +6,17 @@ import Foundation
 @MainActor
 extension WMController {
     func refreshDiagnosticsIssues() {
-        diagnosticsIssues = DiagnosticsIssueAggregator.applicableIssues(controller: self)
+        diagnosticsIssues = DiagnosticsIssueAggregator.applicableIssues(
+            controller: self,
+            windowTilingProbe: windowTilingProbe
+        )
+    }
+
+    // A dismissed issue stays hidden until the data in its key changes.
+    func dismissDiagnosticsIssue(_ issue: DiagnosticsIssue) {
+        guard let key = issue.dismissalKey else { return }
+        settings.runtimeState.dismissedDiagnostics.insert(key)
+        refreshDiagnosticsIssues()
     }
 
     func diagnosticsReportText(traceLimit: Int = 200) -> String {

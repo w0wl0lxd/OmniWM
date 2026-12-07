@@ -23,6 +23,7 @@ omniwmctl <command> [arguments...] [--format json|ndjson|table|tsv|text] [--json
 | `rule` | remote | Manage persisted window rules and reapply them to windows |
 | `workspace` | remote | Perform workspace actions such as focusing, moving, or renaming by workspace name |
 | `window` | remote | Perform window actions using session-scoped opaque IDs; it also supports [window marks](/reference/cli/actions/#window-marks) and [window gather](/reference/cli/actions/#window-gather) |
+| `config` | remote | Report the [settings file status](/reference/cli/actions/#config), check a file with `validate`, or read the file now with `reload` |
 | `shell` | remote | Set [values for Luau bar widgets](/reference/cli/actions/#shell-widgets) or open their popouts |
 | `subscribe` | remote | Stream the subscribe handshake plus live event envelopes as JSON |
 | `watch` | remote | Consume subscription events and run a child command once per event |
@@ -121,6 +122,8 @@ In Dwindle, `focus left/right` remains spatial. `focus up/down` traverses a grou
 | `command move-to-workspace down` | — | shared | Move focused window to the adjacent workspace below |
 | `command move-to-workspace on-monitor` | `<number> <left\|right\|up\|down>` | shared | Move focused window to a workspace already assigned to the requested adjacent monitor |
 | `command move-to-workspace slot` | `<number>` | shared | Move focused window to the workspace at a one-based position in the interaction monitor's ordered workspace list |
+| `command reorder-workspace up` | — | shared | Move the active workspace one position up in its monitor's workspace order |
+| `command reorder-workspace down` | — | shared | Move the active workspace one position down in its monitor's workspace order |
 
 Workspace IDs are positive numeric strings. Direct hotkeys for `1-9` have default bindings. Creating workspace `10+` adds unassigned direct hotkey actions. The workspace UI and IPC/CLI both support `10+`.
 

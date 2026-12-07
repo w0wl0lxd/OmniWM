@@ -20,6 +20,8 @@ enum WorkspaceAction: Equatable, Hashable {
     case swapWithMonitor(Direction)
     case backAndForth
     case toggleLayout
+    case reorderUp
+    case reorderDown
 }
 
 extension WorkspaceAction {
@@ -73,6 +75,14 @@ extension WorkspaceAction {
             )
         case .toggleLayout: LocalizedStringResource(
                 "command.workspace.toggleLayout", defaultValue: "Toggle Workspace Layout", table: "Commands",
+                bundle: .omniWM
+            )
+        case .reorderUp: LocalizedStringResource(
+                "command.workspace.reorderUp", defaultValue: "Move Workspace Up in Order", table: "Commands",
+                bundle: .omniWM
+            )
+        case .reorderDown: LocalizedStringResource(
+                "command.workspace.reorderDown", defaultValue: "Move Workspace Down in Order", table: "Commands",
                 bundle: .omniWM
             )
         }
@@ -173,6 +183,10 @@ extension WorkspaceAction {
             .swapWorkspaceWithMonitor
         case .toggleLayout:
             .workspaceLayout(.toggle)
+        case .reorderUp:
+            .workspace(.reorderUp)
+        case .reorderDown:
+            .workspace(.reorderDown)
         }
     }
 
@@ -192,7 +206,9 @@ extension WorkspaceAction {
              .moveWorkspaceToMonitor,
              .swapWithMonitor,
              .backAndForth,
-             .toggleLayout:
+             .toggleLayout,
+             .reorderUp,
+             .reorderDown:
             .shared
         }
     }

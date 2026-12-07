@@ -10,3 +10,21 @@ default = true
 type = "boolean"
 title = "Show calendar icon"
 default = false
+
+[options.formatHorizontal]
+type = "string"
+title = "Horizontal format, ICU date tokens (empty keeps the default)"
+default = ""
+maxLength = 64
+
+[options.formatVertical]
+type = "string"
+title = "Vertical format, one line per newline (empty keeps the default)"
+default = ""
+maxLength = 64
+
+[options.tooltipFormat]
+type = "string"
+title = "Tooltip format (empty shows no tooltip)"
+default = ""
+maxLength = 64

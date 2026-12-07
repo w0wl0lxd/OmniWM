@@ -67,7 +67,8 @@ struct DiagnosticsSettingsTab: View {
             crashBannerSection
             DiagnosticsHealthSection(
                 issues: controller.diagnosticsIssues,
-                runtimeStateWrites: controller.settings.runtimeState.writeCounter
+                runtimeStateWrites: controller.settings.runtimeState.writeCounter,
+                onDismiss: controller.dismissDiagnosticsIssue
             )
             privateAPICapabilitySection
             recordingSection

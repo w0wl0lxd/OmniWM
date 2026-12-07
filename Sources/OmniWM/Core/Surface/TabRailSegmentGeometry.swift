@@ -82,7 +82,8 @@ enum TabRailSegmentGeometry {
         trackBounds: CGRect,
         selectedVisualIndex: Int,
         verticalMargin: CGFloat,
-        scale: CGFloat
+        scale: CGFloat,
+        segmentWidth: CGFloat = TabRailMetrics.segmentWidth
     ) -> [Int: CGRect] {
         let orderedRects = sourceRects.sorted { $0.value.midY < $1.value.midY }
         guard !orderedRects.isEmpty else { return [:] }
@@ -103,7 +104,7 @@ enum TabRailSegmentGeometry {
         var cursorY = trackBounds.midY - totalHeight / 2
         let horizontalGeometry = pixelAlignedHorizontalGeometry(
             trackBounds: trackBounds,
-            width: TabRailMetrics.segmentWidth,
+            width: segmentWidth,
             scale: scale
         )
         var result: [Int: CGRect] = [:]

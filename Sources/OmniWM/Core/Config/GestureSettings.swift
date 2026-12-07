@@ -22,7 +22,7 @@ final class GestureSettings {
     nonisolated static let dragEdgeScrollDelayRange = 0 ... 2_000
     nonisolated static let dragEdgeZoneWidthRange = 8.0 ... 400.0
 
-    private nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
+    nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
 
     private nonisolated static func clamped(_ value: Int, to range: ClosedRange<Int>) -> Int {
         min(max(value, range.lowerBound), range.upperBound)
@@ -86,6 +86,18 @@ final class GestureSettings {
     }
 
     var wheelMoveColumnModifier = GestureSettings.defaults.wheelMoveColumnModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelColumnModifier = GestureSettings.defaults.wheelColumnModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelColumnMoveModifier = GestureSettings.defaults.wheelColumnMoveModifier ?? .off {
+        didSet { notifyChange() }
+    }
+
+    var wheelInvertDirection = GestureSettings.defaults.wheelInvertDirection ?? false {
         didSet { notifyChange() }
     }
 
@@ -268,6 +280,9 @@ final class GestureSettings {
             mouseWheelSensitivity: mouseWheelSensitivity,
             wheelWorkspaceModifier: wheelWorkspaceModifier,
             wheelMoveColumnModifier: wheelMoveColumnModifier,
+            wheelColumnModifier: wheelColumnModifier,
+            wheelColumnMoveModifier: wheelColumnMoveModifier,
+            wheelInvertDirection: wheelInvertDirection,
             wheelActionCooldownMs: wheelActionCooldownMs,
             dragEdgeScrollDelayMs: dragEdgeScrollDelayMs,
             dragEdgeZoneWidth: dragEdgeZoneWidth
@@ -306,6 +321,9 @@ final class GestureSettings {
         dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
         wheelWorkspaceModifier = gestures.wheelWorkspaceModifier ?? .off
         wheelMoveColumnModifier = gestures.wheelMoveColumnModifier ?? .off
+        wheelColumnModifier = gestures.wheelColumnModifier ?? .off
+        wheelColumnMoveModifier = gestures.wheelColumnMoveModifier ?? .off
+        wheelInvertDirection = gestures.wheelInvertDirection ?? false
         wheelActionCooldownMs = gestures.wheelActionCooldownMs ?? SettingsExport.Gestures.defaultWheelActionCooldownMs
         dragEdgeScrollDelayMs = gestures.dragEdgeScrollDelayMs ?? SettingsExport.Gestures.defaultDragEdgeScrollDelayMs
         dragEdgeZoneWidth = gestures.dragEdgeZoneWidth

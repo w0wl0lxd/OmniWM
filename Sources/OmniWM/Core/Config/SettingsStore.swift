@@ -254,6 +254,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var tabRailAppearance = SettingsStore.defaultExport.tabRailAppearance {
+        didSet { scheduleSave() }
+    }
+
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {
         didSet { runtimeState.monitorSetupStatus = monitorSetupStatus }
     }
@@ -367,6 +371,12 @@ final class SettingsStore {
 }
 
 extension SettingsStore {
+    // Reads settings.toml now, ignoring the change check. A rejected file keeps the live settings.
+    @discardableResult
+    func reloadSettingsFromDisk() -> Bool {
+        persistence.reloadNow()
+    }
+
     var commandPaletteApplicationsViewStyle: LauncherViewStyle {
         get { runtimeState.commandPaletteViewStyle(for: .applications) }
         set { runtimeState.setCommandPaletteViewStyle(newValue, for: .applications) }
@@ -521,6 +531,7 @@ extension SettingsStore {
         quakeTerminal.apply(export.quakeTerminal, baseline: SettingsStore.defaultExport.quakeTerminal)
 
         tabRailAppIcons = export.tabRailAppIcons
+        tabRailAppearance = export.tabRailAppearance
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }

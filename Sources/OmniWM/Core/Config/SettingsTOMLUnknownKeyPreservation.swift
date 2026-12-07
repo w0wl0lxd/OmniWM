@@ -3,6 +3,12 @@
 
 import Foundation
 
+// An unknown settings key and the known key it probably misspells.
+struct UnknownTOMLKey: Equatable, Sendable {
+    let path: String
+    let suggestion: String?
+}
+
 extension TOMLNode {
     private enum DestinationMatch {
         case deleted
@@ -25,39 +31,63 @@ extension TOMLNode {
         known: [String: TOMLNode],
         prefix: String
     ) -> [String] {
-        var result: [String] = []
+        unknownKeys(raw: raw, known: known, prefix: prefix, suggesting: false).map(\.path)
+    }
+
+    // Lists every key in `raw` that `known` lacks. With `suggesting`, each entry names the nearest
+    // sibling key from `known`, as a full key path.
+    static func unknownKeys(
+        raw: [String: TOMLNode],
+        known: [String: TOMLNode],
+        prefix: String,
+        suggesting: Bool
+    ) -> [UnknownTOMLKey] {
+        var result: [UnknownTOMLKey] = []
         for (key, rawValue) in raw {
             let path = prefix.isEmpty ? key : "\(prefix).\(key)"
             guard let knownValue = known[key] else {
-                result.append(path)
+                var suggestion: String?
+                if suggesting {
+                    suggestion = ConfigKeySuggestion.nearest(to: key, in: known.keys)
+                        .map { prefix.isEmpty ? $0 : "\(prefix).\($0)" }
+                }
+                result.append(UnknownTOMLKey(path: path, suggestion: suggestion))
                 continue
             }
             if case let .table(rawTable) = rawValue, case let .table(knownTable) = knownValue {
-                result.append(contentsOf: unknownKeyPaths(raw: rawTable, known: knownTable, prefix: path))
+                result.append(contentsOf: unknownKeys(
+                    raw: rawTable,
+                    known: knownTable,
+                    prefix: path,
+                    suggesting: suggesting
+                ))
             } else if case let .array(rawArray) = rawValue, case let .array(knownArray) = knownValue {
-                result.append(contentsOf: unknownArrayKeyPaths(
+                result.append(contentsOf: unknownArrayKeys(
                     raw: rawArray,
                     known: knownArray,
-                    prefix: path
+                    prefix: path,
+                    suggesting: suggesting
                 ))
             }
         }
         return result
     }
 
-    private static func unknownArrayKeyPaths(
+    private static func unknownArrayKeys(
         raw: [TOMLNode],
         known: [TOMLNode],
-        prefix: String
-    ) -> [String] {
-        raw.enumerated().flatMap { index, rawElement -> [String] in
+        prefix: String,
+        suggesting: Bool
+    ) -> [UnknownTOMLKey] {
+        raw.enumerated().flatMap { index, rawElement -> [UnknownTOMLKey] in
             guard case let .table(rawTable) = rawElement,
                   let knownTable = knownTable(for: rawTable, at: index, in: known)
             else { return [] }
-            return unknownKeyPaths(
+            return unknownKeys(
                 raw: rawTable,
                 known: knownTable,
-                prefix: "\(prefix)[\(index)]"
+                prefix: "\(prefix)[\(index)]",
+                suggesting: suggesting
             )
         }
     }

@@ -151,21 +151,21 @@ The bar covers the app menus on the left, and the macOS icons stay on the right.
 
 | Noctalia widget | OmniShell widget | Gaps |
 |---|---|---|
-| `Workspace` | `workspaces` with the label, size, colour and wheel options | `hideUnoccupied`, `showBadge`, `groupedBorderOpacity`, `unfocusedIconsOpacity`, `colorizeIcons`, `followFocusedScreen` |
+| `Workspace` | `workspaces` with the label, size, colour, `colorizeIcons`, `inactiveOpacity` and wheel options. `hideUnoccupied`, `showBadge` and `unfocusedIconsOpacity` are the bar settings `hideEmptyWorkspaces`, `notificationBadges` and `inactiveIconOpacity` | `groupedBorderOpacity` and `followFocusedScreen`, which have no macOS equivalent yet |
 | `Launcher` | `launcher` | A custom image path for the icon |
-| `Clock` | `clock` | Free-form `formatHorizontal` and `formatVertical` strings |
-| `SystemMonitor` | `stats` and `system-stats` | A toggle for each metric |
-| `ActiveWindow` | `active-window` | Text that scrolls on hover |
+| `Clock` | `clock` with `formatHorizontal`, `formatVertical` and `tooltipFormat` | Patterns use ICU tokens such as `EEE` and `MMM`, not Qt tokens such as `ddd` |
+| `SystemMonitor` | `stats` with a toggle for CPU, memory, disk, CPU and GPU temperature and network, and `system-stats` | Swap and load average |
+| `ActiveWindow` | `active-window` with `scrolling` | None known |
 | `MediaMini` | `media` | A visualizer on the bar |
 | `Tray` | `hidden-bar` and `hidden-bar-menu` for menu-bar items | macOS menu-bar items replace tray icons, so there are no `pinned` or `blacklist` lists |
 | `NotificationHistory` | `notifications` | None known |
 | `Battery` | `battery` and `battery-details` | Power profile switching |
-| `Volume` | `volume` | `middleClickCommand` |
-| `Brightness` | `brightness`, with a slider for each display | `applyToAllMonitors` |
+| `Volume` | `volume` with `middleClick` and `rightClick` | None known |
+| `Brightness` | `brightness`, with a slider for each display and `applyToAllMonitors` | None known |
 | `ControlCenter` | `control-center` | None known |
 | `Taskbar` | App icons in `workspaces` | Window titles and pinned apps |
-| `plugin:nightlight-slider` | `night-shift` | A temperature slider |
-| `plugin:keybind-cheatsheet` | `shortcuts` | Search |
+| `plugin:nightlight-slider` | `night-shift` with `warmthSlider` | None known |
+| `plugin:keybind-cheatsheet` | `shortcuts` with a filter field | A separate palette view |
 | `plugin:display-settings` | The **Displays** tab of `control-center` | Mode and layout editing |
 | `plugin:niri-session-health`, `process-lasso`, `podman-lasso`, `screen-toolkit` and `CustomButton` | None | These depend on niri or Linux. Write a [Luau widget](/omnishell/configuration/bars-drawers/) for a command button |
 

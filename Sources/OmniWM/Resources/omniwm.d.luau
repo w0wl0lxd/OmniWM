@@ -130,6 +130,13 @@ export type BarStyle = {
     previews: boolean,
     hideInFullscreen: boolean,
     hidesMenuBar: boolean,
+    radius: number,
+    outline: number,
+    outlineOpacity: number,
+    spacing: number,
+    fontScale: number,
+    rightClick: string,
+    middleClick: string,
 }
 
 export type HiddenBarItem = {
@@ -379,6 +386,7 @@ export type Brightness = {
 export type NightShift = {
     available: boolean,
     enabled: boolean,
+    strength: number?,
 }
 
 export type Hotkey = {
@@ -717,6 +725,7 @@ export type Format = {
     percent: (fraction: number, digits: number?) -> string,
     bytes: (count: number, style: ("memory" | "file")?) -> string,
     date: (seconds: number, template: string, zone: string?) -> string?,
+    pattern: (seconds: number, pattern: string, zone: string?) -> string?,
     offset: (seconds: number, zone: string?) -> number?,
 }
 

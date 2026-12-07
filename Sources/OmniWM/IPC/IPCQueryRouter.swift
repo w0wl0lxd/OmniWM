@@ -249,7 +249,8 @@ final class IPCQueryRouter {
             windowActions: IPCAutomationManifest.windowActionDescriptors,
             windowMarkActions: IPCAutomationManifest.windowMarkActionDescriptors,
             windowGatherActions: IPCAutomationManifest.windowGatherActionDescriptors,
-            shellActions: IPCAutomationManifest.shellActionDescriptors
+            shellActions: IPCAutomationManifest.shellActionDescriptors,
+            configActions: IPCAutomationManifest.configActionDescriptors
         )
     }
 
@@ -272,7 +273,8 @@ final class IPCQueryRouter {
             windowMarkActions: IPCAutomationManifest.windowMarkActionDescriptors,
             windowGatherActions: IPCAutomationManifest.windowGatherActionDescriptors,
             shellActions: IPCAutomationManifest.shellActionDescriptors,
-            subscriptions: IPCAutomationManifest.subscriptionDescriptors
+            subscriptions: IPCAutomationManifest.subscriptionDescriptors,
+            configActions: IPCAutomationManifest.configActionDescriptors
         )
     }
 }

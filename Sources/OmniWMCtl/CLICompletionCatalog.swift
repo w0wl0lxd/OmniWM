@@ -28,6 +28,7 @@ enum CLICompletionCatalog {
             "capture",
             "workspace",
             "window",
+            "config",
             "shell",
             "subscribe",
             "watch"
@@ -98,6 +99,14 @@ enum CLICompletionCatalog {
 
     static var windowMarkListFlags: [String] {
         ["--json"]
+    }
+
+    static var configActionNames: [String] {
+        IPCConfigActionName.allCases.map(\.rawValue)
+    }
+
+    static var configFileFlag: String {
+        CLIParser.configFileFlag
     }
 
     static var shellActionNames: [String] {
@@ -186,7 +195,8 @@ enum CLICompletionCatalog {
         let selectors = IPCQuerySelectorName.allCases.filter(\.expectsValue).map(\.flag)
         let ruleOptions = IPCAutomationManifest.ruleActionDescriptors.flatMap(\.options)
             .filter { $0.valuePlaceholder != nil }.map(\.flag)
-        return sortedUnique(["--format", "--fields", "--sort", windowGatherReachFlag] + selectors + ruleOptions)
+        return sortedUnique(["--format", "--fields", "--sort", windowGatherReachFlag, configFileFlag] + selectors +
+            ruleOptions)
     }
 
     static var flagValuesByName: [String: [String]] {

@@ -14,6 +14,13 @@ final class TabRailTrackOverlayView: NSView {
     private var hasRenderedSegments = false
     private let motionPolicy: MotionPolicy
 
+    var railAppearance = TabRailAppearance.default {
+        didSet {
+            guard oldValue != railAppearance else { return }
+            refreshAppearance()
+        }
+    }
+
     init(frame frameRect: NSRect, motionPolicy: MotionPolicy) {
         self.motionPolicy = motionPolicy
         super.init(frame: frameRect)
@@ -188,8 +195,8 @@ final class TabRailTrackOverlayView: NSView {
                 transform: nil
             )
             let color = selected
-                ? TabRailMetrics.selectedColor(hovered: hovered)
-                : TabRailMetrics.unselectedColor(hovered: hovered, railHovered: railHovered)
+                ? railAppearance.selectedColor(hovered: hovered)
+                : railAppearance.unselectedColor(hovered: hovered, railHovered: railHovered)
             let targetColor = color.usingColorSpace(.deviceRGB)?.cgColor ?? color.cgColor
             let presentation = segmentLayer.presentation()
             let fromPath = presentation?.path ?? segmentLayer.path
