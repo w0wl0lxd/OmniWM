@@ -67,6 +67,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
     var menuBarBackgroundHold: MenuBarBackgroundHold?
+    var dismissedDiagnostics: [String]?
 }
 
 @MainActor
@@ -292,6 +293,17 @@ final class RuntimeStateStore {
             let values = newValue.sorted()
             guard state.launcherHiddenSuggestions != values else { return }
             state.launcherHiddenSuggestions = values
+            scheduleSave()
+        }
+    }
+
+    // Keys of the diagnostics issues that the user dismissed. A key names the issue and the data it reported.
+    var dismissedDiagnostics: Set<String> {
+        get { Set(state.dismissedDiagnostics ?? []) }
+        set {
+            let values = newValue.sorted()
+            guard (state.dismissedDiagnostics ?? []) != values else { return }
+            state.dismissedDiagnostics = values.isEmpty ? nil : values
             scheduleSave()
         }
     }
