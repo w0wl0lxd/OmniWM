@@ -11,17 +11,19 @@ enum SettingsConfigDiagnostics {
     }
 
     // `monitors` are the connected displays. They decide whether a gesture conflict exists only on
-    // this display set. With no monitors, only the file-wide checks run.
+    // this display set. With no monitors, only the file-wide checks run. A caller that already
+    // analyzed the file passes it as `analysis`, so the file is parsed once.
     static func issues(
         directoryURL: URL = SettingsFilePersistence.defaultDirectoryURL,
         notice: SettingsConfigNotice? = nil,
-        monitors: [Monitor] = []
+        monitors: [Monitor] = [],
+        analysis: SettingsFileAnalysis? = nil
     ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
 
         let settingsURL = directoryURL.appendingPathComponent(SettingsFilePersistence.fileName, isDirectory: false)
-        if let data = try? Data(contentsOf: settingsURL) {
-            issues.append(contentsOf: fileIssues(in: data, settingsURL: settingsURL, monitors: monitors))
+        if let analysis = analysis ?? (try? Data(contentsOf: settingsURL)).map({ SettingsFileAnalysis(data: $0) }) {
+            issues.append(contentsOf: fileIssues(analysis: analysis, settingsURL: settingsURL, monitors: monitors))
         }
 
         let noticeIssue = notice.flatMap(issue(for:))
@@ -40,11 +42,15 @@ enum SettingsConfigDiagnostics {
         return issues
     }
 
-    // Issues that the file text alone causes. A file that does not decode has none: the
-    // notice reports why it was rejected.
-    static func fileIssues(in data: Data, settingsURL: URL, monitors: [Monitor]) -> [DiagnosticsIssue] {
+    // Issues that the file text alone causes. A file that load rejects has none: the notice
+    // reports why it was rejected.
+    static func fileIssues(
+        analysis: SettingsFileAnalysis,
+        settingsURL: URL,
+        monitors: [Monitor]
+    ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
-        let unknown = SettingsTOMLCodec.unknownKeys(in: data)
+        let unknown = analysis.unknownKeys
         if !unknown.isEmpty {
             let suggestions = Dictionary(
                 unknown.compactMap { key in key.suggestion.map { (key.path, $0) } },
@@ -56,12 +62,14 @@ enum SettingsConfigDiagnostics {
             ))
         }
 
-        let clamped = SettingsClampReport.entries(in: data)
-        if !clamped.isEmpty {
-            issues.append(DiagnosticsIssue(kind: .clampedConfigValues(entries: clamped), configFileURL: settingsURL))
+        if !analysis.clampedValues.isEmpty {
+            issues.append(DiagnosticsIssue(
+                kind: .clampedConfigValues(entries: analysis.clampedValues),
+                configFileURL: settingsURL
+            ))
         }
 
-        if let conflict = displayDependentConflict(in: data, monitors: monitors) {
+        if let conflict = displayDependentConflict(in: analysis, monitors: monitors) {
             issues.append(DiagnosticsIssue(
                 kind: .gestureConflictOnDisplays(reason: conflict.errorDescription ?? "Trackpad gestures conflict."),
                 configFileURL: settingsURL
@@ -71,12 +79,12 @@ enum SettingsConfigDiagnostics {
     }
 
     // A conflict that only the connected displays create. A file with a conflict on any display
-    // set is rejected at load, so the notice reports that one instead.
-    private static func displayDependentConflict(in data: Data, monitors: [Monitor]) -> TrackpadGestureConflict? {
-        guard !monitors.isEmpty,
-              let export = try? SettingsTOMLCodec.decodeForLoad(data).export,
-              (try? GestureSettingsValidation.validate(export)) != nil
-        else { return nil }
+    // set has no export in the analysis, because load rejects it and the notice reports that.
+    private static func displayDependentConflict(
+        in analysis: SettingsFileAnalysis,
+        monitors: [Monitor]
+    ) -> TrackpadGestureConflict? {
+        guard !monitors.isEmpty, let export = analysis.export else { return nil }
         return GestureSettingsValidation.displayDependentConflict(export, monitorProvider: { monitors })
     }
 

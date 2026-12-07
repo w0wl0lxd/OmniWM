@@ -97,6 +97,39 @@ final class ConfigValueDiagnosticsTests: XCTestCase {
         XCTAssertEqual(SettingsClampReport.entries(in: data), [])
     }
 
+    func testEdgeNavigationIntervalIsReportedOnlyOutsideItsRange() throws {
+        let rounded = try replacing(["edgeNavigationInterval": "0.3"], in: SettingsTOMLCodec.encode(.defaults()))
+        XCTAssertEqual(SettingsClampReport.entries(in: rounded), [])
+
+        let outside = try replacing(["edgeNavigationInterval": "5.0"], in: SettingsTOMLCodec.encode(.defaults()))
+        XCTAssertEqual(SettingsClampReport.entries(in: outside), [
+            SettingsClampEntry(key: "focus.edgeNavigationInterval", value: "5.0", applied: "2.0")
+        ])
+    }
+
+    func testRejectedFileHasNoClampOrUnknownKeyEntries() throws {
+        var export = SettingsExport.defaults()
+        export.gestures.scrollEnabled = false
+        export.gestures.workspaceSwipeEnabled = true
+        export.gestures.workspaceSwipeFingerCount = .four
+        export.gestures.workspaceSwipeAxis = .vertical
+        export.gestures.overviewGestureEnabled = true
+        export.gestures.overviewGestureFingerCount = .four
+        let data = try replacing(["scrollSensitivity": "500.0"], in: SettingsTOMLCodec.encode(export))
+        let fixture = try makeFixture(data)
+        defer { fixture.remove() }
+
+        let analysis = SettingsFileAnalysis(data: data)
+
+        XCTAssertNil(analysis.export)
+        XCTAssertTrue(analysis.clampedValues.isEmpty)
+        XCTAssertTrue(analysis.unknownKeys.isEmpty)
+        XCTAssertTrue(SettingsConfigDiagnostics.issues(
+            directoryURL: fixture.directory,
+            monitors: [makeMonitor(vertical: true)]
+        ).isEmpty)
+    }
+
     @MainActor
     func testClampIssueDoesNotChangeTheFileAndKeepsItWritable() throws {
         let data = try replacing(["wheelActionCooldownMs": "5000"], in: SettingsTOMLCodec.encode(.defaults()))

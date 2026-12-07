@@ -51,7 +51,7 @@ enum SettingsClampReport {
         Rule("gestures.wheelActionCooldownMs", range: GestureSettings.wheelActionCooldownRange),
         Rule("gestures.dragEdgeScrollDelayMs", range: GestureSettings.dragEdgeScrollDelayRange),
         Rule("gestures.dragEdgeZoneWidth", range: GestureSettings.dragEdgeZoneWidthRange),
-        Rule("focus.edgeNavigationInterval", normalize: FocusSettings.normalizedEdgeNavigationInterval),
+        Rule("focus.edgeNavigationInterval", range: FocusSettings.edgeNavigationIntervalRange),
         Rule("niri.resizeStepPercent", range: NiriSettings.resizeStepPercentRange),
         Rule("niri.overscrollVisibleStripPercent", range: NiriSettings.overscrollVisibleStripPercentRange),
         Rule("niri.edgePeekPercent", range: NiriSettings.edgePeekPercentRange)

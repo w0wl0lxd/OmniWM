@@ -73,12 +73,14 @@ struct IPCConfigRequestExecutor {
 
         let verdict = SettingsFileValidation.verdict(for: data)
         let (outcome, reason) = Self.interpret(verdict)
+        let analysis = SettingsFileAnalysis(data: data)
         let report = fileReport(
             Header(action: .validate, outcome: outcome, reason: reason),
             url: url,
             data: data,
+            analysis: analysis,
             issues: SettingsConfigDiagnostics.fileIssues(
-                in: data,
+                analysis: analysis,
                 settingsURL: url,
                 monitors: controller.workspaceManager.monitors
             )
@@ -100,10 +102,12 @@ struct IPCConfigRequestExecutor {
         let url = settings.settingsFileURL
         let notice = settings.configNotice
         let data = (try? Self.readFile(at: url).get()) ?? Data()
+        let analysis = SettingsFileAnalysis(data: data)
         let issues = SettingsConfigDiagnostics.issues(
             directoryURL: url.deletingLastPathComponent(),
             notice: notice,
-            monitors: controller.workspaceManager.monitors
+            monitors: controller.workspaceManager.monitors,
+            analysis: analysis
         )
         let header = Header(
             action: action,
@@ -112,13 +116,14 @@ struct IPCConfigRequestExecutor {
             writesBlocked: settings.settingsWritesBlocked,
             applied: applied
         )
-        return fileReport(header, url: url, data: data, issues: issues)
+        return fileReport(header, url: url, data: data, analysis: analysis, issues: issues)
     }
 
     private func fileReport(
         _ header: Header,
         url: URL,
         data: Data,
+        analysis: SettingsFileAnalysis,
         issues: [DiagnosticsIssue]
     ) -> IPCConfigResult {
         IPCConfigResult(
@@ -129,10 +134,10 @@ struct IPCConfigRequestExecutor {
             reason: header.reason,
             writesBlocked: header.writesBlocked,
             applied: header.applied,
-            unknownKeys: SettingsTOMLCodec.unknownKeys(in: data).map {
+            unknownKeys: analysis.unknownKeys.map {
                 IPCConfigUnknownKey(path: $0.path, suggestion: $0.suggestion)
             },
-            clampedValues: SettingsClampReport.entries(in: data).map {
+            clampedValues: analysis.clampedValues.map {
                 IPCConfigClampedValue(key: $0.key, value: $0.value, applied: $0.applied)
             },
             issues: issues.map { issue in

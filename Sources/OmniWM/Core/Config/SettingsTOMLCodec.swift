@@ -190,14 +190,22 @@ enum SettingsTOMLCodec {
     static func unknownKeys(in data: Data, suggesting: Bool = true) -> [UnknownTOMLKey] {
         guard !data.isEmpty else { return [] }
         do {
-            let decoder = TOMLDecoder()
-            let raw = try decoder.decode([String: TOMLNode].self, from: data)
-            let known = try decoder.decode([String: TOMLNode].self, from: encodeCanonical(decode(data)))
-            return TOMLNode.unknownKeys(raw: raw, known: known, prefix: "", suggesting: suggesting)
-                .sorted { $0.path < $1.path }
+            let raw = try TOMLDecoder().decode([String: TOMLNode].self, from: data)
+            return try unknownKeys(raw: raw, export: decode(data), suggesting: suggesting)
         } catch {
             return []
         }
+    }
+
+    // For a caller that already holds the parsed file and its decoded export.
+    static func unknownKeys(
+        raw: [String: TOMLNode],
+        export: SettingsExport,
+        suggesting: Bool = true
+    ) throws -> [UnknownTOMLKey] {
+        let known = try TOMLDecoder().decode([String: TOMLNode].self, from: encodeCanonical(export))
+        return TOMLNode.unknownKeys(raw: raw, known: known, prefix: "", suggesting: suggesting)
+            .sorted { $0.path < $1.path }
     }
 
     // The version the file declares, or nil when the file is not TOML or the key is malformed.
