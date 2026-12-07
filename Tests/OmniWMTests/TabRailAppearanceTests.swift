@@ -91,6 +91,24 @@ final class TabRailAppearanceTests: XCTestCase {
         )
     }
 
+    func testHoverBrightensOpaqueCustomColors() throws {
+        let active = try XCTUnwrap(AppThemeColor(hex: "#957fb8"))
+        let inactive = try XCTUnwrap(AppThemeColor(hex: "#54546d"))
+        let appearance = TabRailAppearance(activeColor: active, inactiveColor: inactive)
+
+        let idle = try XCTUnwrap(appearance.unselectedColor(hovered: false, railHovered: false).usingColorSpace(.sRGB))
+        let railHover = try XCTUnwrap(appearance.unselectedColor(hovered: false, railHovered: true)
+            .usingColorSpace(.sRGB))
+        let hover = try XCTUnwrap(appearance.unselectedColor(hovered: true, railHovered: true).usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(railHover.redComponent, idle.redComponent)
+        XCTAssertGreaterThan(hover.redComponent, railHover.redComponent)
+
+        let selected = try XCTUnwrap(appearance.selectedColor(hovered: false).usingColorSpace(.sRGB))
+        let selectedHover = try XCTUnwrap(appearance.selectedColor(hovered: true).usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(selectedHover.greenComponent, selected.greenComponent)
+        XCTAssertLessThanOrEqual(selectedHover.alphaComponent, 1)
+    }
+
     func testAppearanceClampsOutOfRangeAndNonfiniteValues() {
         let clamped = TabRailAppearance(segmentWidth: 99, segmentGap: -3)
         XCTAssertEqual(clamped.segmentWidth, TabRailAppearance.segmentWidthRange.upperBound)
@@ -103,8 +121,9 @@ final class TabRailAppearanceTests: XCTestCase {
         let export = SettingsExport.TabRail(segmentWidth: 0, segmentGap: 400, activeColor: "red", inactiveColor: "")
         XCTAssertEqual(export.segmentWidth, 1)
         XCTAssertEqual(export.segmentGap, 16)
-        XCTAssertNil(export.activeColor)
+        XCTAssertEqual(export.activeColor, "red")
         XCTAssertNil(export.inactiveColor)
+        XCTAssertNil(TabRailAppearance(activeColor: export.activeColor.flatMap { AppThemeColor(hex: $0) }).activeColor)
     }
 
     func testTOMLDecodeReadsColorsAndClampsWidth() throws {
@@ -121,7 +140,8 @@ final class TabRailAppearanceTests: XCTestCase {
         XCTAssertEqual(tabRail.segmentWidth, 12)
         XCTAssertEqual(tabRail.segmentGap, 6)
         XCTAssertEqual(tabRail.activeColor, "#957fb8")
-        XCTAssertNil(tabRail.inactiveColor)
+        XCTAssertEqual(tabRail.inactiveColor, "not a color")
+        XCTAssertNil(SettingsExport.TabRail(inactiveColor: tabRail.inactiveColor).appearance.inactiveColor)
     }
 
     func testMissingTabRailTableDecodesToDefaults() throws {

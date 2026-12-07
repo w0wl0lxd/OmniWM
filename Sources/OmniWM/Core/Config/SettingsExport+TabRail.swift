@@ -58,7 +58,7 @@ extension SettingsExport {
         private static func normalizedHex(_ text: String?) -> String? {
             guard let text else { return nil }
             let trimmed = text.trimmingCharacters(in: .whitespaces).lowercased()
-            return AppThemeColor(hex: trimmed) == nil ? nil : trimmed
+            return trimmed.isEmpty ? nil : trimmed
         }
     }
 }

@@ -35,14 +35,20 @@ struct TabRailAppearance: Equatable, Sendable {
 
     func selectedColor(hovered: Bool) -> NSColor {
         guard let activeColor else { return TabRailMetrics.selectedColor(hovered: hovered) }
-        return Self.nsColor(activeColor, alphaBoost: hovered ? 0.1 : 0, maximum: 1)
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        return Self.nsColor(activeColor, lighten: hovered ? 0.1 : 0, opaque: reduceTransparency)
     }
 
     func unselectedColor(hovered: Bool, railHovered: Bool) -> NSColor {
         guard let inactiveColor else {
             return TabRailMetrics.unselectedColor(hovered: hovered, railHovered: railHovered)
         }
-        return Self.nsColor(inactiveColor, alphaBoost: hovered ? 0.24 : (railHovered ? 0.08 : 0), maximum: 1)
+        let increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        return Self.nsColor(
+            inactiveColor,
+            lighten: hovered ? 0.24 : (railHovered ? 0.08 : 0),
+            opaque: increaseContrast
+        )
     }
 
     private static func clamped(_ value: CGFloat, to range: ClosedRange<CGFloat>, fallback: CGFloat) -> CGFloat {
@@ -50,12 +56,20 @@ struct TabRailAppearance: Equatable, Sendable {
         return min(max(value, range.lowerBound), range.upperBound)
     }
 
-    private static func nsColor(_ color: AppThemeColor, alphaBoost: CGFloat, maximum: CGFloat) -> NSColor {
-        NSColor(
-            srgbRed: CGFloat(color.red) / 255,
-            green: CGFloat(color.green) / 255,
-            blue: CGFloat(color.blue) / 255,
-            alpha: min(maximum, CGFloat(color.alpha) + alphaBoost)
+    // Hover raises the alpha of a translucent colour and mixes an opaque one toward white,
+    // so a custom colour keeps the hover feedback of the system colours.
+    private static func nsColor(_ color: AppThemeColor, lighten: CGFloat, opaque: Bool) -> NSColor {
+        let mix = min(1, max(0, lighten))
+        func channel(_ value: UInt8) -> CGFloat {
+            let base = CGFloat(value) / 255
+            return base + (1 - base) * mix
+        }
+        let baseAlpha = opaque ? 1 : CGFloat(color.alpha)
+        return NSColor(
+            srgbRed: channel(color.red),
+            green: channel(color.green),
+            blue: channel(color.blue),
+            alpha: min(1, baseAlpha + lighten)
         )
     }
 }

@@ -610,12 +610,12 @@ The **Show app icons in tab rails** toggle in **Settings → Appearance → App 
 | --- | --- | --- | --- |
 | `segmentWidth` *(optional)* | float | `3.0` | Width in points of each tab segment. Values clamp to `1.0`–`12.0`, and a non-finite value uses the default. The rail, and the width that Niri and Dwindle reserve beside a tab group, grow by the same amount (`10` points at the default). |
 | `segmentGap` *(optional)* | float | `4.0` | Preferred gap in points between segments. Values clamp to `0.0`–`16.0`. Crowded rails still shrink the gap to fit. |
-| `activeColor` *(optional)* | string | unset | Hex color (`#rrggbb` or `#rrggbbaa`) of the selected segment. Omit it to use the macOS accent color. An invalid value counts as unset. |
-| `inactiveColor` *(optional)* | string | unset | Hex color of the other segments. Omit it to use the system label color. An invalid value counts as unset. |
+| `activeColor` *(optional)* | string | unset | Hex color (`#rrggbb` or `#rrggbbaa`) of the selected segment. Omit it to use the macOS accent color. An invalid value draws as unset, but a settings save keeps the text so you can fix it. A custom color brightens on hover, and Reduce transparency makes it opaque. |
+| `inactiveColor` *(optional)* | string | unset | Hex color of the other segments. Omit it to use the system label color. An invalid value draws as unset, but a settings save keeps the text. A custom color brightens on hover, and Increase contrast makes it opaque. |
 
 ```toml
 [appearance]
-tabRailAppIcons = false
+tabRailAppIcons = true
 
 [appearance.tabRail]
 segmentWidth = 3.0
