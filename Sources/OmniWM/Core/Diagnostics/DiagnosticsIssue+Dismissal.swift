@@ -9,9 +9,16 @@ extension DiagnosticsIssue {
     var dismissalKey: String? {
         switch kind {
         case let .windowTilingConflict(settings):
-            "\(id):\(settings.joined(separator: "|"))"
+            "\(id):\(Self.stableSettingNames(settings).joined(separator: "|"))"
         default:
             nil
+        }
+    }
+
+    // The issue holds localized names. The key uses the preference keys, so it survives a language change.
+    private static func stableSettingNames(_ names: [String]) -> [String] {
+        names.map { name in
+            WindowTilingSettingsProbe.Setting.allCases.first { $0.localizedName == name }?.preferenceKey ?? name
         }
     }
 }

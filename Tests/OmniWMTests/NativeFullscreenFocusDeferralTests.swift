@@ -117,6 +117,7 @@ final class NativeFullscreenFocusDeferralTests: XCTestCase {
         let before = base.focusRecorder.operations.count
         controller.focusWindow(scene.target)
         XCTAssertNotNil(controller.deferredNativeFullscreenFocus)
+        XCTAssertTrue(base.manager.setActiveWorkspace(scene.fullscreen, on: display.id))
 
         scene.topology.displays[0].currentSpaceId = 1
         scene.topology.activeSpaceId = 1
@@ -146,6 +147,7 @@ final class NativeFullscreenFocusDeferralTests: XCTestCase {
         let before = base.focusRecorder.operations.count
         controller.focusWindow(scene.target)
         XCTAssertNotNil(controller.deferredNativeFullscreenFocus)
+        XCTAssertTrue(base.manager.setActiveWorkspace(scene.fullscreen, on: display.id))
         let fullscreenSample = try XCTUnwrap(NativeSpaceTopologySample(topology: scene.topology))
 
         scene.topology.displays[0].currentSpaceId = 1

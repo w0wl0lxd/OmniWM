@@ -40,7 +40,7 @@ final class ObservedMinimumSizingProbeTests: XCTestCase {
         }
         XCTAssertEqual(base.layout(workspaceId), [[1, 2], [3]])
         base.select(1, in: workspaceId)
-        for id in 1 ... 3 {
+        for id in 1 ... 2 {
             XCTAssertTrue(base.manager.setObservedSizeEvidence(
                 ObservedSizeEvidence(minSize: CGSize(width: 701, height: 1)), for: base.token(id)
             ))
@@ -63,7 +63,7 @@ final class ObservedMinimumSizingProbeTests: XCTestCase {
         XCTAssertEqual(learnedWidth(3, in: base), 701)
         XCTAssertEqual(base.manager.observedSizeEvidence(for: base.token(1))?.probedTarget.width, 427)
 
-        for id in 1 ... 3 {
+        for id in 1 ... 2 {
             XCTAssertTrue(base.manager.setObservedSizeEvidence(
                 ObservedSizeEvidence(
                     minSize: CGSize(width: 701, height: 1),

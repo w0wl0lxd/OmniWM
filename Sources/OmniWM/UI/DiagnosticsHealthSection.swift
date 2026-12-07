@@ -55,6 +55,7 @@ struct DiagnosticsHealthSection: View {
                         Button("Dismiss") {
                             onDismiss(issue)
                         }
+                        .accessibilityLabel("Dismiss \(issue.localizedTitle)")
                     }
                     if issue.revealsConfigFolder {
                         Button("Reveal Config Folder") {

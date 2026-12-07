@@ -46,6 +46,11 @@ enum DiagnosticsIssueAggregator {
         ))
 
         let dismissed = controller.settings.runtimeState.dismissedDiagnostics
+        // Drop dismissals that no live issue uses, so the stored set stays small.
+        let liveKeys = Set(issues.compactMap(\.dismissalKey))
+        if !dismissed.isSubset(of: liveKeys) {
+            controller.settings.runtimeState.dismissedDiagnostics = dismissed.intersection(liveKeys)
+        }
         return issues.filter { issue in
             issue.dismissalKey.map { !dismissed.contains($0) } ?? true
         }
