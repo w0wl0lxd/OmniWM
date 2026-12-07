@@ -344,7 +344,7 @@ extension WorkspaceBarSettings {
             fullWidthNotchMode: fullWidthNotchMode
         )
         let usesThemeColors = _profileOverride?.usesThemeColors == true
-        return ResolvedBarSettings(
+        var resolved = ResolvedBarSettings(
             enabled: enabled && (override?.enabled ?? true),
             showLabels: override?.showLabels ?? showLabels,
             showFloatingWindows: override?.showFloatingWindows ?? showFloatingWindows,
@@ -376,6 +376,8 @@ extension WorkspaceBarSettings {
             barBorder: _profileOverride?.barBorder,
             lanes: ShellBarLanes(override)
         )
+        resolved.applyChrome(override, profile: _profileOverride)
+        return resolved
     }
 
     @discardableResult
@@ -462,5 +464,23 @@ extension WorkspaceBarSettings {
     private static func normalizedInactiveIconOpacity(_ value: Double?) -> Double? {
         guard let value, value.isFinite else { return nil }
         return min(max(value, 0), 1)
+    }
+}
+
+extension ResolvedBarSettings {
+    fileprivate mutating func applyChrome(_ override: MonitorBarSettings?, profile: WorkspaceBarProfileOverride?) {
+        func clamped(_ value: Double?, _ range: ClosedRange<Double>, fallback: Double) -> Double {
+            guard let value, value.isFinite else { return fallback }
+            return min(max(value, range.lowerBound), range.upperBound)
+        }
+        revealOnWorkspaceSwitch = override?.revealOnWorkspaceSwitch ?? false
+        hideOnOverview = override?.hideOnOverview ?? false
+        cornerRadius = clamped(override?.cornerRadius, MonitorBarSettings.cornerRadiusRange, fallback: -1)
+        outlineWidth = clamped(override?.outlineWidth, MonitorBarSettings.outlineWidthRange, fallback: 0)
+        outlineOpacity = clamped(override?.outlineOpacity, MonitorBarSettings.outlineOpacityRange, fallback: 0.3)
+        widgetSpacing = clamped(override?.widgetSpacing, MonitorBarSettings.widgetSpacingRange, fallback: -1)
+        fontScale = clamped(override?.fontScale, MonitorBarSettings.fontScaleRange, fallback: 1)
+        rightClickCommand = profile?.rightClickCommand ?? ""
+        middleClickCommand = profile?.middleClickCommand ?? ""
     }
 }

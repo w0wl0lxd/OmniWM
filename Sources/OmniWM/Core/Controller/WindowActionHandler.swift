@@ -177,6 +177,7 @@ final class WindowActionHandler {
 
     func overviewVisibilityDidChange() {
         controller?.niriEdgePictures.reconcileLiveStreams()
+        controller?.refreshWorkspaceBarForOverviewVisibility()
         controller?.ipcApplicationBridge?.enqueueEvent(.overview)
     }
 

@@ -73,7 +73,14 @@ extension ShellBarStyle {
             keyboardMode: snapshot.keyboardMode.rawValue,
             previews: settings.resolvedHoverPreviewsEnabled,
             hideInFullscreen: settings.resolvedHideInNativeFullscreen,
-            hidesMenuBar: WorkspaceBarManager.coversAppMenus(resolved, menuBarHidden: menuBarHidden)
+            hidesMenuBar: WorkspaceBarManager.coversAppMenus(resolved, menuBarHidden: menuBarHidden),
+            radius: resolved.cornerRadius,
+            outline: resolved.outlineWidth,
+            outlineOpacity: resolved.outlineOpacity,
+            spacing: resolved.widgetSpacing,
+            fontScale: resolved.fontScale,
+            rightClick: resolved.rightClickCommand,
+            middleClick: resolved.middleClickCommand
         )
     }
 }
