@@ -60,6 +60,7 @@ enum SettingsSearchIndex {
         setting("Show Workspace", section: .menuBar, tab: "status", anchor: "Show Workspace"),
         setting("Show OmniWM in Menu Bar", section: .menuBar, tab: "status", anchor: "Show OmniWM in Menu Bar"),
         setting("Menu Bar Background", section: .menuBar, tab: "status", anchor: "Menu Bar Background"),
+        setting("Show Focused App Item", section: .menuBar, tab: "status", anchor: "Show Focused App Item"),
         setting("Show Layout", section: .menuBar, tab: "status", anchor: "Show Layout"),
         setting("Use Workspace Number", section: .menuBar, tab: "status", anchor: "Use Workspace Number"),
         setting("Show Focused App", section: .menuBar, tab: "status", anchor: "Show Focused App"),

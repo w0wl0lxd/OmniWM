@@ -87,6 +87,29 @@ final class ContiguousSectionsSettingsExportTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testStatusBarFocusedAppItemDefaultsOffForExistingFilesAndRoundTrips() throws {
+        let source = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
+        XCTAssertFalse(SettingsExport.defaults().statusBar.focusedAppItem ?? true)
+        let omitted = try removing(key: "focusedAppItem", from: "statusBar", in: source)
+        let decoded = try SettingsTOMLCodec.decode(Data(omitted.utf8))
+        let settings = StatusBarSettings()
+        settings.focusedAppItem = true
+        settings.apply(decoded.statusBar)
+        XCTAssertFalse(settings.focusedAppItem)
+        XCTAssertEqual(decoded.statusBar.focusedAppItem, false)
+
+        for enabled in [true, false] {
+            settings.focusedAppItem = enabled
+            var export = SettingsExport.defaults()
+            export.statusBar = settings.export()
+            XCTAssertEqual(
+                try SettingsTOMLCodec.decode(SettingsTOMLCodec.encode(export)).statusBar.focusedAppItem,
+                enabled
+            )
+        }
+    }
+
     private func removing(key: String, from section: String, in source: String) throws -> String {
         var lines = source.components(separatedBy: "\n")
         let header = try XCTUnwrap(lines.firstIndex(of: "[\(section)]"))

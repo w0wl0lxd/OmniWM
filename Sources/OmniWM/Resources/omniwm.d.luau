@@ -716,6 +716,7 @@ export type Data = {
     nightShift: NightShift?,
     wifiNetworks: WiFiNetworks?,
     hotkeys: { Hotkey },
+    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,
 }
 
 export type Format = {
@@ -831,6 +832,7 @@ export type Resource = {
 }
 export type DesktopResult = { ok: boolean, error: string?, items: { Resource }? }
 export type DesktopCallback = (result: DesktopResult) -> ()
+export type OpenOptions = { background: boolean? }
 export type DropEvent = { items: { Resource }, x: number, y: number }
 export type DropHoverEvent = { phase: "entered" | "exited", types: { ResourceKind } }
 export type DragOutEvent = { phase: "began" | "ended", operation: "copy" | "none" }
@@ -1181,7 +1183,8 @@ declare omniwm: {
         restore: (token: string) -> (Resource?, string?),
     },
     pick: (options: { files: boolean, multiple: boolean? }, callback: DesktopCallback?) -> (ServiceHandle?, string?),
-    open: (resource: string | Resource, callback: DesktopCallback?) -> (ServiceHandle?, string?),
+    open: ((resource: string | Resource, callback: DesktopCallback?) -> (ServiceHandle?, string?))
+        & ((url: string, options: OpenOptions, callback: DesktopCallback?) -> (ServiceHandle?, string?)),
     reveal: (resource: Resource, callback: DesktopCallback?) -> (ServiceHandle?, string?),
     quicklook: ((resources: { Resource }, index: number?, callback: DesktopCallback?) -> (ServiceHandle?, string?))
         & ((resources: { Resource }, callback: DesktopCallback) -> (ServiceHandle?, string?)),

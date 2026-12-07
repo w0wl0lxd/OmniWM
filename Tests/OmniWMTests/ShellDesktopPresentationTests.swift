@@ -54,7 +54,7 @@ final class ShellDesktopPresentationTests: XCTestCase {
         var value: ShellDesktopPlatform {
             ShellDesktopPlatform(
                 pick: { _, _, _ in throw ShellResourceFailure("unused") },
-                open: { [self] _, completion in opens.append(completion) },
+                open: { [self] _, _, completion in opens.append(completion) },
                 reveal: { _ in false },
                 quicklook: { [self] urls, _, _, completion in
                     ShellDesktopPlatform.Presentation(start: {

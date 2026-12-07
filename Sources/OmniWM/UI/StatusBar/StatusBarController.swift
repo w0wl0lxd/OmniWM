@@ -7,6 +7,10 @@ import QuartzCore
 @MainActor
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
+    private(set) var focusedAppItem: FocusedAppStatusItem?
+    var focusedAppAutosaveName = StatusItemPersistence.OwnedItem.focusedApp.autosaveName
+    // Tests replace the focused app lookup. The default reads the active workspace summary.
+    var focusedAppNameProvider: (@MainActor () -> String?)?
     private var menuHost: StatusMenuHost?
     private var menuBarAppearanceObservation: NSKeyValueObservation?
 
@@ -78,6 +82,7 @@ final class StatusBarController: NSObject {
 
         hiddenBarController.setup()
         if settings.statusBar.enabled { installStatusItem() }
+        syncFocusedAppItem()
         updateMenuBarAppearance()
     }
 
@@ -258,6 +263,7 @@ final class StatusBarController: NSObject {
     }
 
     func refreshWorkspaces() {
+        refreshFocusedAppItem()
         guard let button = statusButton else { return }
 
         let controller = controller
@@ -299,6 +305,7 @@ final class StatusBarController: NSObject {
     private func cleanupOwnedStatusItems() {
         dismissPanel()
         menuHost = nil
+        removeFocusedAppItem()
         hiddenBarController.cleanup()
         controller?.workspaceBarManager.menuBarIsDark = false
         removeStatusItem()
@@ -307,9 +314,39 @@ final class StatusBarController: NSObject {
 
 extension StatusBarController {
     func applyStatusItemVisibility() {
-        guard menuHost != nil, settings.statusBar.enabled != (statusItem != nil) else { return }
-        if settings.statusBar.enabled { installStatusItem() } else { removeStatusItem() }
-        updateMenuBarAppearance()
+        guard menuHost != nil else { return }
+        if settings.statusBar.enabled != (statusItem != nil) {
+            if settings.statusBar.enabled { installStatusItem() } else { removeStatusItem() }
+            updateMenuBarAppearance()
+        }
+        syncFocusedAppItem()
+    }
+
+    func syncFocusedAppItem() {
+        guard menuHost != nil else { return }
+        if settings.statusBar.focusedAppItem {
+            guard focusedAppItem == nil else { return }
+            let item = FocusedAppStatusItem { [weak self] command in
+                _ = self?.controller?.commandHandler.performCommand(command)
+            }
+            focusedAppItem = item
+            item.install(autosaveName: focusedAppAutosaveName)
+            refreshFocusedAppItem()
+        } else {
+            removeFocusedAppItem(resettingStoredVisibility: true)
+        }
+    }
+
+    func refreshFocusedAppItem() {
+        guard let focusedAppItem else { return }
+        let appName = focusedAppNameProvider.map { $0() }
+            ?? controller?.activeStatusBarWorkspaceSummary()?.focusedAppName
+        focusedAppItem.update(appName: appName)
+    }
+
+    private func removeFocusedAppItem(resettingStoredVisibility: Bool = false) {
+        focusedAppItem?.remove(resettingStoredVisibility: resettingStoredVisibility ? .standard : nil)
+        focusedAppItem = nil
     }
 
     private func installStatusItem() {
