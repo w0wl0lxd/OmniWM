@@ -367,6 +367,12 @@ final class SettingsStore {
 }
 
 extension SettingsStore {
+    // Reads settings.toml now, ignoring the change check. A rejected file keeps the live settings.
+    @discardableResult
+    func reloadSettingsFromDisk() -> Bool {
+        persistence.reloadNow()
+    }
+
     var commandPaletteApplicationsViewStyle: LauncherViewStyle {
         get { runtimeState.commandPaletteViewStyle(for: .applications) }
         set { runtimeState.setCommandPaletteViewStyle(newValue, for: .applications) }

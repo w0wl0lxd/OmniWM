@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class IPCEnvironmentChannelTests: XCTestCase {
     func testProtocolVersionCoversTheEnvironmentChannels() {
-        XCTAssertEqual(OmniWMIPCProtocol.version, 25)
+        XCTAssertEqual(OmniWMIPCProtocol.version, 26)
     }
 
     func testManifestDescribesEveryEnvironmentChannelAndQuery() {

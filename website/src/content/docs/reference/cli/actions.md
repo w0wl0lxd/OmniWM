@@ -103,6 +103,24 @@ The output lists each ID with its status (`moved`, `unchanged`, `blocked`, `refu
 
 ---
 
+## Config
+
+Check the settings file through the running app.
+
+```
+omniwmctl config status
+omniwmctl config validate [--file <path>]
+omniwmctl config reload
+```
+
+- `status` reports the file path, the schema version the file declares, the last load outcome, unknown keys, clamped values, and whether writes are blocked. It exits 0 even when the last load was rejected; read the outcome.
+- `validate` decodes a file without applying it. With no `--file` it checks the live settings file. A relative `--file` path resolves against your shell's directory. It exits 1 with the reason when the file is rejected or blocked.
+- `reload` reads the settings file now, even if it looks unchanged. A rejected file keeps the current settings and exits 1 with the reason.
+
+An unknown key lists the nearest known key as `niri.infinteLoop (did you mean niri.infiniteLoop?)`. A clamped value lists the file value and the value OmniWM applies, as `gestures.wheelActionCooldownMs = 5000, applied as 2000`. OmniWM never rewrites the file for either. See [config responses](/reference/cli/protocol/#response-format).
+
+---
+
 ## Workspace Actions
 
 ```

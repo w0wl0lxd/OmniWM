@@ -54,7 +54,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             secondDisplayId: CGDirectDisplayID
         )
         case windowTilingConflict(settings: [String])
-        case unknownConfigKeys(keyPaths: [String])
+        case unknownConfigKeys(keyPaths: [String], suggestions: [String: String])
+        case clampedConfigValues(entries: [SettingsClampEntry])
+        case gestureConflictOnDisplays(reason: String)
         case settingsFileCorrupt
         case settingsMigrated(report: SettingsMigrationReport, backupURL: URL)
         case settingsRecovered(reason: String, backupURL: URL)
@@ -80,6 +82,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .horizontalDisplayArrangement(_, _, first, second): "displayArrangement:\(first):\(second)"
         case .windowTilingConflict: "window-tiling-conflict"
         case .unknownConfigKeys: "unknown-config-keys"
+        case .clampedConfigValues: "clamped-config-values"
+        case .gestureConflictOnDisplays: "gesture-conflict-on-displays"
         case .settingsFileCorrupt: "settings-corrupt"
         case .settingsMigrated: "settings-migrated"
         case .settingsRecovered: "settings-recovered"
@@ -100,6 +104,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .horizontalDisplayArrangement,
              .windowTilingConflict,
              .unknownConfigKeys,
+             .clampedConfigValues,
+             .gestureConflictOnDisplays,
              .settingsFileCorrupt,
              .settingsMigrated,
              .settingsRecovered,
@@ -118,6 +124,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .horizontalDisplayArrangement: "Unsupported vertical display overlap detected"
         case .windowTilingConflict: "macOS window tiling is on"
         case .unknownConfigKeys: "Unrecognized settings keys"
+        case .clampedConfigValues: "Out-of-range settings adjusted"
+        case .gestureConflictOnDisplays: "Trackpad gesture conflict on connected displays"
         case .settingsFileCorrupt: "Settings recovery file available"
         case .settingsMigrated: "Settings upgraded"
         case .settingsRecovered: "Invalid settings recovered"
@@ -151,9 +159,14 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case let .windowTilingConflict(settings):
             "macOS window tiling interferes with dragging. Turn off these settings in Desktop & Dock: "
                 + settings.joined(separator: ", ")
-        case let .unknownConfigKeys(keyPaths):
-            "settings.toml contains keys OmniWM does not recognize: \(keyPaths.joined(separator: ", ")). "
-                + "They are ignored."
+        case let .unknownConfigKeys(keyPaths, suggestions):
+            "settings.toml contains keys OmniWM does not recognize: "
+                + "\(Self.unknownKeyList(keyPaths, suggestions: suggestions)). They are ignored."
+        case let .clampedConfigValues(entries):
+            "These values are outside their allowed range, so OmniWM uses the nearest allowed value instead: "
+                + "\(Self.clampedValueList(entries))."
+        case let .gestureConflictOnDisplays(reason):
+            reason
         case .settingsFileCorrupt:
             "OmniWM preserved settings data it could not parse as settings.toml.corrupt "
                 + "or settings.toml.corrupt.1."
@@ -194,6 +207,11 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "Open System Settings → Desktop & Dock → Windows and turn these off. OmniWM does not change them."
         case .unknownConfigKeys:
             "Remove or fix the keys in \(configPath)."
+        case .clampedConfigValues:
+            "Set each listed key in \(configPath) to a value inside its allowed range. "
+                + "OmniWM does not change the file."
+        case .gestureConflictOnDisplays:
+            "Change the finger counts or turn off one of these gestures in OmniWM Settings."
         case .settingsFileCorrupt:
             "Inspect \(configDirectoryPath)/settings.toml.corrupt and "
                 + "\(configDirectoryPath)/settings.toml.corrupt.1 if present, "
@@ -224,6 +242,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "x-apple.systempreferences:com.apple.preference.keyboard"
         case .hotkeySidedHyper,
              .unknownConfigKeys,
+             .clampedConfigValues,
+             .gestureConflictOnDisplays,
              .settingsFileCorrupt,
              .settingsMigrated,
              .settingsRecovered,
@@ -236,6 +256,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var revealsConfigFolder: Bool {
         switch kind {
         case .unknownConfigKeys,
+             .clampedConfigValues,
              .settingsFileCorrupt,
              .settingsMigrated,
              .settingsRecovered,
@@ -272,6 +293,8 @@ extension DiagnosticsIssue {
             String(localized: "Unsupported vertical display overlap detected")
         case .windowTilingConflict: String(localized: "macOS window tiling is on")
         case .unknownConfigKeys: String(localized: "Unrecognized settings keys")
+        case .clampedConfigValues: String(localized: "Out-of-range settings adjusted")
+        case .gestureConflictOnDisplays: String(localized: "Trackpad gesture conflict on connected displays")
         case .settingsFileCorrupt: String(localized: "Settings recovery file available")
         case .settingsMigrated: String(localized: "Settings upgraded")
         case .settingsRecovered: String(localized: "Invalid settings recovered")
@@ -324,10 +347,18 @@ extension DiagnosticsIssue {
             return String(
                 localized: "macOS window tiling interferes with dragging. Turn off these settings in Desktop & Dock:"
             ) + " " + settings.joined(separator: ", ")
-        case let .unknownConfigKeys(keyPaths):
+        case let .unknownConfigKeys(keyPaths, suggestions):
+            let list = Self.localizedUnknownKeyList(keyPaths, suggestions: suggestions)
             return String(
-                localized: "settings.toml contains keys OmniWM does not recognize: \(keyPaths.joined(separator: ", ")). They are ignored."
+                localized: "settings.toml contains keys OmniWM does not recognize: \(list). They are ignored."
             )
+        case let .clampedConfigValues(entries):
+            let list = Self.localizedClampedValueList(entries)
+            return String(
+                localized: "These values are outside their allowed range, so OmniWM uses the nearest allowed value instead: \(list)."
+            )
+        case let .gestureConflictOnDisplays(reason):
+            return reason
         case .settingsFileCorrupt:
             return String(
                 localized: "OmniWM preserved settings data it could not parse as settings.toml.corrupt or settings.toml.corrupt.1."
@@ -392,6 +423,12 @@ extension DiagnosticsIssue {
             )
         case .unknownConfigKeys:
             String(localized: "Remove or fix the keys in \(configPath).")
+        case .clampedConfigValues:
+            String(
+                localized: "Set each listed key in \(configPath) to a value inside its allowed range. OmniWM does not change the file."
+            )
+        case .gestureConflictOnDisplays:
+            String(localized: "Change the finger counts or turn off one of these gestures in OmniWM Settings.")
         case .settingsFileCorrupt:
             String(
                 localized: "Inspect \(configDirectoryPath)/settings.toml.corrupt and \(configDirectoryPath)/settings.toml.corrupt.1 if present, then delete the recovery files to dismiss this notice."

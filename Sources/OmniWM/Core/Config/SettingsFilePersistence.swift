@@ -361,6 +361,19 @@ extension SettingsFilePersistence {
         onExternalChange?(outcome)
     }
 
+    // Reads the file now, without the fingerprint checks that skip an unchanged or already rejected
+    // file. A rejected file keeps the live settings. Returns false when the file cannot be read.
+    @discardableResult
+    func reloadNow() -> Bool {
+        observation.refresh(for: SettingsFileAccess.currentFingerprint(at: fileURL))
+        guard let outcome = reloadOutcomeIfChanged() else { return false }
+        if outcome.export != nil {
+            pendingExport = nil
+        }
+        onExternalChange?(outcome)
+        return true
+    }
+
     private func warnAboutDisplayDependentGestureConflict(in export: SettingsExport) {
         guard let conflict = GestureSettingsValidation.displayDependentConflict(
             export,

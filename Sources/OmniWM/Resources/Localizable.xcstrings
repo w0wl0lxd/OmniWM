@@ -139138,6 +139138,874 @@
         }
       }
     },
+    "%@ (did you mean %@?)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（%@ のことですか？）"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (meinten Sie %@?)"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (mente du %@?)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (menade du %@?)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (¿quisiste decir %@?)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（您是否想输入 %@？）"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (क्या आपका मतलब %@ था?)"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (هل تقصد %@؟)"
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (da li ste mislili %@?)"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (εννοούσατε %@;)"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (התכוונת ל-%@?)"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (возможно, вы имели в виду %@?)"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (czy chodziło o %@?)"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (можливо, ви мали на увазі %@?)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (vouliez-vous dire %@ ?)"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (bedoelde je %@?)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (intendevi %@?)"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (mente du %@?)"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (tarkoititko %@?)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (%@을(를) 말씀하신 건가요?)"
+          }
+        }
+      }
+    },
+    "Out-of-range settings adjusted" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "範囲外の設定を調整しました"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen außerhalb des Bereichs angepasst"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innstillinger utenfor området er justert"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inställningar utanför intervallet har justerats"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes fuera de rango corregidos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已调整超出范围的设置"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सीमा से बाहर की सेटिंग्स समायोजित की गईं"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم ضبط إعدادات خارج النطاق"
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podešavanja van opsega su prilagođena"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ρυθμίσεις εκτός εύρους προσαρμόστηκαν"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגדרות מחוץ לטווח הותאמו"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки вне диапазона скорректированы"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ustawienia spoza zakresu zostały dostosowane"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Параметри поза діапазоном скориговано"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages hors plage ajustés"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instellingen buiten bereik aangepast"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impostazioni fuori intervallo regolate"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indstillinger uden for intervallet er justeret"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alueen ulkopuoliset asetukset mukautettu"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "범위를 벗어난 설정이 조정됨"
+          }
+        }
+      }
+    },
+    "%@ = %@, applied as %@" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@、%@ として適用"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, angewendet als %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, brukt som %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, tillämpat som %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, aplicado como %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@，按 %@ 应用"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, %@ के रूप में लागू किया गया"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@، تم تطبيقه كـ %@"
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, primenjeno kao %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, εφαρμόστηκε ως %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, הוחל כ-%@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, применено как %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, zastosowano jako %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, застосовано як %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, appliqué comme %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, toegepast als %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, applicato come %@"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, anvendt som %@"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, käytössä arvona %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ = %@, %@(으)로 적용됨"
+          }
+        }
+      }
+    },
+    "These values are outside their allowed range, so OmniWM uses the nearest allowed value instead: %@." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの値は許容範囲外のため、OmniWM は代わりに最も近い許容値を使用します：%@。"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Werte liegen außerhalb des zulässigen Bereichs, daher verwendet OmniWM stattdessen den nächstgelegenen zulässigen Wert: %@."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disse verdiene er utenfor det tillatte området, så OmniWM bruker den nærmeste tillatte verdien i stedet: %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dessa värden ligger utanför det tillåtna intervallet, så OmniWM använder i stället det närmaste tillåtna värdet: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos valores están fuera del rango permitido, por lo que OmniWM usa en su lugar el valor permitido más cercano: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些值超出允许范围，因此 OmniWM 改用最接近的允许值：%@。"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ये मान अनुमत सीमा से बाहर हैं, इसलिए OmniWM इनके बजाय निकटतम अनुमत मान का उपयोग करता है: %@।"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه القيم خارج النطاق المسموح به، لذا يستخدم OmniWM أقرب قيمة مسموح بها بدلاً منها: %@."
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ove vrednosti su van dozvoljenog opsega, pa OmniWM umesto njih koristi najbližu dozvoljenu vrednost: %@."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτές οι τιμές είναι εκτός του επιτρεπτού εύρους, επομένως το OmniWM χρησιμοποιεί αντί αυτών την πλησιέστερη επιτρεπτή τιμή: %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ערכים אלה מחוץ לטווח המותר, ולכן OmniWM משתמש במקומם בערך המותר הקרוב ביותר: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эти значения вне допустимого диапазона, поэтому OmniWM использует вместо них ближайшее допустимое значение: %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te wartości są poza dozwolonym zakresem, więc OmniWM używa zamiast nich najbliższej dozwolonej wartości: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ці значення поза допустимим діапазоном, тому OmniWM використовує замість них найближче допустиме значення: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces valeurs sont hors de la plage autorisée, donc OmniWM utilise à la place la valeur autorisée la plus proche : %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze waarden liggen buiten het toegestane bereik, dus OmniWM gebruikt in plaats daarvan de dichtstbijzijnde toegestane waarde: %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questi valori sono fuori dall'intervallo consentito, quindi OmniWM usa invece il valore consentito più vicino: %@."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disse værdier ligger uden for det tilladte interval, så OmniWM bruger i stedet den nærmeste tilladte værdi: %@."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nämä arvot ovat sallitun alueen ulkopuolella, joten OmniWM käyttää niiden sijaan lähintä sallittua arvoa: %@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 값들은 허용 범위를 벗어나므로 OmniWM이 대신 가장 가까운 허용 값을 사용합니다: %@."
+          }
+        }
+      }
+    },
+    "Set each listed key in %@ to a value inside its allowed range. OmniWM does not change the file." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ に記載されている各キーを、許容範囲内の値に設定してください。OmniWM はファイルを変更しません。"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzen Sie jeden aufgeführten Schlüssel in %@ auf einen Wert im zulässigen Bereich. OmniWM ändert die Datei nicht."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sett hver oppførte nøkkel i %@ til en verdi innenfor det tillatte området. OmniWM endrer ikke filen."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ställ in varje listad nyckel i %@ på ett värde inom det tillåtna intervallet. OmniWM ändrar inte filen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Establece cada clave indicada en %@ con un valor dentro del rango permitido. OmniWM no modifica el archivo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请将 %@ 中列出的每个键设置为允许范围内的值。OmniWM 不会修改该文件。"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ में सूचीबद्ध प्रत्येक कुंजी को अनुमत सीमा के भीतर के मान पर सेट करें। OmniWM फ़ाइल नहीं बदलता।"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اضبط كل مفتاح مدرج في %@ على قيمة ضمن النطاق المسموح به. لا يغيّر OmniWM الملف."
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podesite svaki navedeni ključ u %@ na vrednost unutar dozvoljenog opsega. OmniWM ne menja datoteku."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ορίστε κάθε αναφερόμενο κλειδί στο %@ σε τιμή εντός του επιτρεπτού εύρους. Το OmniWM δεν αλλάζει το αρχείο."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הגדירו כל מפתח ברשימה ב-%@ לערך בתוך הטווח המותר. OmniWM אינו משנה את הקובץ."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задайте каждому указанному ключу в %@ значение в допустимом диапазоне. OmniWM не изменяет файл."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ustaw każdy wymieniony klucz w %@ na wartość z dozwolonego zakresu. OmniWM nie zmienia pliku."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задайте кожному зазначеному ключу в %@ значення в допустимому діапазоні. OmniWM не змінює файл."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Définissez chaque clé listée dans %@ sur une valeur comprise dans la plage autorisée. OmniWM ne modifie pas le fichier."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stel elke genoemde sleutel in %@ in op een waarde binnen het toegestane bereik. OmniWM wijzigt het bestand niet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imposta ogni chiave elencata in %@ su un valore compreso nell'intervallo consentito. OmniWM non modifica il file."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sæt hver angivet nøgle i %@ til en værdi inden for det tilladte interval. OmniWM ændrer ikke filen."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aseta jokainen lueteltu avain tiedostossa %@ sallitun alueen sisällä olevaan arvoon. OmniWM ei muuta tiedostoa."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 나열된 각 키를 허용 범위 내의 값으로 설정하세요. OmniWM은 파일을 변경하지 않습니다."
+          }
+        }
+      }
+    },
+    "Trackpad gesture conflict on connected displays" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続中のディスプレイでトラックパッドのジェスチャーが競合"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trackpad-Gestenkonflikt auf den angeschlossenen Displays"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konflikt mellom styreflatebevegelser på tilkoblede skjermer"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konflikt mellan styrplattegester på anslutna skärmar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conflicto de gestos del trackpad en las pantallas conectadas"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接显示器上的触控板手势冲突"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कनेक्टेड डिस्प्ले पर ट्रैकपैड जेस्चर में टकराव"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعارض بين إيماءات لوحة التتبع على الشاشات المتصلة"
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sukob gestova trackpada na povezanim ekranima"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Σύγκρουση χειρονομιών trackpad στις συνδεδεμένες οθόνες"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התנגשות בין מחוות משטח המגע בצגים המחוברים"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфликт жестов трекпада на подключённых дисплеях"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konflikt gestów gładzika na podłączonych ekranach"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Конфлікт жестів трекпада на підключених дисплеях"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conflit de gestes du trackpad sur les écrans connectés"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conflict tussen trackpadgebaren op de aangesloten beeldschermen"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conflitto tra gesti del trackpad sugli schermi collegati"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konflikt mellem pegefeltbevægelser på tilsluttede skærme"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohjauslevyn eleiden ristiriita yhdistetyillä näytöillä"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결된 디스플레이에서 트랙패드 제스처 충돌"
+          }
+        }
+      }
+    },
+    "Change the finger counts or turn off one of these gestures in OmniWM Settings." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniWM の設定で、指の本数を変えるか、どちらかのジェスチャーを無効にしてください。"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändern Sie die Fingeranzahl oder deaktivieren Sie eine dieser Gesten in den OmniWM-Einstellungen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endre antall fingre eller deaktiver en av disse bevegelsene i OmniWM-innstillingene."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändra antalet fingrar eller inaktivera en av dessa gester i OmniWM-inställningarna."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia el número de dedos o desactiva uno de estos gestos en los ajustes de OmniWM."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在 OmniWM 设置中更改手指数量，或关闭其中一个手势。"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniWM सेटिंग्स में उंगलियों की संख्या बदलें या इनमें से एक जेस्चर अक्षम करें।"
+          }
+        },
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "غيّر عدد الأصابع أو أوقف إحدى هذه الإيماءات في إعدادات OmniWM."
+          }
+        },
+        "sr-Latn" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Promenite broj prstiju ili isključite jedan od ovih gestova u podešavanjima OmniWM-a."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αλλάξτε τον αριθμό δαχτύλων ή απενεργοποιήστε μία από αυτές τις χειρονομίες στις Ρυθμίσεις του OmniWM."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שנו את מספר האצבעות או השביתו אחת מהמחוות האלה בהגדרות OmniWM."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Измените число пальцев или отключите один из этих жестов в настройках OmniWM."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zmień liczbę palców lub wyłącz jeden z tych gestów w ustawieniach OmniWM."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Змініть кількість пальців або вимкніть один із цих жестів у налаштуваннях OmniWM."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifiez le nombre de doigts ou désactivez l'un de ces gestes dans les réglages d'OmniWM."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wijzig het aantal vingers of schakel een van deze gebaren uit in de OmniWM-instellingen."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia il numero di dita o disattiva uno di questi gesti nelle impostazioni di OmniWM."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skift antallet af fingre, eller slå en af disse bevægelser fra i OmniWM-indstillinger."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaihda sormien määrää tai poista yksi näistä eleistä käytöstä OmniWM:n asetuksissa."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniWM 설정에서 손가락 개수를 변경하거나 이 제스처 중 하나를 비활성화하세요."
+          }
+        }
+      }
+    },
     "Unrecognized settings keys" : {
       "localizations" : {
         "ja" : {

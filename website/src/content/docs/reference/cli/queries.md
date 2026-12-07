@@ -104,9 +104,9 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `rules` | — | — | Persisted user window rules |
 | `rule-actions` | — | — | Rule action registry |
 | `queries` | — | — | Query registry |
-| `commands` | — | — | Automation action registry for `command`, `workspace`, `window`, `window mark`, `window gather`, and `shell` surfaces |
+| `commands` | — | — | Automation action registry for `command`, `workspace`, `window`, `window mark`, `window gather`, `config`, and `shell` surfaces |
 | `subscriptions` | — | — | Subscription registry |
-| `capabilities` | — | — | Full protocol capabilities, including `windowMarkActions`, `windowGatherActions`, and `shellActions` |
+| `capabilities` | — | — | Full protocol capabilities, including `windowMarkActions`, `windowGatherActions`, `configActions`, and `shellActions` |
 | `overview` | — | — | `{topic, state}` with `state` `open` or `closed` |
 | `session` | — | — | `{topic, state}` with `state` `locked` or `unlocked` |
 | `appearance` | — | — | `{topic, state}` with `state` `light` or `dark` |

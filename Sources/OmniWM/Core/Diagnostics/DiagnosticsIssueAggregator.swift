@@ -33,8 +33,9 @@ enum DiagnosticsIssueAggregator {
             currentBindings: controller.settings.hotkeyBindings
         ))
 
+        let monitors = Monitor.current()
         issues.append(contentsOf: DisplayEnvironmentDiagnostics.issues(
-            monitors: Monitor.current(),
+            monitors: monitors,
             spacesMode: controller.displaySpacesMode
         ))
 
@@ -42,7 +43,8 @@ enum DiagnosticsIssueAggregator {
 
         issues.append(contentsOf: SettingsConfigDiagnostics.issues(
             directoryURL: controller.settings.settingsFileURL.deletingLastPathComponent(),
-            notice: controller.settings.configNotice
+            notice: controller.settings.configNotice,
+            monitors: monitors
         ))
 
         return issues

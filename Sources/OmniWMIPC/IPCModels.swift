@@ -4,7 +4,7 @@
 import Foundation
 
 public enum OmniWMIPCProtocol {
-    public static let version = 25
+    public static let version = 26
 }
 
 public struct IPCNoPayload: Codable, Equatable, Sendable {
@@ -22,6 +22,7 @@ public enum IPCRequestKind: String, Codable, Equatable, Sendable {
     case window
     case windowMark = "window-mark"
     case windowGather = "window-gather"
+    case config
     case shell
     case subscribe
 }
@@ -37,6 +38,7 @@ public enum IPCResponseKind: String, Codable, Equatable, Sendable {
     case window
     case windowMark = "window-mark"
     case windowGather = "window-gather"
+    case config
     case shell
     case subscribe
     case error
@@ -63,6 +65,8 @@ public enum IPCResponseKind: String, Codable, Equatable, Sendable {
             self = .windowMark
         case .windowGather:
             self = .windowGather
+        case .config:
+            self = .config
         case .shell:
             self = .shell
         case .subscribe:
@@ -106,6 +110,7 @@ public enum IPCErrorCode: String, Codable, Equatable, Sendable, Error {
     case invalidMark = "invalid_mark"
     case ineligibleWindow = "ineligible_window"
     case doesNotFit = "does_not_fit"
+    case configInvalid = "config_invalid"
     case internalError = "internal_error"
 }
 

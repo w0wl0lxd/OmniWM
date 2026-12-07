@@ -25,6 +25,7 @@ public enum IPCResultKind: String, Codable, Equatable, Sendable {
     case subscribed
     case windowMarks = "window-marks"
     case windowGather = "window-gather"
+    case config
     case metrics
     case shellWidgets = "shell-widgets"
     case environment
@@ -83,6 +84,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case subscribed(IPCSubscribeResult)
         case windowMarks(IPCWindowMarksResult)
         case windowGather(IPCWindowGatherResult)
+        case config(IPCConfigResult)
         case metrics(IPCMetricsQueryResult)
         case shellWidgets(IPCShellWidgetsQueryResult)
         case environment(IPCEnvironmentResult)
@@ -184,6 +186,10 @@ public struct IPCResult: Codable, Equatable, Sendable {
         self.init(kind: .windowGather, payload: .windowGather(windowGather))
     }
 
+    public init(config: IPCConfigResult) {
+        self.init(kind: .config, payload: .config(config))
+    }
+
     public init(metrics: IPCMetricsQueryResult) {
         self.init(kind: .metrics, payload: .metrics(metrics))
     }
@@ -246,6 +252,8 @@ public struct IPCResult: Codable, Equatable, Sendable {
             payload = .windowMarks(try container.decode(IPCWindowMarksResult.self, forKey: .payload))
         case .windowGather:
             payload = .windowGather(try container.decode(IPCWindowGatherResult.self, forKey: .payload))
+        case .config:
+            payload = .config(try container.decode(IPCConfigResult.self, forKey: .payload))
         case .metrics:
             payload = .metrics(try container.decode(IPCMetricsQueryResult.self, forKey: .payload))
         case .environment:
@@ -301,6 +309,8 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case let .windowMarks(payload):
             try container.encode(payload, forKey: .payload)
         case let .windowGather(payload):
+            try container.encode(payload, forKey: .payload)
+        case let .config(payload):
             try container.encode(payload, forKey: .payload)
         case let .metrics(payload):
             try container.encode(payload, forKey: .payload)
