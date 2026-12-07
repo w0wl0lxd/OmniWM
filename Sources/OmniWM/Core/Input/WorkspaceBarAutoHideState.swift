@@ -45,12 +45,23 @@ struct WorkspaceBarAutoHideState {
     private(set) var held: Set<Monitor.ID> = []
 
     func desired(targets: [WorkspaceBarAutoHideTarget], pointer: CGPoint) -> Set<Monitor.ID> {
-        Set(targets.filter { target in
-            target.activates(pointer)
-                || held.contains(target.id)
-                || ((revealed.contains(target.id) || target.isVisible)
-                    && (target.isPinned || target.retains(pointer)))
-        }.map(\.id))
+        var ids = Set<Monitor.ID>()
+        for target in targets where reveals(target, pointer: pointer) {
+            ids.insert(target.id)
+        }
+        return ids
+    }
+
+    // Kept out of line with early returns: the Swift 6.5-dev (2026-11-01 snapshot) optimizer hit
+    // "Erasing block argument that has uses!" in SIL Simplification on the previous filter closure
+    // with a short-circuit chain, which broke the Release build of tag w0w-20261207-1.
+    @inline(never)
+    private func reveals(_ target: WorkspaceBarAutoHideTarget, pointer: CGPoint) -> Bool {
+        if target.activates(pointer) { return true }
+        if held.contains(target.id) { return true }
+        if !revealed.contains(target.id), !target.isVisible { return false }
+        if target.isPinned { return true }
+        return target.retains(pointer)
     }
 
     mutating func update(targets: [WorkspaceBarAutoHideTarget], pointer: CGPoint) {
