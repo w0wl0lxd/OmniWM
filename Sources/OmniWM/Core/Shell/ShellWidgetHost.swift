@@ -72,6 +72,7 @@ enum ShellSettingsPane: String, Sendable {
     case wifi
     case bluetooth
     case brightness
+    case sound
     case notifications
     case focus
     case screenshot
@@ -87,6 +88,7 @@ enum ShellSettingsPane: String, Sendable {
         case .wifi: "com.apple.wifi-settings-extension"
         case .bluetooth: "com.apple.BluetoothSettings"
         case .brightness: "com.apple.Displays-Settings.extension"
+        case .sound: "com.apple.Sound-Settings.extension"
         case .notifications: "com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
         case .focus: "com.apple.Focus-Settings.extension"
         case .screenshot: ""

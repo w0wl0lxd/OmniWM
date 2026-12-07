@@ -38,15 +38,17 @@ Select a widget to change supported choices visually. Options follow the actual 
 | Widget | Settings |
 |---|---|
 | `workspaces` | `indicator`: `"pills"`, `"underline"`, `"dots"`, `"numbers"` or `"minimal"`; the label, colour, size and click options are listed under [Workspaces widget options](#workspaces-widget-options) |
-| `stats` | `variant`: `"meters"`, `"gauge"` or `"graph"` |
+| `clock` | `formatHorizontal`, `formatVertical`, `tooltipFormat`: ICU date patterns such as `"HH:mm EEE, MMM dd"`. An empty value (default) keeps the standard output. Setting a format makes the clock re-render every second, because the pattern may show seconds. `formatVertical` writes a new line as `\n`, one label for each line. |
+| `stats` | `variant`: `"meters"`, `"gauge"` or `"graph"`; `showCpu` and `showMemory` (default `true`); `showDisk`, `showCpuTemp`, `showGpuTemp`, `showNetwork` and `compact` (default `false`). A temperature that macOS does not report hides its meter. `compact` shows the icon and the number only. |
 | `world-clock` | `zones`: a list of `{ label = "Tokyo", zone = "Asia/Tokyo" }`; `bar`: how many to show on the bar |
 | `launcher` | `mode`: a command palette mode such as `"windows"`; `symbol`: an SF Symbol |
-| `active-window` | `display`: `"icon_and_text"`, `"icon_only"` or `"text_only"`; `maxWidth` |
+| `active-window` | `display`: `"icon_and_text"`, `"icon_only"` or `"text_only"`; `maxWidth`; `scrolling`: `"always"` (default), `"hover"` (the title scrolls while the pointer rests on it) or `"never"` |
+| `volume` | `step`; `middleClick` and `rightClick`: an `omniwmctl command`, `"mute"` (runs `volume mute`) or `"settings"` (opens Sound in System Settings). An empty value (default) does nothing. A left click still opens the popout. |
 | `battery-details` | `percent`: `"beside"`, `"inside"` or `"off"` |
 | `control-center` | `tab`: `"overview"`, `"audio"`, `"displays"`, `"media"`, `"calendar"`, `"weather"` or `"system"` |
-| `brightness` | `showPercent`: `true` (default) or `false`. The wheel changes brightness by one step of 6.25 percent. The popout has a slider for each display where macOS exposes brightness control. |
-| `shortcuts` | None. A click opens a scrollable cheat sheet of your assigned hotkeys, grouped by category in the order of **Settings > Hotkeys**. It updates when you change a hotkey. |
-| `night-shift` | None. A click turns Night Shift on or off, and a right-click opens Displays in System Settings. The widget stays empty when macOS does not offer Night Shift. |
+| `brightness` | `showPercent`: `true` (default) or `false`; `applyToAllMonitors`: `false` (default) or `true`, which makes the wheel move every display that accepts brightness writes by one step. The wheel changes brightness by one step of 6.25 percent. The popout has a slider for each display where macOS exposes brightness control. |
+| `shortcuts` | None. A click opens a scrollable cheat sheet of your assigned hotkeys, grouped by category in the order of **Settings > Hotkeys**. It updates when you change a hotkey. A filter field above the list keeps the shortcuts that contain every typed word in the name, category or keys, ignoring case. Bind the **Toggle shortcuts** action to open the popout from the keyboard. |
+| `night-shift` | `warmthSlider`: `false` (default) or `true`. A click turns Night Shift on or off, and a right-click opens Displays in System Settings. With `warmthSlider`, a click opens a popout with the switch and a warmth slider. macOS 26 offers the slider through a private CoreBrightness call that OmniWM checks at run time. Without it, the slider stays hidden and a click toggles. The widget stays empty when macOS does not offer Night Shift. |
 
 ### Workspaces widget options
 
@@ -64,12 +66,14 @@ Select a widget to change supported choices visually. Options follow the actual 
 | `scrollSwitch` | `false` (default) | When `true`, the wheel switches to the previous or next workspace. |
 | `scrollWrap` | `false` (default) | With `scrollSwitch`, wraps from the last workspace to the first and back. |
 | `scrollReverse` | `false` (default) | With `scrollSwitch`, swaps the two directions. |
+| `colorizeIcons` | `false` (default) | When `true`, app icons take the colour of their workspace state. |
+| `inactiveOpacity` | `-1` (default), or `0` to `1` | Sets the opacity of icons that are not focused. `-1` follows the bar setting `inactiveIconOpacity`. |
 | `rightClick` | Any `omniwmctl command`, such as `"switch-workspace next"` | Runs when you right-click a pill. It replaces the workspace menu of the pill. App icons keep their own menu. |
 | `middleClick` | Any `omniwmctl command`, such as `"switch-workspace back-and-forth"` | Runs when you middle-click a pill. A left click still focuses the workspace. |
 
 One wheel notch moves one workspace. A trackpad swipe moves one workspace for the whole gesture, and its momentum does nothing. A strip that is wider than its room scrolls its content, and the wheel stays with that scrolling instead of switching workspaces. Themed strips that draw their own workspace group ignore `scrollSwitch`, `rightClick` and `middleClick`.
 
-The Control Center’s **Displays** tab adjusts brightness for each display where macOS exposes that control, toggles Night Shift when available, and links to Displays in System Settings.
+The Control Center’s **Displays** tab adjusts brightness for each display where macOS exposes that control, toggles Night Shift when available, shows the warmth slider when macOS reports a warmth value, and links to Displays in System Settings.
 
 `hiddenBarWidget` and `systemStatsWidget` name the widgets that draw the Hidden Bar drawer and the System Stats popout. The profile supplies defaults; GUI changes are saved as that profile’s overrides. Workspace Bar’s master enable switch, excluded apps and icon overrides stay global. Enabling **System Stats Button** also places the configured stats widget on the bar if it was removed.
 

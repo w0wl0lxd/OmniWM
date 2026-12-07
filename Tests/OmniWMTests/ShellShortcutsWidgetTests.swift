@@ -21,7 +21,7 @@ final class ShellShortcutsWidgetTests: XCTestCase {
 
     func testTheBarGlyphOpensThePopout() throws {
         let widget = try shortcuts([])
-        XCTAssertTrue(widget.tree().contains { $0.content.action == OMNI_ACTION_POPOUT })
+        XCTAssertTrue(widget.tree().contains { $0.content.opensPopout })
     }
 
     func testThePopoutGroupsShortcutsByCategoryInSettingsOrder() throws {

@@ -34,6 +34,8 @@ type Metrics = {
     scrollSwitch: boolean,
     scrollWrap: boolean,
     scrollReverse: boolean,
+    colorizeIcons: boolean,
+    inactiveOpacity: number,
 }
 
 local INDICATORS = { pills = true, underline = true, dots = true, numbers = true, minimal = true }
@@ -74,7 +76,8 @@ local function metrics(ctx: Context, style: BarStyle, settings): Metrics
             empty = setting(settings.emptyColor) },
         positions = {}, rightClick = setting(settings.rightClick), middleClick = setting(settings.middleClick),
         scrollSwitch = settings.scrollSwitch == true, scrollWrap = settings.scrollWrap == true,
-        scrollReverse = settings.scrollReverse == true }
+        scrollReverse = settings.scrollReverse == true, colorizeIcons = settings.colorizeIcons == true,
+        inactiveOpacity = option(settings.inactiveOpacity, -1, -1, 1) }
     if look.workspaceMetrics then
         for key, value in look.workspaceMetrics(ctx, style, m) or {} do
             m[key] = value
@@ -140,12 +143,15 @@ local function labelColor(style: BarStyle, focused: boolean): Color
     return (focused and style.accents) and "accent" or "secondaryForeground"
 end
 
-local function iconOpacity(item: BarItem, style: BarStyle, workspaceFocused: boolean): number
+local function iconOpacity(item: BarItem, style: BarStyle, workspaceFocused: boolean, m: Metrics): number
     if appHidden(item) then
         return 0.9
     end
     if item.focused then
         return 1
+    end
+    if m.inactiveOpacity >= 0 then
+        return m.inactiveOpacity
     end
     if style.inactive >= 0 then
         return style.inactive
@@ -224,6 +230,9 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
     if look.windowIcon then
         look.windowIcon(icon, glyph, item, style, m)
     end
+    if m.colorizeIcons and glyph.color == nil then
+        glyph.color = stateColor(m, workspace.focused, true) or (workspace.focused and "accent" or "foreground")
+    end
     local focusScale = item.focused and 1.1 or 1
     icon.key = item.id
     icon.scale = focusScale
@@ -240,7 +249,7 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
         icon.borderWidth = 1.5
     end
     glyph.window = item.id
-    glyph.opacity = (drag ~= nil and contains(drag.sources, item.id)) and 0.35 or iconOpacity(item, style, workspace.focused)
+    glyph.opacity = (drag ~= nil and contains(drag.sources, item.id)) and 0.35 or iconOpacity(item, style, workspace.focused, m)
     if item.focused and style.accents then
         glyph.shadow = "accent/0.5"
         glyph.shadowRadius = 4

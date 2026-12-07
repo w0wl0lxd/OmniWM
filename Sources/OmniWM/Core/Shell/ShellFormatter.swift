@@ -21,6 +21,11 @@ enum ShellFormatter {
                     template: text(pattern, patternLength) ?? "",
                     zone: text(zone, zoneLength)
                 )
+            case OMNI_FORMAT_PATTERN: literalDate(
+                    value,
+                    pattern: text(pattern, patternLength) ?? "",
+                    zone: text(zone, zoneLength)
+                )
             case OMNI_FORMAT_OFFSET: offset(value, zone: text(zone, zoneLength)).map(String.init)
             default: string(kind: UInt32(kind), value, digits: Int(digits))
             }
@@ -28,8 +33,19 @@ enum ShellFormatter {
         }
 
     static func date(_ seconds: Double, template: String, zone: String?, locale: Locale = .current) -> String? {
-        guard let timeZone = timeZone(zone), !template.isEmpty else { return nil }
-        let key = "\(locale.identifier)\u{0}\(template)\u{0}\(timeZone.identifier)"
+        format(seconds, text: template, zone: zone, locale: locale, literal: false)
+    }
+
+    // A literal ICU pattern such as "HH:mm EEE, MMM dd". The template path above reorders fields.
+    static func literalDate(_ seconds: Double, pattern: String, zone: String?, locale: Locale = .current) -> String? {
+        format(seconds, text: pattern, zone: zone, locale: locale, literal: true)
+    }
+
+    private static func format(
+        _ seconds: Double, text: String, zone: String?, locale: Locale, literal: Bool
+    ) -> String? {
+        guard let timeZone = timeZone(zone), !text.isEmpty else { return nil }
+        let key = "\(locale.identifier)\u{0}\(literal ? "L" : "T")\u{0}\(text)\u{0}\(timeZone.identifier)"
         return dates.withLock { cache in
             if cache[key] == nil {
                 if cache.count >= dateLimit {
@@ -38,7 +54,11 @@ enum ShellFormatter {
                 let formatter = DateFormatter()
                 formatter.locale = locale
                 formatter.timeZone = timeZone
-                formatter.setLocalizedDateFormatFromTemplate(template)
+                if literal {
+                    formatter.dateFormat = text
+                } else {
+                    formatter.setLocalizedDateFormatFromTemplate(text)
+                }
                 cache[key] = formatter
             }
             return cache[key]?.string(from: Date(timeIntervalSince1970: seconds))

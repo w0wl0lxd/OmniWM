@@ -5,3 +5,8 @@
 type = "boolean"
 title = "Show the brightness percentage"
 default = true
+
+[options.applyToAllMonitors]
+type = "boolean"
+title = "Scroll changes every display"
+default = false

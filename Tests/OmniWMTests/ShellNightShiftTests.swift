@@ -12,6 +12,8 @@ final class ShellNightShiftTests: XCTestCase {
         var reads = 0
         var writes: [Bool] = []
         var acceptsWrites = true
+        var strength: Double?
+        var strengthWrites: [Double] = []
 
         var access: ShellNightShiftAccess {
             ShellNightShiftAccess(
@@ -22,6 +24,12 @@ final class ShellNightShiftTests: XCTestCase {
                 setEnabled: { [self] requested in
                     writes.append(requested)
                     if acceptsWrites { enabled = requested }
+                    return acceptsWrites
+                },
+                readStrength: { [self] in strength },
+                setStrength: { [self] requested in
+                    strengthWrites.append(requested)
+                    if acceptsWrites { strength = requested }
                     return acceptsWrites
                 }
             )
@@ -52,6 +60,39 @@ final class ShellNightShiftTests: XCTestCase {
         XCTAssertFalse(monitor.perform(.off))
         XCTAssertEqual(monitor.value, ShellNightShift())
         XCTAssertEqual(device.writes, [true, false])
+    }
+
+    func testStrengthIsPublishedAsAPercentAndWrittenAsAFraction() {
+        let device = Device()
+        device.strength = 0.4
+        let monitor = ShellNightShiftMonitor(access: device.access)
+        monitor.setListening(true)
+        XCTAssertEqual(monitor.value, ShellNightShift(available: true, enabled: false, strength: 40))
+        XCTAssertTrue(monitor.perform(.strength(75)))
+        XCTAssertEqual(device.strengthWrites, [0.75])
+        XCTAssertEqual(monitor.value, ShellNightShift(available: true, enabled: false, strength: 75))
+        device.acceptsWrites = false
+        XCTAssertFalse(monitor.perform(.strength(10)))
+        XCTAssertEqual(monitor.value?.strength, 75)
+    }
+
+    func testStrengthIsHiddenAndNotWrittenWhenMacOSHasNoSelector() {
+        let device = Device()
+        let monitor = ShellNightShiftMonitor(access: device.access)
+        monitor.setListening(true)
+        XCTAssertEqual(monitor.value, ShellNightShift(available: true, enabled: false))
+        XCTAssertNil(monitor.value?.strength)
+        XCTAssertFalse(monitor.perform(.strength(50)))
+        XCTAssertTrue(device.strengthWrites.isEmpty)
+    }
+
+    func testStrengthIsPublishedOnlyWhenPresent() {
+        var writer = ShellValueWriter()
+        ShellNightShift(available: true, enabled: true).write(into: &writer)
+        let without = writer.bytes
+        writer = ShellValueWriter()
+        ShellNightShift(available: true, enabled: true, strength: 30).write(into: &writer)
+        XCTAssertGreaterThan(writer.bytes.count, without.count)
     }
 
     func testFeedStartsReadsOnDemandAndRefreshesOnResume() {

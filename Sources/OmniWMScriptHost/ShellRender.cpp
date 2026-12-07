@@ -4642,9 +4642,10 @@ int formatDate(lua_State *L) {
     auto kind = static_cast<uint8_t>(lua_tointeger(L, lua_upvalueindex(1)));
     double seconds = luaL_checknumber(L, 1);
     size_t patternLength = 0;
-    const char *pattern = kind == OMNI_FORMAT_DATE ? luaL_checklstring(L, 2, &patternLength) : nullptr;
+    bool takesPattern = kind == OMNI_FORMAT_DATE || kind == OMNI_FORMAT_PATTERN;
+    const char *pattern = takesPattern ? luaL_checklstring(L, 2, &patternLength) : nullptr;
     size_t zoneLength = 0;
-    const char *zone = luaL_optlstring(L, kind == OMNI_FORMAT_DATE ? 3 : 2, nullptr, &zoneLength);
+    const char *zone = luaL_optlstring(L, takesPattern ? 3 : 2, nullptr, &zoneLength);
     char buffer[128];
     size_t length = vm->formatter == nullptr ? 0
         : vm->formatter(vm->formatterContext, kind, seconds, 0, pattern, patternLength, zone, zoneLength, buffer, sizeof buffer);
@@ -4700,12 +4701,12 @@ int measureText(lua_State *L) {
 }
 
 void installFormat(lua_State *L, ShellPackage &package) {
-    lua_createtable(L, 0, 6);
+    lua_createtable(L, 0, 7);
     lua_pushcfunction(L, measureText, "measure");
     lua_setfield(L, -2, "measure");
     const std::pair<const char *, unsigned> functions[] = {
         {"number", OMNI_FORMAT_NUMBER}, {"percent", OMNI_FORMAT_PERCENT}, {"bytes", OMNI_FORMAT_MEMORY},
-        {"date", OMNI_FORMAT_DATE}, {"offset", OMNI_FORMAT_OFFSET},
+        {"date", OMNI_FORMAT_DATE}, {"offset", OMNI_FORMAT_OFFSET}, {"pattern", OMNI_FORMAT_PATTERN},
     };
     for (const auto &[name, kind] : functions) {
         lua_pushinteger(L, static_cast<int>(kind));
