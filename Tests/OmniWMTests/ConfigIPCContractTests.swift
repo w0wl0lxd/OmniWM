@@ -27,7 +27,7 @@ final class ConfigIPCContractTests: XCTestCase {
             IPCRequest(id: "config", config: IPCConfigRequest(name: .validate, file: "/tmp/s.toml"))
         )
         XCTAssertTrue(String(decoding: validate, as: UTF8.self)
-            .contains(#""payload":{"file":"/tmp/s.toml","name":"validate"}"#))
+            .contains(#""payload":{"file":"\/tmp\/s.toml","name":"validate"}"#))
 
         let version = OmniWMIPCProtocol.version
         for payload in [#"{}"#, #"{"name":"explode"}"#, #"{"file":"/tmp/s.toml"}"#] {
