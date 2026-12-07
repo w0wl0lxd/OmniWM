@@ -228,7 +228,9 @@ extension IPCJSONWriter {
              .moveUp,
              .moveDown,
              .moveToNextMonitor,
-             .moveToPreviousMonitor:
+             .moveToPreviousMonitor,
+             .reorderUp,
+             .reorderDown:
             break
         }
     }

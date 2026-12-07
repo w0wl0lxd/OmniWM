@@ -92,6 +92,10 @@ extension CommandHandler {
             controller.workspaceNavigationHandler.workspaceBackAndForth()
         case .toggleLayout:
             toggleWorkspaceLayout()
+        case .reorderUp:
+            return controller.workspaceNavigationHandler.reorderActiveWorkspace(by: -1) ? .executed : .noChange
+        case .reorderDown:
+            return controller.workspaceNavigationHandler.reorderActiveWorkspace(by: 1) ? .executed : .noChange
         }
         return .executed
     }
@@ -113,7 +117,9 @@ extension CommandHandler {
              .moveWorkspaceToMonitor,
              .swapWithMonitor,
              .backAndForth,
-             .toggleLayout:
+             .toggleLayout,
+             .reorderUp,
+             .reorderDown:
             false
         }
     }

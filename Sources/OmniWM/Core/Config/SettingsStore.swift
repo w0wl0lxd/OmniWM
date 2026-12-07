@@ -254,6 +254,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var tabRailAppearance = SettingsStore.defaultExport.tabRailAppearance {
+        didSet { scheduleSave() }
+    }
+
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {
         didSet { runtimeState.monitorSetupStatus = monitorSetupStatus }
     }
@@ -527,6 +531,7 @@ extension SettingsStore {
         quakeTerminal.apply(export.quakeTerminal, baseline: SettingsStore.defaultExport.quakeTerminal)
 
         tabRailAppIcons = export.tabRailAppIcons
+        tabRailAppearance = export.tabRailAppearance
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }

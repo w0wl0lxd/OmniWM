@@ -103,6 +103,8 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"arguments":{"direction":"left"},"name":"move-to-monitor"}"#,
         #"{"name":"move-to-monitor-next"}"#,
         #"{"name":"move-to-monitor-previous"}"#,
+        #"{"name":"reorder-workspace-up"}"#,
+        #"{"name":"reorder-workspace-down"}"#,
         #"{"name":"focus-monitor-previous"}"#,
         #"{"name":"focus-monitor-next"}"#,
         #"{"name":"focus-monitor-last"}"#,

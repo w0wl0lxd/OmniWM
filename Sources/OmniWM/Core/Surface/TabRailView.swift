@@ -63,6 +63,7 @@ final class TabRailView: NSView {
         if styleChanged {
             invalidateHover()
             self.style = style
+            trackView.railAppearance = style.appearance
             configureStyle()
         }
         let metadataChanged = !Self.hasSameAccessibilityMetadata(self.tabs, tabs)
@@ -71,7 +72,7 @@ final class TabRailView: NSView {
         let countChanged = self.tabs.count != tabs.count
         self.tabs = tabs
         self.activeVisualIndex = activeVisualIndex
-        if style == .appIcons {
+        if style.isAppIcons {
             iconView?.update(tabs: tabs, activeVisualIndex: activeVisualIndex)
         }
         updateTrackView(rebuildLayout: countChanged || activeChanged || styleChanged)
@@ -195,7 +196,7 @@ final class TabRailView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if style == .appIcons {
+        if style.isAppIcons {
             iconView?.scrollWheel(with: event)
         } else {
             super.scrollWheel(with: event)
@@ -203,7 +204,7 @@ final class TabRailView: NSView {
     }
 
     func dragTarget(at point: CGPoint) -> (token: WindowToken, visualIndex: Int)? {
-        let visualIndex = style == .appIcons
+        let visualIndex = style.isAppIcons
             ? iconView?.visualIndex(at: point, in: self)
             : trackView.visualIndex(at: point)
         guard let visualIndex else { return nil }
@@ -215,7 +216,7 @@ final class TabRailView: NSView {
     }
 
     func item(at point: CGPoint) -> TabRailLayout.Item? {
-        if style == .appIcons {
+        if style.isAppIcons {
             return currentLayout().items.first { !$0.hitRect.isEmpty && $0.hitRect.contains(point) }
         }
         guard railLayout.railRect.contains(point) else { return nil }
@@ -254,7 +255,7 @@ final class TabRailView: NSView {
     }
 
     override func accessibilityHelp() -> String? {
-        style == .appIcons
+        style.isAppIcons
             ? String(localized: "Click an app icon to select its window. Scroll to see more tabs.")
             : String(localized: "Click a segment to select that tab.")
     }
@@ -271,7 +272,7 @@ final class TabRailView: NSView {
     }
 
     private func updateTrackView(rebuildLayout: Bool = false) {
-        guard style == .compact else {
+        guard !style.isAppIcons else {
             iconView?.updateHover(hoveredVisualIndex)
             return
         }
@@ -280,7 +281,8 @@ final class TabRailView: NSView {
                 tabCount: tabCount,
                 bounds: bounds,
                 activeVisualIndex: activeVisualIndex,
-                scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+                scale: window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2,
+                appearance: style.appearance
             )
             trackView.frame = railLayout.barRect
         }
@@ -305,12 +307,12 @@ final class TabRailView: NSView {
     }
 
     private func currentLayout() -> TabRailLayout {
-        style == .appIcons ? (iconView?.railLayout(in: self) ?? .empty) : railLayout
+        style.isAppIcons ? (iconView?.railLayout(in: self) ?? .empty) : railLayout
     }
 
     private func configureStyle() {
-        trackView.isHidden = style != .compact
-        if style == .appIcons {
+        trackView.isHidden = style.isAppIcons
+        if style.isAppIcons {
             let icons = TabRailIconView(motionPolicy: motionPolicy, appInfoCache: appInfoCache)
             icons.frame = bounds
             icons.onWillScroll = { [weak self] in self?.invalidateHover() }

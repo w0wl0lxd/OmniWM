@@ -39,6 +39,8 @@ move-to-workspace-slot
 move-to-monitor
 move-to-monitor-next
 move-to-monitor-previous
+reorder-workspace-up
+reorder-workspace-down
 focus-monitor-previous
 focus-monitor-next
 focus-monitor-last

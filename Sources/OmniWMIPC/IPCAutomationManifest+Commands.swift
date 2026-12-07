@@ -223,6 +223,16 @@ extension IPCAutomationManifest {
             summary: "Move the focused window to the active workspace on the previous monitor in order."
         ),
         .init(
+            commandWords: ["reorder-workspace", "up"],
+            name: .workspace(.reorderUp),
+            summary: "Move the active workspace one position up in its monitor's workspace order."
+        ),
+        .init(
+            commandWords: ["reorder-workspace", "down"],
+            name: .workspace(.reorderDown),
+            summary: "Move the active workspace one position down in its monitor's workspace order."
+        ),
+        .init(
             commandWords: ["focus-monitor", "prev"],
             name: .monitorFocus(.previous),
             summary: "Move interaction focus to the previous monitor."

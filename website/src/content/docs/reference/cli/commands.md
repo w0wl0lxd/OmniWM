@@ -122,6 +122,8 @@ In Dwindle, `focus left/right` remains spatial. `focus up/down` traverses a grou
 | `command move-to-workspace down` | — | shared | Move focused window to the adjacent workspace below |
 | `command move-to-workspace on-monitor` | `<number> <left\|right\|up\|down>` | shared | Move focused window to a workspace already assigned to the requested adjacent monitor |
 | `command move-to-workspace slot` | `<number>` | shared | Move focused window to the workspace at a one-based position in the interaction monitor's ordered workspace list |
+| `command reorder-workspace up` | — | shared | Move the active workspace one position up in its monitor's workspace order |
+| `command reorder-workspace down` | — | shared | Move the active workspace one position down in its monitor's workspace order |
 
 Workspace IDs are positive numeric strings. Direct hotkeys for `1-9` have default bindings. Creating workspace `10+` adds unassigned direct hotkey actions. The workspace UI and IPC/CLI both support `10+`.
 

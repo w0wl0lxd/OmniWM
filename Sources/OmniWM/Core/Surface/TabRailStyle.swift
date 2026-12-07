@@ -3,20 +3,36 @@
 
 import CoreGraphics
 
-enum TabRailStyle: Equatable {
-    case compact
-    case appIcons
+struct TabRailStyle: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case compact
+        case appIcons
+    }
 
+    static let compact = TabRailStyle(kind: .compact)
+    static let appIcons = TabRailStyle(kind: .appIcons)
     static let iconSize: CGFloat = 20
     static let iconRowHeight: CGFloat = 28
 
-    init(appIcons: Bool) {
-        self = appIcons ? .appIcons : .compact
+    var kind: Kind
+    var appearance: TabRailAppearance
+
+    init(kind: Kind, appearance: TabRailAppearance = .default) {
+        self.kind = kind
+        self.appearance = appearance
+    }
+
+    init(appIcons: Bool, appearance: TabRailAppearance = .default) {
+        self.init(kind: appIcons ? .appIcons : .compact, appearance: appearance)
+    }
+
+    var isAppIcons: Bool {
+        kind == .appIcons
     }
 
     var reservedWidth: CGFloat {
-        switch self {
-        case .compact: TabRailMetrics.totalWidth
+        switch kind {
+        case .compact: appearance.trackWidth
         case .appIcons: 28
         }
     }
@@ -26,9 +42,9 @@ enum TabRailStyle: Equatable {
     }
 
     func fittedHeight(tabCount: Int, availableHeight: CGFloat) -> CGFloat {
-        switch self {
+        switch kind {
         case .compact:
-            TabRailLayout.fittedHeight(tabCount: tabCount, availableHeight: availableHeight)
+            TabRailLayout.fittedHeight(tabCount: tabCount, availableHeight: availableHeight, appearance: appearance)
         case .appIcons:
             min(max(0, availableHeight), CGFloat(max(0, tabCount)) * Self.iconRowHeight)
         }

@@ -651,6 +651,32 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: moved.id), workspaceId)
     }
 
+    func testWorkspaceReorderCommandsReportEdgesAndSwapNamesThroughHandlerAndRouter() throws {
+        let fixture = try makeFixture(layouts: [.niri, .niri], followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let first = fixture.workspaceIds[0]
+        let second = fixture.workspaceIds[1]
+        let moved = try addManagedWindow(pid: 488_302, windowId: 31, to: first, fixture: fixture)
+        try select(moved, in: first, fixture: fixture)
+        let router = IPCCommandRouter(controller: controller, sessionToken: "test")
+
+        try withBlockedLayoutRefreshes(fixture) {
+            XCTAssertEqual(controller.commandHandler.performCommand(.workspace(.reorderUp)), .noChange)
+            XCTAssertEqual(manager.descriptor(for: first)?.name, "1")
+
+            XCTAssertEqual(controller.commandHandler.performCommand(.workspace(.reorderDown)), .executed)
+            XCTAssertEqual(manager.descriptor(for: first)?.name, "2")
+            XCTAssertEqual(manager.descriptor(for: second)?.name, "1")
+            XCTAssertEqual(manager.workspace(for: moved.id), first)
+
+            XCTAssertEqual(router.handle(.workspace(.reorderDown)), .noChange)
+            XCTAssertEqual(router.handle(.workspace(.reorderUp)), .executed)
+            XCTAssertEqual(manager.descriptor(for: first)?.name, "1")
+            XCTAssertEqual(manager.descriptor(for: second)?.name, "2")
+        }
+    }
+
     func testDirectMonitorMoveHonorsTheNiriStackMovedWindowSetting() throws {
         for stacks in [false, true] {
             let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)

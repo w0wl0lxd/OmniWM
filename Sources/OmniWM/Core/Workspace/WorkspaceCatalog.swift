@@ -64,6 +64,20 @@ final class WorkspaceCatalog {
         return (previous, workspace)
     }
 
+    func swapNames(_ first: WorkspaceDescriptor.ID, _ second: WorkspaceDescriptor.ID) -> Bool {
+        guard first != second,
+              var firstWorkspace = workspacesById[first],
+              var secondWorkspace = workspacesById[second]
+        else { return false }
+        swap(&firstWorkspace.name, &secondWorkspace.name)
+        workspacesById[first] = firstWorkspace
+        workspacesById[second] = secondWorkspace
+        workspaceIdByName[firstWorkspace.name] = first
+        workspaceIdByName[secondWorkspace.name] = second
+        cachedSortedWorkspaces = nil
+        return true
+    }
+
     func insertWorkspace(_ workspace: WorkspaceDescriptor) {
         workspacesById[workspace.id] = workspace
         workspaceIdByName[workspace.name] = workspace.id

@@ -103,6 +103,25 @@ extension ActionCatalog {
         }
     }
 
+    static func appendWorkspaceReorderBindings(_ specs: inout [ActionSpec]) {
+        specs.append(contentsOf: [
+            action(
+                id: "reorderWorkspaceUp",
+                command: .workspace(.reorderUp),
+                category: .workspace,
+                binding: .unassigned,
+                keywords: ["reorder", "move workspace", "swap workspace", "order"]
+            ),
+            action(
+                id: "reorderWorkspaceDown",
+                command: .workspace(.reorderDown),
+                category: .workspace,
+                binding: .unassigned,
+                keywords: ["reorder", "move workspace", "swap workspace", "order"]
+            )
+        ])
+    }
+
     static func appendWorkspaceHistoryBinding(_ specs: inout [ActionSpec]) {
         specs.append(
             action(

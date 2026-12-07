@@ -162,6 +162,7 @@ enum ActionCatalog {
         appendWorkspaceNumberBindings(&specs)
         appendWorkspaceSlotBindings(&specs)
         appendWorkspaceHistoryBinding(&specs)
+        appendWorkspaceReorderBindings(&specs)
         appendWorkspaceCycleBindings(&specs)
         appendDirectionalFocusBindings(&specs)
         appendFocusHistoryBinding(&specs)
