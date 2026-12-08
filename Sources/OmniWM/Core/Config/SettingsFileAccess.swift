@@ -181,7 +181,7 @@ enum SettingsFileAccess {
     private static func writeExclusive(_ data: Data, to url: URL, synchronize: Bool = true) throws {
         let fileDescriptor = url.withUnsafeFileSystemRepresentation { path -> CInt in
             guard let path else { return -1 }
-            return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+            return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
         }
         guard fileDescriptor >= 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -190,6 +190,9 @@ enum SettingsFileAccess {
         let handle = FileHandle(fileDescriptor: fileDescriptor, closeOnDealloc: true)
         do {
             try handle.write(contentsOf: data)
+            if Darwin.fchmod(fileDescriptor, S_IRUSR | S_IWUSR) != 0 {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
             if synchronize { try handle.synchronize() }
             try handle.close()
         } catch {

@@ -159,9 +159,14 @@ actor IPCClientConnection {
     private func readNextLine(timeout: Duration?) throws -> Data? {
         let deadlineNanoseconds = timeout.map { duration -> UInt64 in
             let (seconds, attoseconds) = duration.components
-            let durationNanoseconds = UInt64(max(0, seconds)) * 1_000_000_000
-                + UInt64(max(0, attoseconds)) / 1_000_000_000
-            return DispatchTime.now().uptimeNanoseconds &+ durationNanoseconds
+            let (secNanos, secOverflow) = UInt64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000_000)
+            let subsecNanos = UInt64(max(0, attoseconds)) / 1_000_000_000
+            let (totalNanos, totalOverflow) = secNanos.addingReportingOverflow(subsecNanos)
+            if secOverflow || totalOverflow {
+                return UInt64.max
+            }
+            let (deadline, deadlineOverflow) = DispatchTime.now().uptimeNanoseconds.addingReportingOverflow(totalNanos)
+            return deadlineOverflow ? UInt64.max : deadline
         }
 
         while true {
@@ -223,6 +228,9 @@ actor IPCClientConnection {
             var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
             let result = Darwin.poll(&descriptor, 1, Int32(remainingMilliseconds))
             if result > 0 {
+                if (descriptor.revents & Int16(POLLNVAL)) != 0 {
+                    throw POSIXError(.EBADF)
+                }
                 return
             }
             if result == 0 {

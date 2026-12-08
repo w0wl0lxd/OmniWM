@@ -204,56 +204,7 @@ final class IPCServer: IPCServerLifecycle {
     @MainActor
     private func writeAuthorizationToken() throws {
         let data = Data((authorizationToken + "\n").utf8)
-        let temporaryPath = secretPath + ".tmp.\(UUID().uuidString)"
-        let descriptor = open(
-            temporaryPath,
-            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
-            S_IRUSR | S_IWUSR
-        )
-        guard descriptor >= 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        var closed = false
-        defer {
-            if !closed { _ = close(descriptor) }
-        }
-        do {
-            try Self.writeAll(data, to: descriptor)
-            if fchmod(descriptor, S_IRUSR | S_IWUSR) != 0 {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            if close(descriptor) != 0 {
-                closed = true
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            closed = true
-            if rename(temporaryPath, secretPath) != 0 {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-        } catch {
-            _ = unlink(temporaryPath)
-            throw error
-        }
-    }
-
-    private static func writeAll(_ data: Data, to descriptor: Int32) throws {
-        try data.withUnsafeBytes { bytes in
-            var offset = 0
-            while offset < bytes.count {
-                let count = Darwin.write(
-                    descriptor,
-                    bytes.baseAddress?.advanced(by: offset),
-                    bytes.count - offset
-                )
-                if count > 0 {
-                    offset += count
-                } else if count < 0, errno == EINTR {
-                    continue
-                } else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-            }
-        }
+        try SettingsFileAccess.replacePrivately(data, at: URL(fileURLWithPath: secretPath))
     }
 
     private static func removeExistingSocketIfNeeded(at path: String) throws {

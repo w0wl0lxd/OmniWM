@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CryptoKit
-import Darwin
 import Foundation
 
 struct ClipboardHistoryPersistence: Sendable {
@@ -19,71 +18,8 @@ struct ClipboardHistoryPersistence: Sendable {
     }
 
     func save(_ items: [ClipboardHistoryItem]) throws {
-        let directory = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        chmod(directory.path, S_IRWXU)
         let data = try JSONEncoder().encode(items)
-        try Self.writeAtomically(data, to: fileURL, directory: directory)
-    }
-
-    private static func writeAtomically(_ data: Data, to fileURL: URL, directory: URL) throws {
-        let temporaryURL = directory.appendingPathComponent(
-            ".\(fileURL.lastPathComponent).tmp.\(UUID().uuidString)",
-            isDirectory: false
-        )
-        let descriptor = open(
-            temporaryURL.path,
-            O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
-            S_IRUSR | S_IWUSR
-        )
-        guard descriptor >= 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        var closed = false
-        defer {
-            if !closed { _ = close(descriptor) }
-        }
-        do {
-            try writeAll(data, to: descriptor)
-            if fchmod(descriptor, S_IRUSR | S_IWUSR) != 0 {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            if close(descriptor) != 0 {
-                closed = true
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            closed = true
-            if rename(temporaryURL.path, fileURL.path) != 0 {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-        } catch {
-            _ = unlink(temporaryURL.path)
-            throw error
-        }
-    }
-
-    private static func writeAll(_ data: Data, to descriptor: Int32) throws {
-        try data.withUnsafeBytes { bytes in
-            var offset = 0
-            while offset < bytes.count {
-                let count = Darwin.write(
-                    descriptor,
-                    bytes.baseAddress?.advanced(by: offset),
-                    bytes.count - offset
-                )
-                if count > 0 {
-                    offset += count
-                } else if count < 0, errno == EINTR {
-                    continue
-                } else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-            }
-        }
+        try SettingsFileAccess.replacePrivately(data, at: fileURL)
     }
 }
 
@@ -167,9 +103,7 @@ actor ClipboardHistoryStore {
         }
         guard !capture.contents.isEmpty else { return paletteItems() }
         let byteCount = capture.contents.reduce(0) { $0 + $1.data.count }
-        guard byteCount <= configuration.maxItemBytes,
-              byteCount <= configuration.maxTotalBytes
-        else {
+        guard byteCount <= configuration.maxItemBytes, byteCount <= configuration.maxTotalBytes else {
             return paletteItems()
         }
 
