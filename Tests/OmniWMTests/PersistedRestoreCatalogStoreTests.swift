@@ -171,6 +171,24 @@ final class PersistedRestoreCatalogStoreTests: XCTestCase {
         XCTAssertEqual(harness.store.claimableDepartedEntries, [bootEntry])
     }
 
+    func testOutOfBoundsReservedBootEntryIndexDoesNotCrashOnProcessTermination() throws {
+        let harness = Harness(bootCatalog: .empty)
+        let departed = try Self.entry(pid: 55, windowId: 7)
+        let token = Self.token(of: departed)
+
+        harness.store.noteConsumed(
+            PersistedWindowRestoreConsumptionKey(entry: departed),
+            from: .boot(index: 99),
+            by: token,
+            reservingEntryForItsTitle: true
+        )
+        harness.store.noteWindowDeparted(token, entry: departed)
+        harness.store.noteProcessTerminated(pid: token.pid)
+
+        XCTAssertTrue(harness.store.supersededBootEntries.isEmpty)
+        XCTAssertEqual(harness.savedEntries(), [departed])
+    }
+
     private static func token(of entry: PersistedWindowRestoreEntry) -> WindowToken {
         WindowToken(pid: entry.identity?.pid ?? 0, windowId: entry.identity?.windowId ?? 0)
     }

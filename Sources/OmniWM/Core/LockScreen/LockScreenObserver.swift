@@ -32,11 +32,16 @@ final class LockScreenObserver {
     private var activationObserver: NSObjectProtocol?
     private var screenLockObserver: NSObjectProtocol?
     private var screenUnlockObserver: NSObjectProtocol?
+    private var unlockTransitionTask: Task<Void, Never>?
     private var screenIsLocked = false
     private var observerGeneration = 0
     private var transitionGeneration = 0
 
     init() {}
+
+    isolated deinit {
+        cleanup()
+    }
 
     static func currentSessionScreenIsLocked() -> Bool? {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return nil }
@@ -116,6 +121,8 @@ final class LockScreenObserver {
         screenIsLocked = true
         guard state != .locked else { return }
         transitionGeneration &+= 1
+        unlockTransitionTask?.cancel()
+        unlockTransitionTask = nil
         state = .locked
         onLockDetected?()
     }
@@ -128,10 +135,17 @@ final class LockScreenObserver {
         state = .transitioning
         onUnlockDetected?()
 
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            if self.state == .transitioning, generation == self.transitionGeneration {
-                self.state = .unlocked
+        unlockTransitionTask?.cancel()
+        unlockTransitionTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 500_000_000)
+            } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            if state == .transitioning, generation == transitionGeneration {
+                state = .unlocked
+            }
+            if generation == transitionGeneration {
+                unlockTransitionTask = nil
             }
         }
     }
@@ -142,6 +156,9 @@ final class LockScreenObserver {
 
     func cleanup() {
         observerGeneration &+= 1
+        transitionGeneration &+= 1
+        unlockTransitionTask?.cancel()
+        unlockTransitionTask = nil
         if let observer = activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             activationObserver = nil

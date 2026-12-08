@@ -107,11 +107,14 @@ final class BorderWindow {
             wid = 0
         }
         isVisible = false
+        isOrderedOutInWindowServer = false
         orderedAboveWindowId = nil
         lastOrderedTargetToken = nil
         appliedTargetToken = nil
         appliedPresentation = nil
         appliedIsMoving = false
+        appliedOrdersAboveTarget = false
+        appliedTargetLevel = 0
         cachedTargetLevel = nil
         pendingTargetLevelRetryToken = nil
         needsWindowLevelRetry = false
@@ -133,9 +136,15 @@ final class BorderWindow {
     ) -> Bool {
         BorderOpMetricsRecorder.shared.noteUpdate()
         needsWindowLevelRetry = false
-        guard let targetWid = UInt32(exactly: targetToken.windowId), targetWid != 0 else { return false }
+        guard let targetWid = UInt32(exactly: targetToken.windowId), targetWid != 0,
+              !targetFrame.isNull, !targetFrame.isInfinite,
+              targetFrame.origin.x.isFinite, targetFrame.origin.y.isFinite,
+              targetFrame.width.isFinite, targetFrame.height.isFinite,
+              targetFrame.width > 0, targetFrame.height > 0
+        else { return false }
         let displayScale = backingScale(for: presentation?.displayFrame ?? targetFrame)
-        let scale = presentation?.scale ?? displayScale
+        let rawScale = presentation?.scale ?? displayScale
+        let scale = rawScale.isFinite && rawScale > 0 ? rawScale : 2.0
         let resolvedCornerRadii = (cornerRadii ?? defaultCornerRadii).nonnegative
         let geometry = config.resolvedGeometry(for: targetFrame, scale: scale)
         let surfaceFrame = geometry.surfaceFrame
@@ -270,6 +279,8 @@ final class BorderWindow {
         orderedAboveWindowId = nil
         isOrderedOutInWindowServer = true
         isVisible = false
+        appliedTargetToken = nil
+        appliedPresentation = nil
         lastOrderedTargetToken = nil
         pendingTargetLevelRetryToken = nil
         needsWindowLevelRetry = false

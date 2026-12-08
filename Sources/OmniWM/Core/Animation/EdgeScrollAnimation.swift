@@ -42,7 +42,7 @@ final class EdgeScrollAnimation {
     }
 
     func offsetBy(_ delta: Double) {
-        guard delta.isFinite else { return }
+        guard delta.isFinite, (from + delta).isFinite, (to + delta).isFinite else { return }
         from += delta
         to += delta
     }

@@ -128,4 +128,62 @@ final class DwindleSplitRatioPresetTests: XCTestCase {
             XCTAssertEqual(engine.root(for: ws)?.splitRatio ?? 0, expectedRatio, label)
         }
     }
+
+    func testNonFiniteRatiosAndZeroDimensionSplitRectsFailClosed() {
+        let settings = DwindleSettings()
+        XCTAssertEqual(settings.clampedRatio(.nan), 1.0)
+        XCTAssertEqual(settings.clampedRatio(.infinity), 1.0)
+        XCTAssertEqual(settings.clampedRatio(-.infinity), 1.0)
+        XCTAssertEqual(settings.ratioToFraction(.nan), 0.5)
+        XCTAssertEqual(settings.resizeRatioRange(from: .nan), 0.1 ... 1.9)
+
+        let engine = DwindleLayoutEngine()
+        let zeroWidth = CGRect(x: 10, y: 20, width: 0, height: 800)
+        let (h1, h2) = engine.splitRect(
+            zeroWidth,
+            orientation: .horizontal,
+            ratio: .nan,
+            minimums: (first: CGSize(width: 0, height: 0), second: CGSize(width: 0, height: 0)),
+            settings: settings
+        )
+        XCTAssertTrue(h1.width.isFinite && h1.height.isFinite)
+        XCTAssertTrue(h2.width.isFinite && h2.height.isFinite)
+        XCTAssertEqual(h1.width, 0)
+        XCTAssertEqual(h2.width, 0)
+
+        let zeroHeight = CGRect(x: 10, y: 20, width: 800, height: 0)
+        let (v1, v2) = engine.splitRect(
+            zeroHeight,
+            orientation: .vertical,
+            ratio: .nan,
+            minimums: (first: CGSize(width: 0, height: 0), second: CGSize(width: 0, height: 0)),
+            settings: settings
+        )
+        XCTAssertTrue(v1.width.isFinite && v1.height.isFinite)
+        XCTAssertTrue(v2.width.isFinite && v2.height.isFinite)
+        XCTAssertEqual(v1.height, 0)
+        XCTAssertEqual(v2.height, 0)
+    }
+
+    func testRestoreRejectsNonFiniteOrOutOfRangeSplitRatio() {
+        let engine = DwindleLayoutEngine()
+        let ws = WorkspaceDescriptor.ID()
+        let first = WindowToken(pid: 1, windowId: 1)
+        let second = WindowToken(pid: 2, windowId: 2)
+        for badRatio in [CGFloat.nan, .infinity, -.infinity, -0.5, 2.5] {
+            let placements: [WindowToken: PersistedDwindlePlacement] = [
+                first: PersistedDwindlePlacement(
+                    steps: [PersistedDwindleSplitStep(orientation: .horizontal, ratio: badRatio, childIndex: 0)],
+                    memberIndex: 0,
+                    isActiveMember: true
+                ),
+                second: PersistedDwindlePlacement(
+                    steps: [PersistedDwindleSplitStep(orientation: .horizontal, ratio: badRatio, childIndex: 1)],
+                    memberIndex: 0,
+                    isActiveMember: true
+                )
+            ]
+            XCTAssertFalse(engine.restoreInitialPlacements(placements, matching: [first, second], in: ws))
+        }
+    }
 }

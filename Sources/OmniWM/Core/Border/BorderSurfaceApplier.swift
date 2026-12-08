@@ -64,6 +64,10 @@ final class BorderSurfaceApplier {
         installScreenParametersObserverIfNeeded()
     }
 
+    isolated deinit {
+        cleanup()
+    }
+
     private func installScreenParametersObserverIfNeeded() {
         guard screenParametersObservers.isEmpty else { return }
         screenParametersObservers = [

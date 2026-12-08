@@ -178,6 +178,39 @@ final class LauncherExecutionTests: XCTestCase {
         XCTAssertEqual(errno, ESRCH)
     }
 
+    func testTaskCancellationReapsRunningProcess() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("launcher-cancel-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ready = root.appendingPathComponent("ready")
+        let blocked = root.appendingPathComponent("blocked")
+        XCTAssertEqual(mkfifo(ready.path, 0o600), 0)
+        XCTAssertEqual(mkfifo(blocked.path, 0o600), 0)
+        let line = ReadinessLine()
+        let readiness = expectation(description: "The child reports its process ID")
+        let source = try watchLine(on: ready, into: line, fulfilling: readiness)
+        defer { source.cancel() }
+        let run = Task {
+            try await LauncherProcess.run(
+                executable: "/bin/sh",
+                arguments: [
+                    "-c",
+                    "trap '' TERM; printf '%s\\n' $$ > \(LauncherHelperTestSupport.quote(ready.path)); exec /bin/cat \(LauncherHelperTestSupport.quote(blocked.path))"
+                ],
+                environment: [:]
+            )
+        }
+        await fulfillment(of: [readiness], timeout: failureBound)
+        run.cancel()
+        let outcome = await run.result
+        XCTAssertThrowsError(try outcome.get()) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        let pid = try XCTUnwrap(Int32(line.text))
+        XCTAssertEqual(kill(pid, 0), -1)
+        XCTAssertEqual(errno, ESRCH)
+    }
+
     func testTerminalHelperPreservesArgumentsDirectoryAndExitStatus() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("launcher ' 雪 \(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

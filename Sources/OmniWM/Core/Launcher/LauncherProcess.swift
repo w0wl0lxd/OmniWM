@@ -60,7 +60,7 @@ enum LauncherProcess {
         try Task.checkCancellation()
         try await withCheckedThrowingContinuation { (started: CheckedContinuation<Void, Error>) in
             do {
-                let operation = try Operation(request: request, outputLimit: 0, continuation: nil)
+                let operation = try Operation(request: request, outputLimit: 0)
                 operation.start(deadline: nil, captureStandardError: true, started: started)
             } catch {
                 started.resume(throwing: error)
@@ -116,13 +116,19 @@ enum LauncherProcess {
             executable: executable, arguments: arguments,
             directory: directory ?? FileManager.default.currentDirectoryPath, environment: environment
         )
-        return try await withCheckedThrowingContinuation { continuation in
-            do {
-                let operation = try Operation(request: request, outputLimit: outputLimit, continuation: continuation)
-                operation.start(deadline: deadline, expiry: expiry, captureStandardError: captureStandardError)
-            } catch {
-                continuation.resume(throwing: error)
+        try Task.checkCancellation()
+        let operation = try Operation(request: request, outputLimit: outputLimit)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                operation.start(
+                    deadline: deadline,
+                    expiry: expiry,
+                    captureStandardError: captureStandardError,
+                    continuation: continuation
+                )
             }
+        } onCancel: {
+            operation.cancel()
         }
     }
 
@@ -131,7 +137,9 @@ enum LauncherProcess {
         var truncated = false
         var reachedEOF = false
         var finished = false
-        var failure: LauncherFailure?
+        var cancelled = false
+        var failure: Error?
+        var continuation: CheckedContinuation<LauncherProcessResult, Error>?
     }
 
     private final class Operation: Sendable {
@@ -143,22 +151,19 @@ enum LauncherProcess {
         private let timer: DispatchSourceTimer
         private let descriptor: Int32
         private let outputLimit: Int
-        private let continuation: CheckedContinuation<LauncherProcessResult, Error>?
 
-        init(
-            request: LauncherLaunchRequest, outputLimit: Int,
-            continuation: CheckedContinuation<LauncherProcessResult, Error>?
-        ) throws {
+        init(request: LauncherLaunchRequest, outputLimit: Int) throws {
             let pipe = Pipe()
             let queue = DispatchQueue(label: "com.omniwm.launcher.process", qos: .userInitiated)
             descriptor = pipe.fileHandleForReading.fileDescriptor
             guard LauncherProcess.makeNonblocking(descriptor) else {
+                try? pipe.fileHandleForReading.close()
+                try? pipe.fileHandleForWriting.close()
                 throw LauncherFailure(String(localized: "The command output pipe could not be configured."))
             }
             self.pipe = pipe
             self.queue = queue
             self.outputLimit = outputLimit
-            self.continuation = continuation
             reader = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
             timer = DispatchSource.makeTimerSource(queue: queue)
             LauncherProcess.configure(process, for: request)
@@ -166,21 +171,16 @@ enum LauncherProcess {
 
         func start(
             deadline: TimeInterval?, expiry: LauncherExpiry? = nil, captureStandardError: Bool,
+            continuation: CheckedContinuation<LauncherProcessResult, Error>? = nil,
             started: CheckedContinuation<Void, Error>? = nil
         ) {
             queue.async { [self] in
-                process.standardInput = FileHandle.nullDevice
-                process.standardOutput = pipe
-                process.standardError = captureStandardError ? pipe : FileHandle.nullDevice
-                reader.setEventHandler { self.drain() }
-                reader.setCancelHandler { [pipe] in try? pipe.fileHandleForReading.close() }
-                process.terminationHandler = { process in
-                    self.queue.async { self.finish(status: process.terminationStatus) }
-                }
-                timer.setEventHandler { self.expire() }
-                if let deadline { timer.schedule(deadline: .now() + deadline) }
-                reader.resume()
-                timer.resume()
+                guard prepareStart(
+                    deadline: deadline,
+                    captureStandardError: captureStandardError,
+                    continuation: continuation,
+                    started: started
+                ) else { return }
                 do {
                     try process.run()
                 } catch {
@@ -197,18 +197,71 @@ enum LauncherProcess {
                 do {
                     try pipe.fileHandleForWriting.close()
                 } catch {
+                    if process.isRunning {
+                        _ = LauncherProcess.killDirectChild(process.processIdentifier)
+                    }
                     finish(failure: LauncherFailure(error.localizedDescription))
                 }
             }
         }
 
+        private func prepareStart(
+            deadline: TimeInterval?,
+            captureStandardError: Bool,
+            continuation: CheckedContinuation<LauncherProcessResult, Error>?,
+            started: CheckedContinuation<Void, Error>?
+        ) -> Bool {
+            let cancelledBeforeStart = state.withLock { state in
+                state.continuation = continuation
+                return state.cancelled
+            }
+            reader.setCancelHandler { [pipe] in try? pipe.fileHandleForReading.close() }
+            guard !cancelledBeforeStart else {
+                try? pipe.fileHandleForWriting.close()
+                reader.resume()
+                timer.resume()
+                finish(failure: CancellationError())
+                started?.resume(throwing: CancellationError())
+                return false
+            }
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = pipe
+            process.standardError = captureStandardError ? pipe : FileHandle.nullDevice
+            reader.setEventHandler { self.drain() }
+            process.terminationHandler = { process in
+                self.queue.async { self.finish(status: process.terminationStatus) }
+            }
+            timer.setEventHandler { self.expire() }
+            if let deadline { timer.schedule(deadline: .now() + deadline) }
+            reader.resume()
+            timer.resume()
+            return true
+        }
+
+        func cancel() {
+            queue.async { [self] in
+                let shouldKill = state.withLock { state -> Bool in
+                    state.cancelled = true
+                    guard !state.finished else { return false }
+                    if state.failure == nil {
+                        state.failure = CancellationError()
+                    }
+                    return true
+                }
+                guard shouldKill, process.isRunning else { return }
+                _ = LauncherProcess.killDirectChild(process.processIdentifier)
+            }
+        }
+
         private func drain() {
-            guard !state.withLock({ $0.reachedEOF || $0.finished }) else { return }
+            let shouldDrain = state.withLock { !$0.reachedEOF && !$0.finished }
+            guard shouldDrain else { return }
+            let collectsOutput = state.withLock { $0.continuation != nil }
             var buffer = [UInt8](repeating: 0, count: LauncherProcess.outputReadChunkSize)
             for _ in 0 ..< LauncherProcess.outputReadsPerEvent {
                 let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
                 if count > 0 {
-                    guard continuation != nil else { continue }
+                    guard collectsOutput else { continue }
                     state.withLock { state in
                         let remaining = max(0, outputLimit - state.output.count)
                         state.output.append(contentsOf: buffer.prefix(min(remaining, count)))
@@ -248,25 +301,32 @@ enum LauncherProcess {
             }
         }
 
-        private func finish(status: Int32? = nil, failure: LauncherFailure? = nil) {
+        private func finish(status: Int32? = nil, failure: Error? = nil) {
             drain()
-            let result: Result<LauncherProcessResult, LauncherFailure>? = state.withLock { state in
-                guard !state.finished else { return nil }
-                state.finished = true
-                if let failure = failure ?? state.failure { return .failure(failure) }
-                return .success(LauncherProcessResult(
-                    status: status ?? -1,
-                    output: state.output,
-                    truncated: state.truncated
-                ))
-            }
-            guard let result else { return }
+            let completion: (
+                CheckedContinuation<LauncherProcessResult, Error>?,
+                Result<LauncherProcessResult, Error>
+            )? =
+                state.withLock { state in
+                    guard !state.finished else { return nil }
+                    state.finished = true
+                    let continuation = state.continuation.take()
+                    if let failure = failure ?? state.failure {
+                        return (continuation, .failure(failure))
+                    }
+                    return (continuation, .success(LauncherProcessResult(
+                        status: status ?? -1,
+                        output: state.output,
+                        truncated: state.truncated
+                    )))
+                }
+            guard let (continuation, result) = completion else { return }
             timer.cancel()
             timer.setEventHandler(handler: nil)
             reader.setEventHandler(handler: nil)
             reader.cancel()
             process.terminationHandler = nil
-            continuation?.resume(with: result.mapError { $0 as Error })
+            continuation?.resume(with: result)
         }
     }
 }
