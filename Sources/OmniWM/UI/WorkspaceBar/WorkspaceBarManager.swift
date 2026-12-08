@@ -170,12 +170,7 @@ final class WorkspaceBarManager {
         for monitorId in staleMonitorIds {
             removeBarForMonitor(monitorId)
         }
-        let removedAutoHideIds = autoHideState.revealed.union(autoHideDelays.pendingIds)
-            .subtracting(retainedMonitorIds)
-        for monitorId in removedAutoHideIds {
-            autoHideDelays.cancel(monitorId)
-            autoHideState.setRevealed(false, for: monitorId)
-        }
+        clearStaleAutoHideState(retaining: retainedMonitorIds)
         updateNotificationBadgeTargets(bars)
         dragController.barsDidUpdate()
         refreshShellDrag()
@@ -278,20 +273,7 @@ final class WorkspaceBarManager {
 
     private func removeBarForMonitor(_ monitorId: Monitor.ID) {
         if let instance = barsByMonitor[monitorId] {
-            if menuMonitorId == monitorId {
-                MenuAnywhereController.shared.cancelTracking()
-                menuPresenter.cancel()
-                menuMonitorId = nil
-            }
-            if renameMonitorId == monitorId {
-                renamePanel?.dismiss()
-                renameMonitorId = nil
-            }
-            if shellPreview?.monitor == monitorId {
-                let key = shellPreview?.key
-                shellPreview = nil
-                if let key { hoverPreview?.hoverEnded(key) }
-            }
+            clearTransientInteractions(on: monitorId)
             dragController.cancel()
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
@@ -305,20 +287,10 @@ final class WorkspaceBarManager {
     }
 
     func cleanup(keepingShell: Bool = false) {
-        autoHideDelays.cancelAll()
-        autoHideTargets = []
-        autoHideState.reset()
-        handleAutoHideMouseMoved(at: .zero)
+        resetAutoHideForCleanup()
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
-        shellPreview = nil
-        hoverPreview?.dismiss()
-        dragController.cancel()
-        if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }
-        menuPresenter.cancel()
-        renamePanel?.dismiss()
-        menuMonitorId = nil
-        renameMonitorId = nil
+        clearAllTransientInteractions()
         for monitorId in Array(barsByMonitor.keys) {
             removeBarForMonitor(monitorId)
         }

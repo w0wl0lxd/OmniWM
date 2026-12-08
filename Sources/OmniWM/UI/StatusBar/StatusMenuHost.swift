@@ -295,13 +295,7 @@ final class StatusMenuHost {
         }
         var panelSize = StatusMenuGeometry.panelSize(contentSize: contentSize, visibleFrame: placement.visibleFrame)
         if page == .root {
-            let available = placement.attachment.availableSize(in: placement.visibleFrame)
-            if available.width > 0 {
-                panelSize.width = min(panelSize.width, max(1, available.width))
-            }
-            if available.height > 0 {
-                panelSize.height = min(panelSize.height, max(1, available.height))
-            }
+            panelSize = Self.cappedRootPanelSize(panelSize, placement: placement)
         }
         let frame: CGRect
         if page == .root {
@@ -321,6 +315,17 @@ final class StatusMenuHost {
         if hosted.window.frame != frame {
             hosted.window.setFrame(frame, display: true)
         }
+    }
+
+    private static func cappedRootPanelSize(
+        _ size: CGSize,
+        placement: (attachment: PopupAttachment, visibleFrame: CGRect)
+    ) -> CGSize {
+        let available = placement.attachment.availableSize(in: placement.visibleFrame)
+        return CGSize(
+            width: available.width > 0 ? min(size.width, max(1, available.width)) : size.width,
+            height: available.height > 0 ? min(size.height, max(1, available.height)) : size.height
+        )
     }
 
     private func register(_ panel: NSPanel, surfaceId: String) {

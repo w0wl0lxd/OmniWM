@@ -227,6 +227,34 @@ extension WorkspaceBarManager {
         return try await presenter.confirm(request)
     }
 
+    func clearTransientInteractions(on monitorId: Monitor.ID) {
+        if menuMonitorId == monitorId {
+            MenuAnywhereController.shared.cancelTracking()
+            menuPresenter.cancel()
+            menuMonitorId = nil
+        }
+        if renameMonitorId == monitorId {
+            renamePanel?.dismiss()
+            renameMonitorId = nil
+        }
+        if shellPreview?.monitor == monitorId {
+            let key = shellPreview?.key
+            shellPreview = nil
+            if let key { hoverPreview?.hoverEnded(key) }
+        }
+    }
+
+    func clearAllTransientInteractions() {
+        shellPreview = nil
+        hoverPreview?.dismiss()
+        dragController.cancel()
+        if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }
+        menuPresenter.cancel()
+        renamePanel?.dismiss()
+        menuMonitorId = nil
+        renameMonitorId = nil
+    }
+
     func beginRename(workspaceId: WorkspaceDescriptor.ID, monitorId: Monitor.ID) -> Bool {
         guard let island = islandContexts(on: monitorId).first?.island else { return false }
         return beginRename(workspaceId: workspaceId, monitorId: monitorId, anchor: island.panel.frame)

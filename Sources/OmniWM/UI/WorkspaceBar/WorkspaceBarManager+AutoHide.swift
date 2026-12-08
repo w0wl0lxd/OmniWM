@@ -101,6 +101,22 @@ extension WorkspaceBarManager {
         }
     }
 
+    func clearStaleAutoHideState(retaining retainedMonitorIds: Set<Monitor.ID>) {
+        let removedAutoHideIds = autoHideState.revealed.union(autoHideDelays.pendingIds)
+            .subtracting(retainedMonitorIds)
+        for monitorId in removedAutoHideIds {
+            autoHideDelays.cancel(monitorId)
+            autoHideState.setRevealed(false, for: monitorId)
+        }
+    }
+
+    func resetAutoHideForCleanup() {
+        autoHideDelays.cancelAll()
+        autoHideTargets = []
+        autoHideState.reset()
+        handleAutoHideMouseMoved(at: .zero)
+    }
+
     func applyVisibility(_ visible: Bool, on monitorId: Monitor.ID) {
         guard let instance = barsByMonitor[monitorId] else { return }
         shownBarFrames[monitorId] = WorkspaceBarShownFrames(
