@@ -50,10 +50,14 @@ struct ShellResourceMetadata: Equatable, Sendable {
     var persistence: Persistence?
 }
 
-struct ShellResourceFailure: Error, Equatable, CustomStringConvertible, Sendable {
+struct ShellResourceFailure: LocalizedError, Equatable, CustomStringConvertible, Sendable {
     let description: String
     init(_ description: String) {
         self.description = description
+    }
+
+    var errorDescription: String? {
+        description
     }
 }
 

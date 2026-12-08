@@ -3,8 +3,12 @@
 
 import Foundation
 
-struct RunLoopTimeoutError: Error, Sendable {
+struct RunLoopTimeoutError: LocalizedError, Sendable {
     let timeout: Duration
+
+    var errorDescription: String? {
+        "Run loop operation timed out after \(timeout)."
+    }
 }
 
 // Coordinates continuation installation and exactly-once resumption across

@@ -4,10 +4,21 @@
 import ApplicationServices
 import Foundation
 
-enum MenuExtractionError: Error, Equatable {
+enum MenuExtractionError: LocalizedError, Equatable {
     case ax(AXError)
     case invalidResponse
     case deadlineExceeded
+
+    var errorDescription: String? {
+        switch self {
+        case let .ax(error):
+            "Menu accessibility read failed (AXError \(error.rawValue))."
+        case .invalidResponse:
+            "Menu accessibility returned an unexpected attribute value."
+        case .deadlineExceeded:
+            "Menu extraction exceeded its deadline."
+        }
+    }
 }
 
 struct MenuAXDeadline {

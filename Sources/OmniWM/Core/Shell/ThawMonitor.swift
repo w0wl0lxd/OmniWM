@@ -122,7 +122,15 @@ final class ThawMonitor: ShellDeviceSource {
 
     private func received(_ reading: ShellThaw) {
         guard isObserving, reading != value else { return }
+        let previous = value
         value = reading
+        if previous?.running != reading.running {
+            Log.thaw.notice("Thaw state changed: running=\(reading.running)")
+        } else {
+            Log.thaw.debug(
+                "Thaw state changed: hiddenExpanded=\(reading.hiddenExpanded) thawBarOpen=\(reading.thawBarOpen)"
+            )
+        }
         onChange?(reading)
     }
 
@@ -156,6 +164,7 @@ final class ThawMonitor: ShellDeviceSource {
 
     private nonisolated static func liveWindows(of processes: Set<pid_t>) -> [ThawWindow] {
         guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
+            Log.thaw.error("CGWindowListCopyWindowInfo returned nil while inspecting Thaw windows")
             return []
         }
         return list.compactMap { entry in

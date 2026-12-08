@@ -271,10 +271,21 @@ struct LaunchConflictChecker {
     }
 }
 
-enum LaunchProcessScanError: Error, Equatable {
+enum LaunchProcessScanError: LocalizedError, Equatable {
     case inventoryUnavailable
     case inventoryIncomplete
     case processIdentityUnavailable(pid_t)
+
+    var errorDescription: String? {
+        switch self {
+        case .inventoryUnavailable:
+            "Failed to read the running process list."
+        case .inventoryIncomplete:
+            "Running process list could not be captured completely."
+        case let .processIdentityUnavailable(pid):
+            "Could not identify running process \(pid)."
+        }
+    }
 }
 
 enum LaunchExecutableResolution: Equatable {

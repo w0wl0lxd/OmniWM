@@ -24,7 +24,10 @@ extension ShellDesktopServices {
             copyClipboard(resource, operation: operation)
         case .clipboardRead:
             do { readClipboard(try platform.clipboardRead(), operation: operation) }
-            catch { finish(operation, result: ShellDesktopResult(error: String(describing: error))) }
+            catch {
+                Log.shell.error("Desktop clipboard read failed: \(error.localizedDescription)")
+                finish(operation, result: ShellDesktopResult(error: String(describing: error)))
+            }
         case let .convert(ids, format):
             convert(operation, ids: ids, format: format)
         case let .quicklook(ids, index):
@@ -82,6 +85,7 @@ extension ShellDesktopServices {
             }
         } catch {
             picker = nil
+            Log.shell.error("Desktop file picker failed: \(error.localizedDescription)")
             finish(operation, result: ShellDesktopResult(error: String(describing: error)))
         }
     }
@@ -102,7 +106,10 @@ extension ShellDesktopServices {
                     result: ShellDesktopResult(error: platform
                         .clipboardCopy(content) ? nil : "clipboard_copy_failed")
                 )
-            } catch { finish(operation, result: ShellDesktopResult(error: String(describing: error))) }
+            } catch {
+                Log.shell.error("Desktop clipboard copy failed: \(error.localizedDescription)")
+                finish(operation, result: ShellDesktopResult(error: String(describing: error)))
+            }
         }
     }
 
@@ -131,6 +138,7 @@ extension ShellDesktopServices {
                     finish(operation, result: ShellDesktopResult(error: "unsupported_resource"))
                 }
             } catch {
+                Log.shell.error("Desktop resource action failed: \(error.localizedDescription)")
                 finish(operation, result: ShellDesktopResult(error: String(describing: error)))
             }
         }

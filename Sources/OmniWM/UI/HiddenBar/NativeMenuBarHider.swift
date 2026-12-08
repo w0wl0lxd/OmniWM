@@ -3,7 +3,6 @@
 
 import Foundation
 import Observation
-import OSLog
 
 @MainActor
 @Observable
@@ -22,7 +21,6 @@ final class NativeMenuBarHider {
         }
     }
 
-    private static let logger = Logger(subsystem: "com.barut.OmniWM", category: "HiddenBar")
     private let preferences: NativeMenuBarPreferences?
     private let journalURL: URL?
     @ObservationIgnored private var ownership: [String: Ownership] = [:]
@@ -50,6 +48,7 @@ final class NativeMenuBarHider {
             available = true
         } catch {
             available = false
+            Log.hiddenBar.notice("Native menu bar hiding unavailable: \(error.localizedDescription)")
         }
     }
 
@@ -108,8 +107,7 @@ final class NativeMenuBarHider {
             return configured.allSatisfy { verifiedVisibility[$0] == !hiddenBundleIDs.contains($0) }
         } catch {
             verifiedVisibility.removeAll(keepingCapacity: true)
-            Self.logger
-                .error("Native menu bar visibility update failed: \(String(describing: error), privacy: .public)")
+            Log.hiddenBar.error("Native menu bar visibility update failed: \(error.localizedDescription)")
             return false
         }
     }
@@ -154,8 +152,12 @@ final class NativeMenuBarHider {
 
     func systemSettingsAllowance() -> [String: Bool] {
         guard let preferences else { return [:] }
-        guard let applications = try? NativeMenuBarApplications(data: preferences.read()) else {
+        let applications: NativeMenuBarApplications
+        do {
+            applications = try NativeMenuBarApplications(data: preferences.read())
+        } catch {
             available = false
+            Log.hiddenBar.error("Failed to read Control Center menu bar allowance: \(error.localizedDescription)")
             return [:]
         }
         available = true

@@ -27,6 +27,9 @@ enum HiddenBarThawGuard {
         runningBundleIDs: () -> Set<String> = { HiddenBarRunningAppsSnapshot.current().bundleIDs }
     ) throws {
         guard table == "hiddenBar", key == "enabled", (value as? Bool) == true else { return }
-        if runningBundleIDs().contains(thawBundleID) { throw HiddenBarThawConflict() }
+        if runningBundleIDs().contains(thawBundleID) {
+            Log.thaw.notice("Blocked enabling Hidden Bar because Thaw (\(thawBundleID)) is running")
+            throw HiddenBarThawConflict()
+        }
     }
 }

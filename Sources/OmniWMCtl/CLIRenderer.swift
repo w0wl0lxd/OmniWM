@@ -125,7 +125,7 @@ enum CLIRenderer {
     static func transportErrorOutput(_ error: Error, format: CLIOutputFormat) throws -> CLIRenderedOutput {
         try localFailureOutput(
             code: .transportFailure,
-            message: "omniwmctl: \(error)",
+            message: "omniwmctl: \(formattedErrorMessage(error))",
             exitCode: .transportFailure,
             format: format
         )
@@ -134,10 +134,19 @@ enum CLIRenderer {
     static func internalErrorOutput(_ error: Error, format: CLIOutputFormat) throws -> CLIRenderedOutput {
         try localFailureOutput(
             code: .internalError,
-            message: "omniwmctl: \(error)",
+            message: "omniwmctl: \(formattedErrorMessage(error))",
             exitCode: .internalError,
             format: format
         )
+    }
+
+    static func formattedErrorMessage(_ error: Error) -> String {
+        if let localized = error as? LocalizedError, let description = localized.errorDescription,
+           !description.isEmpty
+        {
+            return description
+        }
+        return String(describing: error)
     }
 
     static func write(_ output: CLIRenderedOutput) {

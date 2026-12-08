@@ -44,7 +44,7 @@ enum CLIRuntimeOutput {
                 outputFormat: format,
                 code: .transportFailure,
                 exitCode: .transportFailure,
-                fallbackMessage: "omniwmctl: \(error)"
+                fallbackMessage: "omniwmctl: \(CLIRenderer.formattedErrorMessage(error))"
             )
             return CLIExitCode.transportFailure.rawValue
         }
@@ -57,7 +57,7 @@ enum CLIRuntimeOutput {
             outputFormat: format,
             code: .internalError,
             exitCode: .internalError,
-            fallbackMessage: "omniwmctl: \(error)"
+            fallbackMessage: "omniwmctl: \(CLIRenderer.formattedErrorMessage(error))"
         )
         return CLIExitCode.internalError.rawValue
     }
@@ -114,7 +114,7 @@ enum CLIRuntimeOutput {
     }
 
     static func isTransportError(_ error: Error) -> Bool {
-        if error is POSIXError {
+        if error is IPCClientError || error is POSIXError {
             return true
         }
 

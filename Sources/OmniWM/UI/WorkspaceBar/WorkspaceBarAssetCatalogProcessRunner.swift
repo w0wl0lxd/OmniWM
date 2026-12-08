@@ -42,6 +42,9 @@ enum WorkspaceBarAssetCatalogProcessRunner {
                 self.outputURL = nil
                 self.continuation = nil
                 lock.unlock()
+                Log.shell.error(
+                    "Failed to launch asset catalog tool \(process.executableURL?.path ?? "<unknown>"): \(error.localizedDescription)"
+                )
                 closeAndRemove(outputHandle: outputHandle, outputURL: outputURL)
                 continuation.resume(returning: nil)
             }
@@ -72,8 +75,18 @@ enum WorkspaceBarAssetCatalogProcessRunner {
                process.terminationStatus == 0,
                let outputURL
             {
-                data = try? Data(contentsOf: outputURL)
+                do {
+                    data = try Data(contentsOf: outputURL)
+                } catch {
+                    Log.shell.error(
+                        "Failed to read asset catalog tool output at \(outputURL.path): \(error.localizedDescription)"
+                    )
+                    data = nil
+                }
             } else {
+                Log.shell.error(
+                    "Asset catalog tool \(process.executableURL?.path ?? "<unknown>") failed (reason=\(process.terminationReason.rawValue), status=\(process.terminationStatus))"
+                )
                 data = nil
             }
             if let outputURL {
@@ -82,7 +95,7 @@ enum WorkspaceBarAssetCatalogProcessRunner {
             continuation?.resume(returning: data)
         }
 
-        func stop() {
+        func stop(timedOut: Bool = false) {
             lock.lock()
             guard !isComplete else {
                 lock.unlock()
@@ -100,6 +113,9 @@ enum WorkspaceBarAssetCatalogProcessRunner {
             self.continuation = nil
             lock.unlock()
 
+            if timedOut {
+                Log.shell.error("Asset catalog tool \(process?.executableURL?.path ?? "<unknown>") timed out")
+            }
             if let process, process.isRunning {
                 Darwin.kill(process.processIdentifier, SIGKILL)
             }
@@ -138,6 +154,10 @@ enum WorkspaceBarAssetCatalogProcessRunner {
         do {
             outputHandle = try FileHandle(forWritingTo: outputURL)
         } catch {
+            Log.shell
+                .error(
+                    "Failed to open temporary asset catalog output file \(outputURL.path): \(error.localizedDescription)"
+                )
             try? FileManager.default.removeItem(at: outputURL)
             return nil
         }
@@ -160,7 +180,7 @@ enum WorkspaceBarAssetCatalogProcessRunner {
                 } catch {
                     return
                 }
-                invocation.stop()
+                invocation.stop(timedOut: true)
             }
             let data = await withCheckedContinuation { continuation in
                 invocation.start(
