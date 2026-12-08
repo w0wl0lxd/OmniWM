@@ -472,4 +472,23 @@ final class TabRailTests: XCTestCase {
         XCTAssertEqual(frame.minX, 34)
         XCTAssertEqual(frame.minY, 0)
     }
+
+    @MainActor
+    func testSegmentOverlayBuildsValidRoundedRectPathWithoutCornerOverflow() throws {
+        let overlay = TabRailTrackOverlayView(
+            frame: CGRect(x: 0, y: 0, width: 10, height: 80),
+            motionPolicy: MotionPolicy()
+        )
+        let layout = TabRailLayout(
+            tabCount: 2,
+            bounds: CGRect(x: 0, y: 0, width: 22, height: 80),
+            activeVisualIndex: 0,
+            scale: 2
+        )
+        overlay.update(layout: layout, activeVisualIndex: 0, hoveredVisualIndex: nil, railHovered: false)
+
+        let path = try XCTUnwrap(overlay.segmentLayers[0]?.path)
+        XCTAssertFalse(path.isEmpty)
+        XCTAssertEqual(path.boundingBoxOfPath.width, TabRailMetrics.segmentWidth, accuracy: 0.5)
+    }
 }

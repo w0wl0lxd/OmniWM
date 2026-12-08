@@ -310,6 +310,7 @@ final class TabRailView: NSView {
     private func configureStyle() {
         trackView.isHidden = style != .compact
         if style == .appIcons {
+            guard iconView == nil else { return }
             let icons = TabRailIconView(motionPolicy: motionPolicy, appInfoCache: appInfoCache)
             icons.frame = bounds
             icons.onWillScroll = { [weak self] in self?.invalidateHover() }
