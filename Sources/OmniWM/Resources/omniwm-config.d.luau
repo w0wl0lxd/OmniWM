@@ -469,6 +469,7 @@ export type OmniWMSettings = {
     }?,
     statusBar: {
         enabled: boolean?,
+        focusedAppItem: boolean?,
         showAppNames: boolean?,
         showIcon: boolean?,
         showLayout: boolean?,

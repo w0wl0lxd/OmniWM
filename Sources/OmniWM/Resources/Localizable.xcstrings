@@ -122327,6 +122327,18 @@
         }
       }
     },
+    "Show Focused App Item" : {
+
+    },
+    "Adds a second item to the macOS menu bar that shows the focused app and its focus commands. Thaw and System Settings > Menu Bar can order or hide it" : {
+
+    },
+    "Focused app" : {
+
+    },
+    "No focused app" : {
+
+    },
     "Show Layout" : {
 
     },

@@ -303,6 +303,7 @@ extension SettingsFileModel {
         statusBar.showIcon = statusBar.showIcon ?? true
         statusBar.showLayout = statusBar.showLayout ?? false
         statusBar.enabled = statusBar.enabled ?? true
+        statusBar.focusedAppItem = statusBar.focusedAppItem ?? false
         return statusBar
     }
 

@@ -387,6 +387,7 @@ Extra readouts beside the menu bar icon.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Shows OmniWM's item in the macOS menu bar. When off, the item and its state icons are gone; the OmniWM button on OmniShell bars keeps the same menu, and Settings opens from the command palette, with a shortcut you assign or `omniwmctl command open-settings`, or by opening OmniWM again. |
+| `focusedAppItem` *(optional)* | boolean | `false` | Adds a second native status item (`omniwm_focused_app`) that shows the focused app name and a menu of focus commands, independently of `enabled`. Thaw and System Settings > Menu Bar can order or hide it apart from `omniwm_main`. |
 | `showWorkspaceName` | boolean | `false` | Shows the active workspace beside the menu bar icon. |
 | `showLayout` | boolean | `false` | Shows the active workspace’s resolved Niri or Dwindle layout, independently of `showWorkspaceName`. The OmniWM button on OmniShell bars shows the same layout glyph beside its logo, using the layout of the workspace active on that bar’s display. |
 | `showAppNames` | boolean | `false` | Also shows the focused app's name. |

@@ -227,6 +227,7 @@ struct SettingsExport: Equatable {
         var showIcon: Bool? = true
         var showLayout: Bool? = false
         var enabled: Bool? = true
+        var focusedAppItem: Bool? = false
     }
 
     struct StatusMenu: Codable, Equatable {

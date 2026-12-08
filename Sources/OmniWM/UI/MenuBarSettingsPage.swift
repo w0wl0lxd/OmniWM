@@ -38,6 +38,15 @@ struct MenuBarSettingsPage: View {
                             .onChange(of: settings.statusBar.enabled) { _, _ in
                                 controller.statusBarController?.applyStatusItemVisibility()
                             }
+                        Toggle("Show Focused App Item", isOn: Bindable(settings.statusBar).focusedAppItem)
+                            .id("Show Focused App Item")
+                            .settingsField(.statusBarFocusedAppItem)
+                            .help(
+                                "Adds a second item to the macOS menu bar that shows the focused app and its focus commands. Thaw and System Settings > Menu Bar can order or hide it"
+                            )
+                            .onChange(of: settings.statusBar.focusedAppItem) { _, _ in
+                                controller.statusBarController?.applyStatusItemVisibility()
+                            }
                         Toggle("Show Layout", isOn: Bindable(settings.statusBar).showLayout)
                             .id("Show Layout")
                             .settingsField(.statusBarShowLayout)

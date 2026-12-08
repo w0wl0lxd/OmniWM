@@ -32,6 +32,10 @@ final class StatusBarSettings {
         didSet { onChange?() }
     }
 
+    var focusedAppItem = StatusBarSettings.defaults.focusedAppItem ?? false {
+        didSet { onChange?() }
+    }
+
     func export() -> SettingsExport.StatusBar {
         SettingsExport.StatusBar(
             showWorkspaceName: showWorkspaceName,
@@ -39,7 +43,8 @@ final class StatusBarSettings {
             useWorkspaceId: useWorkspaceId,
             showIcon: showIcon,
             showLayout: showLayout,
-            enabled: enabled
+            enabled: enabled,
+            focusedAppItem: focusedAppItem
         )
     }
 
@@ -50,5 +55,6 @@ final class StatusBarSettings {
         showIcon = values.showIcon ?? true
         showLayout = values.showLayout ?? false
         enabled = values.enabled ?? true
+        focusedAppItem = values.focusedAppItem ?? false
     }
 }
