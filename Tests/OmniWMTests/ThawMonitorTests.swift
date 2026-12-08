@@ -170,4 +170,22 @@ final class ThawMonitorTests: XCTestCase {
         XCTAssertNil(devices.thaw.onChange)
         XCTAssertFalse(devices.thaw.isPolling)
     }
+
+    func testDeinitStopsObserversAndTimerWithoutManualStop() {
+        let fake = Fake()
+        fake.set(processes: [7], windows: [ThawWindow(title: hidden, width: 10000, onScreen: true)])
+        let center = NotificationCenter()
+        weak var weakMonitor: ThawMonitor?
+        do {
+            let monitor = ThawMonitor(source: fake.source, notificationCenter: center)
+            weakMonitor = monitor
+            monitor.setListening(true)
+            XCTAssertTrue(monitor.isObserving)
+            XCTAssertTrue(monitor.isPolling)
+        }
+        XCTAssertNil(weakMonitor)
+        let lookupsAfterDeinit = fake.lookups
+        center.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        XCTAssertEqual(fake.lookups, lookupsAfterDeinit)
+    }
 }

@@ -62,6 +62,8 @@ extension WorkspaceBarManager {
         let popupFrames = controller.ownedWindowRegistry.visibleSurfaceInfos().filter {
             [.hiddenBarPanel, .statusPanel].contains($0.kind)
         }.compactMap(\.frame)
+        let popoutMonitorId = shellHost?.popout?.key.placement == .bar ? shellHost?.popout?.key.monitor : nil
+        let popoutFrame = shellHost?.popout?.panel.isVisible == true ? shellHost?.popout?.panel.frame : nil
         for index in autoHideTargets.indices {
             guard let instance = barsByMonitor[autoHideTargets[index].id] else { continue }
             autoHideTargets[index].isVisible = instance.primary.panel.isVisible
@@ -70,8 +72,8 @@ extension WorkspaceBarManager {
                 || (renamePanel?.isVisible == true && renameMonitorId == instance.monitorId)
                 || hoverPreview?.visibleTarget.map { instance.monitor.frame.contains($0.attachment.anchor) } == true
                 || popupFrames.contains { instance.monitor.frame.contains($0.center) }
-                || (shellHost?.popout?.key.placement == .bar
-                    && shellHost?.popout?.key.monitor == instance.monitorId)
+                || popoutMonitorId == instance.monitorId
+                || popoutFrame.map { instance.monitor.frame.contains($0.center) } == true
         }
         handleAutoHideMouseMoved(at: controller.currentMouseLocation())
     }

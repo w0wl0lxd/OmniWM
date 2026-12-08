@@ -246,7 +246,13 @@ extension WorkspaceBarManager {
             focusPolicyEngine: controller.focusPolicyEngine
         )
         renamePanel = panel
-        panel.onVisibilityChanged = { [weak self] in self?.refreshAutoHide() }
+        panel.onVisibilityChanged = { [weak self] in
+            guard let self else { return }
+            if renamePanel?.isVisible != true {
+                renameMonitorId = nil
+            }
+            refreshAutoHide()
+        }
         panel.isExemptWindow = { [weak self] in self?.isWorkspaceBarWindow($0) == true }
         let configuredName = controller.settings.workspaces.configurations
             .first { $0.name == rawName }?.displayName

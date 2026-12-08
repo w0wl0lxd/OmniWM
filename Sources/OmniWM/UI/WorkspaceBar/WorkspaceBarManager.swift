@@ -149,10 +149,12 @@ final class WorkspaceBarManager {
             }
         }
         var staleMonitorIds = Set(barsByMonitor.keys)
+        var retainedMonitorIds = Set<Monitor.ID>()
         for bar in bars where bar.isRetained {
-            staleMonitorIds.remove(bar.monitor.id)
             let resolved = settings.workspaceBar.resolved(for: bar.monitor)
             guard bar.snapshot.orientation == resolved.position.orientation else { continue }
+            staleMonitorIds.remove(bar.monitor.id)
+            retainedMonitorIds.insert(bar.monitor.id)
             let snapshot = shellSnapshot(for: bar)
             if let existing = barsByMonitor[bar.monitor.id] {
                 if !updateBarForMonitor(bar.monitor, snapshot: snapshot, resolved: resolved, instance: existing) {
@@ -167,6 +169,12 @@ final class WorkspaceBarManager {
 
         for monitorId in staleMonitorIds {
             removeBarForMonitor(monitorId)
+        }
+        let removedAutoHideIds = autoHideState.revealed.union(autoHideDelays.pendingIds)
+            .subtracting(retainedMonitorIds)
+        for monitorId in removedAutoHideIds {
+            autoHideDelays.cancel(monitorId)
+            autoHideState.setRevealed(false, for: monitorId)
         }
         updateNotificationBadgeTargets(bars)
         dragController.barsDidUpdate()
@@ -270,7 +278,20 @@ final class WorkspaceBarManager {
 
     private func removeBarForMonitor(_ monitorId: Monitor.ID) {
         if let instance = barsByMonitor[monitorId] {
-            if menuMonitorId == monitorId { MenuAnywhereController.shared.cancelTracking() }
+            if menuMonitorId == monitorId {
+                MenuAnywhereController.shared.cancelTracking()
+                menuPresenter.cancel()
+                menuMonitorId = nil
+            }
+            if renameMonitorId == monitorId {
+                renamePanel?.dismiss()
+                renameMonitorId = nil
+            }
+            if shellPreview?.monitor == monitorId {
+                let key = shellPreview?.key
+                shellPreview = nil
+                if let key { hoverPreview?.hoverEnded(key) }
+            }
             dragController.cancel()
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
@@ -286,9 +307,11 @@ final class WorkspaceBarManager {
     func cleanup(keepingShell: Bool = false) {
         autoHideDelays.cancelAll()
         autoHideTargets = []
+        autoHideState.reset()
         handleAutoHideMouseMoved(at: .zero)
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
+        shellPreview = nil
         hoverPreview?.dismiss()
         dragController.cancel()
         if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }

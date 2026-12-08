@@ -294,9 +294,14 @@ final class StatusMenuHost {
             hosted.view.setFrameSize(contentSize)
         }
         var panelSize = StatusMenuGeometry.panelSize(contentSize: contentSize, visibleFrame: placement.visibleFrame)
-        if page == .root, placement.attachment.edge == .above {
-            let availableHeight = placement.visibleFrame.maxY - placement.attachment.anchor.y - 4
-            panelSize.height = min(panelSize.height, max(1, availableHeight))
+        if page == .root {
+            let available = placement.attachment.availableSize(in: placement.visibleFrame)
+            if available.width > 0 {
+                panelSize.width = min(panelSize.width, max(1, available.width))
+            }
+            if available.height > 0 {
+                panelSize.height = min(panelSize.height, max(1, available.height))
+            }
         }
         let frame: CGRect
         if page == .root {

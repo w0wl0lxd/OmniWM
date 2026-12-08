@@ -16,8 +16,15 @@ final class FocusedAppStatusItem: NSObject {
         .toggleFloatingFocus
     ]
 
+    private static let placeholderImage = NSImage(
+        systemSymbolName: "macwindow",
+        accessibilityDescription: String(localized: "Focused app")
+    )
+
     private(set) var statusItem: NSStatusItem?
     private var autosaveName = StatusItemPersistence.OwnedItem.focusedApp.autosaveName
+    private var hasRenderedAppName = false
+    private var lastRenderedAppName: String?
     private let perform: @MainActor (HotkeyCommand) -> Void
 
     var title: String {
@@ -37,6 +44,8 @@ final class FocusedAppStatusItem: NSObject {
         StatusItemPersistence.configureOptionalItem(item, autosaveName: autosaveName)
         item.menu = makeMenu()
         statusItem = item
+        hasRenderedAppName = false
+        lastRenderedAppName = nil
         update(appName: nil)
     }
 
@@ -46,6 +55,8 @@ final class FocusedAppStatusItem: NSObject {
         guard let item = statusItem else { return }
         NSStatusBar.system.removeStatusItem(item)
         statusItem = nil
+        hasRenderedAppName = false
+        lastRenderedAppName = nil
         if let defaults {
             StatusItemPersistence.clearVisibilityPreferences(autosaveName: autosaveName, defaults: defaults)
         }
@@ -53,22 +64,25 @@ final class FocusedAppStatusItem: NSObject {
 
     func update(appName: String?) {
         guard let button = statusItem?.button else { return }
-        if let appName, !appName.isEmpty {
-            button.title = StatusBarController.truncatedStatusBarAppName(appName)
+        let normalized = appName.flatMap { $0.isEmpty ? nil : $0 }
+        if hasRenderedAppName, normalized == lastRenderedAppName {
+            return
+        }
+        hasRenderedAppName = true
+        lastRenderedAppName = normalized
+        if let normalized {
+            button.title = StatusBarController.truncatedStatusBarAppName(normalized)
             button.image = nil
             button.imagePosition = .noImage
-            button.toolTip = appName
+            button.toolTip = normalized
         } else {
             button.title = ""
-            button.image = NSImage(
-                systemSymbolName: "macwindow",
-                accessibilityDescription: String(localized: "Focused app")
-            )
+            button.image = Self.placeholderImage
             button.imagePosition = .imageOnly
             button.toolTip = String(localized: "No focused app")
         }
         button.setAccessibilityLabel(String(localized: "Focused app"))
-        button.setAccessibilityValue(appName ?? "")
+        button.setAccessibilityValue(normalized ?? "")
     }
 
     private func makeMenu() -> NSMenu {
