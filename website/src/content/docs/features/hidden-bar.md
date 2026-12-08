@@ -21,7 +21,7 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 Concealment requires macOS 27 or later and Full Disk Access; core window management supports macOS 26. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
 :::
 
-If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw). It also supports macOS 26, where OmniWM's built-in Hidden Bar is unavailable.
+If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw). It also supports macOS 26, where OmniWM's built-in Hidden Bar is unavailable. OmniWM refuses to turn on Hidden Bar while Thaw is running, because Hidden Bar removes items through Control Center where Thaw can no longer see them.
 
 ## The status-bar menu
 

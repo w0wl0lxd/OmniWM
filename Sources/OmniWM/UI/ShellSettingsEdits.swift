@@ -12,6 +12,7 @@ enum ShellSettingsEdits {
         settings: SettingsStore,
         controller: WMController
     ) async throws {
+        try HiddenBarThawGuard.check(table: table, key: key, value: value)
         try await controller.workspaceBarManager.shellConfiguration.set(value, key: key, table: table)
     }
 
