@@ -65,12 +65,18 @@ extension CommandPaletteController {
         clipboardItems = isClipboardHistoryEnabled ? environment.clipboardItems(wmController) : []
     }
 
-    func loadSelectedClipboardPreview() {
+    func resetClipboardPreviewState() {
+        clipboardPreviewTask?.cancel()
+        clipboardPreviewTask = nil
         clipboardPreviewGeneration &+= 1
-        let generation = clipboardPreviewGeneration
         clipboardPreview = nil
         clipboardPreviewImage = nil
         isClipboardPreviewLoading = false
+    }
+
+    func loadSelectedClipboardPreview() {
+        resetClipboardPreviewState()
+        let generation = clipboardPreviewGeneration
         guard isVisible,
               !isUnifiedSearch,
               selectedMode == .clipboard,
@@ -80,9 +86,10 @@ extension CommandPaletteController {
             return
         }
         isClipboardPreviewLoading = true
-        Task { @MainActor [weak self, environment, wmController] in
+        clipboardPreviewTask = Task { @MainActor [weak self, environment, wmController] in
             let preview = await environment.clipboardItemPreview(wmController, id)
-            guard let self,
+            guard !Task.isCancelled,
+                  let self,
                   self.isVisible,
                   self.clipboardPreviewGeneration == generation,
                   self.selectedItemID == .clipboard(id)
@@ -94,6 +101,7 @@ extension CommandPaletteController {
                 self.clipboardPreviewImage = NSImage(data: data)
             }
             self.isClipboardPreviewLoading = false
+            self.clipboardPreviewTask = nil
         }
     }
 }

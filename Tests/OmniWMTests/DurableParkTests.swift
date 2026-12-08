@@ -1319,15 +1319,42 @@ final class DurableParkTests: XCTestCase {
         XCTAssertEqual(batchReads, [windowIds])
         XCTAssertTrue(singleReads.isEmpty)
 
+        let worldSeqBeforeReuse = controller.workspaceManager.worldSeq
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
         XCTAssertTrue(refresh.executeEffectPlan(plan, generation: refresh.layoutState.refreshGeneration))
         refresh.hideInactiveWorkspacesSync()
 
         XCTAssertEqual(batchReads, [windowIds])
         XCTAssertTrue(singleReads.isEmpty)
+        XCTAssertEqual(controller.workspaceManager.worldSeq, worldSeqBeforeReuse)
+        XCTAssertEqual(FrameApplyTrace.shared.dump(), "none")
         for (token, frame) in frames {
             XCTAssertEqual(controller.axManager.verifiedParkFrame(for: token.windowId), frame)
             XCTAssertEqual(controller.workspaceManager.hiddenState(for: token)?.reason, .workspaceInactive)
         }
+    }
+
+    func testSubPixelLiveOriginRecordsSettledInactiveParkReuse() throws {
+        let (controller, frames) = try Self.verifiedInactiveParks(count: 1)
+        let (token, parkFrame) = try XCTUnwrap(frames.first)
+        let refresh = controller.layoutRefreshController
+        let subPixelFrame = parkFrame.offsetBy(dx: 0.005, dy: -0.004)
+        var reads: [WindowToken] = []
+        refresh.fastFrameProvider = { queriedToken, _ in
+            reads.append(queriedToken)
+            return subPixelFrame
+        }
+
+        refresh.hideInactiveWorkspacesSync()
+        let worldSeqAfterFirst = controller.workspaceManager.worldSeq
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        refresh.hideInactiveWorkspacesSync()
+
+        XCTAssertEqual(reads, [token])
+        XCTAssertEqual(controller.workspaceManager.worldSeq, worldSeqAfterFirst)
+        XCTAssertEqual(FrameApplyTrace.shared.dump(), "none")
     }
 
     func testSubToleranceDriftInvalidatesSettledInactiveHideReuse() async throws {

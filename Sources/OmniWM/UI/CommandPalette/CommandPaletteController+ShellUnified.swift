@@ -266,9 +266,11 @@ extension CommandPaletteController {
     }
 
     func finishShellFileIconDemand(_ rows: [ShellCommandPaletteData.Row], points: CGFloat = shellIconPoints) {
+        guard !shellFileIconRequests.isEmpty else { return }
         let scale = presentation.panel?.backingScaleFactor ?? 1
+        let drawnIDs = Self.drawnRowIDs(in: rows)
         shellFileIconRequests.removeAll { request in
-            guard request.scale != scale || request.points != points || !Self.draws(request.id, in: rows) else {
+            guard request.scale != scale || request.points != points || !drawnIDs.contains(request.id) else {
                 return false
             }
             LauncherIconStore.shared.cancelFileThumbnail(
@@ -280,8 +282,16 @@ extension CommandPaletteController {
         }
     }
 
-    private static func draws(_ id: String, in rows: [ShellCommandPaletteData.Row]) -> Bool {
-        rows.contains { $0.id == id || $0.cells.contains { $0.id == id } }
+    private static func drawnRowIDs(in rows: [ShellCommandPaletteData.Row]) -> Set<String> {
+        var ids = Set<String>()
+        ids.reserveCapacity(rows.count)
+        for row in rows {
+            ids.insert(row.id)
+            for cell in row.cells {
+                ids.insert(cell.id)
+            }
+        }
+        return ids
     }
 }
 

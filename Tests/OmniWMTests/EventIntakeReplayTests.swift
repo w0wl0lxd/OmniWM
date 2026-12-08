@@ -204,6 +204,44 @@ final class EventIntakeReplayTests: XCTestCase {
     }
 
     @MainActor
+    func testCGSTitleEventsCoalescePerWindowAndClearOnDestroy() {
+        let intake = EventIntake()
+        let sink = RecordingSink()
+        intake.open(sink: sink)
+        defer { intake.close() }
+
+        for _ in 0 ..< 8 {
+            intake.enqueue(.cgs(.titleChanged(windowId: 7)))
+        }
+        intake.enqueue(.cgs(.titleChanged(windowId: 8)))
+        intake.drainNow()
+
+        let titles = sink.received.compactMap { stamped -> UInt32? in
+            if case let .cgs(.titleChanged(windowId)) = stamped.event {
+                return windowId
+            }
+            return nil
+        }
+        XCTAssertEqual(titles, [7, 8])
+        sink.received.removeAll()
+
+        intake.enqueue(.cgs(.titleChanged(windowId: 7)))
+        intake.enqueue(.cgs(.titleChanged(windowId: 7)))
+        intake.enqueue(.cgs(.titleChanged(windowId: 8)))
+        intake.enqueue(.cgs(.closed(windowId: 7)))
+        intake.drainNow()
+
+        let remainingTitles = sink.received.compactMap { stamped -> UInt32? in
+            if case let .cgs(.titleChanged(windowId)) = stamped.event {
+                return windowId
+            }
+            return nil
+        }
+        XCTAssertEqual(remainingTitles, [8])
+        XCTAssertEqual(sink.received.count, 2)
+    }
+
+    @MainActor
     func testPerformanceCategoriesCountMixedCGSAndAXBurstExactly() throws {
         let intake = EventIntake()
         let sink = RecordingSink()
@@ -253,21 +291,21 @@ final class EventIntakeReplayTests: XCTestCase {
 
         let queued = try XCTUnwrap(intake.performanceSnapshot())
         XCTAssertEqual(queued.acceptedEvents, 21)
-        XCTAssertEqual(queued.coalescedEvents, 4)
+        XCTAssertEqual(queued.coalescedEvents, 10)
         XCTAssertEqual(queued.deliveredEvents, 0)
-        XCTAssertEqual(queued.currentQueueDepth, 17)
-        XCTAssertEqual(queued.maximumQueueDepth, 17)
+        XCTAssertEqual(queued.currentQueueDepth, 11)
+        XCTAssertEqual(queued.maximumQueueDepth, 11)
 
         intake.drainNow()
 
         let snapshot = try XCTUnwrap(intake.endPerformanceCapture())
         XCTAssertEqual(snapshot.acceptedEvents, 21)
-        XCTAssertEqual(snapshot.coalescedEvents, 4)
-        XCTAssertEqual(snapshot.deliveredEvents, 17)
+        XCTAssertEqual(snapshot.coalescedEvents, 10)
+        XCTAssertEqual(snapshot.deliveredEvents, 11)
         XCTAssertEqual(snapshot.drainBatches, 1)
         XCTAssertEqual(snapshot.currentQueueDepth, 0)
-        XCTAssertEqual(snapshot.maximumQueueDepth, 17)
-        XCTAssertEqual(snapshot.maximumBatchSize, 17)
+        XCTAssertEqual(snapshot.maximumQueueDepth, 11)
+        XCTAssertEqual(snapshot.maximumBatchSize, 11)
         XCTAssertEqual(
             snapshot.cgsCreatedEvents,
             .init(acceptedEvents: 1, coalescedEvents: 0, deliveredEvents: 1)
@@ -282,7 +320,7 @@ final class EventIntakeReplayTests: XCTestCase {
         )
         XCTAssertEqual(
             snapshot.cgsTitleChangedEvents,
-            .init(acceptedEvents: 7, coalescedEvents: 0, deliveredEvents: 7)
+            .init(acceptedEvents: 7, coalescedEvents: 6, deliveredEvents: 1)
         )
         XCTAssertEqual(
             snapshot.axLifecycleEvents,

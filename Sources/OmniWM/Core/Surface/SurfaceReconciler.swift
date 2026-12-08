@@ -315,7 +315,9 @@ final class SurfaceReconciler {
         if desired.placeholders != appliedScene.placeholders || forceOrdering {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
-        parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
+        if desired.parkingEdgeMasks != appliedScene.parkingEdgeMasks {
+            parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
+        }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
         if !borderOutcome.didApply {

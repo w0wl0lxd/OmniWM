@@ -22,9 +22,14 @@ final class AppInfoCache {
     private var cache: [pid_t: AppInfo] = [:]
     private var insertionOrder: [pid_t] = []
     private let maxEntries = 128
+    private var missingPIDs: [pid_t: ContinuousClock.Instant] = [:]
+    private let maxMissingEntries = 256
+    private let missingTTL: Duration = .seconds(5)
+    private let now: () -> ContinuousClock.Instant
     private let windowIcons = NSCache<NSString, NSImage>()
 
-    init() {
+    init(now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+        self.now = now
         windowIcons.countLimit = maxEntries
     }
 
@@ -49,13 +54,22 @@ final class AppInfoCache {
     }
 
     func evict(pid: pid_t) {
+        missingPIDs.removeValue(forKey: pid)
         guard cache.removeValue(forKey: pid) != nil else { return }
         insertionOrder.removeAll { $0 == pid }
     }
 
     func info(
         for pid: pid_t,
-        load: @MainActor (pid_t) -> AppInfo? = { pid in
+        load: @MainActor (pid_t) -> AppInfo?
+    ) -> AppInfo? {
+        if let cached = cache[pid] { return cached }
+        guard let info = load(pid) else { return nil }
+        return store(info, for: pid)
+    }
+
+    func info(for pid: pid_t) -> AppInfo? {
+        infoCachingMisses(for: pid) { pid in
             guard let app = NSRunningApplication(processIdentifier: pid) else { return nil }
             return AppInfo(
                 name: app.localizedName,
@@ -64,9 +78,29 @@ final class AppInfoCache {
                 activationPolicy: app.activationPolicy
             )
         }
+    }
+
+    func infoCachingMisses(
+        for pid: pid_t,
+        load: @MainActor (pid_t) -> AppInfo?
     ) -> AppInfo? {
         if let cached = cache[pid] { return cached }
-        guard let info = load(pid) else { return nil }
+        let timestamp = now()
+        if let missingAt = missingPIDs[pid], timestamp - missingAt < missingTTL {
+            return nil
+        }
+        guard let info = load(pid) else {
+            if missingPIDs.count >= maxMissingEntries {
+                missingPIDs.removeAll(keepingCapacity: true)
+            }
+            missingPIDs[pid] = timestamp
+            return nil
+        }
+        return store(info, for: pid)
+    }
+
+    private func store(_ info: AppInfo, for pid: pid_t) -> AppInfo {
+        missingPIDs.removeValue(forKey: pid)
         if cache.count >= maxEntries, let oldest = insertionOrder.first {
             insertionOrder.removeFirst()
             cache.removeValue(forKey: oldest)
