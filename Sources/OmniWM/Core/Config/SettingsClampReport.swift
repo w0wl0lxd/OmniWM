@@ -54,7 +54,17 @@ enum SettingsClampReport {
         Rule("focus.edgeNavigationInterval", range: FocusSettings.edgeNavigationIntervalRange),
         Rule("niri.resizeStepPercent", range: NiriSettings.resizeStepPercentRange),
         Rule("niri.overscrollVisibleStripPercent", range: NiriSettings.overscrollVisibleStripPercentRange),
-        Rule("niri.edgePeekPercent", range: NiriSettings.edgePeekPercentRange)
+        Rule("niri.edgePeekPercent", range: NiriSettings.edgePeekPercentRange),
+        Rule(
+            "appearance.tabRail.segmentWidth",
+            range: Double(TabRailAppearance.segmentWidthRange.lowerBound)
+                ... Double(TabRailAppearance.segmentWidthRange.upperBound)
+        ),
+        Rule(
+            "appearance.tabRail.segmentGap",
+            range: Double(TabRailAppearance.segmentGapRange.lowerBound)
+                ... Double(TabRailAppearance.segmentGapRange.upperBound)
+        )
     ]
 
     static func entries(in data: Data) -> [SettingsClampEntry] {

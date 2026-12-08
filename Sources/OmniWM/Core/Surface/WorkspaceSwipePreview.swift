@@ -127,6 +127,18 @@ final class WorkspaceSwipePreview {
         reconcile(source: source, destination: destination, monitor: monitor, workingFrame: workingFrame, warming: true)
     }
 
+    func warmIfMissing(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
+        guard panel == nil else { return }
+        reconcile(
+            source: source,
+            destination: destination,
+            monitor: monitor,
+            workingFrame: workingFrame,
+            warming: true,
+            refreshStale: false
+        )
+    }
+
     func captureSource(monitor: Monitor, workingFrame: CGRect? = nil) {
         dropSourceSnapshot()
         guard panel == nil, hasCaptureAccess() else { return }
@@ -166,6 +178,7 @@ final class WorkspaceSwipePreview {
 
     private func reconcile(
         source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect?, warming: Bool,
+        refreshStale: Bool = true,
         firstFrameHandles: Set<WindowHandle> = []
     ) {
         isWarming = false
@@ -183,7 +196,9 @@ final class WorkspaceSwipePreview {
         )
         isWarming = warming
         let candidates = items.map { $0.captureRequest(backingScale: scale) }
-        let requested = warming ? candidates.filter(needsWarmCapture) : candidates
+        let requested = warming
+            ? candidates.filter { needsWarmCapture($0, refreshStale: refreshStale) }
+            : candidates
         for request in requested { requestedPixels[request.handle] = (request.pixelWidth, request.pixelHeight) }
         capture.reconcile(
             represented: represented,
@@ -337,7 +352,7 @@ extension WorkspaceSwipePreview {
         return bytes <= byteBudget ? native : 1
     }
 
-    fileprivate func needsWarmCapture(_ request: OverviewPreviewRequest) -> Bool {
+    fileprivate func needsWarmCapture(_ request: OverviewPreviewRequest, refreshStale: Bool) -> Bool {
         guard capture.preview(for: request.handle) != nil, let age = capture.previewAge(for: request.handle) else {
             return true
         }
@@ -346,7 +361,7 @@ extension WorkspaceSwipePreview {
         {
             return true
         }
-        return age > Self.previewRefreshInterval
+        return refreshStale && age > Self.previewRefreshInterval
     }
 
     private func makeWorkspaceLayer(_ items: [Item], frame: CGRect, scale: CGFloat) -> CALayer {

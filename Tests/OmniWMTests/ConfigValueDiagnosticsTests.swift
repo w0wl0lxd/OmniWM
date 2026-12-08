@@ -107,6 +107,17 @@ final class ConfigValueDiagnosticsTests: XCTestCase {
         ])
     }
 
+    func testTabRailSegmentWidthAndGapAreReportedWhenClamped() throws {
+        let data = try replacing(
+            ["segmentWidth": "40.0", "segmentGap": "-2.0"],
+            in: SettingsTOMLCodec.encode(.defaults())
+        )
+        XCTAssertEqual(SettingsClampReport.entries(in: data), [
+            SettingsClampEntry(key: "appearance.tabRail.segmentGap", value: "-2.0", applied: "0.0"),
+            SettingsClampEntry(key: "appearance.tabRail.segmentWidth", value: "40.0", applied: "12.0")
+        ])
+    }
+
     func testRejectedFileHasNoClampOrUnknownKeyEntries() throws {
         var export = SettingsExport.defaults()
         export.gestures.scrollEnabled = false

@@ -211,6 +211,50 @@ final class TabRailAppearanceTests: XCTestCase {
         XCTAssertEqual(dwindle.tabRailWidth, 10)
     }
 
+    @MainActor
+    func testUpdatingAppIconsStyleDoesNotLeakDuplicateIconSubviews() {
+        let view = TabRailView(frame: CGRect(x: 0, y: 0, width: 28, height: 120), motionPolicy: MotionPolicy())
+        let tabs = [
+            TabRailTabInfo(visualIndex: 0, token: nil, windowId: 1, appName: "A", title: "One", isActive: true),
+            TabRailTabInfo(visualIndex: 1, token: nil, windowId: 2, appName: "B", title: "Two", isActive: false)
+        ]
+
+        view.update(tabs: tabs, activeVisualIndex: 0, style: TabRailStyle(kind: .appIcons, appearance: .default))
+        XCTAssertEqual(view.subviews.count, 2)
+
+        view.update(
+            tabs: tabs,
+            activeVisualIndex: 0,
+            style: TabRailStyle(kind: .appIcons, appearance: TabRailAppearance(segmentWidth: 6))
+        )
+        XCTAssertEqual(view.subviews.count, 2)
+
+        view.update(tabs: tabs, activeVisualIndex: 0, style: .compact)
+        XCTAssertEqual(view.subviews.count, 1)
+    }
+
+    @MainActor
+    func testNarrowSegmentOverlayBuildsValidRoundedRectPathWithoutCornerOverflow() throws {
+        let overlay = TabRailTrackOverlayView(
+            frame: CGRect(x: 0, y: 0, width: 8, height: 80),
+            motionPolicy: MotionPolicy()
+        )
+        let appearance = TabRailAppearance(segmentWidth: 1)
+        let layout = TabRailLayout(
+            tabCount: 2,
+            bounds: CGRect(x: 0, y: 0, width: 22, height: 80),
+            activeVisualIndex: 0,
+            scale: 2,
+            appearance: appearance
+        )
+        overlay.railAppearance = appearance
+        overlay.update(layout: layout, activeVisualIndex: 0, hoveredVisualIndex: nil, railHovered: false)
+
+        let path = try XCTUnwrap(overlay.segmentLayers[0]?.path)
+        XCTAssertFalse(path.isEmpty)
+        XCTAssertEqual(path.boundingBoxOfPath.width, 1, accuracy: 0.5)
+    }
+
     private func tomlData(replacingTabRailSectionWith section: String) throws -> Data {
         let text = String(decoding: try SettingsTOMLCodec.encode(.defaults()), as: UTF8.self)
         var kept: [String] = []
