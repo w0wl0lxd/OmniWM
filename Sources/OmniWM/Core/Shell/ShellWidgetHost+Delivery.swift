@@ -245,11 +245,12 @@ extension ShellWidgetHost {
             }
         }
         if let background = delivery.backgroundDemand { state.backgroundDemand = background }
-        if let failure = delivery.failure {
-            deliverFlexCommandsAfterRenderFailure(delivery, for: state)
-            if tripsAfter(delivery, of: state) { return }
-            report(state, failure)
-        } else if tripsAfter(delivery, of: state) { return }
+        if delivery.failure != nil { deliverFlexCommandsAfterRenderFailure(delivery, for: state) }
+        if tripsAfter(delivery, of: state) {
+            acknowledge(delivery, for: state)
+            return
+        }
+        if let failure = delivery.failure { report(state, failure) }
         runRequests(of: delivery, for: state)
         enqueueConfigurationRequests(delivery.configurationRequests, to: state)
         if delivery.reload {
@@ -472,6 +473,7 @@ extension ShellWidgetHost {
         Self.retireTraceCapture(state.package)
         state.mailbox?.finish()
         state.mailbox = nil
+        Self.close(state.package)
         state.package = nil
         for instance in state.instances.values {
             instance.deps = 0
