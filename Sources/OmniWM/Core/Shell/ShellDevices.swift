@@ -25,6 +25,7 @@ final class ShellDevices {
     let bluetooth = BluetoothMonitor()
     let user = UserMonitor()
     let thermal = ThermalMonitor()
+    let thaw: ThawMonitor
     let appearance = AppearanceMonitor()
     let brightness: ShellDisplayBrightness
     let nightShift: ShellNightShiftMonitor
@@ -36,7 +37,8 @@ final class ShellDevices {
         wifiNetworks: WiFiNetworksMonitor = WiFiNetworksMonitor(),
         brightness: ShellDisplayBrightness = ShellDisplayBrightness(),
         nightShift: ShellNightShiftMonitor = ShellNightShiftMonitor(),
-        spectrum: AudioSpectrumMonitor = AudioSpectrumMonitor()
+        spectrum: AudioSpectrumMonitor = AudioSpectrumMonitor(),
+        thaw: ThawMonitor = ThawMonitor()
     ) {
         self.inputSource = inputSource
         self.wifi = wifi
@@ -44,6 +46,7 @@ final class ShellDevices {
         self.brightness = brightness
         self.nightShift = nightShift
         self.spectrum = spectrum
+        self.thaw = thaw
     }
 
     func perform(_ command: ShellWiFiCommand) {
@@ -65,6 +68,7 @@ extension ShellDataFeed {
         listen(devices.bluetooth, !paused && demands(.bluetooth), into: \.bluetooth)
         listen(devices.user, !paused && demands(.user), into: \.user)
         listen(devices.thermal, !paused && demands(.thermal), into: \.thermal)
+        listen(devices.thaw, !paused && demands(.thaw), into: \.thaw)
         listen(devices.appearance, !paused && demands(.appearance), into: \.appearance)
         listen(devices.brightness, !paused && demands(.brightness), into: \.brightness)
         listen(devices.nightShift, !paused && demands(.nightShift), into: \.nightShift)
@@ -80,6 +84,7 @@ extension ShellDataFeed {
         listen(devices.bluetooth, false, into: \.bluetooth)
         listen(devices.user, false, into: \.user)
         listen(devices.thermal, false, into: \.thermal)
+        listen(devices.thaw, false, into: \.thaw)
         listen(devices.appearance, false, into: \.appearance)
         listen(devices.brightness, false, into: \.brightness)
         listen(devices.nightShift, false, into: \.nightShift)

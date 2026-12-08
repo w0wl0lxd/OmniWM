@@ -706,6 +706,7 @@ export type Data = {
     wifiNetworks: WiFiNetworks?,
     barWindowLayout: boolean?,
     visibleContainers: number?,
+    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,
 }
 
 export type Format = {

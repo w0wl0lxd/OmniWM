@@ -60,6 +60,7 @@ enum ShellDataKey: String, CaseIterable, Sendable {
     case wifiNetworks
     case barWindowLayout
     case visibleContainers
+    case thaw
 
     private static let order = allCases
     static let table = order.map(\.rawValue).joined(separator: "\n")
@@ -169,6 +170,7 @@ struct ShellWidgetData: Equatable, Sendable {
     var bluetooth: ShellBluetooth?
     var user: ShellUser?
     var thermal: ShellThermal?
+    var thaw: ShellThaw?
     var networkHistory: ShellNetworkHistory?
     var appearance: ShellAppearance?
     var lyrics: ShellLyrics?
@@ -215,6 +217,7 @@ extension ShellWidgetData {
             | Self.changed(.bluetooth, when: bluetooth != previous.bluetooth)
             | Self.changed(.user, when: user != previous.user)
             | Self.changed(.thermal, when: thermal != previous.thermal)
+            | Self.changed(.thaw, when: thaw != previous.thaw)
             | Self.changed(.networkHistory, when: networkHistory != previous.networkHistory)
             | Self.changed(.appearance, when: appearance != previous.appearance)
             | Self.changed(.lyrics, when: lyrics != previous.lyrics)
