@@ -374,8 +374,8 @@ final class ModifierMouseResizeTests: XCTestCase {
     func testRecoverAfterTapDisableResetsWheelTrackersAndEdgeResizeHold() throws {
         let fixture = try makeFixture(.niri)
         let handler = fixture.handler
-        handler.state.horizontalWheelTracker.accumulate(niriWheelScrollTickAmount / 2)
-        handler.state.verticalWheelTracker.accumulate(-niriWheelScrollTickAmount / 2)
+        XCTAssertEqual(handler.state.horizontalWheelTracker.accumulate(niriWheelScrollTickAmount / 2), 0)
+        XCTAssertEqual(handler.state.verticalWheelTracker.accumulate(-niriWheelScrollTickAmount / 2), 0)
         handler.inputTapThread.updateFilterSnapshot { $0.fusionDoubleClickArmedAt = CGPoint(x: 10, y: 10) }
         fixture.base.controller.holdPointerForEdgeResize(
             PointerEdgeBarrier.ResizeHold(orientation: .horizontal, minimum: 10, maximum: 200)
