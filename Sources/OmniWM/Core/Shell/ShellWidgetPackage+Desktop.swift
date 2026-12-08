@@ -26,10 +26,11 @@ extension ShellDesktopRequest {
             else { action = .clipboardCopy(try Self.resource(fields["resource"])) }
         } else if operation == "pick", fields.count == 2, let multiple = fields["multiple"]?.boolean {
             action = .pick(multiple: multiple)
-        } else if operation == "open", fields.count == 2, let value = fields["url"]?.string,
+        } else if operation == "open", fields.count == 2 || (fields.count == 3 && fields["background"]?.boolean != nil),
+                  let value = fields["url"]?.string,
                   let url = URL(string: value), !url.isFileURL, url.scheme != nil
         {
-            action = .openURL(url)
+            action = .openURL(url, background: fields["background"]?.boolean ?? false)
         } else if operation == "open" || operation == "reveal", fields.count == 2 {
             let resource = try Self.resource(fields["resource"])
             action = operation == "open" ? .open(resource) : .reveal(resource)

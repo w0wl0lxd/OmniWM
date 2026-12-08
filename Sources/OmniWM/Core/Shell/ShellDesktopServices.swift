@@ -85,12 +85,12 @@ final class ShellDesktopServices {
         return true
     }
 
-    func open(_ url: URL, operation: Operation) {
+    func open(_ url: URL, operation: Operation, background: Bool = false) {
         guard current(operation) else {
             finish(operation, result: ShellDesktopResult(error: "cancelled"))
             return
         }
-        platform.open(url) { [self] error in
+        platform.open(url, background) { [self] error in
             Task { @MainActor in finish(operation, result: ShellDesktopResult(error: error)) }
         }
     }

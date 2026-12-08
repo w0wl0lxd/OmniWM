@@ -1001,6 +1001,24 @@ int desktopRequest(lua_State *L) {
     currentOwner(L);
     bool pick = lua_tointeger(L, lua_upvalueindex(1)) == 0;
     bool reveal = lua_tointeger(L, lua_upvalueindex(1)) == 2;
+    bool hasOpenOptions = false;
+    bool background = false;
+    if (!pick && !reveal && lua_type(L, 2) == LUA_TTABLE) {
+        if (lua_type(L, 1) != LUA_TSTRING) { return returnedError(L, "invalid_request"); }
+        int iterator = 0;
+        while ((iterator = lua_rawiter(L, 2, iterator)) >= 0) {
+            size_t length = 0;
+            const char *key = lua_type(L, -2) == LUA_TSTRING ? lua_tolstring(L, -2, &length) : nullptr;
+            if (key == nullptr || lua_type(L, -1) != LUA_TBOOLEAN
+                || !(length == 10 && std::memcmp(key, "background", 10) == 0)) {
+                return returnedError(L, "invalid_request");
+            }
+            background = lua_toboolean(L, -1);
+            lua_pop(L, 2);
+        }
+        hasOpenOptions = true;
+        lua_remove(L, 2);
+    }
     if (lua_gettop(L) > 2 || (!lua_isnoneornil(L, 2) && !lua_isfunction(L, 2))) {
         return returnedError(L, "invalid_request");
     }
@@ -1052,6 +1070,10 @@ int desktopRequest(lua_State *L) {
         }
         lua_pushvalue(L, 1);
         lua_setfield(L, payload, "url");
+        if (hasOpenOptions) {
+            lua_pushboolean(L, background);
+            lua_setfield(L, payload, "background");
+        }
     } else {
         if (lua_type(L, 1) != LUA_TUSERDATA || !lua_getmetatable(L, 1)) { return returnedError(L, "invalid_resource"); }
         luaL_getmetatable(L, resourceMetatable);

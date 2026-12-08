@@ -101,9 +101,11 @@ Resource properties are immutable snapshots; handle state can progress from pend
 
 <LuauDeclaration name="DesktopCallback" />
 
+<LuauDeclaration name="OpenOptions" />
+
 ## Picking, opening, previewing, and sharing
 
-`pick` requires `files = true`; `multiple` defaults to false. `open` accepts a Resource or non-file URL. `reveal` targets a Resource. `quicklook` can omit its selected index, or use a one-based index, and can take its callback as the second argument. `share` uses a published inner element’s key for the anchor and optionally requests `"airdrop"`; its callback can occupy the third argument when no service is specified. Native admission errors are returned synchronously; completion failures appear in the callback.
+`pick` requires `files = true`; `multiple` defaults to false. `open` accepts a Resource or non-file URL. For a URL, pass `{ background = true }` as the second argument to open it without activating the target app, like `open -g`: `omniwm.open("https://example.test", { background = true }, callback)`. The default is `false`, which activates the target app as before. A Resource does not take options. `reveal` targets a Resource. `quicklook` can omit its selected index, or use a one-based index, and can take its callback as the second argument. `share` uses a published inner element’s key for the anchor and optionally requests `"airdrop"`; its callback can occupy the third argument when no service is specified. Native admission errors are returned synchronously; completion failures appear in the callback.
 
 <LuauDeclaration name="omniwm.pick" />
 

@@ -6,7 +6,7 @@ import Foundation
 struct ShellDesktopRequest: Sendable {
     enum Action: Sendable {
         case pick(multiple: Bool)
-        case openURL(URL)
+        case openURL(URL, background: Bool = false)
         case open(ShellResourceID)
         case reveal(ShellResourceID)
         case quicklook([ShellResourceID], index: Int)
