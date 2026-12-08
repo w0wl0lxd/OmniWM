@@ -14,7 +14,7 @@ final class OverviewThumbnailCapture {
     private static var nextCacheId: UInt64 = 0
     static let concurrentStartsLimit = 4
 
-    private enum Status {
+    enum Status {
         case queued, starting, running, completed, failed
     }
 
