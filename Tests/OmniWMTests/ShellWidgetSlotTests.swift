@@ -198,15 +198,16 @@ final class ShellWidgetSlotTests: XCTestCase {
         let outside = CGPoint(x: shown.maxX + 2, y: shown.midY)
         XCTAssertTrue(view.bounds.contains(outside))
 
-        var clicks = 0
-        widget.surface.onAction = { _ in clicks += 1 }
+        var events: [ShellClick] = []
+        widget.surface.onAction = { events.append($0) }
         widget.surface.press(at: inside)
         widget.surface.release(at: outside)
-        XCTAssertEqual(clicks, 0)
+        XCTAssertEqual(events.map(\.event.phase), [.down, .cancel])
 
+        events.removeAll()
         widget.surface.press(at: inside)
         widget.surface.release(at: inside)
-        XCTAssertEqual(clicks, 1)
+        XCTAssertEqual(events.map(\.event.phase), [.down, .up, nil])
         withExtendedLifetime(host) {}
     }
 }
