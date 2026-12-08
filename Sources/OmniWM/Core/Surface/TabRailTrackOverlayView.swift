@@ -188,10 +188,11 @@ final class TabRailTrackOverlayView: NSView {
             let rect = item.pillRect.offsetBy(dx: -railLayout.barRect.minX, dy: -railLayout.barRect.minY)
             let selected = item.visualIndex == clampedActiveIndex
             let hovered = hoveredVisualIndex == item.visualIndex
+            let cornerRadius = min(TabRailMetrics.segmentCornerRadius, rect.width / 2, rect.height / 2)
             let targetPath = CGPath(
                 roundedRect: rect,
-                cornerWidth: TabRailMetrics.segmentCornerRadius,
-                cornerHeight: TabRailMetrics.segmentCornerRadius,
+                cornerWidth: cornerRadius,
+                cornerHeight: cornerRadius,
                 transform: nil
             )
             let color = selected

@@ -175,6 +175,41 @@ final class ShellWidgetSlotTests: XCTestCase {
         container.setFrameOrigin(CGPoint(x: container.frame.minX + size.width, y: container.frame.minY))
         XCTAssertEqual(moves.count, 1)
     }
+
+    func testReleasingAButtonInTheCutPartOfASlotCancelsTheClick() throws {
+        let widget = try ShellRenderedWidget(name: "wide-button", source: """
+        function render(ctx)
+            return ui.box{ w = 40, h = 20, onPress = function() end, onClick = 'focus left' }
+        end
+        """)
+        widget.render(ShellBarData())
+        let size = widget.surface.size
+        let view = widget.surface.view
+        let slot = ShellWidgetSlot(
+            widget: WorkspaceBarShellWidget(id: "wide-button", size: size, lane: .leading),
+            view: view,
+            cuttable: true
+        )
+        let host = NSHostingView(rootView: slot.frame(width: size.width / 2, height: size.height))
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        let shown = try XCTUnwrap(widget.surface.visibleBounds)
+        let inside = CGPoint(x: shown.midX, y: shown.midY)
+        let outside = CGPoint(x: shown.maxX + 2, y: shown.midY)
+        XCTAssertTrue(view.bounds.contains(outside))
+
+        var events: [ShellClick] = []
+        widget.surface.onAction = { events.append($0) }
+        widget.surface.press(at: inside)
+        widget.surface.release(at: outside)
+        XCTAssertEqual(events.map(\.event.phase), [.down, .cancel])
+
+        events.removeAll()
+        widget.surface.press(at: inside)
+        widget.surface.release(at: inside)
+        XCTAssertEqual(events.map(\.event.phase), [.down, .up, nil])
+        withExtendedLifetime(host) {}
+    }
 }
 
 @MainActor

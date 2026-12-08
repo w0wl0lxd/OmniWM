@@ -371,6 +371,63 @@ final class WorkspaceSwipePreviewWarmupTests: XCTestCase {
         XCTAssertEqual(capture.previewAge(for: item.handle), 0)
     }
 
+    func testWarmIfMissingSkipsAgedCachedPreviewUntilExplicitWarm() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture()
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        let now = WarmupTestValue<CFTimeInterval>(100)
+        capture.currentTime = { now.value }
+        let preview = makePreview(capture)
+        defer { preview.stop() }
+        let item = item(1)
+        let first = try makeOverviewPreviewFrame()
+        preview.warmIfMissing(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(first, through: driver.streams[0], into: capture)
+        try await driver.waitForStops(1)
+
+        now.value += WorkspaceSwipePreview.previewRefreshInterval + 60
+        preview.warmIfMissing(source: [item], destination: [], monitor: monitor)
+        XCTAssertEqual(driver.streams.count, 1, "Background relayout warmups must not re-capture cached windows")
+        XCTAssertTrue(capture.preview(for: item.handle) === first)
+
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        let refreshed = try makeOverviewPreviewFrame()
+        try await publish(refreshed, through: driver.streams[1], into: capture)
+        try await driver.waitForStops(2)
+        XCTAssertTrue(capture.preview(for: item.handle) === refreshed)
+    }
+
+    func testAdoptedSharedPreviewStartsWithCurrentTimestampInsteadOfImmediatelyStale() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let donor = driver.makeCapture()
+        let receiver = driver.makeCapture()
+        defer {
+            donor.clear()
+            receiver.clear()
+            driver.finish()
+        }
+        let now = WarmupTestValue<CFTimeInterval>(1_000)
+        donor.currentTime = { now.value }
+        receiver.currentTime = { now.value }
+        let item = item(1)
+        let request = item.captureRequest(backingScale: 1)
+        donor.reconcile(represented: [item.handle], visible: [request], firstFrameOnly: true)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(try makeOverviewPreviewFrame(), through: driver.streams[0], into: donor)
+        try await driver.waitForStops(1)
+
+        XCTAssertNotNil(receiver.preview(for: item.handle))
+        XCTAssertEqual(receiver.previewAge(for: item.handle), 0)
+    }
+
     func testWarmCacheHitKeepsUsedImageAheadOfUnusedImageAtSameBudget() async throws {
         let frames = try (0 ..< 3).map { _ in try makeOverviewPreviewFrame() }
         let driver = OverviewPreviewTestDriver()

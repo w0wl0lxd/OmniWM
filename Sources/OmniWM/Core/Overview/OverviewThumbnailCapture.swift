@@ -383,7 +383,7 @@ extension OverviewThumbnailCapture {
         }
         previewCache[handle] = CachedPreview(
             frame: shared.frame, token: handle.token, lastRequestedUse: coordinator.nextUse(),
-            capturedAt: shared.capturedAt, capturedTime: 0
+            capturedAt: shared.capturedAt, capturedTime: currentTime()
         )
         if traceRecorder.isActive {
             traceRecorder.record(record(

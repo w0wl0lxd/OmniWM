@@ -69,7 +69,7 @@ extension WorkspaceSwipePresentation {
               let controller, !controller.isOverviewOpen(),
               let preparation = makePreparation(monitorId: monitorId, liveFrames: false)
         else { return }
-        previewSurface(controller, for: monitorId).warm(
+        previewSurface(controller, for: monitorId).warmIfMissing(
             source: preparation.source.items,
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
             monitor: preparation.monitor,
