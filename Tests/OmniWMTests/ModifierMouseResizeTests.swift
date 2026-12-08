@@ -316,6 +316,80 @@ final class ModifierMouseResizeTests: XCTestCase {
         XCTAssertNil(fixture.base.niri.interactiveResize)
     }
 
+    func testQueueAndTickCancelModifierResizeWhenRightButtonIsNoLongerPressed() throws {
+        let fixture = try makeFixture(.niri)
+        let frame = try fixture.frame(fixture.target)
+        let start = point(in: frame, toward: [.right, .top])
+        let drag = CGPoint(x: start.x - frame.width / 8, y: start.y)
+        XCTAssertTrue(fixture.begin(at: start))
+        fixture.handler.inputTapThread.updateFilterSnapshot { $0.ownsRightResizePress = true }
+
+        fixture.handler.pressedMouseButtonsProvider = { 0 }
+        fixture.handler.queueModifierMouseResize(at: drag)
+
+        XCTAssertFalse(fixture.handler.state.isResizing)
+        XCTAssertNil(fixture.handler.state.modifierMouseResize)
+        XCTAssertNil(fixture.base.niri.interactiveResize)
+        XCTAssertFalse(fixture.handler.inputTapThread.filterSnapshot.ownsRightResizePress)
+        XCTAssertEqual(try fixture.frame(fixture.target), frame)
+
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.right.pressedMask }
+        XCTAssertTrue(fixture.begin(at: start))
+        fixture.handler.inputTapThread.updateFilterSnapshot { $0.ownsRightResizePress = true }
+        fixture.handler.queueModifierMouseResize(at: drag)
+
+        fixture.handler.pressedMouseButtonsProvider = { 0 }
+        fixture.handler.tickModifierMouseResize(on: fixture.monitor.displayId)
+
+        XCTAssertFalse(fixture.handler.state.isResizing)
+        XCTAssertNil(fixture.handler.state.modifierMouseResize)
+        XCTAssertNil(fixture.base.niri.interactiveResize)
+        XCTAssertFalse(fixture.handler.inputTapThread.filterSnapshot.ownsRightResizePress)
+        XCTAssertEqual(try fixture.frame(fixture.target), frame)
+    }
+
+    func testSessionTapDisableClearsRightResizePressImmediatelyBeforeMainRecovery() throws {
+        let fixture = try makeFixture(.niri)
+        let tap = fixture.handler.inputTapThread
+        let previousHandler = MouseEventHandler._instance
+        MouseEventHandler._instance = fixture.handler
+        defer { MouseEventHandler._instance = previousHandler }
+
+        tap.updateFilterSnapshot {
+            $0.ownsRightResizePress = true
+            $0.fusionDoubleClickArmedAt = CGPoint(x: 42, y: 42)
+        }
+        let disabledEvent = try XCTUnwrap(CGEvent(source: nil))
+        _ = MouseEventHandler.sessionTapCallback(
+            OpaquePointer(bitPattern: 1)!,
+            .tapDisabledByTimeout,
+            disabledEvent,
+            nil
+        )
+
+        XCTAssertFalse(tap.filterSnapshot.ownsRightResizePress)
+        XCTAssertNil(tap.filterSnapshot.fusionDoubleClickArmedAt)
+    }
+
+    func testRecoverAfterTapDisableResetsWheelTrackersAndEdgeResizeHold() throws {
+        let fixture = try makeFixture(.niri)
+        let handler = fixture.handler
+        handler.state.horizontalWheelTracker.accumulate(niriWheelScrollTickAmount / 2)
+        handler.state.verticalWheelTracker.accumulate(-niriWheelScrollTickAmount / 2)
+        handler.inputTapThread.updateFilterSnapshot { $0.fusionDoubleClickArmedAt = CGPoint(x: 10, y: 10) }
+        fixture.base.controller.holdPointerForEdgeResize(
+            PointerEdgeBarrier.ResizeHold(orientation: .horizontal, minimum: 10, maximum: 200)
+        )
+        handler.pressedMouseButtonsProvider = { 0 }
+
+        handler.recoverAfterTapDisable()
+
+        XCTAssertEqual(handler.state.horizontalWheelTracker.accumulator, 0)
+        XCTAssertEqual(handler.state.verticalWheelTracker.accumulator, 0)
+        XCTAssertNil(handler.inputTapThread.filterSnapshot.fusionDoubleClickArmedAt)
+        XCTAssertNil(fixture.base.controller.pointerEdgeBarrier.resizeHold)
+    }
+
     @MainActor
     private struct Fixture {
         let base: CrossDisplayDragTests.Fixture

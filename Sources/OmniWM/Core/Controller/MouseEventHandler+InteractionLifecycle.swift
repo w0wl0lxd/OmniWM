@@ -139,11 +139,14 @@ extension MouseEventHandler {
     func recoverAfterTapDisable() {
         cancelScriptGeometryPress()
         cancelActiveMouseInteraction()
+        resetMouseWheelTrackers()
+        inputTapThread.updateFilterSnapshot { $0.fusionDoubleClickArmedAt = nil }
         let pressedButtons = pressedMouseButtonsProvider()
         if pressedButtons & MouseButton.right.pressedMask == 0 {
             inputTapThread.clearRightResizePress()
         }
         if pressedButtons & MouseButton.left.pressedMask == 0 {
+            releaseEdgeResizeHold()
             finishNativeTitleBarDragIfNeeded(button: .left)
         }
         if let button = tapInputs.capturedInteractionButton, pressedButtons & button.pressedMask == 0 {

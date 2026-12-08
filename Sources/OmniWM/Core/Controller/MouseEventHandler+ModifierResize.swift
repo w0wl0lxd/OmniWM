@@ -60,9 +60,13 @@ extension MouseEventHandler {
     }
 
     func queueModifierMouseResize(at location: CGPoint) {
-        guard let resize = state.modifierMouseResize,
-              location != (resize.pendingLocation ?? resize.appliedLocation)
-        else { return }
+        guard let resize = state.modifierMouseResize else { return }
+        guard pressedMouseButtonsProvider() & MouseButton.right.pressedMask != 0 else {
+            inputTapThread.clearRightResizePress()
+            cancelModifierMouseResize()
+            return
+        }
+        guard location != (resize.pendingLocation ?? resize.appliedLocation) else { return }
         if !resize.hasDisplayLink {
             guard controller?.layoutRefreshController
                 .startModifierResizeDisplayLink(on: resize.monitorId.displayId) == true
@@ -79,6 +83,11 @@ extension MouseEventHandler {
         guard let resize = state.modifierMouseResize, resize.monitorId.displayId == displayId,
               let location = resize.pendingLocation
         else { return }
+        guard pressedMouseButtonsProvider() & MouseButton.right.pressedMask != 0 else {
+            inputTapThread.clearRightResizePress()
+            cancelModifierMouseResize()
+            return
+        }
         guard modifierMouseResizeTargetIsCurrent(resize) else {
             cancelModifierMouseResize()
             return

@@ -9,6 +9,7 @@ struct NiriScrollTracker {
     var accumulator: CGFloat = 0.0
 
     mutating func accumulate(_ amount: CGFloat) -> Int {
+        guard amount.isFinite, tick.isFinite, tick > 0 else { return 0 }
         let changedDirection = (last > 0 && amount < 0) || (last < 0 && amount > 0)
         if changedDirection {
             accumulator = 0.0
