@@ -273,6 +273,64 @@ final class ConfigScriptFocusTargetTests: XCTestCase {
         try await checkDeferredFullscreenFocus(resumeFromSpaceInventory: false, switchAwayAndBack: true)
     }
 
+    func testCheckedFullscreenDepartureEchoDoesNotClearDeferredStateWhenHasResumedAndSpaceIsCurrent() async throws {
+        let fixture = try await scene()
+        let base = fixture.base
+        let controller = base.controller
+        let (desktop, fullscreen) = (base.workspace("1"), base.workspace("2"))
+        let (source, target) = (base.token(1), base.token(2))
+        var topology = SpaceTopology(
+            displays: [.init(displayIdentifier: display.id.scriptIdentifier, spaceIds: [1, 2], currentSpaceId: 2)],
+            activeSpaceId: 2,
+            fullscreenSpaceIds: [2],
+            windowSpace: [source.windowId: 1, target.windowId: 2]
+        )
+        base.manager.commitSpaceTopology(topology)
+        let request = try await staged(
+            2,
+            "{ targetOf = '\(fullscreen.uuidString)', nativeFullscreen = true }",
+            in: fixture
+        )
+        var now = controller.intentLedger.clock()
+        controller.intentLedger.clock = { now }
+        _ = controller.intentLedger.beginManagedRequest(token: source, workspaceId: desktop)
+        XCTAssertNotNil(controller.intentLedger.confirmManagedRequest(token: source, source: .focusedWindowChanged))
+        XCTAssertTrue(controller.workspaceNavigationHandler.switchWorkspace(rawWorkspaceID: "2"))
+        XCTAssertEqual(perform(request, in: fixture), .executed)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        let before = base.focusRecorder.operations.count
+        topology.displays[0].currentSpaceId = 1
+        topology.activeSpaceId = 1
+        base.manager.commitSpaceTopology(topology)
+        controller.resumeDeferredNativeFullscreenFocus()
+        XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), activation(of: 2, in: base))
+        XCTAssertEqual(controller.deferredNativeFullscreenFocus?.hasResumed, true)
+
+        now += IntentLedger.lateEchoWindow + Self.boundaryStep
+        let sourceAX = try XCTUnwrap(base.manager.entry(for: source)?.axRef)
+        controller.hasStartedServices = true
+        defer { controller.hasStartedServices = false }
+        controller.axEventHandler.handleActivationFactsResolved(
+            ActivationFacts(
+                pid: source.pid,
+                source: .focusedWindowChanged,
+                origin: .external,
+                observationGeneration: 0,
+                requestedAtSeq: base.manager.worldSeq,
+                focusedWindow: .init(axRef: sourceAX, isFullscreen: false, isSystemModalSurface: false)
+            )
+        )
+        XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), activation(of: 2, in: base))
+        XCTAssertEqual(controller.activeWorkspace()?.id, fullscreen)
+
+        topology.displays[0].currentSpaceId = 2
+        topology.activeSpaceId = 2
+        base.manager.commitSpaceTopology(topology)
+        controller.resumeDeferredNativeFullscreenFocus()
+        XCTAssertNil(controller.deferredNativeFullscreenFocus)
+    }
+
     private func checkDeferredFullscreenFocus(
         resumeFromSpaceInventory: Bool, switchAwayAndBack: Bool = false
     ) async throws {

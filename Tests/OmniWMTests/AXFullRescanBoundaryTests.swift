@@ -859,6 +859,135 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         XCTAssertFalse(generations.isCurrent(generation, for: windowId))
     }
 
+    func testInvalidUIElementFrameWriteSkipsRedundantSecondAttemptOnIdenticalElement() {
+        let pid: pid_t = 71_037
+        let windowId = 71_038
+        let expectedWindow = AXWindowRef(
+            element: AXUIElementCreateApplication(pid),
+            windowId: windowId
+        )
+        let target = CGRect(x: 10, y: 20, width: 640, height: 480)
+        let generations = LockedWindowGenerationMap()
+        let generation = generations.nextGeneration(for: windowId)
+        let request = AppAXFrameWriteRequest(
+            requestId: 4,
+            pid: pid,
+            windowId: windowId,
+            expectedWindow: expectedWindow,
+            frame: target,
+            currentFrameHint: nil,
+            generation: generation,
+            verify: true
+        )
+        var attempts = 0
+        var refreshed = false
+
+        let result = applyFrameWriteRequest(
+            request,
+            pid: pid,
+            generations: generations,
+            writeFrame: { _, _, _, components, _ in
+                attempts += 1
+                return AXFrameWriteResult(
+                    observedFrame: nil,
+                    writeOrder: .sizeThenPosition,
+                    sizeError: .invalidUIElement,
+                    positionError: .success,
+                    failureReason: .staleElement,
+                    components: components
+                )
+            },
+            refreshWindow: { _, _ in
+                refreshed = true
+                return expectedWindow
+            }
+        )
+
+        XCTAssertEqual(result.writeResult.failureReason, .staleElement)
+        XCTAssertTrue(refreshed)
+        XCTAssertEqual(attempts, 1)
+    }
+
+    func testCannotCompleteFrameWriteRetriesOnceWhenRefreshConfirmsSameElement() {
+        let pid: pid_t = 71_039
+        let windowId = 71_040
+        let expectedWindow = AXWindowRef(
+            element: AXUIElementCreateApplication(pid),
+            windowId: windowId
+        )
+        let target = CGRect(x: 10, y: 20, width: 640, height: 480)
+        let generations = LockedWindowGenerationMap()
+        let generation = generations.nextGeneration(for: windowId)
+        let request = AppAXFrameWriteRequest(
+            requestId: 5,
+            pid: pid,
+            windowId: windowId,
+            expectedWindow: expectedWindow,
+            frame: target,
+            currentFrameHint: nil,
+            generation: generation,
+            verify: true
+        )
+        var attempts = 0
+
+        let result = applyFrameWriteRequest(
+            request,
+            pid: pid,
+            generations: generations,
+            writeFrame: { _, frame, _, components, _ in
+                attempts += 1
+                if attempts == 1 {
+                    return AXFrameWriteResult(
+                        observedFrame: nil,
+                        writeOrder: .sizeThenPosition,
+                        sizeError: .cannotComplete,
+                        positionError: .success,
+                        failureReason: .staleElement,
+                        components: components
+                    )
+                }
+                return AXFrameWriteResult(
+                    observedFrame: frame,
+                    writeOrder: .sizeThenPosition,
+                    sizeError: .success,
+                    positionError: .success,
+                    failureReason: nil,
+                    components: components
+                )
+            },
+            refreshWindow: { _, _ in expectedWindow }
+        )
+
+        XCTAssertNil(result.writeResult.failureReason)
+        XCTAssertEqual(attempts, 2)
+    }
+
+    func testCleanupCancelsDeferredParkStateAndTimeout() {
+        let manager = AXManager()
+        let pid: pid_t = 71_041
+        let incomingWindow = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 71_042)
+        let outgoingWindow = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 71_043)
+        let frame = CGRect(x: 40, y: 40, width: 800, height: 600)
+
+        XCTAssertNotNil(manager.stageFrameWrite(
+            for: AXFrameApplicationTarget(pid: pid, window: incomingWindow, frame: frame)
+        ))
+        manager.applyParkFramesParallel(
+            [AXFrameApplicationTarget(pid: pid, window: outgoingWindow, frame: frame)],
+            afterFrameWritesOf: [incomingWindow.windowId]
+        )
+
+        XCTAssertFalse(manager.deferredParkRequests.isEmpty)
+        XCTAssertEqual(manager.deferredParkAwaitedWindowIds, [incomingWindow.windowId])
+        XCTAssertNotNil(manager.deferredParkTimeout)
+
+        manager.prepareForStopRestoration()
+
+        XCTAssertTrue(manager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(manager.deferredParkAwaitedWindowIds.isEmpty)
+        XCTAssertNil(manager.deferredParkTimeout)
+    }
+
     func testFrameWriteRequestForwardsExplicitComponents() {
         let pid: pid_t = 71_035
         let windowId = 71_036

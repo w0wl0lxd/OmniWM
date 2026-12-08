@@ -82,9 +82,10 @@ extension AXWindowService {
             window, values: (sizeValue, positionValue), order: writeOrder, timing: timing
         )
 
+        let shouldVerify = verify && !isFatalWriteError(sizeError) && !isFatalWriteError(positionError)
         let verificationStart = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-        let observedFrame = verify ? (try? self.frame(window)) : nil
-        if let timing {
+        let observedFrame = shouldVerify ? (try? self.frame(window)) : nil
+        if let timing, shouldVerify {
             timing.pointee.verificationNs = elapsedNanoseconds(since: verificationStart)
         }
 
@@ -176,13 +177,21 @@ extension AXWindowService {
         switch order {
         case .sizeThenPosition:
             sizeError = setSize()
-            positionError = setPosition()
+            if !isFatalWriteError(sizeError) {
+                positionError = setPosition()
+            }
         case .positionThenSize:
             positionError = setPosition()
-            sizeError = setSize()
+            if !isFatalWriteError(positionError) {
+                sizeError = setSize()
+            }
         }
 
         return (sizeError, positionError)
+    }
+
+    private static func isFatalWriteError(_ error: AXError) -> Bool {
+        error == .invalidUIElement || error == .cannotComplete
     }
 
     private static func elapsedNanoseconds(since start: UInt64) -> UInt64 {

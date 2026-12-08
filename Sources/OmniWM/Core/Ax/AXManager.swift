@@ -436,6 +436,10 @@ extension AXManager {
     }
 
     private func cancelAllPendingFrameState() {
+        deferredParkRequests.removeAll()
+        deferredParkAwaitedWindowIds.removeAll()
+        deferredParkTimeout?.cancel()
+        deferredParkTimeout = nil
         parkLedger.shutdown()
 
         let retryWindowIds = Set(pendingFrameRetryTasksByWindowId.keys)
