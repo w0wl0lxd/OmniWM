@@ -340,4 +340,49 @@ final class OverviewPreviewCaptureTests: XCTestCase {
         driver.completeAllStarts()
         capture.clear()
     }
+
+    @MainActor
+    func testLateStartCompletionAfterTimeoutStopsStreamAndDoesNotLeak() async throws {
+        let sleeper = OverviewPreviewManualSleeper()
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(sleep: { try await sleeper.sleep(for: $0) })
+        defer {
+            capture.clear()
+            sleeper.resumeAll()
+            driver.finish()
+        }
+        let handle = WindowHandle(id: WindowToken(pid: 123, windowId: 700))
+        capture.reconcile(represented: [handle], visible: [
+            OverviewPreviewRequest(handle: handle, pixelWidth: 80, pixelHeight: 60)
+        ])
+        try await driver.waitForStarts(1)
+
+        sleeper.resumeNext()
+        try await driver.waitForStops(1)
+        XCTAssertEqual(driver.streams[0].stopCount, 1)
+
+        driver.streams[0].completeStart()
+        try await driver.waitForStops(2)
+        XCTAssertEqual(driver.streams[0].stopCount, 2)
+    }
+
+    @MainActor
+    func testDeinitStopsActiveStreamsAndCancelsInFlightStarts() async throws {
+        let driver = OverviewPreviewTestDriver()
+        defer { driver.finish() }
+        let handle = WindowHandle(id: WindowToken(pid: 123, windowId: 701))
+
+        do {
+            let capture = driver.makeCapture()
+            capture.reconcile(represented: [handle], visible: [
+                OverviewPreviewRequest(handle: handle, pixelWidth: 80, pixelHeight: 60)
+            ])
+            try await driver.waitForStarts(1)
+            driver.streams[0].completeStart()
+            try await Task.yield()
+        }
+
+        try await driver.waitForStops(1)
+        XCTAssertEqual(driver.streams[0].stopCount, 1)
+    }
 }

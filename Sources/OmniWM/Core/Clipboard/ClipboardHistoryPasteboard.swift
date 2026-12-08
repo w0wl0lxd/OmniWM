@@ -16,7 +16,8 @@ enum ClipboardHistoryPasteboard {
         "com.agilebits.onepassword",
         "com.typeit4me.clipping",
         "de.petermaurer.TransientPasteboardType",
-        "net.antelle.keeweb"
+        "net.antelle.keeweb",
+        "org.keepassxc.keepassxc"
     ]
 
     private static let ignoredTypeValues: Set<String> = [
@@ -72,6 +73,7 @@ enum ClipboardHistoryPasteboard {
 
             for type in pasteboardItem.types {
                 guard !ignoredTypeValues.contains(type.rawValue),
+                      isValidTypeIdentifier(type.rawValue),
                       !type.rawValue.hasPrefix("dyn."),
                       !type.rawValue.hasPrefix("com.microsoft.ole.source."),
                       let data = pasteboardItem.data(forType: type),
@@ -197,22 +199,41 @@ enum ClipboardHistoryPasteboard {
         }
 
         let grouped = Dictionary(grouping: item.contents, by: \.itemIndex)
-        let pasteboardItems = grouped.keys.sorted().compactMap { itemIndex -> NSPasteboardItem? in
-            guard let contents = grouped[itemIndex], !contents.isEmpty else { return nil }
+        var pasteboardItems: [NSPasteboardItem] = []
+        for itemIndex in grouped.keys.sorted() {
+            guard let contents = grouped[itemIndex], !contents.isEmpty else { continue }
             let pasteboardItem = NSPasteboardItem()
-            for content in contents {
-                pasteboardItem.setData(content.data, forType: NSPasteboard.PasteboardType(content.type))
+            var wroteAny = false
+            for content in contents where isValidTypeIdentifier(content.type) {
+                if pasteboardItem.setData(content.data, forType: NSPasteboard.PasteboardType(content.type)) {
+                    wroteAny = true
+                }
             }
-            if itemIndex == grouped.keys.min() {
+            guard wroteAny else { continue }
+            if pasteboardItems.isEmpty {
                 pasteboardItem.setString("1", forType: markerType)
                 if let source = item.sourceBundleIdentifier {
                     pasteboardItem.setString(source, forType: sourceType)
                 }
             }
-            return pasteboardItem
+            pasteboardItems.append(pasteboardItem)
         }
         guard !pasteboardItems.isEmpty else { return false }
         return pasteboard.writeObjects(pasteboardItems)
+    }
+
+    static func isValidTypeIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, value.count <= 255 else { return false }
+        for scalar in value.unicodeScalars {
+            let code = scalar.value
+            let isASCIIAlpha = (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)
+            let isASCIIDigit = code >= 0x30 && code <= 0x39
+            let isPunctuation = code == 0x2D || code == 0x2E || code == 0x5F
+            guard isASCIIAlpha || isASCIIDigit || isPunctuation else {
+                return false
+            }
+        }
+        return true
     }
 
     private static func fileURLs(from contents: [ClipboardHistoryContent]) -> [URL]? {

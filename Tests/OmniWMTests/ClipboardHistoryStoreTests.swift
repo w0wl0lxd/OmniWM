@@ -350,6 +350,28 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         XCTAssertEqual(try persistedTitles(at: fileURL), ["kept"])
     }
 
+    func testSavedHistoryFileUsesOwnerOnlyPermissionsAndRejectsItemExceedingTotalBudget() async throws {
+        let (store, fileURL) = try makeStore(sleeper: ClipboardSaveSleeper())
+        let small = await store.handleCapture(capture("ok"))
+        XCTAssertEqual(small.map(\.title), ["ok"])
+        try await store.flush()
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let permissions = try XCTUnwrap(attributes[.posixPermissions] as? Int)
+        XCTAssertEqual(permissions & 0o777, 0o600)
+
+        let tight = ClipboardHistoryConfiguration(
+            isEnabled: true,
+            maxItems: 10,
+            maxItemBytes: 4096,
+            maxTotalBytes: 2,
+            storageDirectory: fileURL.deletingLastPathComponent()
+        )
+        _ = await store.updateConfiguration(tight)
+        let oversized = await store.handleCapture(capture("too-large"))
+        XCTAssertTrue(oversized.isEmpty)
+    }
+
     private func makeStore(sleeper: ClipboardSaveSleeper) throws -> (ClipboardHistoryStore, URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClipboardHistoryStoreTests-\(UUID().uuidString)", isDirectory: true)
