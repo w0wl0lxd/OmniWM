@@ -112,12 +112,15 @@ final class IPCServer: IPCServerLifecycle {
         do {
             try writeAuthorizationToken()
         } catch {
-            Log.ipc.error("Failed to write IPC authorization token at \(secretPath): \(error.localizedDescription)")
+            Log.ipc.errorPrivate(
+                "Failed to write IPC authorization token",
+                detail: "\(secretPath): \(error.localizedDescription)"
+            )
             stop()
             throw error
         }
         controller.ipcApplicationBridge = bridge
-        Log.ipc.notice("IPC server listening on \(socketPath)")
+        Log.ipc.notice("IPC server listening on \(self.socketPath)")
     }
 
     @MainActor
@@ -165,7 +168,7 @@ final class IPCServer: IPCServerLifecycle {
             let clientSocket = OwnedFileDescriptor(rawValue: clientFD)
             let authorized = Self.isCurrentUser(clientSocket.rawValue)
             if !authorized {
-                Log.ipc.notice("Rejected IPC connection from unauthorized peer on \(socketPath)")
+                Log.ipc.notice("Rejected IPC connection from unauthorized peer on \(self.socketPath)")
             }
             guard let handle = Self.makeConnectionHandle(
                 from: clientSocket,

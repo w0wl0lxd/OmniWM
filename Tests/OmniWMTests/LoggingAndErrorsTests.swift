@@ -45,6 +45,7 @@ final class LoggingAndErrorsTests: XCTestCase {
         Log.thaw.error("thaw-probe-error")
         Log.clipboard.error("clipboard-probe-error")
         Log.lifecycle.error("lifecycle-probe-error")
+        Log.ipc.errorPrivate("ipc-private-error", detail: "secret-path-detail")
         Log.thaw.noticePrivate("thaw-private", detail: "secret-detail")
         Log.clipboard.debugPrivate("clipboard-private", detail: "secret-payload")
 
@@ -52,6 +53,8 @@ final class LoggingAndErrorsTests: XCTestCase {
         XCTAssertTrue(dump.contains("[error] thaw: thaw-probe-error"))
         XCTAssertTrue(dump.contains("[error] clipboard: clipboard-probe-error"))
         XCTAssertTrue(dump.contains("[error] lifecycle: lifecycle-probe-error"))
+        XCTAssertTrue(dump.contains("[error] ipc: ipc-private-error"))
+        XCTAssertFalse(dump.contains("secret-path-detail"))
         XCTAssertFalse(dump.contains("secret-detail"))
         XCTAssertFalse(dump.contains("secret-payload"))
     }
@@ -118,8 +121,8 @@ final class LoggingAndErrorsTests: XCTestCase {
 
         XCTAssertTrue(loaded.isEmpty)
         let dump = LogErrorTap.shared.dump()
-        XCTAssertTrue(dump.contains("[error] clipboard:"))
-        XCTAssertTrue(dump.contains(fileURL.path))
+        XCTAssertTrue(dump.contains("[error] clipboard: Failed to load clipboard history"))
+        XCTAssertFalse(dump.contains(fileURL.path))
         XCTAssertFalse(dump.contains("secret-token"))
     }
 

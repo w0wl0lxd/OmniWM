@@ -23,6 +23,12 @@ struct LogChannel: Sendable {
         LogErrorTap.shared.record(category: category, level: "error", message: text)
     }
 
+    func errorPrivate(_ label: StaticString, detail: @autoclosure () -> String) {
+        let text = detail()
+        logger.error("\(label, privacy: .public): \(text, privacy: .private)")
+        LogErrorTap.shared.record(category: category, level: "error", message: "\(label)")
+    }
+
     func fault(_ message: @autoclosure () -> String) {
         let text = message()
         logger.fault("\(text, privacy: .public)")

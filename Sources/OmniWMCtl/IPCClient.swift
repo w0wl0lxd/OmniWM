@@ -23,7 +23,8 @@ enum IPCClientError: LocalizedError, Equatable, Sendable {
             switch code {
             case .ENOENT,
                  .ECONNREFUSED:
-                "cannot connect to OmniWM at \(socketPath) (\(Self.describe(code)); ensure OmniWM is running with IPC enabled)"
+                "cannot connect to OmniWM at \(socketPath) "
+                    + "(\(Self.describe(code)); ensure OmniWM is running with IPC enabled)"
             default:
                 "cannot connect to OmniWM at \(socketPath): \(Self.describe(code))"
             }

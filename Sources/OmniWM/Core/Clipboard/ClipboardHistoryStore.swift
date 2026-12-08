@@ -16,7 +16,10 @@ struct ClipboardHistoryPersistence: Sendable {
             let data = try Data(contentsOf: fileURL)
             return try JSONDecoder().decode([ClipboardHistoryItem].self, from: data)
         } catch {
-            Log.clipboard.error("Failed to load clipboard history at \(fileURL.path): \(error.localizedDescription)")
+            Log.clipboard.errorPrivate(
+                "Failed to load clipboard history",
+                detail: "\(fileURL.path): \(error.localizedDescription)"
+            )
             return []
         }
     }
@@ -26,13 +29,19 @@ struct ClipboardHistoryPersistence: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if chmod(directory.path, S_IRWXU) != 0 {
             let code = errno
-            Log.clipboard.error("Failed to set permissions on clipboard directory \(directory.path): errno=\(code)")
+            Log.clipboard.errorPrivate(
+                "Failed to set permissions on clipboard directory",
+                detail: "\(directory.path): errno=\(code)"
+            )
         }
         let data = try JSONEncoder().encode(items)
         try data.write(to: fileURL, options: .atomic)
         if chmod(fileURL.path, S_IRUSR | S_IWUSR) != 0 {
             let code = errno
-            Log.clipboard.error("Failed to set permissions on clipboard history \(fileURL.path): errno=\(code)")
+            Log.clipboard.errorPrivate(
+                "Failed to set permissions on clipboard history",
+                detail: "\(fileURL.path): errno=\(code)"
+            )
         }
     }
 }

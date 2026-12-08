@@ -192,11 +192,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try setIPCEnabled(settings.ipcEnabled, controller: controller)
         } catch {
-            Log.ipc.error("Failed to start IPC server at launch: \(error.localizedDescription)")
-            presentInfoAlert(
-                title: String(localized: "IPC Failed to Start"),
-                message: error.localizedDescription
-            )
+            presentIPCStartFailure(error, context: "at launch")
             settings.recordFailedIPCStart()
         }
     }
@@ -213,11 +209,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try self.setIPCEnabled(isEnabled, controller: controller)
             } catch {
-                Log.ipc.error("Failed to update IPC server state (enabled=\(isEnabled)): \(error.localizedDescription)")
-                self.presentInfoAlert(
-                    title: String(localized: "IPC Failed to Start"),
-                    message: error.localizedDescription
-                )
+                self.presentIPCStartFailure(error, context: "(enabled=\(isEnabled))")
                 if isEnabled {
                     settings.recordFailedIPCStart()
                 }
@@ -376,6 +368,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate {
+    private func presentIPCStartFailure(_ error: Error, context: String) {
+        Log.ipc.error("Failed to start IPC server \(context): \(error.localizedDescription)")
+        presentInfoAlert(
+            title: String(localized: "IPC Failed to Start"),
+            message: error.localizedDescription
+        )
+    }
+
     private func presentInfoAlert(title: String, message: String) {
         let alert = NSAlert()
         alert.alertStyle = .informational
