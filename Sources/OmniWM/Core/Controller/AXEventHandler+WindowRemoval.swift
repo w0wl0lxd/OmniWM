@@ -149,7 +149,7 @@ extension AXEventHandler {
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
     }
 
-    private func discardRemovedWindowRuntimeState(_ token: WindowToken) {
+    func discardRemovedWindowRuntimeState(_ token: WindowToken) {
         clearTerminalFrameFailure(windowId: token.windowId)
         if let windowId = UInt32(exactly: token.windowId) {
             cancelCreatedWindowRetry(windowId: windowId)

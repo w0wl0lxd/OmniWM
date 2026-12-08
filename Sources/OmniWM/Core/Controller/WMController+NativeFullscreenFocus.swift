@@ -52,11 +52,16 @@ extension WMController {
         pending.hasResumed = true
         deferredNativeFullscreenFocus = pending
         frontNativeFullscreenPlaceholder(pending.record.originalToken)
+        if deferredNativeFullscreenFocus != nil, currentDeferredNativeFullscreenFocus() == nil {
+            deferredNativeFullscreenFocus = nil
+        }
     }
 
     func deferFullscreenDepartureEcho(_ token: WindowToken) -> Bool {
         guard let pending = currentDeferredNativeFullscreenFocus(), pending.source == token else { return false }
-        resumeDeferredNativeFullscreenFocus()
+        if !pending.hasResumed {
+            resumeDeferredNativeFullscreenFocus()
+        }
         return true
     }
 
