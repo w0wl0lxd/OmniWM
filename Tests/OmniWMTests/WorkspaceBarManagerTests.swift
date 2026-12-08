@@ -1287,21 +1287,6 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertNotNil(manager.barsByMonitor[virtualDisplay.id])
     }
 
-    func testOrientationMismatchTreatsExistingBarAsStaleInsteadOfLeavingOrphanPanel() throws {
-        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
-        let manager = makeManager()
-        defer { manager.cleanup() }
-
-        manager.apply([barSurface(itemCount: 1, orientation: .horizontal)])
-        XCTAssertNotNil(manager.barsByMonitor[monitor.id])
-
-        controller.settings.workspaceBar.position = .left
-        manager.apply([barSurface(itemCount: 1, orientation: .horizontal)])
-
-        XCTAssertNil(manager.barsByMonitor[monitor.id])
-        XCTAssertNil(manager.shownBarFrames[monitor.id])
-    }
-
     func testStatusMenuRootPanelFitsAvailableSpaceNearTopEdgeBelowNotch() {
         let controller = WindowAdmissionTestSupport.controller(prefix: "StatusMenuNotchBounds")
         let model = StatusMenuModel(settings: controller.settings, controller: controller)

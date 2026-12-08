@@ -151,10 +151,10 @@ final class WorkspaceBarManager {
         var staleMonitorIds = Set(barsByMonitor.keys)
         var retainedMonitorIds = Set<Monitor.ID>()
         for bar in bars where bar.isRetained {
-            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
-            guard bar.snapshot.orientation == resolved.position.orientation else { continue }
             staleMonitorIds.remove(bar.monitor.id)
             retainedMonitorIds.insert(bar.monitor.id)
+            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
+            guard bar.snapshot.orientation == resolved.position.orientation else { continue }
             let snapshot = shellSnapshot(for: bar)
             if let existing = barsByMonitor[bar.monitor.id] {
                 if !updateBarForMonitor(bar.monitor, snapshot: snapshot, resolved: resolved, instance: existing) {
