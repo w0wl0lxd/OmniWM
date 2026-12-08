@@ -62,10 +62,11 @@ final class DisplayConfigurationObserver: NSObject {
 
     private func debouncedScreenChange() {
         debounceTask?.cancel()
+        let interval = debounceInterval
 
         debounceTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: debounceInterval)
+                try await Task.sleep(nanoseconds: interval)
             } catch { return }
             guard let self, !Task.isCancelled else { return }
             sampleNow()
