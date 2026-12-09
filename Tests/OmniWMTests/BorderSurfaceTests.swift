@@ -2638,8 +2638,8 @@ extension BorderSurfaceTests {
         let invalidFrames: [CGRect] = [
             .null,
             .infinite,
-            CGRect(x: .nan, y: 0, width: 400, height: 300),
-            CGRect(x: 0, y: 0, width: .infinity, height: 300),
+            CGRect(x: CGFloat.nan, y: 0, width: 400, height: 300),
+            CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 300),
             CGRect(x: 0, y: 0, width: 0, height: 300),
             CGRect(x: 0, y: 0, width: 400, height: -10)
         ]
