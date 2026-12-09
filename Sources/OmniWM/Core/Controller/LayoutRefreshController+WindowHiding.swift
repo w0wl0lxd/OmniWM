@@ -65,12 +65,13 @@ extension LayoutRefreshController {
         if abs(frame.origin.x - origin.x) < moveEpsilon,
            abs(frame.origin.y - origin.y) < moveEpsilon
         {
-            recordSettledParkBoundsIfAligned(
-                liveFrame: liveFrame, origin: origin,
-                entry: entry, observing: observingParkBounds, controller: controller
+            let alignedFrame = settledParkFrame(
+                target: CGRect(origin: origin, size: frame.size),
+                entry: entry, liveFrame: liveFrame,
+                observing: observingParkBounds, controller: controller
             )
             return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
+                WindowPositionPlan(entry: entry, frame: alignedFrame),
                 hiddenState: hiddenState
             )
         }
@@ -80,24 +81,29 @@ extension LayoutRefreshController {
         )
     }
 
-    private func recordSettledParkBoundsIfAligned(
-        liveFrame: CGRect?,
-        origin: CGPoint,
+    private func settledParkFrame(
+        target: CGRect,
         entry: borrowing WindowState,
+        liveFrame: CGRect?,
         observing observation: ParkBoundsObservation?,
         controller: borrowing WMController
-    ) {
+    ) -> CGRect {
         let moveEpsilon: CGFloat = 0.01
-        guard let observation, let liveFrame,
-              abs(liveFrame.origin.x - origin.x) < moveEpsilon,
-              abs(liveFrame.origin.y - origin.y) < moveEpsilon
-        else { return }
-        noteSettledParkBounds(
-            CGRect(origin: origin, size: liveFrame.size),
-            for: entry,
-            observing: observation,
-            controller: controller
-        )
+        let aligned: CGRect = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
+                                 verified.size == target.size,
+                                 abs(verified.origin.x - target.origin.x) < moveEpsilon,
+                                 abs(verified.origin.y - target.origin.y) < moveEpsilon
+        { verified } else { target }
+        if let observation, let liveFrame,
+           abs(liveFrame.origin.x - aligned.origin.x) < moveEpsilon,
+           abs(liveFrame.origin.y - aligned.origin.y) < moveEpsilon
+        {
+            noteSettledParkBounds(
+                CGRect(origin: aligned.origin, size: liveFrame.size),
+                for: entry, observing: observation, controller: controller
+            )
+        }
+        return aligned
     }
 
     private func updatedHiddenState(
