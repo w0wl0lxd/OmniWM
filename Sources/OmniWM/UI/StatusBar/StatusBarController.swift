@@ -259,31 +259,35 @@ final class StatusBarController: NSObject {
     }
 
     func refreshWorkspaces() {
-        refreshFocusedAppItem()
-        guard let button = statusButton else { return }
-
         let controller = controller
-        let summary = settings.statusBar.showWorkspaceName || settings.statusBar.showLayout
+        let needsMainSummary = statusButton != nil
+            && (settings.statusBar.showWorkspaceName || settings.statusBar.showLayout)
+        let needsFocusedAppSummary = focusedAppItem != nil && focusedAppNameProvider == nil
+        let summary = needsMainSummary || needsFocusedAppSummary
             ? controller?.activeStatusBarWorkspaceSummary()
             : nil
+        refreshFocusedAppItem(summary: summary)
+        guard let button = statusButton else { return }
+
+        let mainSummary = needsMainSummary ? summary : nil
         let modeTitle = Self.keyboardModeTitle(
             controller?.keyboardModeKind ?? .normal,
             name: controller?.keyboardModeName
         )
         let hasStateIcon = controller?.traceCaptureStatus.profile != nil || controller?.isSecureInputIndicated == true
             || modeTitle != nil
-        updateButtonAppearance(button, controller: controller, summary: summary, hasStateIcon: hasStateIcon)
+        updateButtonAppearance(button, controller: controller, summary: mainSummary, hasStateIcon: hasStateIcon)
 
-        guard let summary else {
+        guard let mainSummary else {
             button.title = modeTitle.map { " \($0)" } ?? ""
             button.imagePosition = modeTitle == nil ? .imageOnly : .imageLeft
             return
         }
 
         let workspaceLabel = settings.statusBar.showWorkspaceName
-            ? (settings.statusBar.useWorkspaceId ? summary.workspaceRawName : summary.workspaceLabel) : nil
+            ? (settings.statusBar.useWorkspaceId ? mainSummary.workspaceRawName : mainSummary.workspaceLabel) : nil
         let focusedAppName = settings.statusBar.showWorkspaceName && settings.statusBar.showAppNames
-            ? summary.focusedAppName : nil
+            ? mainSummary.focusedAppName : nil
         let title = Self.statusButtonTitle(
             workspaceLabel: workspaceLabel,
             focusedAppName: focusedAppName,
@@ -337,9 +341,14 @@ extension StatusBarController {
     }
 
     func refreshFocusedAppItem() {
+        guard focusedAppItem != nil else { return }
+        let summary = focusedAppNameProvider == nil ? controller?.activeStatusBarWorkspaceSummary() : nil
+        refreshFocusedAppItem(summary: summary)
+    }
+
+    private func refreshFocusedAppItem(summary: WMController.StatusBarWorkspaceSummary?) {
         guard let focusedAppItem else { return }
-        let appName = focusedAppNameProvider.map { $0() }
-            ?? controller?.activeStatusBarWorkspaceSummary()?.focusedAppName
+        let appName = focusedAppNameProvider.map { $0() } ?? summary?.focusedAppName
         focusedAppItem.update(appName: appName)
     }
 

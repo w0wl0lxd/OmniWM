@@ -1245,6 +1245,67 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertTrue(manager.autoHideDelays.pendingIds.isEmpty)
     }
 
+    func testRemovingMonitorClearsStaleAutoHideRevealAndTransientInteractions() throws {
+        let pointer = Self.edgePoint
+        let manager = try autoHidingManager { pointer }
+        defer { manager.cleanup() }
+        controller.settings.workspaceBar.autoHideHideDelayMilliseconds = 300
+        manager.handleAutoHideMouseMoved(at: pointer)
+        XCTAssertTrue(manager.isPointerRevealed(on: monitor.id))
+
+        manager.menuMonitorId = monitor.id
+        manager.renameMonitorId = monitor.id
+        manager.shellPreview = WorkspaceBarManager.ShellPreview(
+            key: .workspace(WorkspaceDescriptor.ID()),
+            monitor: monitor.id,
+            anchor: ShellAnchor(frame: CGRect(x: 100, y: 1056, width: 40, height: 24), level: .popUpMenu)
+        )
+
+        let virtualDisplay = Monitor(
+            id: .init(displayId: 92_300),
+            displayId: 92_300,
+            frame: CGRect(x: 0, y: 0, width: 800, height: 1734),
+            visibleFrame: CGRect(x: 0, y: 0, width: 800, height: 1700),
+            hasNotch: false,
+            name: "Screens Virtual Display"
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([virtualDisplay])
+        manager.apply([
+            DesiredBarSurface(
+                monitor: virtualDisplay,
+                visible: false,
+                snapshot: snapshot(itemCount: 1),
+                retainWhileHidden: true
+            )
+        ])
+
+        XCTAssertNil(manager.barsByMonitor[monitor.id])
+        XCTAssertFalse(manager.isPointerRevealed(on: monitor.id))
+        XCTAssertNil(manager.menuMonitorId)
+        XCTAssertNil(manager.renameMonitorId)
+        XCTAssertNil(manager.shellPreview)
+        XCTAssertNotNil(manager.barsByMonitor[virtualDisplay.id])
+    }
+
+    func testStatusMenuRootPanelFitsAvailableSpaceNearTopEdgeBelowNotch() {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusMenuNotchBounds")
+        let model = StatusMenuModel(settings: controller.settings, controller: controller)
+        let host = StatusMenuHost(model: model, controller: controller)
+        defer { host.dismiss() }
+
+        let visibleFrame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let anchor = CGRect(x: 760, y: 400, width: 40, height: 34)
+        host.show(
+            attachment: PopupAttachment(sourceFrame: anchor, edge: .below),
+            visibleFrame: visibleFrame
+        )
+        let panelFrame = host.panel?.frame ?? .zero
+        XCTAssertGreaterThanOrEqual(panelFrame.minX, visibleFrame.minX + 8)
+        XCTAssertLessThanOrEqual(panelFrame.maxX, visibleFrame.maxX - 8)
+        XCTAssertGreaterThanOrEqual(panelFrame.minY, visibleFrame.minY + 8)
+        XCTAssertLessThanOrEqual(panelFrame.maxY, anchor.minY - PopupAttachment.gap)
+    }
+
     private static let edgePoint = CGPoint(x: 200, y: 1079.5)
     private static let retentionPoint = CGPoint(x: 500, y: 1070)
 

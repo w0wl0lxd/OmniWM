@@ -73,10 +73,16 @@ final class ThawMonitor: ShellDeviceSource {
     private let center: NotificationCenter
     private var observers: [any NSObjectProtocol] = []
     private var timer: DispatchSourceTimer?
+    private var pollingGeneration: UInt64 = 0
 
     init(source: Source = .live, notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         self.source = source
         center = notificationCenter
+    }
+
+    isolated deinit {
+        for observer in observers { center.removeObserver(observer) }
+        timer?.cancel()
     }
 
     var isPolling: Bool {
@@ -136,6 +142,8 @@ final class ThawMonitor: ShellDeviceSource {
 
     private func startPolling() {
         guard timer == nil else { return }
+        pollingGeneration &+= 1
+        let generation = pollingGeneration
         let timer = DispatchSource.makeTimerSource(queue: Self.queue)
         timer.schedule(deadline: .now() + Self.interval, repeating: Self.interval, leeway: .milliseconds(250))
         let source = source
@@ -147,7 +155,7 @@ final class ThawMonitor: ShellDeviceSource {
             )
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.isPolling else { return }
+                    guard let self, self.isPolling, self.pollingGeneration == generation else { return }
                     self.received(reading)
                     if !reading.running { self.stopPolling() }
                 }
@@ -158,6 +166,7 @@ final class ThawMonitor: ShellDeviceSource {
     }
 
     private func stopPolling() {
+        pollingGeneration &+= 1
         timer?.cancel()
         timer = nil
     }
