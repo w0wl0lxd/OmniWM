@@ -248,67 +248,60 @@ extension LayoutRefreshController {
             for: targets, mayObserve: reason == .workspaceInactive, trustsKnownFrames: trustsKnownFrames,
             controller: controller
         )
-        var batch = HideBatchAccumulator(capacity: targets.count)
+        var hiddenJobs: [(pid: pid_t, windowId: Int)] = []
+        hiddenJobs.reserveCapacity(targets.count)
+        var parkPlans: [WindowPositionPlan] = []
+        parkPlans.reserveCapacity(targets.count)
+        var movableParkPlans: [WindowPositionPlan] = []
+        movableParkPlans.reserveCapacity(targets.count)
 
         for target in targets {
             let entry = target.entry
             if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
             let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
             let reusableFrame = reusableParkFrame(for: entry.token, matching: observation, controller: controller)
-            if isSettledWorkspaceInactivePark(
-                entry: entry, reusableFrame: reusableFrame, reason: reason, controller: controller
-            ) { continue }
-            let resolution = resolveHideOperation(
+            if reason == .workspaceInactive,
+               let reusableFrame,
+               isSettledWorkspaceInactivePark(entry: entry, reusableFrame: reusableFrame, controller: controller)
+            { continue }
+            switch resolveHideOperation(
                 for: entry, monitor: target.monitor, side: target.side, reason: reason,
                 hiddenPlacementMonitors: hiddenPlacementMonitors, animationTick: isAnimationTick,
                 trustsKnownFrames: trustsKnownFrames, preserveWorkspaceInactive: preserveWorkspaceInactive,
                 observedFrame: reusableFrame, observingParkBounds: observation
-            )
-            recordHideResolution(resolution, for: entry, controller: controller, into: &batch)
+            ) {
+            case let .movable(movePlan, hiddenState):
+                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                hiddenJobs.append((entry.pid, entry.windowId))
+                parkPlans.append(movePlan)
+                movableParkPlans.append(movePlan)
+            case let .alreadyHidden(plan, hiddenState):
+                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                hiddenJobs.append((entry.pid, entry.windowId))
+                parkPlans.append(plan)
+            case .unavailable:
+                hiddenJobs.append((entry.pid, entry.windowId))
+            }
         }
 
-        if !batch.hiddenJobs.isEmpty {
-            controller.axManager.cancelPendingFrameJobs(batch.hiddenJobs, reason: "hide-batch")
-            controller.axManager.suppressFrameWrites(batch.hiddenJobs)
+        if !hiddenJobs.isEmpty {
+            controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
+            controller.axManager.suppressFrameWrites(hiddenJobs)
         }
-        guard !batch.parkPlans.isEmpty else { return }
+        guard !parkPlans.isEmpty else { return }
         applyParkPositionPlans(
-            batch.parkPlans, movablePlans: batch.movableParkPlans,
+            parkPlans, movablePlans: movableParkPlans,
             animationTick: isAnimationTick && !requiresNativePark, afterFrameWritesOf: awaitedWindowIds
         )
     }
 
-    private func recordHideResolution(
-        _ resolution: HideOperationResolution,
-        for entry: borrowing WindowState,
-        controller: borrowing WMController,
-        into batch: inout HideBatchAccumulator
-    ) {
-        switch resolution {
-        case let .movable(movePlan, hiddenState):
-            controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-            batch.hiddenJobs.append((entry.pid, entry.windowId))
-            batch.parkPlans.append(movePlan)
-            batch.movableParkPlans.append(movePlan)
-        case let .alreadyHidden(plan, hiddenState):
-            controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-            batch.hiddenJobs.append((entry.pid, entry.windowId))
-            batch.parkPlans.append(plan)
-        case .unavailable:
-            batch.hiddenJobs.append((entry.pid, entry.windowId))
-        }
-    }
-
     private func isSettledWorkspaceInactivePark(
         entry: borrowing WindowState,
-        reusableFrame: CGRect?,
-        reason: HideReason,
+        reusableFrame: CGRect,
         controller: borrowing WMController
     ) -> Bool {
         let moveEpsilon: CGFloat = 0.01
-        guard reason == .workspaceInactive,
-              let reusableFrame,
-              entry.hiddenState?.reason == .workspaceInactive,
+        guard entry.hiddenState?.reason == .workspaceInactive,
               let verifiedFrame = controller.axManager.verifiedParkFrame(for: entry.windowId)
         else { return false }
         return abs(verifiedFrame.origin.x - reusableFrame.origin.x) < moveEpsilon
@@ -488,17 +481,5 @@ extension LayoutRefreshController {
         let side: HideSide
         let reason: HideReason
         let preserveWorkspaceInactive: Bool
-    }
-
-    private struct HideBatchAccumulator {
-        var hiddenJobs: [(pid: pid_t, windowId: Int)] = []
-        var parkPlans: [WindowPositionPlan] = []
-        var movableParkPlans: [WindowPositionPlan] = []
-
-        init(capacity: Int) {
-            hiddenJobs.reserveCapacity(capacity)
-            parkPlans.reserveCapacity(capacity)
-            movableParkPlans.reserveCapacity(capacity)
-        }
     }
 }

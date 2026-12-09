@@ -181,7 +181,7 @@ LAYOUT_CHANGES = ("layout/renumber", "layout/viewport", "layout/layout-only")
 LAYOUT_DORMANT_COSTS = {
     "layout/dormant-full": (68, 93, 5, 7, 12, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 51, 0),
     "layout/interactive-dormant": (3, 4, 0, 2, 4, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-    "layout/interactive-tabbed-dormant": (103, 143, 9, 11, 12, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 67, 91, 0),
+    "layout/interactive-tabbed-dormant": (102, 141, 9, 11, 12, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 91, 0),
     "layout/dormant-tick": (3, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 ROUTES.update((
