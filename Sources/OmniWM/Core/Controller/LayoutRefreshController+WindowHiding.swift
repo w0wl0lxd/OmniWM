@@ -88,14 +88,14 @@ extension LayoutRefreshController {
         observing observation: ParkBoundsObservation?,
         controller: borrowing WMController
     ) -> CGRect {
+        guard let observation, let liveFrame else { return target }
         let moveEpsilon: CGFloat = 0.01
         let aligned: CGRect = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
                                  verified.size == target.size,
                                  abs(verified.origin.x - target.origin.x) < moveEpsilon,
                                  abs(verified.origin.y - target.origin.y) < moveEpsilon
         { verified } else { target }
-        if let observation, let liveFrame,
-           abs(liveFrame.origin.x - aligned.origin.x) < moveEpsilon,
+        if abs(liveFrame.origin.x - aligned.origin.x) < moveEpsilon,
            abs(liveFrame.origin.y - aligned.origin.y) < moveEpsilon
         {
             noteSettledParkBounds(
