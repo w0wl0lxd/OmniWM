@@ -149,15 +149,13 @@ extension NiriLayoutEngine {
             ?? startCentreCycle(column, centre: (before.lowerBound + before.upperBound) / 2, index: index, context)
         let horizontal = context.orientation == .horizontal
         let stop = cycle.nextPresetStop(forwards: forwards, presetCount: presetContainerPrimarySpans.count)
-        let next = horizontal
-            ? firstDistinctPresetIndex(
-                startingAt: stop,
-                forwards: forwards,
-                for: column,
-                differingFrom: before.upperBound - before.lowerBound,
-                context: context
-            ) ?? stop
-            : stop
+        let next = firstDistinctPresetIndex(
+            startingAt: stop,
+            forwards: forwards,
+            for: column,
+            differingFrom: before.upperBound - before.lowerBound,
+            context: context
+        ) ?? stop
         setContainerPrimarySpan(
             column,
             to: presetSpec(next, for: column, context: context),
@@ -266,7 +264,7 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext
     ) -> Int? {
         guard column.liveSlotSpan?.orientation != context.orientation,
-              !column.isTabbed || column.windowNodes.count > 1,
+              context.orientation == .vertical || !column.isTabbed || column.windowNodes.count > 1,
               !column.windowNodes.contains(where: { isExcludedFromProjection($0.token, in: context.workspaceId) })
         else { return nil }
         let presetCount = presetContainerPrimarySpans.count

@@ -265,10 +265,14 @@ extension NiriLayoutEngine {
         }
 
         if column.windowNodes.count == 1,
-           let remaining = column.windowNodes.first,
-           remaining.height.isAuto
+           let remaining = column.windowNodes.first
         {
-            remaining.height = .auto(weight: 1.0)
+            if remaining.height.isAuto {
+                remaining.height = .auto(weight: 1.0)
+            }
+            if remaining.windowWidth.isAuto {
+                remaining.windowWidth = .auto(weight: 1.0)
+            }
         }
 
         let fallback = fallbackSelectionInColumn(

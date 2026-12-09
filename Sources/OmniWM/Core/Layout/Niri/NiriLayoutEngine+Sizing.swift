@@ -143,13 +143,20 @@ extension NiriLayoutEngine {
             workingAreaHeight: context.workingFrame.height,
             gaps: context.gaps
         )
-        let nextIndex = column.nextHeightPresetIndex(
+        let candidateIndex = column.nextHeightPresetIndex(
             forwards: forwards,
             currentHeight: currentHeight,
             presets: presetContainerPrimarySpans,
             availableSpan: context.workingFrame.height,
             gaps: context.gaps
         )
+        let nextIndex = firstDistinctPresetIndex(
+            startingAt: candidateIndex,
+            forwards: forwards,
+            for: column,
+            differingFrom: currentHeight,
+            context: context
+        ) ?? candidateIndex
 
         let newHeight = NiriSizeChange(presetContainerPrimarySpans[nextIndex]).primarySpanSpec(
             currentPixels: currentHeight,
@@ -312,31 +319,28 @@ extension NiriLayoutEngine {
             currentTile = currentPixels
         }
 
-        let nextIdx: Int
+        let referenceWidth = column.targetWidth ?? currentTile
+        let candidate: Int
         if !column.isFullWidth, let currentIdx = column.presetWidthIdx,
            presetContainerPrimarySpans.indices.contains(currentIdx)
         {
-            let nextStop = (currentIdx + (forwards ? 1 : presetCount - 1)) % presetCount
-            nextIdx = firstDistinctPresetIndex(
-                startingAt: nextStop,
-                forwards: forwards,
-                for: column,
-                differingFrom: column.targetWidth ?? currentTile,
-                context: context
-            ) ?? nextStop
+            candidate = (currentIdx + (forwards ? 1 : presetCount - 1)) % presetCount
+        } else if forwards {
+            candidate = presetContainerPrimarySpans.firstIndex { preset in
+                referenceWidth + 1 < resolvedWidth(preset.asProportionalSize)
+            } ?? 0
         } else {
-            if forwards {
-                nextIdx = presetContainerPrimarySpans.firstIndex { preset in
-                    currentTile + 1 < resolvedWidth(preset.asProportionalSize)
-                } ?? 0
-            } else {
-                let matchingIndex = presetContainerPrimarySpans.lastIndex { preset in
-                    resolvedWidth(preset.asProportionalSize) + 1 < currentTile
-                }
-                nextIdx = matchingIndex ?? (presetCount - 1)
-            }
+            candidate = presetContainerPrimarySpans.lastIndex { preset in
+                resolvedWidth(preset.asProportionalSize) + 1 < referenceWidth
+            } ?? (presetCount - 1)
         }
-        return nextIdx
+        return firstDistinctPresetIndex(
+            startingAt: candidate,
+            forwards: forwards,
+            for: column,
+            differingFrom: referenceWidth,
+            context: context
+        ) ?? candidate
     }
 
     func setContainerPrimarySpan(

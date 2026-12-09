@@ -45,9 +45,10 @@ extension NiriLayoutEngine {
                 gaps: gaps
             )
 
-            if pixelsPerWeight > 0 {
+            if pixelsPerWeight > 0, pixelsPerWeight.isFinite, dy.isFinite, originalHeight.isFinite {
                 let weightDelta = dy / pixelsPerWeight
                 let newWeight = originalHeight + weightDelta
+                guard newWeight.isFinite else { return false }
                 windowNode.size = newWeight.clamped(
                     to: resizeConfiguration.minWindowWeight ... resizeConfiguration.maxWindowWeight
                 )
@@ -61,51 +62,63 @@ extension NiriLayoutEngine {
         _ windowNode: NiriWindow, column: NiriContainer, context: ResizeUpdateContext
     ) -> Bool {
         let resize = context.resize
-        let delta = context.delta
-        let monitorFrame = context.monitorFrame
-        let gaps = context.gaps
-        var changed = false
-        if resize.edges.hasHorizontal, let windowBaseline = resize.originalWindowBaseline {
-            var dx = delta.x
-
-            if resize.edges.contains(.left) {
-                dx = -dx
-            }
-
-            switch windowBaseline {
-            case let .fixedPixels(originalWidth):
-                let constraints = windowNode.constraints.normalized()
-                let minWidth = constraints.minSize.width
-                let viewportMaxWidth = monitorFrame.width - 2 * gaps.horizontal
-                let constrainedMaxWidth = constraints.hasMaxWidth
-                    ? constraints.maxSize.width
-                    : viewportMaxWidth
-                let maxWidth = max(minWidth, min(viewportMaxWidth, constrainedMaxWidth))
-                let newWidth = (originalWidth + dx).clamped(to: minWidth ... maxWidth)
-                windowNode.windowWidth = .fixed(newWidth)
-                changed = true
-            case let .weight(originalWidthWeight):
-                let pixelsPerWeight = calculateHorizontalPixelsPerWeightUnit(
-                    column: column,
-                    workspaceId: resize.workspaceId,
-                    monitorFrame: monitorFrame,
-                    gaps: gaps
-                )
-
-                if pixelsPerWeight > 0 {
-                    let weightDelta = dx / pixelsPerWeight
-                    let newWeight = (originalWidthWeight + weightDelta).clamped(
-                        to: resizeConfiguration.minWindowWeight ... resizeConfiguration.maxWindowWeight
-                    )
-                    let constrainedWidth = windowNode.constraints.clampWidth(
-                        newWeight * pixelsPerWeight
-                    )
-                    windowNode.windowWidth = .auto(weight: constrainedWidth / pixelsPerWeight)
-                    changed = true
-                }
-            }
+        guard resize.edges.hasHorizontal, let windowBaseline = resize.originalWindowBaseline else {
+            return false
         }
-        return changed
+        let dx = resize.edges.contains(.left) ? -context.delta.x : context.delta.x
+        guard dx.isFinite else { return false }
+
+        switch windowBaseline {
+        case let .fixedPixels(originalWidth):
+            return resizeVerticalWindowFixedWidth(
+                windowNode, originalWidth: originalWidth, deltaX: dx, context: context
+            )
+        case let .weight(originalWidthWeight):
+            return resizeVerticalWindowWeight(
+                windowNode, column: column, originalWeight: originalWidthWeight, deltaX: dx, context: context
+            )
+        }
+    }
+
+    private func resizeVerticalWindowFixedWidth(
+        _ windowNode: NiriWindow, originalWidth: CGFloat, deltaX: CGFloat, context: ResizeUpdateContext
+    ) -> Bool {
+        guard originalWidth.isFinite else { return false }
+        let constraints = windowNode.constraints.normalized()
+        let minWidth = max(1, constraints.minSize.width)
+        let viewportMaxWidth = max(minWidth, context.monitorFrame.width - 2 * context.gaps.horizontal)
+        let constrainedMaxWidth = constraints.hasMaxWidth ? constraints.maxSize.width : viewportMaxWidth
+        let maxWidth = max(minWidth, min(viewportMaxWidth, constrainedMaxWidth))
+        let requestedWidth = originalWidth + deltaX
+        guard requestedWidth.isFinite else { return false }
+        windowNode.windowWidth = .fixed(requestedWidth.clamped(to: minWidth ... maxWidth))
+        return true
+    }
+
+    private func resizeVerticalWindowWeight(
+        _ windowNode: NiriWindow,
+        column: NiriContainer,
+        originalWeight: CGFloat,
+        deltaX: CGFloat,
+        context: ResizeUpdateContext
+    ) -> Bool {
+        let pixelsPerWeight = calculateHorizontalPixelsPerWeightUnit(
+            column: column,
+            workspaceId: context.resize.workspaceId,
+            monitorFrame: context.monitorFrame,
+            gaps: context.gaps
+        )
+        guard pixelsPerWeight > 0, pixelsPerWeight.isFinite, originalWeight.isFinite else { return false }
+        let requestedWeight = originalWeight + deltaX / pixelsPerWeight
+        guard requestedWeight.isFinite else { return false }
+        let newWeight = requestedWeight.clamped(
+            to: resizeConfiguration.minWindowWeight ... resizeConfiguration.maxWindowWeight
+        )
+        let constrainedWidth = windowNode.constraints.clampWidth(newWeight * pixelsPerWeight)
+        let resolvedWeight = constrainedWidth / pixelsPerWeight
+        guard resolvedWeight.isFinite else { return false }
+        windowNode.windowWidth = .auto(weight: resolvedWeight)
+        return true
     }
 
     func resizeVerticalColumn(
@@ -127,12 +140,16 @@ extension NiriLayoutEngine {
         let delta = horizontal ? context.delta.x : context.delta.y
         let gap = horizontal ? context.gaps.horizontal : context.gaps.vertical
         let workingSpan = horizontal ? context.monitorFrame.width : context.monitorFrame.height
+        let rawDelta = leadingEdge ? -delta : delta
+        let requestedSpan = originalSpan + rawDelta
+        guard rawDelta.isFinite, originalSpan.isFinite, requestedSpan.isFinite,
+              workingSpan.isFinite, gap.isFinite
+        else { return false }
         let bounds = horizontal
             ? projectedWidthBounds(for: column, workspaceId: resize.workspaceId)
             : projectedHeightBounds(for: column, workspaceId: resize.workspaceId)
         let viewportMaxSpan = min(workingSpan - 2 * gap, column.edgePeekCap ?? .infinity)
         let maximumSpan = max(bounds.min, min(viewportMaxSpan, bounds.max ?? viewportMaxSpan))
-        let requestedSpan = originalSpan + (leadingEdge ? -delta : delta)
         let span = constrainedProjectedPrimarySpan(
             requestedSpan.clamped(to: bounds.min ... maximumSpan),
             for: NiriProjectedColumn(
@@ -145,12 +162,15 @@ extension NiriLayoutEngine {
             orientation: resize.orientation
         )
         let currentSpan = horizontal ? column.cachedWidth : column.cachedHeight
-        guard span != currentSpan else { return false }
+        guard span.isFinite, span != currentSpan else { return false }
         beginManualPrimarySpanResize(column, in: resize.workspaceId, orientation: resize.orientation)
         applyPrimarySpanResize(span, to: column, orientation: resize.orientation)
         if leadingEdge, let originalOffset = resize.originalViewOffset {
-            viewportState { state in
-                state.jumpOffset(to: originalOffset + span - originalSpan)
+            let targetOffset = originalOffset + span - originalSpan
+            if targetOffset.isFinite {
+                viewportState { state in
+                    state.jumpOffset(to: targetOffset)
+                }
             }
         }
         return true
