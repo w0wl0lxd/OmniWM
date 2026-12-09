@@ -2323,6 +2323,25 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(harness.host.dataDemand, 0)
     }
 
+    func testTrippingAWidgetRegistersPackageRetirementWithTheHost() async throws {
+        executionTimeAllowance = failureBound
+        let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 } end")
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        while harness.slot?.size.width != 10 {
+            try await layoutChanges.change()
+        }
+        let state = try XCTUnwrap(harness.host.widgets["test"])
+        let package = try XCTUnwrap(state.package)
+        let id = ObjectIdentifier(package)
+        harness.host.trip(state, ShellScriptFailure(kind: .runtime, message: "tripped"))
+        XCTAssertNil(state.package)
+        let retirement = try XCTUnwrap(ShellWidgetHost.retiringTasks[id])
+        await retirement.value
+        await ShellWidgetHost.flushRetiredWork()
+        XCTAssertNil(ShellWidgetHost.retiringTasks[id])
+    }
+
     func testSampledNetworkWidgetRendersWithoutUnrelatedDataDemand() async throws {
         executionTimeAllowance = failureBound
         let harness =

@@ -566,7 +566,11 @@ final class ShellBundledWidgetTests: XCTestCase {
         let resizedHeight = bar.style.height + bar.style.height
         let focusMoved = [workspaceWithFocusedWindow(false)]
 
-        for name in ["apple-menu", "clock", "control-center", "notifications", "volume", "wifi"] {
+        for name in [
+            "active-window", "apple-menu", "battery", "battery-details", "calendar", "clock",
+            "control-center", "media", "notifications", "stats", "volume", "weather", "wifi",
+            "world-clock"
+        ] {
             let widget = try ShellRenderedWidget(name)
             for (key, bytes) in inputs {
                 XCTAssertEqual(bytes.withUnsafeBufferPointer {
@@ -1069,6 +1073,33 @@ final class ShellBundledWidgetTests: XCTestCase {
             omni_instance_render(instance, OMNI_VIEW_BAR, 500_000_000, &stats, &error, error.count),
             OMNI_OK,
             message(error)
+        )
+    }
+
+    func testSkinBarAppliesHoverWhenPopoutIsEnabled() throws {
+        let skinURL = try XCTUnwrap(ShellDefaults.bundledFile("lib/skin.luau"))
+        let skinSource = try String(contentsOf: skinURL, encoding: .utf8)
+        let source = """
+        local skin = require("../lib/skin")
+        local look = skin({})
+        function render(ctx)
+            return look.bar(ctx, { popout = true, ui.text{ text = "Popout" } })
+        end
+        """
+        let data = try fullData()
+        try render(
+            "skin-popout-hover",
+            source: source,
+            chunk: "@default/widgets/check/init.luau",
+            modules: [("default/lib/skin.luau", skinSource)],
+            data: data,
+            inspect: { view, nodes, _ in
+                guard view == OMNI_VIEW_BAR else { return }
+                let root = try XCTUnwrap(nodes.first)
+                XCTAssertNotEqual(UInt32(root.flags) & OMNI_NODE_OPENS_POPOUT, 0)
+                XCTAssertEqual(root.action, OMNI_ACTION_POPOUT)
+                XCTAssertTrue(root.hover != 0 || root.hover_role != 0)
+            }
         )
     }
 
