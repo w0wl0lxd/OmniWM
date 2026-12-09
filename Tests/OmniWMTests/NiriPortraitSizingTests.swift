@@ -865,7 +865,7 @@ final class NiriPortraitSizingTests: NiriInteractionTestCase {
     }
 
     func testStaleSecondaryPresetIndexFallsBackToCurrentSpan() throws {
-        var fixture = try makeTwoWindowRow()
+        let fixture = try makeTwoWindowRow()
         fixture.engine.presetWindowSecondarySpans = [.proportion(0.25), .proportion(0.5)]
         fixture.first.windowWidth = .preset(5)
         fixture.first.resolvedWidth = 225
