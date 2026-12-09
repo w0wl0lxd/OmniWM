@@ -149,15 +149,13 @@ extension NiriLayoutEngine {
             ?? startCentreCycle(column, centre: (before.lowerBound + before.upperBound) / 2, index: index, context)
         let horizontal = context.orientation == .horizontal
         let stop = cycle.nextPresetStop(forwards: forwards, presetCount: presetContainerPrimarySpans.count)
-        let next = horizontal
-            ? firstDistinctPresetIndex(
-                startingAt: stop,
-                forwards: forwards,
-                for: column,
-                differingFrom: before.upperBound - before.lowerBound,
-                context: context
-            ) ?? stop
-            : stop
+        let next = firstDistinctPresetIndex(
+            startingAt: stop,
+            forwards: forwards,
+            for: column,
+            differingFrom: before.upperBound - before.lowerBound,
+            context: context
+        ) ?? stop
         setContainerPrimarySpan(
             column,
             to: presetSpec(next, for: column, context: context),

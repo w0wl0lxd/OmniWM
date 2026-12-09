@@ -65,7 +65,7 @@ extension NiriWindow {
         let heights = windows.map { max(1, $0.resolvedHeight ?? $0.frame?.height ?? $0.heightWeight) }
         let median = max(1, heights.sorted()[heights.count / 2])
 
-        for (window, height) in zip(windows, heights) {
+        for (window, height) in zip(windows, heights) where window.height.isAuto {
             window.height = .auto(weight: height / median)
         }
     }
@@ -84,7 +84,7 @@ extension NiriWindow {
         case .vertical: windowWidth
         }
         switch specification {
-        case let .preset(currentIndex) where sizingMode != .maximized:
+        case let .preset(currentIndex) where sizingMode != .maximized && presets.indices.contains(currentIndex):
             if forwards {
                 nextIndex = (currentIndex + 1) % presetCount
             } else {

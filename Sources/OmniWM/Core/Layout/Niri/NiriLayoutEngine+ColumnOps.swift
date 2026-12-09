@@ -200,6 +200,7 @@ extension NiriLayoutEngine {
 
         window.detach()
         newColumn.appendChild(window)
+        resetMovedWindowColumnLocalSizing(window)
         window.isHiddenInTabbedMode = false
 
         if sourceWasTabbed, !sourceColumn.children.isEmpty {

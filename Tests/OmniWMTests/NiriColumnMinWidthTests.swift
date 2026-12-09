@@ -181,6 +181,69 @@ final class NiriColumnMinWidthTests: XCTestCase {
         XCTAssertEqual(column.width, presets[presets.startIndex].asProportionalSize)
     }
 
+    func testUnindexedPresetCycleBackwardsSkipsClampedMinimum() throws {
+        let (engine, workspaceId, column, presetWidths, _) = try makeColumnWithMinimumAboveTwoPresets()
+        let context = horizontalContext(workspaceId)
+        var state = ViewportState()
+
+        column.presetWidthIdx = nil
+        column.width = .fixed(presetWidths[halfIndex] - 20)
+        column.cachedWidth = 0
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        let clampedMinWidth = column.cachedWidth
+
+        column.presetWidthIdx = nil
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+
+        XCTAssertEqual(column.presetWidthIdx, halfIndex)
+        XCTAssertGreaterThan(column.cachedWidth, clampedMinWidth + 1)
+        XCTAssertEqual(column.cachedWidth, presetWidths[halfIndex])
+    }
+
+    func testPortraitCentreAndPlainPresetCyclesSkipClampedMinimumHeight() throws {
+        let portraitFrame = CGRect(x: 0, y: 0, width: 900, height: 1600)
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let token = WindowToken(pid: 1, windowId: 10)
+        _ = engine.addWindow(token: token, to: workspaceId, afterSelection: nil)
+        _ = engine.addWindow(token: WindowToken(pid: 1, windowId: 11), to: workspaceId, afterSelection: nil)
+        let column = try XCTUnwrap(engine.columns(in: workspaceId).first)
+        let presets: [PresetSize] = [.proportion(0.25), .proportion(1.0 / 3.0), .proportion(0.5)]
+        engine.presetContainerPrimarySpans = presets
+        let presetHeights = presets.map {
+            column.resolvedHeightPixels(
+                $0.asProportionalSize, availableSpan: portraitFrame.height, gaps: gaps
+            )
+        }
+        let minHeight = (presetHeights[thirdIndex] + presetHeights[halfIndex]) / 2
+        engine.updateWindowConstraints(
+            for: token, constraints: minConstraints(height: minHeight), in: workspaceId, motion: .disabled
+        )
+        column.height = presets[quarterIndex].asProportionalSize
+        column.cachedHeight = minHeight
+        let context = NiriInteractionContext(
+            workspaceId: workspaceId, motion: .disabled, workingFrame: portraitFrame, gaps: gaps, orientation: .vertical
+        )
+        var state = ViewportState()
+
+        engine.cycleColumnSpanAroundCentre(column, forwards: true, context: context, state: &state)
+        XCTAssertEqual(column.cachedHeight, presetHeights[halfIndex])
+
+        column.centreCycle = nil
+        column.height = presets[quarterIndex].asProportionalSize
+        column.cachedHeight = minHeight
+
+        engine.toggleContainerPrimarySpan(column, forwards: true, context: context, state: &state)
+        XCTAssertEqual(column.cachedHeight, presetHeights[halfIndex])
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        XCTAssertEqual(column.cachedHeight, minHeight)
+
+        engine.toggleContainerPrimarySpan(column, forwards: false, context: context, state: &state)
+        XCTAssertEqual(column.cachedHeight, presetHeights[halfIndex])
+    }
+
     private func makeColumnWithAnExcludedWideMember() throws -> (
         engine: NiriLayoutEngine, workspaceId: WorkspaceDescriptor.ID, column: NiriContainer,
         presetWidths: [CGFloat]

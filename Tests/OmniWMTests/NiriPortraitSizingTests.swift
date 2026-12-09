@@ -820,4 +820,173 @@ final class NiriPortraitSizingTests: NiriInteractionTestCase {
         XCTAssertFalse(fixture.engine.tickAllWindowAnimations(in: fixture.workspaceId, at: .infinity))
         XCTAssertFalse(fixture.engine.hasAnyWindowAnimationsRunning(in: fixture.workspaceId))
     }
+
+    func testNormalizeHeightWeightsPreservesSiblingFixedAndPresetHeights() throws {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let landscapeFrame = CGRect(x: 0, y: 0, width: 1200, height: 900)
+        let first = addWindow(engine, pid: 2_010, windowId: 1, to: workspaceId)
+        let second = addWindow(engine, pid: 2_010, windowId: 2, to: workspaceId, after: first)
+        let third = addWindow(engine, pid: 2_010, windowId: 3, to: workspaceId, after: second)
+        let column = try XCTUnwrap(engine.findColumn(containing: first, in: workspaceId))
+        var state = ViewportState()
+        let context = NiriInteractionContext(
+            workspaceId: workspaceId,
+            motion: .disabled,
+            workingFrame: landscapeFrame,
+            gaps: 0,
+            orientation: .horizontal
+        )
+        XCTAssertTrue(engine.consumeWindow(second, into: column, enteringFrom: .right, context: context, state: &state))
+        XCTAssertTrue(engine.consumeWindow(third, into: column, enteringFrom: .right, context: context, state: &state))
+
+        first.height = .fixed(250)
+        second.height = .preset(0)
+        third.height = .auto(weight: 1)
+
+        _ = engine.calculateLayout(
+            state: state,
+            workspaceId: workspaceId,
+            monitorFrame: landscapeFrame,
+            gaps: (horizontal: 0, vertical: 0),
+            orientation: .horizontal
+        )
+
+        engine.setWindowSecondarySpan(
+            third,
+            change: .setFixed(300),
+            in: workspaceId,
+            geometry: NiriSizingGeometry(workingFrame: landscapeFrame, gaps: 0, orientation: .horizontal)
+        )
+
+        XCTAssertEqual(first.height, .fixed(250))
+        XCTAssertEqual(second.height, .preset(0))
+        XCTAssertEqual(third.height, .fixed(300))
+    }
+
+    func testStaleSecondaryPresetIndexFallsBackToCurrentSpan() throws {
+        var fixture = try makeTwoWindowRow()
+        fixture.engine.presetWindowSecondarySpans = [.proportion(0.25), .proportion(0.5)]
+        fixture.first.windowWidth = .preset(5)
+        fixture.first.resolvedWidth = 225
+
+        fixture.engine.toggleWindowSecondarySpan(
+            fixture.first,
+            forwards: true,
+            in: fixture.workspaceId,
+            geometry: NiriSizingGeometry(workingFrame: portraitFrame, gaps: 0, orientation: .vertical)
+        )
+
+        XCTAssertEqual(fixture.first.windowWidth, .preset(1))
+    }
+
+    func testPortraitRemovalResetsRemainingAutoWidthWeightToDefault() throws {
+        var fixture = try makeTwoWindowRow()
+        fixture.first.windowWidth = .auto(weight: 2.5)
+        fixture.second.windowWidth = .auto(weight: 0.5)
+
+        _ = fixture.engine.removeWindows(
+            [fixture.second.token],
+            context: .init(
+                workspaceId: fixture.workspaceId,
+                motion: .disabled,
+                workingFrame: portraitFrame,
+                gaps: 0,
+                orientation: .vertical
+            ),
+            state: &fixture.state,
+            selectedNodeId: fixture.state.selectedNodeId,
+            removedNodeIds: []
+        )
+
+        XCTAssertEqual(fixture.first.windowWidth, .auto(weight: 1.0))
+    }
+
+    func testInsertWindowInNewColumnResetsColumnLocalSecondarySizing() throws {
+        var fixture = try makeTwoWindowRow()
+        fixture.first.height = .fixed(300)
+        fixture.first.windowWidth = .fixed(400)
+        fixture.first.heightFixedByConstraint = true
+        fixture.first.widthFixedByConstraint = true
+
+        XCTAssertTrue(
+            fixture.engine.insertWindowInNewColumn(
+                fixture.first,
+                insertIndex: 1,
+                context: .init(
+                    workspaceId: fixture.workspaceId,
+                    motion: .disabled,
+                    workingFrame: portraitFrame,
+                    gaps: 0,
+                    orientation: .vertical
+                ),
+                state: &fixture.state
+            )
+        )
+
+        XCTAssertEqual(fixture.first.height, .default)
+        XCTAssertEqual(fixture.first.windowWidth, .default)
+        XCTAssertFalse(fixture.first.heightFixedByConstraint)
+        XCTAssertFalse(fixture.first.widthFixedByConstraint)
+    }
+
+    func testInteractiveResizeRejectsNonFiniteDeltasAndTightViewportBounds() throws {
+        var fixture = try makeTwoWindowRow()
+        let frames = portraitLayout(fixture.engine, in: fixture.workspaceId, state: fixture.state)
+        let firstFrame = try XCTUnwrap(frames[fixture.first.token])
+        let initialWidth = fixture.first.windowWidth
+        let initialHeight = fixture.column.cachedHeight
+
+        XCTAssertTrue(
+            fixture.engine.interactiveResizeBegin(
+                windowId: fixture.first.id,
+                edges: [.right, .bottom],
+                startLocation: CGPoint(x: firstFrame.maxX, y: firstFrame.minY),
+                in: fixture.workspaceId,
+                orientation: .vertical,
+                viewOffset: fixture.state.viewOffset
+            )
+        )
+
+        XCTAssertFalse(
+            fixture.engine.interactiveResizeUpdate(
+                currentLocation: CGPoint(x: CGFloat.nan, y: CGFloat.infinity),
+                monitorFrame: portraitFrame,
+                gaps: LayoutGaps(horizontal: 0, vertical: 0),
+                viewportState: { mutate in mutate(&fixture.state) }
+            )
+        )
+        XCTAssertEqual(fixture.first.windowWidth, initialWidth)
+        XCTAssertEqual(fixture.column.cachedHeight, initialHeight)
+        fixture.engine.clearInteractiveResize()
+
+        let singleEngine = NiriLayoutEngine()
+        let singleWs = WorkspaceDescriptor.ID()
+        let solo = addWindow(singleEngine, pid: 2_011, windowId: 1, to: singleWs)
+        let soloFrame = try XCTUnwrap(
+            portraitLayout(singleEngine, in: singleWs, state: ViewportState())[solo.token]
+        )
+        XCTAssertTrue(
+            singleEngine.interactiveResizeBegin(
+                windowId: solo.id,
+                edges: .right,
+                startLocation: CGPoint(x: soloFrame.maxX, y: soloFrame.midY),
+                in: singleWs,
+                orientation: .vertical
+            )
+        )
+        XCTAssertTrue(
+            singleEngine.interactiveResizeUpdate(
+                currentLocation: CGPoint(x: soloFrame.maxX + 50, y: soloFrame.midY),
+                monitorFrame: CGRect(x: 0, y: 0, width: 10, height: 100),
+                gaps: LayoutGaps(horizontal: 20, vertical: 0)
+            )
+        )
+        if case let .fixed(width) = solo.windowWidth {
+            XCTAssertTrue(width.isFinite)
+            XCTAssertGreaterThanOrEqual(width, 1)
+        } else {
+            XCTFail("Expected fixed width after portrait single-window resize")
+        }
+    }
 }
