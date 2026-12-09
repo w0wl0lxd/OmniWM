@@ -319,6 +319,7 @@ extension NiriLayoutEngine {
             currentTile = currentPixels
         }
 
+        let referenceWidth = column.targetWidth ?? currentTile
         let candidate: Int
         if !column.isFullWidth, let currentIdx = column.presetWidthIdx,
            presetContainerPrimarySpans.indices.contains(currentIdx)
@@ -326,18 +327,18 @@ extension NiriLayoutEngine {
             candidate = (currentIdx + (forwards ? 1 : presetCount - 1)) % presetCount
         } else if forwards {
             candidate = presetContainerPrimarySpans.firstIndex { preset in
-                currentTile + 1 < resolvedWidth(preset.asProportionalSize)
+                referenceWidth + 1 < resolvedWidth(preset.asProportionalSize)
             } ?? 0
         } else {
             candidate = presetContainerPrimarySpans.lastIndex { preset in
-                resolvedWidth(preset.asProportionalSize) + 1 < currentTile
+                resolvedWidth(preset.asProportionalSize) + 1 < referenceWidth
             } ?? (presetCount - 1)
         }
         return firstDistinctPresetIndex(
             startingAt: candidate,
             forwards: forwards,
             for: column,
-            differingFrom: column.targetWidth ?? currentTile,
+            differingFrom: referenceWidth,
             context: context
         ) ?? candidate
     }

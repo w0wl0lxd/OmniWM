@@ -140,14 +140,16 @@ extension NiriLayoutEngine {
         let delta = horizontal ? context.delta.x : context.delta.y
         let gap = horizontal ? context.gaps.horizontal : context.gaps.vertical
         let workingSpan = horizontal ? context.monitorFrame.width : context.monitorFrame.height
+        let rawDelta = leadingEdge ? -delta : delta
+        let requestedSpan = originalSpan + rawDelta
+        guard rawDelta.isFinite, originalSpan.isFinite, requestedSpan.isFinite,
+              workingSpan.isFinite, gap.isFinite
+        else { return false }
         let bounds = horizontal
             ? projectedWidthBounds(for: column, workspaceId: resize.workspaceId)
             : projectedHeightBounds(for: column, workspaceId: resize.workspaceId)
         let viewportMaxSpan = min(workingSpan - 2 * gap, column.edgePeekCap ?? .infinity)
         let maximumSpan = max(bounds.min, min(viewportMaxSpan, bounds.max ?? viewportMaxSpan))
-        let rawDelta = leadingEdge ? -delta : delta
-        guard rawDelta.isFinite, originalSpan.isFinite else { return false }
-        let requestedSpan = originalSpan + rawDelta
         let span = constrainedProjectedPrimarySpan(
             requestedSpan.clamped(to: bounds.min ... maximumSpan),
             for: NiriProjectedColumn(
@@ -160,12 +162,15 @@ extension NiriLayoutEngine {
             orientation: resize.orientation
         )
         let currentSpan = horizontal ? column.cachedWidth : column.cachedHeight
-        guard span != currentSpan else { return false }
+        guard span.isFinite, span != currentSpan else { return false }
         beginManualPrimarySpanResize(column, in: resize.workspaceId, orientation: resize.orientation)
         applyPrimarySpanResize(span, to: column, orientation: resize.orientation)
         if leadingEdge, let originalOffset = resize.originalViewOffset {
-            viewportState { state in
-                state.jumpOffset(to: originalOffset + span - originalSpan)
+            let targetOffset = originalOffset + span - originalSpan
+            if targetOffset.isFinite {
+                viewportState { state in
+                    state.jumpOffset(to: targetOffset)
+                }
             }
         }
         return true

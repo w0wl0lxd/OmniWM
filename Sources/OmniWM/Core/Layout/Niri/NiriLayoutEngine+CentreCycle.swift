@@ -264,7 +264,7 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext
     ) -> Int? {
         guard column.liveSlotSpan?.orientation != context.orientation,
-              !column.isTabbed || column.windowNodes.count > 1,
+              context.orientation == .vertical || !column.isTabbed || column.windowNodes.count > 1,
               !column.windowNodes.contains(where: { isExcludedFromProjection($0.token, in: context.workspaceId) })
         else { return nil }
         let presetCount = presetContainerPrimarySpans.count
