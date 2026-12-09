@@ -65,13 +65,15 @@ extension LayoutRefreshController {
         if abs(frame.origin.x - origin.x) < moveEpsilon,
            abs(frame.origin.y - origin.y) < moveEpsilon
         {
-            let alignedFrame = settledParkFrame(
-                target: CGRect(origin: origin, size: frame.size),
-                entry: entry, liveFrame: liveFrame,
-                observing: observingParkBounds, controller: controller
-            )
+            var planFrame = CGRect(origin: origin, size: frame.size)
+            if let observingParkBounds, let liveFrame {
+                planFrame = settledParkFrame(
+                    target: planFrame, entry: entry, liveFrame: liveFrame,
+                    observing: observingParkBounds, controller: controller
+                )
+            }
             return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: alignedFrame),
+                WindowPositionPlan(entry: entry, frame: planFrame),
                 hiddenState: hiddenState
             )
         }
@@ -84,11 +86,10 @@ extension LayoutRefreshController {
     private func settledParkFrame(
         target: CGRect,
         entry: borrowing WindowState,
-        liveFrame: CGRect?,
-        observing observation: ParkBoundsObservation?,
+        liveFrame: CGRect,
+        observing observation: ParkBoundsObservation,
         controller: borrowing WMController
     ) -> CGRect {
-        guard let observation, let liveFrame else { return target }
         let moveEpsilon: CGFloat = 0.01
         let aligned: CGRect = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
                                  verified.size == target.size,
