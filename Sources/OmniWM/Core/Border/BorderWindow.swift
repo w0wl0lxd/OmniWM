@@ -139,8 +139,8 @@ final class BorderWindow {
         guard let targetWid = UInt32(exactly: targetToken.windowId), targetWid != 0,
               !targetFrame.isNull, !targetFrame.isInfinite,
               targetFrame.origin.x.isFinite, targetFrame.origin.y.isFinite,
-              targetFrame.width.isFinite, targetFrame.height.isFinite,
-              targetFrame.width > 0, targetFrame.height > 0
+              targetFrame.size.width.isFinite, targetFrame.size.height.isFinite,
+              targetFrame.size.width > 0, targetFrame.size.height > 0
         else { return false }
         let displayScale = backingScale(for: presentation?.displayFrame ?? targetFrame)
         let rawScale = presentation?.scale ?? displayScale

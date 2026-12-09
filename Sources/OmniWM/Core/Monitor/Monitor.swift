@@ -325,12 +325,12 @@ extension Monitor {
                 let visibleFrame = monitor.visibleFrame
                 return !frame.isNull && !frame.isInfinite
                     && frame.origin.x.isFinite && frame.origin.y.isFinite
-                    && frame.width.isFinite && frame.height.isFinite
-                    && frame.width > 1 && frame.height > 1
+                    && frame.size.width.isFinite && frame.size.height.isFinite
+                    && frame.size.width > 1 && frame.size.height > 1
                     && !visibleFrame.isNull && !visibleFrame.isInfinite
                     && visibleFrame.origin.x.isFinite && visibleFrame.origin.y.isFinite
-                    && visibleFrame.width.isFinite && visibleFrame.height.isFinite
-                    && visibleFrame.width > 0 && visibleFrame.height > 0
+                    && visibleFrame.size.width.isFinite && visibleFrame.size.height.isFinite
+                    && visibleFrame.size.width > 0 && visibleFrame.size.height > 0
             }
     }
 }
