@@ -139,8 +139,6 @@ final class PersistedRestoreCatalogStore {
     private var saveScheduled = false
     private var buildInFlight = false
     private var revision: UInt64 = 0
-    private var saveTask: Task<Void, Never>?
-    private var buildTask: Task<Void, Never>?
     private let buildSnapshot: @MainActor () -> RestoreCatalogBuildSnapshot
     private let save: @MainActor (PersistedWindowRestoreCatalog) -> Void
 
@@ -152,11 +150,6 @@ final class PersistedRestoreCatalogStore {
         self.bootCatalog = bootCatalog
         self.buildSnapshot = buildSnapshot
         self.save = save
-    }
-
-    isolated deinit {
-        saveTask?.cancel()
-        buildTask?.cancel()
     }
 
     var claimableDepartedEntries: [PersistedWindowRestoreEntry] {
@@ -328,16 +321,14 @@ final class PersistedRestoreCatalogStore {
         guard !saveScheduled, !buildInFlight else { return }
         saveScheduled = true
 
-        saveTask?.cancel()
-        saveTask = Task { @MainActor [weak self] in
+        Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(nanoseconds: 75_000_000)
             } catch {
                 return
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
             self.saveScheduled = false
-            self.saveTask = nil
             self.startBuildIfNeeded()
         }
     }
@@ -349,19 +340,16 @@ final class PersistedRestoreCatalogStore {
         let revision = revision
         let snapshot = catalogSnapshot()
 
-        buildTask?.cancel()
-        buildTask = Task { [weak self] in
+        Task { [weak self] in
             let catalog = await Task.detached(priority: .utility) {
                 PersistedWindowRestoreCatalogBuilder.build(from: snapshot)
             }.value
-            guard !Task.isCancelled else { return }
             self?.completeBuild(catalog, revision: revision)
         }
     }
 
     private func completeBuild(_ catalog: PersistedWindowRestoreCatalog, revision: UInt64) {
         buildInFlight = false
-        buildTask = nil
         if revision == self.revision, !dirty {
             save(catalog)
             return
