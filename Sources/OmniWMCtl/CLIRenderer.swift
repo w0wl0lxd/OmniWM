@@ -132,6 +132,9 @@ enum CLIRenderer {
     }
 
     static func transportErrorMessage(for error: Error) -> String {
+        if let clientError = error as? IPCClientError {
+            return "omniwmctl: \(formattedErrorMessage(clientError))"
+        }
         let nsError = error as NSError
         let code: POSIXErrorCode? = if let posixError = error as? POSIXError {
             posixError.code
@@ -141,7 +144,7 @@ enum CLIRenderer {
             nil
         }
         guard let code else {
-            return "omniwmctl: \(error)"
+            return "omniwmctl: \(formattedErrorMessage(error))"
         }
         switch code {
         case .ENOENT,
@@ -156,17 +159,26 @@ enum CLIRenderer {
              .EPERM:
             return "omniwmctl: permission denied accessing OmniWM IPC socket (\(IPCSocketPath.resolvedPath()))"
         default:
-            return "omniwmctl: \(error)"
+            return "omniwmctl: \(formattedErrorMessage(error))"
         }
     }
 
     static func internalErrorOutput(_ error: Error, format: CLIOutputFormat) throws -> CLIRenderedOutput {
         try localFailureOutput(
             code: .internalError,
-            message: "omniwmctl: \(error)",
+            message: "omniwmctl: \(formattedErrorMessage(error))",
             exitCode: .internalError,
             format: format
         )
+    }
+
+    static func formattedErrorMessage(_ error: Error) -> String {
+        if let localized = error as? LocalizedError, let description = localized.errorDescription,
+           !description.isEmpty
+        {
+            return description
+        }
+        return String(describing: error)
     }
 
     static func write(_ output: CLIRenderedOutput) {

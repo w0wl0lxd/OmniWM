@@ -120,11 +120,15 @@ struct ShellHTTPRequest: Sendable {
     }
 }
 
-struct ShellHTTPFailure: Error, Equatable, Sendable {
+struct ShellHTTPFailure: LocalizedError, Equatable, Sendable {
     let code: String
 
     init(_ code: String) {
         self.code = code
+    }
+
+    var errorDescription: String? {
+        code
     }
 }
 

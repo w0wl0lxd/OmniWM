@@ -141,8 +141,11 @@ extension MouseEventHandler {
     nonisolated static let sessionTapCallback: CGEventTapCallBack = { _, type, event, _ in
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             InputTapHealth.recordTapDisabled(mouse: true, byTimeout: type == .tapDisabledByTimeout)
-            if let tap = MouseEventHandler._instance?.inputTapThread.sessionTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
+            if let handler = MouseEventHandler._instance {
+                handler.inputTapThread.clearTransientPressState()
+                if let tap = handler.inputTapThread.sessionTap {
+                    CGEvent.tapEnable(tap: tap, enable: true)
+                }
             }
             Task { @MainActor in
                 MouseEventHandler._instance?.recoverAfterTapDisable()

@@ -62,6 +62,8 @@ extension WorkspaceBarManager {
         let popupFrames = controller.ownedWindowRegistry.visibleSurfaceInfos().filter {
             [.hiddenBarPanel, .statusPanel].contains($0.kind)
         }.compactMap(\.frame)
+        let popoutMonitorId = shellHost?.popout?.key.placement == .bar ? shellHost?.popout?.key.monitor : nil
+        let popoutFrame = shellHost?.popout?.panel.isVisible == true ? shellHost?.popout?.panel.frame : nil
         for index in autoHideTargets.indices {
             guard let instance = barsByMonitor[autoHideTargets[index].id] else { continue }
             autoHideTargets[index].isVisible = instance.primary.panel.isVisible
@@ -70,8 +72,8 @@ extension WorkspaceBarManager {
                 || (renamePanel?.isVisible == true && renameMonitorId == instance.monitorId)
                 || hoverPreview?.visibleTarget.map { instance.monitor.frame.contains($0.attachment.anchor) } == true
                 || popupFrames.contains { instance.monitor.frame.contains($0.center) }
-                || (shellHost?.popout?.key.placement == .bar
-                    && shellHost?.popout?.key.monitor == instance.monitorId)
+                || popoutMonitorId == instance.monitorId
+                || popoutFrame.map { instance.monitor.frame.contains($0.center) } == true
         }
         handleAutoHideMouseMoved(at: controller.currentMouseLocation())
     }
@@ -97,6 +99,22 @@ extension WorkspaceBarManager {
         } else {
             handleAutoHideMouseMoved(at: controller.currentMouseLocation())
         }
+    }
+
+    func clearStaleAutoHideState(retaining retainedMonitorIds: Set<Monitor.ID>) {
+        let removedAutoHideIds = autoHideState.revealed.union(autoHideDelays.pendingIds)
+            .subtracting(retainedMonitorIds)
+        for monitorId in removedAutoHideIds {
+            autoHideDelays.cancel(monitorId)
+            autoHideState.setRevealed(false, for: monitorId)
+        }
+    }
+
+    func resetAutoHideForCleanup() {
+        autoHideDelays.cancelAll()
+        autoHideTargets = []
+        autoHideState.reset()
+        handleAutoHideMouseMoved(at: .zero)
     }
 
     func applyVisibility(_ visible: Bool, on monitorId: Monitor.ID) {

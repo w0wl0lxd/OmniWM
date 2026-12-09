@@ -43,6 +43,8 @@ final class LoginItemManager {
             lastErrorDescription = nil
         } catch {
             lastErrorDescription = error.localizedDescription
+            let action = enabled ? "register" : "unregister"
+            Log.lifecycle.error("Failed to \(action) login item: \(error.localizedDescription)")
         }
         updateStatus()
     }

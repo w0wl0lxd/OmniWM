@@ -85,7 +85,7 @@ local function skin(look)
         props.gap = props.gap or 5 * scale
         props.pad = props.pad or 4 * scale
         props.radius = look.radius(6 * scale)
-        if props.onClick or props.onRightClick then
+        if props.onClick or props.onRightClick or props.popout then
             props.hover = props.hover or look.hover
         end
         if props.symbol then

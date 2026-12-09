@@ -145,12 +145,27 @@ struct AXManagedWindowIdentity: Sendable {
     let axRef: AXWindowRef
 }
 
-enum AXWindowEnumerationError: Error, Sendable {
+enum AXWindowEnumerationError: LocalizedError, Sendable {
     case applicationUnavailable(AXError)
     case contextUnavailable
     case invalidApplicationWindows
     case subscriptionFailed
     case timedOut
+
+    var errorDescription: String? {
+        switch self {
+        case let .applicationUnavailable(error):
+            "Application accessibility windows unavailable (AXError \(error.rawValue))."
+        case .contextUnavailable:
+            "Application accessibility thread is unavailable."
+        case .invalidApplicationWindows:
+            "Application returned an invalid AXWindows attribute value."
+        case .subscriptionFailed:
+            "Failed to subscribe to application accessibility notifications."
+        case .timedOut:
+            "Timed out while enumerating application accessibility windows."
+        }
+    }
 }
 
 enum AXWindowEnumerationInspector {

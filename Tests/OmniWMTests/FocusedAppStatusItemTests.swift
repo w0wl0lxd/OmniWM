@@ -91,8 +91,53 @@ final class FocusedAppStatusItemTests: XCTestCase {
         XCTAssertEqual(item.title, StatusBarController.truncatedStatusBarAppName("A Very Long Application Name"))
         item.update(appName: nil)
         XCTAssertEqual(item.title, "")
+        let placeholder = try XCTUnwrap(item.statusItem?.button?.image)
+        item.update(appName: nil)
+        XCTAssertTrue(item.statusItem?.button?.image === placeholder)
+        item.update(appName: "")
+        XCTAssertTrue(item.statusItem?.button?.image === placeholder)
+        item.update(appName: "Xcode")
+        item.update(appName: nil)
+        XCTAssertTrue(item.statusItem?.button?.image === placeholder)
         item.remove()
         XCTAssertNil(item.statusItem)
+    }
+
+    func testRefreshWorkspacesReusesCachedFocusedAppItemAndUpdatesBothItemsFromOneSummary() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "FocusedAppSharedSummary")
+        controller.hotkeysEnabled = false
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.hiddenBar.enabled = false
+        controller.settings.statusBar.enabled = true
+        controller.settings.statusBar.showLayout = true
+        controller.settings.statusBar.showWorkspaceName = true
+        controller.settings.statusBar.focusedAppItem = true
+        let suite = "FocusedAppStatusItemTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let statusBar = StatusBarController(
+            settings: controller.settings,
+            controller: controller,
+            hiddenBarController: controller.hiddenBarController,
+            statusItemDefaults: defaults
+        )
+        controller.statusBarController = statusBar
+        let name = Self.testAutosaveName()
+        statusBar.focusedAppAutosaveName = name
+        addTeardownBlock {
+            statusBar.cleanup()
+            UserDefaults.standard.removeObject(forKey: StatusItemPersistence.preferredPositionKey(for: name))
+            StatusItemPersistence.clearVisibilityPreferences(autosaveName: name)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        statusBar.setup()
+        let focusedItem = try XCTUnwrap(statusBar.focusedAppItem)
+        let placeholder = try XCTUnwrap(focusedItem.statusItem?.button?.image)
+        let mainButton = try XCTUnwrap(statusBar.statusButton)
+        let initialMainTitle = mainButton.title
+
+        statusBar.refreshWorkspaces()
+        XCTAssertTrue(focusedItem.statusItem?.button?.image === placeholder)
+        XCTAssertEqual(mainButton.title, initialMainTitle)
     }
 
     func testTheMenuOffersTheFocusCommandsAndRunsThem() throws {

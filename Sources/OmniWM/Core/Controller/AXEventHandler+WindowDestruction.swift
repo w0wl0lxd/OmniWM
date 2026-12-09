@@ -132,6 +132,7 @@ extension AXEventHandler {
         if shouldDelayDestroy,
            handleNativeFullscreenDestroy(candidate.token, evidence: candidate.evidence)
         {
+            discardRemovedWindowRuntimeState(candidate.token)
             return
         }
         if shouldDelayDestroy {

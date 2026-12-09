@@ -153,13 +153,15 @@ extension WorkspaceBarManager {
         else { return }
         let frame = origin.anchor?.frame
             ?? CGRect(x: monitor.frame.midX, y: monitor.visibleFrame.maxY, width: 0, height: 0)
+        let screen = screenProvider(monitor.displayId)
+            ?? NSScreen.screens.first { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) }
         controller.statusBarController?.routeClick(
             route: StatusBarController.clickRoute(
                 isRightClick: origin.event.button == .right,
                 optionHeld: origin.event.option
             ),
             anchorFrame: frame,
-            screen: NSScreen.screens.first { $0.frame.contains(CGPoint(x: frame.midX, y: frame.midY)) },
+            screen: screen,
             edge: popupEdge(for: origin, frame: frame, monitor: monitor, controller: controller),
             monitorId: origin.monitor
         )

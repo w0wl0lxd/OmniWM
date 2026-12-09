@@ -149,8 +149,10 @@ final class WorkspaceBarManager {
             }
         }
         var staleMonitorIds = Set(barsByMonitor.keys)
+        var retainedMonitorIds = Set<Monitor.ID>()
         for bar in bars where bar.isRetained {
             staleMonitorIds.remove(bar.monitor.id)
+            retainedMonitorIds.insert(bar.monitor.id)
             let resolved = settings.workspaceBar.resolved(for: bar.monitor)
             guard bar.snapshot.orientation == resolved.position.orientation else { continue }
             let snapshot = shellSnapshot(for: bar)
@@ -168,6 +170,7 @@ final class WorkspaceBarManager {
         for monitorId in staleMonitorIds {
             removeBarForMonitor(monitorId)
         }
+        clearStaleAutoHideState(retaining: retainedMonitorIds)
         updateNotificationBadgeTargets(bars)
         dragController.barsDidUpdate()
         refreshShellDrag()
@@ -270,7 +273,7 @@ final class WorkspaceBarManager {
 
     private func removeBarForMonitor(_ monitorId: Monitor.ID) {
         if let instance = barsByMonitor[monitorId] {
-            if menuMonitorId == monitorId { MenuAnywhereController.shared.cancelTracking() }
+            clearTransientInteractions(on: monitorId)
             dragController.cancel()
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
@@ -284,18 +287,10 @@ final class WorkspaceBarManager {
     }
 
     func cleanup(keepingShell: Bool = false) {
-        autoHideDelays.cancelAll()
-        autoHideTargets = []
-        handleAutoHideMouseMoved(at: .zero)
+        resetAutoHideForCleanup()
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
-        hoverPreview?.dismiss()
-        dragController.cancel()
-        if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }
-        menuPresenter.cancel()
-        renamePanel?.dismiss()
-        menuMonitorId = nil
-        renameMonitorId = nil
+        clearAllTransientInteractions()
         for monitorId in Array(barsByMonitor.keys) {
             removeBarForMonitor(monitorId)
         }

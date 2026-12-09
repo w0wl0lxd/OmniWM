@@ -247,6 +247,13 @@ final class InputTapThread: @unchecked Sendable {
         updateFilterSnapshot { $0.ownsRightResizePress = false }
     }
 
+    nonisolated func clearTransientPressState() {
+        updateFilterSnapshot { snapshot in
+            snapshot.ownsRightResizePress = false
+            snapshot.fusionDoubleClickArmedAt = nil
+        }
+    }
+
     private nonisolated func releaseRightResizePress(at location: CGPoint) {
         clearRightResizePress()
         EventIntake.post(.modifierMouseResizeReleased(location))

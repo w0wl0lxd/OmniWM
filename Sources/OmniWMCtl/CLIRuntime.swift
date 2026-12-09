@@ -106,7 +106,8 @@ enum CLIRuntime {
                         where parsed.reconnect && CLIRuntimeOutput.isTransportError(error) && !Task.isCancelled
                     {
                         connections.closeCurrent()
-                        CLIRuntimeOutput.writeNotice("omniwmctl: connection lost: \(error); reconnecting")
+                        let reason = CLIRenderer.formattedErrorMessage(error)
+                        CLIRuntimeOutput.writeNotice("omniwmctl: connection lost: \(reason); reconnecting")
                         session = try await CLISubscriptionSession.reconnect(
                             requestID: request.id,
                             subscription: subscription,

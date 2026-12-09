@@ -124,4 +124,32 @@ final class MouseEventHandlerWheelTests: XCTestCase {
             0
         )
     }
+
+    func testNonFiniteWheelDeltasDoNotPoisonScrollTracker() {
+        for invalid: CGFloat in [.nan, .infinity, -.infinity] {
+            XCTAssertEqual(
+                MouseEventHandler.resolvedWheelAxisDelta(
+                    pointDelta: invalid, fixedPointDelta: 0, isContinuous: true
+                ),
+                0
+            )
+            XCTAssertEqual(
+                MouseEventHandler.resolvedWheelAxisDelta(
+                    pointDelta: invalid, fixedPointDelta: 1, isContinuous: false
+                ),
+                niriWheelScrollTickAmount
+            )
+            XCTAssertEqual(
+                MouseEventHandler.resolvedWheelAxisDelta(
+                    pointDelta: 0, fixedPointDelta: invalid, isContinuous: true
+                ),
+                0
+            )
+
+            var tracker = NiriScrollTracker(tick: niriWheelScrollTickAmount)
+            XCTAssertEqual(tracker.accumulate(invalid), 0)
+            XCTAssertEqual(tracker.accumulator, 0)
+            XCTAssertEqual(tracker.accumulate(niriWheelScrollTickAmount), 1)
+        }
+    }
 }

@@ -5,6 +5,46 @@ import Darwin
 import Foundation
 import OmniWMIPC
 
+enum IPCClientError: LocalizedError, Equatable, Sendable {
+    case socketCreationFailed(POSIXErrorCode)
+    case socketPathTooLong(String)
+    case connectFailed(socketPath: String, code: POSIXErrorCode)
+    case readFailed(POSIXErrorCode)
+    case connectionClosedUnexpectedly
+    case invalidUTF8Frame
+
+    var errorDescription: String? {
+        switch self {
+        case let .socketCreationFailed(code):
+            "failed to create IPC socket: \(Self.describe(code))"
+        case let .socketPathTooLong(path):
+            "IPC socket path is too long: \(path)"
+        case let .connectFailed(socketPath, code):
+            switch code {
+            case .ENOENT,
+                 .ECONNREFUSED:
+                "cannot connect to OmniWM at \(socketPath) "
+                    + "(\(Self.describe(code)); ensure OmniWM is running with IPC enabled)"
+            default:
+                "cannot connect to OmniWM at \(socketPath): \(Self.describe(code))"
+            }
+        case let .readFailed(code):
+            "failed to read from OmniWM IPC socket: \(Self.describe(code))"
+        case .connectionClosedUnexpectedly:
+            "OmniWM closed the IPC connection before completing the response"
+        case .invalidUTF8Frame:
+            "received invalid UTF-8 data on the OmniWM IPC socket"
+        }
+    }
+
+    private static func describe(_ code: POSIXErrorCode) -> String {
+        guard let message = strerror(code.rawValue) else {
+            return "errno \(code.rawValue)"
+        }
+        return String(cString: message)
+    }
+}
+
 struct IPCClient {
     let socketPath: String
     let authorizationToken: String?
@@ -23,7 +63,7 @@ struct IPCClient {
     func openConnection() throws -> IPCClientConnection {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
-            throw POSIXError(.EIO)
+            throw IPCClientError.socketCreationFailed(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         configureSocket(fd)
 
@@ -34,7 +74,7 @@ struct IPCClient {
         let pathCapacity = MemoryLayout.size(ofValue: address.sun_path)
         guard utf8Path.count < pathCapacity else {
             close(fd)
-            throw POSIXError(.ENAMETOOLONG)
+            throw IPCClientError.socketPathTooLong(socketPath)
         }
 
         withUnsafeMutableBytes(of: &address.sun_path) { buffer in
@@ -54,7 +94,7 @@ struct IPCClient {
         guard result == 0 else {
             let error = POSIXErrorCode(rawValue: errno) ?? .ECONNREFUSED
             close(fd)
-            throw POSIXError(error)
+            throw IPCClientError.connectFailed(socketPath: socketPath, code: error)
         }
 
         return IPCClientConnection(
@@ -135,7 +175,7 @@ actor IPCClientConnection {
 
     func readResponse(timeout: Duration? = .seconds(15)) throws -> IPCResponse {
         guard let line = try readNextLine(timeout: timeout) else {
-            throw POSIXError(.ECONNRESET)
+            throw IPCClientError.connectionClosedUnexpectedly
         }
         return try IPCWire.decodeResponse(from: line)
     }
@@ -210,7 +250,7 @@ actor IPCClientConnection {
                     continue
                 }
                 let error = POSIXErrorCode(rawValue: errno) ?? .EIO
-                throw POSIXError(error)
+                throw IPCClientError.readFailed(error)
             }
         }
     }
@@ -248,7 +288,7 @@ actor IPCClientConnection {
         do {
             _ = try UTF8Span(validating: bytes)
         } catch {
-            throw POSIXError(.EINVAL)
+            throw IPCClientError.invalidUTF8Frame
         }
     }
 }

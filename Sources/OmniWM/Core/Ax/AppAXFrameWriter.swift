@@ -79,26 +79,69 @@ func applyFrameWriteRequest(
        generations.isCurrent(request.generation, for: windowId),
        let refreshedAXRef = refreshWindow(UInt32(windowId), pid)
     {
-        guard AppAXContext.acceptsRefreshedFrameElement(
-            cachedElement: expectedWindow.element,
-            refreshedElement: refreshedAXRef.element,
-            windowId: windowId,
-            requestGeneration: request.generation,
-            generations: generations
-        ) else {
-            return cancelledFrameApplyResult(for: request, didAttemptWrite: didAttemptWrite)
-        }
-        guard generations.isCurrent(request.generation, for: windowId) else {
-            return cancelledFrameApplyResult(for: request, didAttemptWrite: didAttemptWrite)
-        }
-        let retryResult = performWrite(refreshedAXRef, attempt: 2)
-        guard generations.isCurrent(request.generation, for: windowId) else {
-            return cancelledFrameApplyResult(for: request, didAttemptWrite: didAttemptWrite)
-        }
-        return request.applyResult(pid: pid, writeResult: retryResult, didAttemptWrite: didAttemptWrite)
+        return retryFrameWriteAfterRefresh(
+            FrameWriteRefreshContext(
+                request: request,
+                pid: pid,
+                expectedWindow: expectedWindow,
+                refreshedAXRef: refreshedAXRef,
+                initialResult: initialResult,
+                generations: generations,
+                didAttemptWrite: didAttemptWrite
+            ),
+            performWrite: performWrite
+        )
     }
 
     return request.applyResult(pid: pid, writeResult: initialResult, didAttemptWrite: didAttemptWrite)
+}
+
+private struct FrameWriteRefreshContext {
+    let request: AppAXFrameWriteRequest
+    let pid: pid_t
+    let expectedWindow: AXWindowRef
+    let refreshedAXRef: AXWindowRef
+    let initialResult: AXFrameWriteResult
+    let generations: LockedWindowGenerationMap
+    let didAttemptWrite: Bool
+}
+
+private func retryFrameWriteAfterRefresh(
+    _ context: FrameWriteRefreshContext,
+    performWrite: (AXWindowRef, UInt8) -> AXFrameWriteResult
+) -> AXFrameApplyResult {
+    let request = context.request
+    let windowId = request.windowId
+    guard AppAXContext.acceptsRefreshedFrameElement(
+        cachedElement: context.expectedWindow.element,
+        refreshedElement: context.refreshedAXRef.element,
+        windowId: windowId,
+        requestGeneration: request.generation,
+        generations: context.generations
+    ) else {
+        return cancelledFrameApplyResult(for: request, didAttemptWrite: context.didAttemptWrite)
+    }
+    guard context.generations.isCurrent(request.generation, for: windowId) else {
+        return cancelledFrameApplyResult(for: request, didAttemptWrite: context.didAttemptWrite)
+    }
+    if context.initialResult.sizeError == .invalidUIElement
+        || context.initialResult.positionError == .invalidUIElement
+    {
+        return request.applyResult(
+            pid: context.pid,
+            writeResult: context.initialResult,
+            didAttemptWrite: context.didAttemptWrite
+        )
+    }
+    let retryResult = performWrite(context.refreshedAXRef, 2)
+    guard context.generations.isCurrent(request.generation, for: windowId) else {
+        return cancelledFrameApplyResult(for: request, didAttemptWrite: context.didAttemptWrite)
+    }
+    return request.applyResult(
+        pid: context.pid,
+        writeResult: retryResult,
+        didAttemptWrite: context.didAttemptWrite
+    )
 }
 
 private func cancelledFrameApplyResult(

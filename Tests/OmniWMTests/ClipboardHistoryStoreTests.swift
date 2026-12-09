@@ -369,7 +369,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
         )
         _ = await store.updateConfiguration(tight)
         let oversized = await store.handleCapture(capture("too-large"))
-        XCTAssertTrue(oversized.isEmpty)
+        XCTAssertEqual(oversized.map(\.title), ["ok"])
     }
 
     private func makeStore(sleeper: ClipboardSaveSleeper) throws -> (ClipboardHistoryStore, URL) {
