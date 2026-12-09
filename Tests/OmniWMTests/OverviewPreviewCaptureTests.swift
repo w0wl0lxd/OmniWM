@@ -379,7 +379,7 @@ final class OverviewPreviewCaptureTests: XCTestCase {
             ])
             try await driver.waitForStarts(1)
             driver.streams[0].completeStart()
-            try await Task.yield()
+            await Task.yield()
         }
 
         try await driver.waitForStops(1)
