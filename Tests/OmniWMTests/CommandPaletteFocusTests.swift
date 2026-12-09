@@ -455,6 +455,41 @@ final class CommandPaletteFocusTests: XCTestCase {
         XCTAssertNil(observer)
     }
 
+    func testClipboardPreviewCancelsInFlightTaskWhenSelectionChanges() async throws {
+        let first = ClipboardPaletteItem(
+            id: UUID(), title: "First", subtitle: "", kind: .text, sourceBundleIdentifier: nil,
+            lastCopiedAt: .distantPast, numberOfCopies: 1, byteCount: 5
+        )
+        let second = ClipboardPaletteItem(
+            id: UUID(), title: "Second", subtitle: "", kind: .text, sourceBundleIdentifier: nil,
+            lastCopiedAt: .distantPast, numberOfCopies: 1, byteCount: 6
+        )
+        let firstCancelled = expectation(description: "First preview task cancelled on selection change")
+        let secondLoaded = expectation(description: "Second preview loaded")
+        let fixture = CommandPaletteFocusFixture(initialMode: .clipboard) { environment in
+            environment.clipboardItems = { _ in [first, second] }
+            environment.observeClipboardItems = { _, _ in }
+            environment.clipboardItemPreview = { _, id in
+                if id == first.id {
+                    try? await Task.sleep(for: .seconds(5))
+                    if Task.isCancelled {
+                        firstCancelled.fulfill()
+                    }
+                    return .text("First")
+                }
+                secondLoaded.fulfill()
+                return .text("Second")
+            }
+        }
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(first.id))
+
+        fixture.palette.selectedItemID = .clipboard(second.id)
+        await fulfillment(of: [firstCancelled, secondLoaded], timeout: failureBound)
+        XCTAssertEqual(fixture.palette.clipboardPreview, .text("Second"))
+    }
+
     func testClipboardDisableWhileOpenClearsModeAndRejectsEdits() throws {
         let item = ClipboardPaletteItem(
             id: UUID(), title: "Saved", subtitle: "", kind: .text, sourceBundleIdentifier: nil,

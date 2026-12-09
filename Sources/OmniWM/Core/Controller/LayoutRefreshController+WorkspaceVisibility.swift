@@ -139,17 +139,22 @@ extension LayoutRefreshController {
         let preferredSides = preferredHideSides(for: controller.workspaceManager.monitors)
         var targets: [HideTarget] = []
         targets.reserveCapacity(inactiveWindowJobs.count)
-        for snapshot in workspaceEntries where !activeWorkspaceIds.contains(snapshot.workspace.id) {
-            guard let monitor = controller.workspaceManager.monitor(for: snapshot.workspace.id) else { continue }
-            targets += hideTargets(snapshot.entries, monitor: monitor, side: preferredSides[monitor.id] ?? .right)
+        var activeWindowIds = Set<Int>()
+        for snapshot in workspaceEntries {
+            if activeWorkspaceIds.contains(snapshot.workspace.id) {
+                for entry in snapshot.entries {
+                    activeWindowIds.insert(entry.windowId)
+                }
+            } else {
+                guard let monitor = controller.workspaceManager.monitor(for: snapshot.workspace.id) else { continue }
+                targets += hideTargets(snapshot.entries, monitor: monitor, side: preferredSides[monitor.id] ?? .right)
+            }
         }
-        let activeWindowIds = workspaceEntries.filter { activeWorkspaceIds.contains($0.workspace.id) }
-            .flatMap { $0.entries.map(\.windowId) }
         applyHides(
             targets,
             reason: .workspaceInactive,
             hiddenPlacementMonitors: hiddenPlacementMonitors,
-            afterFrameWritesOf: Set(activeWindowIds)
+            afterFrameWritesOf: activeWindowIds
         )
     }
 

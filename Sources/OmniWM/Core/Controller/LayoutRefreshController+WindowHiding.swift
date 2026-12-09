@@ -45,36 +45,25 @@ extension LayoutRefreshController {
             frame.origin = liveOrigin
         }
         let hiddenState = updatedHiddenState(
-            for: entry,
-            frame: frame,
-            monitor: monitor,
+            for: entry, frame: frame, monitor: monitor,
             policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive)
         )
-
         guard let origin = liveFrameHideOrigin(
-            for: frame,
-            monitor: monitor,
-            side: side,
-            reason: reason,
+            for: frame, monitor: monitor, side: side, reason: reason,
             hiddenPlacementMonitors: hiddenPlacementMonitors
-        ) else {
-            return .unavailable
-        }
+        ) else { return .unavailable }
 
         let moveEpsilon: CGFloat = 0.01
-        if abs(frame.origin.x - origin.x) < moveEpsilon,
-           abs(frame.origin.y - origin.y) < moveEpsilon
-        {
-            if let observingParkBounds, let liveFrame, liveFrame.origin == origin {
-                noteSettledParkBounds(
-                    liveFrame,
-                    for: entry,
-                    observing: observingParkBounds,
-                    controller: controller
+        if abs(frame.origin.x - origin.x) < moveEpsilon, abs(frame.origin.y - origin.y) < moveEpsilon {
+            var planOrigin = origin
+            if let observingParkBounds, let liveFrame {
+                planOrigin = Self.recordSettledParkBounds(
+                    origin: origin, liveFrame: liveFrame, entry: entry,
+                    observing: observingParkBounds, controller: controller
                 )
             }
             return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
+                WindowPositionPlan(entry: entry, frame: CGRect(origin: planOrigin, size: frame.size)),
                 hiddenState: hiddenState
             )
         }
@@ -82,6 +71,33 @@ extension LayoutRefreshController {
             WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
             hiddenState: hiddenState
         )
+    }
+
+    @inline(never)
+    private static func recordSettledParkBounds(
+        origin: CGPoint,
+        liveFrame: CGRect,
+        entry: borrowing WindowState,
+        observing observation: ParkBoundsObservation,
+        controller: borrowing WMController
+    ) -> CGPoint {
+        let moveEpsilon: CGFloat = 0.01
+        let aligned: CGPoint = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
+                                  verified.size == liveFrame.size,
+                                  abs(verified.origin.x - origin.x) < moveEpsilon,
+                                  abs(verified.origin.y - origin.y) < moveEpsilon
+        { verified.origin } else { origin }
+        if abs(liveFrame.origin.x - aligned.x) < moveEpsilon,
+           abs(liveFrame.origin.y - aligned.y) < moveEpsilon,
+           let windowId = UInt32(exactly: entry.windowId),
+           controller.axEventHandler.hasSuccessfulWindowSubscription(windowId),
+           !hasOutstandingFrameWrite(for: entry.token, axManager: controller.axManager)
+        {
+            controller.axManager.parkLedger.noteObservedParkBounds(
+                CGRect(origin: aligned, size: liveFrame.size), entry: entry, observation: observation
+            )
+        }
+        return aligned
     }
 
     private func updatedHiddenState(
@@ -243,17 +259,16 @@ extension LayoutRefreshController {
             let entry = target.entry
             if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
             let observation = parkBoundsObservation(for: target, epoch: observationEpoch, controller: controller)
+            let reusableFrame = reusableParkFrame(for: entry.token, matching: observation, controller: controller)
+            if reason == .workspaceInactive,
+               let reusableFrame,
+               isSettledWorkspaceInactivePark(entry: entry, reusableFrame: reusableFrame, controller: controller)
+            { continue }
             switch resolveHideOperation(
-                for: entry,
-                monitor: target.monitor,
-                side: target.side,
-                reason: reason,
-                hiddenPlacementMonitors: hiddenPlacementMonitors,
-                animationTick: isAnimationTick,
-                trustsKnownFrames: trustsKnownFrames,
-                preserveWorkspaceInactive: preserveWorkspaceInactive,
-                observedFrame: reusableParkFrame(for: entry.token, matching: observation, controller: controller),
-                observingParkBounds: observation
+                for: entry, monitor: target.monitor, side: target.side, reason: reason,
+                hiddenPlacementMonitors: hiddenPlacementMonitors, animationTick: isAnimationTick,
+                trustsKnownFrames: trustsKnownFrames, preserveWorkspaceInactive: preserveWorkspaceInactive,
+                observedFrame: reusableFrame, observingParkBounds: observation
             ) {
             case let .movable(movePlan, hiddenState):
                 controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
@@ -280,17 +295,18 @@ extension LayoutRefreshController {
         )
     }
 
-    private func noteSettledParkBounds(
-        _ frame: CGRect,
-        for entry: borrowing WindowState,
-        observing observation: ParkBoundsObservation,
+    private func isSettledWorkspaceInactivePark(
+        entry: borrowing WindowState,
+        reusableFrame: CGRect,
         controller: borrowing WMController
-    ) {
-        guard let windowId = UInt32(exactly: entry.windowId),
-              controller.axEventHandler.hasSuccessfulWindowSubscription(windowId),
-              !Self.hasOutstandingFrameWrite(for: entry.token, axManager: controller.axManager)
-        else { return }
-        controller.axManager.parkLedger.noteObservedParkBounds(frame, entry: entry, observation: observation)
+    ) -> Bool {
+        let moveEpsilon: CGFloat = 0.01
+        guard entry.hiddenState?.reason == .workspaceInactive,
+              let verifiedFrame = controller.axManager.verifiedParkFrame(for: entry.windowId)
+        else { return false }
+        return abs(verifiedFrame.origin.x - reusableFrame.origin.x) < moveEpsilon
+            && abs(verifiedFrame.origin.y - reusableFrame.origin.y) < moveEpsilon
+            && verifiedFrame.size == reusableFrame.size
     }
 
     private func primeHideFrames(

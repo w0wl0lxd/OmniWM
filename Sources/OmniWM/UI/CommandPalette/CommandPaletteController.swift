@@ -129,6 +129,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     var isConfirmingClipboardClear = false
     var isPresentingModalPrompt = false
     var clipboardPreviewGeneration = 0
+    @ObservationIgnored var clipboardPreviewTask: Task<Void, Never>?
     @ObservationIgnored var shellObservationGeneration = 0
     @ObservationIgnored var shellRowCache: [WindowToken: ShellCommandPaletteData.Row] = [:]
     @ObservationIgnored var shellCommandRowCache: [String: ShellCommandPaletteData.Row] = [:]
@@ -360,10 +361,7 @@ extension CommandPaletteController {
         invalidateLauncherSearch()
         isVisible = false
         closeLauncherQuickLook()
-        clipboardPreviewGeneration &+= 1
-        clipboardPreview = nil
-        clipboardPreviewImage = nil
-        isClipboardPreviewLoading = false
+        resetClipboardPreviewState()
         isMenuLoading = false
         menuSession.invalidate()
         if let wmController {

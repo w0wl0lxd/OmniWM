@@ -103,6 +103,7 @@ final class EventIntake {
         var spareOrderedEvents: [StampedIntakeEvent] = []
         var hasPendingLeftMouseButtonEvent = false
         var pendingCGSFrameWindowIds: Set<UInt32> = []
+        var pendingCGSTitleWindowIds: Set<UInt32> = []
         var pendingAXTitleWindowIds: Set<UInt32> = []
         var openMouseMovedSeq: UInt64?
         var openLeftDraggedSeq: UInt64?
@@ -209,6 +210,7 @@ final class EventIntake {
             state.spareOrderedEvents.removeAll(keepingCapacity: false)
             state.hasPendingLeftMouseButtonEvent = false
             state.pendingCGSFrameWindowIds.removeAll(keepingCapacity: false)
+            state.pendingCGSTitleWindowIds.removeAll(keepingCapacity: false)
             state.pendingAXTitleWindowIds.removeAll(keepingCapacity: false)
             state.closeMouseCoalescingWindows()
             return dropped
@@ -262,13 +264,17 @@ final class EventIntake {
             state.closeMouseCoalescingWindows()
             guard state.pendingCGSFrameWindowIds.insert(windowId).inserted else { return }
 
+        case let .cgs(.titleChanged(windowId)):
+            state.closeMouseCoalescingWindows()
+            guard state.pendingCGSTitleWindowIds.insert(windowId).inserted else { return }
+
         case let .axWindow(.titleChanged(_, windowId, _)):
             state.closeMouseCoalescingWindows()
             guard state.pendingAXTitleWindowIds.insert(windowId).inserted else { return }
 
         case let .cgs(.closed(windowId)),
              let .cgs(.destroyed(windowId, _)):
-            removePendingCGSFrameEvents(windowId: windowId, state: &state)
+            removePendingCGSWindowEvents(windowId: windowId, state: &state)
             state.closeMouseCoalescingWindows()
 
         case .leftMouseDown,
@@ -341,12 +347,13 @@ final class EventIntake {
         }
     }
 
-    private nonisolated func removePendingCGSFrameEvents(windowId: UInt32, state: inout Buffer) {
-        guard state.pendingCGSFrameWindowIds.remove(windowId) != nil else { return }
+    private nonisolated func removePendingCGSWindowEvents(windowId: UInt32, state: inout Buffer) {
+        let removedFrame = state.pendingCGSFrameWindowIds.remove(windowId) != nil
+        let removedTitle = state.pendingCGSTitleWindowIds.remove(windowId) != nil
+        guard removedFrame || removedTitle else { return }
         state.orderedEvents.removeAll { stamped in
-            if case let .cgs(.frameChanged(pendingWindowId)) = stamped.event {
-                return pendingWindowId == windowId
-            }
+            if case let .cgs(.frameChanged(id)) = stamped.event { return removedFrame && id == windowId }
+            if case let .cgs(.titleChanged(id)) = stamped.event { return removedTitle && id == windowId }
             return false
         }
     }
@@ -369,6 +376,7 @@ final class EventIntake {
             swap(&events, &state.orderedEvents)
             state.hasPendingLeftMouseButtonEvent = false
             state.pendingCGSFrameWindowIds.removeAll(keepingCapacity: true)
+            state.pendingCGSTitleWindowIds.removeAll(keepingCapacity: true)
             state.pendingAXTitleWindowIds.removeAll(keepingCapacity: true)
             state.closeMouseCoalescingWindows()
             state.drainScheduled = false
