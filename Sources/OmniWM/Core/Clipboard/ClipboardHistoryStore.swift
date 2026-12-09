@@ -9,22 +9,40 @@ struct ClipboardHistoryPersistence: Sendable {
     let fileURL: URL
 
     func load() -> [ClipboardHistoryItem] {
-        guard FileManager.default.fileExists(atPath: fileURL.path),
-              let data = try? Data(contentsOf: fileURL),
-              let items = try? JSONDecoder().decode([ClipboardHistoryItem].self, from: data)
-        else {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return []
         }
-        return items
+        do {
+            let data = try Data(contentsOf: fileURL)
+            return try JSONDecoder().decode([ClipboardHistoryItem].self, from: data)
+        } catch {
+            Log.clipboard.errorPrivate(
+                "Failed to load clipboard history",
+                detail: "\(fileURL.path): \(error.localizedDescription)"
+            )
+            return []
+        }
     }
 
     func save(_ items: [ClipboardHistoryItem]) throws {
         let directory = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        chmod(directory.path, S_IRWXU)
+        if chmod(directory.path, S_IRWXU) != 0 {
+            let code = errno
+            Log.clipboard.errorPrivate(
+                "Failed to set permissions on clipboard directory",
+                detail: "\(directory.path): errno=\(code)"
+            )
+        }
         let data = try JSONEncoder().encode(items)
         try data.write(to: fileURL, options: .atomic)
-        chmod(fileURL.path, S_IRUSR | S_IWUSR)
+        if chmod(fileURL.path, S_IRUSR | S_IWUSR) != 0 {
+            let code = errno
+            Log.clipboard.errorPrivate(
+                "Failed to set permissions on clipboard history",
+                detail: "\(fileURL.path): errno=\(code)"
+            )
+        }
     }
 }
 
@@ -56,7 +74,7 @@ actor ClipboardHistoryStore {
             do {
                 try flush()
             } catch {
-                Log.config
+                Log.clipboard
                     .error(
                         "Failed to save clipboard history before changing configuration: \(error.localizedDescription)"
                     )
@@ -227,7 +245,7 @@ actor ClipboardHistoryStore {
         do {
             try flush()
         } catch {
-            Log.config.error("Failed to save clipboard history: \(error.localizedDescription)")
+            Log.clipboard.error("Failed to save clipboard history: \(error.localizedDescription)")
         }
     }
 

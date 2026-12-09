@@ -5,7 +5,9 @@ import Foundation
 import os
 
 struct LogChannel: Sendable {
-    private static let subsystem = "com.barut.OmniWM"
+    static var subsystem: String {
+        Bundle.main.bundleIdentifier ?? "com.barut.OmniWM"
+    }
 
     private let category: String
     private let logger: Logger
@@ -19,6 +21,12 @@ struct LogChannel: Sendable {
         let text = message()
         logger.error("\(text, privacy: .public)")
         LogErrorTap.shared.record(category: category, level: "error", message: text)
+    }
+
+    func errorPrivate(_ label: StaticString, detail: @autoclosure () -> String) {
+        let text = detail()
+        logger.error("\(label, privacy: .public): \(text, privacy: .private)")
+        LogErrorTap.shared.record(category: category, level: "error", message: "\(label)")
     }
 
     func fault(_ message: @autoclosure () -> String) {
@@ -38,6 +46,14 @@ struct LogChannel: Sendable {
     func debug(_ message: @autoclosure @escaping () -> String) {
         logger.debug("\(message(), privacy: .public)")
     }
+
+    func noticePrivate(_ label: StaticString, detail: @autoclosure @escaping () -> String) {
+        logger.notice("\(label, privacy: .public): \(detail(), privacy: .private)")
+    }
+
+    func debugPrivate(_ label: StaticString, detail: @autoclosure @escaping () -> String) {
+        logger.debug("\(label, privacy: .public): \(detail(), privacy: .private)")
+    }
 }
 
 enum Log {
@@ -50,4 +66,7 @@ enum Log {
     static let diagnostics = LogChannel(category: "diagnostics")
     static let shell = LogChannel(category: "shell")
     static let hiddenBar = LogChannel(category: "HiddenBar")
+    static let thaw = LogChannel(category: "thaw")
+    static let clipboard = LogChannel(category: "clipboard")
+    static let lifecycle = LogChannel(category: "lifecycle")
 }

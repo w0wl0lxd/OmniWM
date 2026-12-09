@@ -84,7 +84,9 @@ struct CLISubscriptionSession {
                 )
             } catch let error where CLIRuntimeOutput.isTransportError(error) {
                 connections.closeCurrent()
-                CLIRuntimeOutput.writeNotice("omniwmctl: reconnect failed: \(error)")
+                CLIRuntimeOutput.writeNotice(
+                    "omniwmctl: reconnect failed: \(CLIRenderer.formattedErrorMessage(error))"
+                )
             }
         }
     }

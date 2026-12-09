@@ -367,6 +367,7 @@ extension SettingsFilePersistence {
             return try readDocument(at: targetURL, initial: false)
         } catch {
             let reason = error.localizedDescription
+            Log.config.error("Failed to reload settings at \(fileURL.path): \(reason)")
             return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
         }
     }

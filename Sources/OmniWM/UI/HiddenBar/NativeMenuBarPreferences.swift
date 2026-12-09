@@ -31,10 +31,21 @@ struct NativeMenuBarPreferences {
     }
 }
 
-enum NativeMenuBarPreferencesError: Error {
+enum NativeMenuBarPreferencesError: LocalizedError, Equatable, Sendable {
     case unavailable
     case unsupportedFormat
     case writeFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable:
+            "Control Center trackedApplications preference is unavailable."
+        case .unsupportedFormat:
+            "Control Center trackedApplications preference has an unsupported format."
+        case .writeFailed:
+            "Failed to persist or verify Control Center menu bar visibility preferences."
+        }
+    }
 }
 
 struct NativeMenuBarApplications {

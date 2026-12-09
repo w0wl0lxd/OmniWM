@@ -92,12 +92,14 @@ extension IPCConnection {
 
     func handleFramingError(_ error: Error) {
         guard let readLoopError = error as? ReadLoopError else {
+            Log.ipc.notice("Closing IPC connection after framing error: \(error.localizedDescription)")
             closeImmediately()
             return
         }
 
         switch readLoopError {
         case .requestTooLarge:
+            Log.ipc.notice("Rejecting oversized IPC request line (> \(Self.maxRequestLineBytes) bytes)")
             try? send(IPCResponse.failure(id: "", kind: .error, code: .invalidRequest))
             beginGracefulClose()
         }
@@ -115,6 +117,9 @@ extension IPCConnection {
             closeImmediately()
         case .wouldBlock:
             guard pendingWriteBytes <= limits.maxPendingWriteBytes else {
+                Log.ipc.error(
+                    "Closing IPC connection after pending write buffer exceeded \(limits.maxPendingWriteBytes) bytes"
+                )
                 closeImmediately()
                 return
             }
@@ -178,6 +183,7 @@ extension IPCConnection {
         guard !isClosed, let backlogStartedAt else { return }
 
         if DispatchTime.now() >= backlogStartedAt + limits.writeStallTimeout {
+            Log.ipc.error("Closing stalled IPC connection (\(pendingWriteBytes) buffered bytes)")
             closeImmediately()
         } else {
             scheduleStallWatchdog()

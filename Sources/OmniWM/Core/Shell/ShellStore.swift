@@ -11,9 +11,13 @@ struct ShellStoreNamespace: Hashable, Sendable {
     let instance: String?
 }
 
-struct ShellStoreFailure: Error, Equatable, Sendable {
+struct ShellStoreFailure: LocalizedError, Equatable, Sendable {
     let namespace: ShellStoreNamespace
     let message: String
+
+    var errorDescription: String? {
+        "Shell store failure for \(namespace.package): \(message)"
+    }
 }
 
 actor ShellStore {

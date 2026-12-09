@@ -5,10 +5,21 @@ import Foundation
 import OmniWMAutomation
 import OmniWMIPC
 
-enum WorkspaceTargetResolutionError: Equatable, Error {
+enum WorkspaceTargetResolutionError: Equatable, LocalizedError {
     case invalidTarget
     case ambiguousDisplayName
     case notFound
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidTarget:
+            "Workspace target is invalid."
+        case .ambiguousDisplayName:
+            "Workspace display name matches more than one workspace."
+        case .notFound:
+            "Workspace was not found."
+        }
+    }
 }
 
 @MainActor

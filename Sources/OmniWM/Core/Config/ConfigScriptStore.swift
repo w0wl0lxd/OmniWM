@@ -5,7 +5,7 @@ import Foundation
 import OmniWMScriptHost
 import Synchronization
 
-enum ConfigScriptStoreError: Error, Equatable {
+enum ConfigScriptStoreError: LocalizedError, Equatable {
     case corrupt
     case tooLarge
     case unreadable(String)
@@ -18,6 +18,10 @@ enum ConfigScriptStoreError: Error, Equatable {
         case let .unreadable(reason): "The saved store can't be read: \(reason)"
         case let .unwritable(reason): "The store can't be saved: \(reason)"
         }
+    }
+
+    var errorDescription: String? {
+        message
     }
 }
 
