@@ -45,6 +45,7 @@ extension MouseEventHandler {
             isContinuous: payload.isContinuous,
             sensitivity: controller.settings.gestures.mouseWheelSensitivity
         )
+        guard delta.isFinite else { return }
         let ticks: Int
         switch columnDelta.axis {
         case .horizontal:
@@ -176,7 +177,14 @@ extension MouseEventHandler {
     nonisolated static func resolvedWheelAxisDelta(
         pointDelta: CGFloat, fixedPointDelta: CGFloat, isContinuous: Bool
     ) -> CGFloat {
-        let delta = abs(pointDelta) > mouseWheelAxisEpsilon ? pointDelta : fixedPointDelta
+        let delta: CGFloat
+        if pointDelta.isFinite, abs(pointDelta) > mouseWheelAxisEpsilon {
+            delta = pointDelta
+        } else if fixedPointDelta.isFinite {
+            delta = fixedPointDelta
+        } else {
+            return 0
+        }
         guard !isContinuous, abs(delta) > mouseWheelAxisEpsilon else { return delta }
         return delta > 0 ? niriWheelScrollTickAmount : -niriWheelScrollTickAmount
     }

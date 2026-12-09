@@ -61,9 +61,7 @@ extension MouseEventHandler {
         let isTrackpad = momentumPhase != 0 || phase != 0
         if isTrackpad { return trackpadScrollDecision(momentumPhase: momentumPhase, phase: phase) }
 
-        guard let controller, controller.isEnabled,
-              controller.settings.effectiveTrackpadGesturesEnabled
-        else {
+        guard let controller, controller.isEnabled else {
             return .wheelDisabled
         }
         if controller.isOverviewOpen() { return .overview }
