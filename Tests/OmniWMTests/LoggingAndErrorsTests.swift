@@ -175,8 +175,7 @@ final class LoggingAndErrorsTests: XCTestCase {
     }
 
     func testIPCClientErrorsAreTransportErrorsWithContextAndPreserveCLIJSONSchema() throws {
-        let missingPath = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMMissingSocket-\(UUID().uuidString).sock").path
+        let missingPath = "/tmp/owm-\(UUID().uuidString.prefix(8)).sock"
         let client = IPCClient(socketPath: missingPath)
 
         var thrownError: Error?
