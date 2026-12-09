@@ -305,11 +305,15 @@ extension LayoutRefreshController {
         reason: HideReason,
         controller: borrowing WMController
     ) -> Bool {
+        let moveEpsilon: CGFloat = 0.01
         guard reason == .workspaceInactive,
               let reusableFrame,
-              entry.hiddenState?.reason == .workspaceInactive
+              entry.hiddenState?.reason == .workspaceInactive,
+              let verifiedFrame = controller.axManager.verifiedParkFrame(for: entry.windowId)
         else { return false }
-        return controller.axManager.verifiedParkFrame(for: entry.windowId) == reusableFrame
+        return abs(verifiedFrame.origin.x - reusableFrame.origin.x) < moveEpsilon
+            && abs(verifiedFrame.origin.y - reusableFrame.origin.y) < moveEpsilon
+            && verifiedFrame.size == reusableFrame.size
     }
 
     private func noteSettledParkBounds(
