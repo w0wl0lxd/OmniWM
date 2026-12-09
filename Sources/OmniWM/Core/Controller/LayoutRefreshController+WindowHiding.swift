@@ -55,11 +55,17 @@ extension LayoutRefreshController {
 
         let moveEpsilon: CGFloat = 0.01
         if abs(frame.origin.x - origin.x) < moveEpsilon, abs(frame.origin.y - origin.y) < moveEpsilon {
-            let planFrame = Self.settledParkFrame(
-                target: CGRect(origin: origin, size: frame.size), entry: entry,
-                liveFrame: liveFrame, observing: observingParkBounds, controller: controller
+            var planOrigin = origin
+            if let observingParkBounds, let liveFrame {
+                planOrigin = Self.recordSettledParkBounds(
+                    origin: origin, liveFrame: liveFrame, entry: entry,
+                    observing: observingParkBounds, controller: controller
+                )
+            }
+            return .alreadyHidden(
+                WindowPositionPlan(entry: entry, frame: CGRect(origin: planOrigin, size: frame.size)),
+                hiddenState: hiddenState
             )
-            return .alreadyHidden(WindowPositionPlan(entry: entry, frame: planFrame), hiddenState: hiddenState)
         }
         return .movable(
             WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
@@ -67,29 +73,28 @@ extension LayoutRefreshController {
         )
     }
 
-    @inline(__always)
-    private static func settledParkFrame(
-        target: CGRect,
+    @inline(never)
+    private static func recordSettledParkBounds(
+        origin: CGPoint,
+        liveFrame: CGRect,
         entry: borrowing WindowState,
-        liveFrame: CGRect?,
-        observing observation: ParkBoundsObservation?,
+        observing observation: ParkBoundsObservation,
         controller: borrowing WMController
-    ) -> CGRect {
-        guard let observation, let liveFrame else { return target }
+    ) -> CGPoint {
         let moveEpsilon: CGFloat = 0.01
-        let aligned: CGRect = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
-                                 verified.size == target.size,
-                                 abs(verified.origin.x - target.origin.x) < moveEpsilon,
-                                 abs(verified.origin.y - target.origin.y) < moveEpsilon
-        { verified } else { target }
-        if abs(liveFrame.origin.x - aligned.origin.x) < moveEpsilon,
-           abs(liveFrame.origin.y - aligned.origin.y) < moveEpsilon,
+        let aligned: CGPoint = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
+                                  verified.size == liveFrame.size,
+                                  abs(verified.origin.x - origin.x) < moveEpsilon,
+                                  abs(verified.origin.y - origin.y) < moveEpsilon
+        { verified.origin } else { origin }
+        if abs(liveFrame.origin.x - aligned.x) < moveEpsilon,
+           abs(liveFrame.origin.y - aligned.y) < moveEpsilon,
            let windowId = UInt32(exactly: entry.windowId),
            controller.axEventHandler.hasSuccessfulWindowSubscription(windowId),
            !hasOutstandingFrameWrite(for: entry.token, axManager: controller.axManager)
         {
             controller.axManager.parkLedger.noteObservedParkBounds(
-                CGRect(origin: aligned.origin, size: liveFrame.size), entry: entry, observation: observation
+                CGRect(origin: aligned, size: liveFrame.size), entry: entry, observation: observation
             )
         }
         return aligned
