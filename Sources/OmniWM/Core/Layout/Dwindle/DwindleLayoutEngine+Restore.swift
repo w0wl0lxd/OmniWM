@@ -112,7 +112,11 @@ extension DwindleLayoutEngine {
             var node = scratchRoot
             for step in placed.placement.steps {
                 if node.isLeaf {
-                    guard membersByLeaf[node.id] == nil, (0 ... 1).contains(step.childIndex) else { return nil }
+                    guard membersByLeaf[node.id] == nil,
+                          (0 ... 1).contains(step.childIndex),
+                          step.ratio.isFinite,
+                          DwindleSettings.physicalRatios.contains(step.ratio)
+                    else { return nil }
                     node.kind = .split(orientation: step.orientation, ratio: step.ratio)
                     node.replaceChildren(
                         first: DwindleNode(kind: .leaf(tile: nil)),

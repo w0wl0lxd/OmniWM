@@ -320,6 +320,17 @@ extension CGPoint {
 extension Monitor {
     static func isUsableConfiguration(_ monitors: [Monitor]) -> Bool {
         !monitors.isEmpty
-            && monitors.allSatisfy { $0.frame.width > 1 && $0.frame.height > 1 }
+            && monitors.allSatisfy { monitor in
+                let frame = monitor.frame
+                let visibleFrame = monitor.visibleFrame
+                return !frame.isNull && !frame.isInfinite
+                    && frame.origin.x.isFinite && frame.origin.y.isFinite
+                    && frame.size.width.isFinite && frame.size.height.isFinite
+                    && frame.size.width > 1 && frame.size.height > 1
+                    && !visibleFrame.isNull && !visibleFrame.isInfinite
+                    && visibleFrame.origin.x.isFinite && visibleFrame.origin.y.isFinite
+                    && visibleFrame.size.width.isFinite && visibleFrame.size.height.isFinite
+                    && visibleFrame.size.width > 0 && visibleFrame.size.height > 0
+            }
     }
 }

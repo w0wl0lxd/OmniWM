@@ -109,4 +109,14 @@ final class EdgeScrollAnimationTests: XCTestCase {
         XCTAssertEqual(animation?.value(at: 100.1) ?? 0, 140, accuracy: 0.001)
         XCTAssertEqual(animation?.value(at: 200) ?? 0, 540, accuracy: 0.001)
     }
+
+    func testOverflowingRebaseIsIgnoredToPreserveFiniteEndpoints() {
+        let animation = EdgeScrollAnimation(from: 0, to: Double.greatestFiniteMagnitude, speed: 1000, startTime: 0)
+        animation.offsetBy(Double.greatestFiniteMagnitude)
+
+        XCTAssertTrue(animation.from.isFinite)
+        XCTAssertTrue(animation.to.isFinite)
+        XCTAssertEqual(animation.from, 0)
+        XCTAssertEqual(animation.to, Double.greatestFiniteMagnitude)
+    }
 }

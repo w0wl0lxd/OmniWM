@@ -43,7 +43,9 @@ final class DisplayConfigurationObserver: NSObject {
         )
     }
 
-    deinit {
+    isolated deinit {
+        debounceTask?.cancel()
+        debounceTask = nil
         NotificationCenter.default.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
     }
@@ -60,10 +62,13 @@ final class DisplayConfigurationObserver: NSObject {
 
     private func debouncedScreenChange() {
         debounceTask?.cancel()
+        let interval = debounceInterval
 
-        debounceTask = Task {
-            try? await Task.sleep(nanoseconds: debounceInterval)
-            guard !Task.isCancelled else { return }
+        debounceTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: interval)
+            } catch { return }
+            guard let self, !Task.isCancelled else { return }
             sampleNow()
         }
     }

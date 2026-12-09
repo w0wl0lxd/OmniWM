@@ -267,7 +267,9 @@ final class PersistedRestoreCatalogStore {
         }
         for identity in quitIdentities {
             departedEntries[identity]?.ownerTerminatedAt = now
-            guard let index = departedEntries[identity]?.reservedBootEntryIndex else { continue }
+            guard let index = departedEntries[identity]?.reservedBootEntryIndex,
+                  bootCatalog.entries.indices.contains(index)
+            else { continue }
             let bootEntry = bootCatalog.entries[index]
             guard departedEntries[identity]?.entry.key == bootEntry.key else { continue }
             let key = PersistedWindowRestoreConsumptionKey(entry: bootEntry)

@@ -2628,4 +2628,40 @@ extension BorderSurfaceTests {
         XCTAssertNotNil(controller.niriEdgePictures.presentation(for: entry.token))
         XCTAssertNil(SurfaceDerivation.deriveBorder(world: world))
     }
+
+    @MainActor
+    func testUpdateRejectsNonFiniteOrZeroTargetFrames() {
+        let recorder = BorderOperationsRecorder()
+        let window = BorderWindow(config: configRed, operations: recorder.operations())
+        defer { window.destroy() }
+
+        let invalidFrames: [CGRect] = [
+            .null,
+            .infinite,
+            CGRect(x: CGFloat.nan, y: 0, width: 400, height: 300),
+            CGRect(x: 0, y: 0, width: CGFloat.infinity, height: 300),
+            CGRect(x: 0, y: 0, width: 0, height: 300),
+            CGRect(x: 0, y: 0, width: 400, height: -10)
+        ]
+
+        for invalid in invalidFrames {
+            XCTAssertFalse(window.update(frame: invalid, targetToken: token()))
+        }
+        XCTAssertTrue(recorder.layerPanels.isEmpty)
+    }
+
+    @MainActor
+    func testApplierDeinitUnregistersScreenParameterObservers() {
+        let recorder = BorderOperationsRecorder()
+        var invalidationCount = 0
+        do {
+            let applier = makeApplier(recorder)
+            applier.onDisplayScaleInvalidated = { invalidationCount += 1 }
+            NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+            XCTAssertEqual(invalidationCount, 1)
+        }
+
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        XCTAssertEqual(invalidationCount, 1)
+    }
 }

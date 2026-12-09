@@ -68,13 +68,15 @@ extension DwindleLayoutEngine {
         excludedTokens: Set<WindowToken> = [],
         referenceRatio: CGFloat? = nil
     ) -> CGFloat {
+        let fallback = split.splitRatio.flatMap { $0.isFinite ? $0 : nil } ?? settings.clampedRatio(ratio)
+        guard ratio.isFinite else { return fallback }
         guard let range = feasibleRatioRange(
             for: split,
             innerGap: innerGap,
             excludedTokens: excludedTokens,
             bounds: settings.resizeRatioRange(from: referenceRatio ?? split.splitRatio ?? settings.defaultSplitRatio)
         ) else {
-            return split.splitRatio ?? settings.clampedRatio(ratio)
+            return fallback
         }
         return min(max(ratio, range.lowerBound), range.upperBound)
     }
@@ -105,6 +107,10 @@ extension DwindleLayoutEngine {
 
         switch orientation {
         case .horizontal:
+            guard rect.width.isFinite, rect.width > 0 else {
+                let empty = CGRect(x: rect.minX, y: rect.minY, width: 0, height: rect.height)
+                return (empty, empty)
+            }
             let totalMin = minimums.first.width + minimums.second.width
             if totalMin > rect.width {
                 fraction = minimums.first.width / max(totalMin, 1)
@@ -121,6 +127,10 @@ extension DwindleLayoutEngine {
             return (r1, r2)
 
         case .vertical:
+            guard rect.height.isFinite, rect.height > 0 else {
+                let empty = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 0)
+                return (empty, empty)
+            }
             let totalMin = minimums.first.height + minimums.second.height
             if totalMin > rect.height {
                 fraction = minimums.first.height / max(totalMin, 1)

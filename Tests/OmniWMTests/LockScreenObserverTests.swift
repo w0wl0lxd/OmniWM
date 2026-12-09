@@ -176,6 +176,26 @@ final class LockScreenObserverTests: XCTestCase {
         XCTAssertFalse(observer.isFrontmostAppLockScreen())
     }
 
+    func testDeinitCleansUpObserversAndCancelsTransitionTask() async {
+        var lockDetections = 0
+        var unlockDetections = 0
+        do {
+            let observer = LockScreenObserver()
+            observer.screenLockedProvider = { true }
+            observer.onLockDetected = { lockDetections += 1 }
+            observer.onUnlockDetected = { unlockDetections += 1 }
+            observer.start()
+            observer.handleUnlockEvent()
+        }
+
+        XCTAssertEqual(lockDetections, 1)
+        XCTAssertEqual(unlockDetections, 1)
+
+        postActivation()
+        await Task.yield()
+        XCTAssertEqual(unlockDetections, 1)
+    }
+
     private func postActivation() {
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didActivateApplicationNotification,

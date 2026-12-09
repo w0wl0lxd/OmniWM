@@ -149,6 +149,39 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         XCTAssertEqual(reconfigured.sorted { $0.displayId < $1.displayId }, swapped)
     }
 
+    func testUsableConfigurationRejectsNonFiniteAndEmptyVisibleFrames() {
+        let valid = makeMonitor(displayId: 1, name: "Valid", originX: 0, width: 1440)
+        let nanWidth = Monitor(
+            id: .init(displayId: 2),
+            displayId: 2,
+            frame: CGRect(x: 0, y: 0, width: CGFloat.nan, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "NaN"
+        )
+        let infOrigin = Monitor(
+            id: .init(displayId: 3),
+            displayId: 3,
+            frame: CGRect(x: CGFloat.infinity, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "Infinite"
+        )
+        let zeroVisible = Monitor(
+            id: .init(displayId: 4),
+            displayId: 4,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 0),
+            hasNotch: false,
+            name: "ZeroVisible"
+        )
+
+        XCTAssertTrue(Monitor.isUsableConfiguration([valid]))
+        XCTAssertFalse(Monitor.isUsableConfiguration([valid, nanWidth]))
+        XCTAssertFalse(Monitor.isUsableConfiguration([valid, infOrigin]))
+        XCTAssertFalse(Monitor.isUsableConfiguration([valid, zeroVisible]))
+    }
+
     private func makeMonitor(
         displayId: CGDirectDisplayID,
         name: String,

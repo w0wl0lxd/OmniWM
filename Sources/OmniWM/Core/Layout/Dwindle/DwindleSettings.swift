@@ -17,17 +17,19 @@ struct DwindleSettings {
     var innerGap: CGFloat = 8.0
 
     func clampedRatio(_ ratio: CGFloat) -> CGFloat {
-        min(max(ratio, 0.1), 1.9)
+        guard ratio.isFinite else { return defaultSplitRatio.isFinite ? min(max(defaultSplitRatio, 0.1), 1.9) : 1.0 }
+        return min(max(ratio, 0.1), 1.9)
     }
 
     static let physicalRatios: ClosedRange<CGFloat> = 0 ... 2
 
     func ratioToFraction(_ ratio: CGFloat) -> CGFloat {
-        min(max(ratio / Self.physicalRatios.upperBound, 0), 1)
+        guard !ratio.isNaN else { return 0.5 }
+        return min(max(ratio / Self.physicalRatios.upperBound, 0), 1)
     }
 
     func resizeRatioRange(from ratio: CGFloat) -> ClosedRange<CGFloat> {
         let physicalRatio = 2 * ratioToFraction(ratio)
-        return min(clampedRatio(-.infinity), physicalRatio) ... max(clampedRatio(.infinity), physicalRatio)
+        return min(0.1, physicalRatio) ... max(1.9, physicalRatio)
     }
 }

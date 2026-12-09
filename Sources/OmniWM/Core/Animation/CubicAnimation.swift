@@ -14,15 +14,13 @@ struct CubicConfig {
         controlPoint1: CGPoint = CGPoint(x: 0.215, y: 0.61),
         controlPoint2: CGPoint = CGPoint(x: 0.355, y: 1.0)
     ) {
-        self.duration = max(0.01, duration)
-        self.controlPoint1 = CGPoint(
-            x: min(1.0, max(0.0, controlPoint1.x)),
-            y: controlPoint1.y
-        )
-        self.controlPoint2 = CGPoint(
-            x: min(1.0, max(0.0, controlPoint2.x)),
-            y: controlPoint2.y
-        )
+        self.duration = duration.isFinite ? max(0.01, duration) : 0.3
+        let p1x = controlPoint1.x.isFinite ? min(1.0, max(0.0, controlPoint1.x)) : 0.215
+        let p1y = controlPoint1.y.isFinite ? controlPoint1.y : 0.61
+        let p2x = controlPoint2.x.isFinite ? min(1.0, max(0.0, controlPoint2.x)) : 0.355
+        let p2y = controlPoint2.y.isFinite ? controlPoint2.y : 1.0
+        self.controlPoint1 = CGPoint(x: p1x, y: p1y)
+        self.controlPoint2 = CGPoint(x: p2x, y: p2y)
     }
 
     static let `default` = CubicConfig()
@@ -33,6 +31,7 @@ struct CubicConfig {
     )
 
     func value(at progress: Double) -> Double {
+        guard progress.isFinite else { return 1 }
         let x = min(1.0, max(0.0, progress))
         if x <= 0 { return 0 }
         if x >= 1 { return 1 }
@@ -110,6 +109,7 @@ struct CubicAnimation {
     private let from: Double
     private let target: Double
     private let startTime: TimeInterval
+    private let settlesImmediately: Bool
     let config: CubicConfig
 
     init(
@@ -118,20 +118,26 @@ struct CubicAnimation {
         startTime: TimeInterval,
         config: CubicConfig = .default
     ) {
-        self.from = from
-        target = to
-        self.startTime = startTime
+        let finiteFrom = from.isFinite ? from : (to.isFinite ? to : 0)
+        let finiteTarget = to.isFinite ? to : finiteFrom
+        self.from = finiteFrom
+        target = finiteTarget
+        self.startTime = startTime.isFinite ? startTime : 0
+        settlesImmediately = !(from.isFinite && to.isFinite && startTime.isFinite)
         self.config = config
     }
 
     func value(at time: TimeInterval) -> Double {
+        guard !settlesImmediately, time.isFinite else { return target }
         let elapsed = max(0, time - startTime)
         let progress = min(1.0, elapsed / config.duration)
         let easedProgress = config.value(at: progress)
-        return from + easedProgress * (target - from)
+        let result = from + easedProgress * (target - from)
+        return result.isFinite ? result : target
     }
 
     func isComplete(at time: TimeInterval) -> Bool {
+        guard !settlesImmediately, time.isFinite else { return true }
         let elapsed = max(0, time - startTime)
         return elapsed >= config.duration
     }

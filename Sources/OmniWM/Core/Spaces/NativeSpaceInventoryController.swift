@@ -153,6 +153,11 @@ final class NativeSpaceInventoryController {
         self.controller = controller
     }
 
+    isolated deinit {
+        topologyInventoryStabilityTask?.cancel()
+        topologyInventoryStabilityTask = nil
+    }
+
     func beginPerformanceCapture() {
         performanceCounters = PerformanceCounters()
     }
