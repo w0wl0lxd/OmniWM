@@ -45,37 +45,21 @@ extension LayoutRefreshController {
             frame.origin = liveOrigin
         }
         let hiddenState = updatedHiddenState(
-            for: entry,
-            frame: frame,
-            monitor: monitor,
+            for: entry, frame: frame, monitor: monitor,
             policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive)
         )
-
         guard let origin = liveFrameHideOrigin(
-            for: frame,
-            monitor: monitor,
-            side: side,
-            reason: reason,
+            for: frame, monitor: monitor, side: side, reason: reason,
             hiddenPlacementMonitors: hiddenPlacementMonitors
-        ) else {
-            return .unavailable
-        }
+        ) else { return .unavailable }
 
         let moveEpsilon: CGFloat = 0.01
-        if abs(frame.origin.x - origin.x) < moveEpsilon,
-           abs(frame.origin.y - origin.y) < moveEpsilon
-        {
-            var planFrame = CGRect(origin: origin, size: frame.size)
-            if let observingParkBounds, let liveFrame {
-                planFrame = settledParkFrame(
-                    target: planFrame, entry: entry, liveFrame: liveFrame,
-                    observing: observingParkBounds, controller: controller
-                )
-            }
-            return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: planFrame),
-                hiddenState: hiddenState
+        if abs(frame.origin.x - origin.x) < moveEpsilon, abs(frame.origin.y - origin.y) < moveEpsilon {
+            let planFrame = Self.settledParkFrame(
+                target: CGRect(origin: origin, size: frame.size), entry: entry,
+                liveFrame: liveFrame, observing: observingParkBounds, controller: controller
             )
+            return .alreadyHidden(WindowPositionPlan(entry: entry, frame: planFrame), hiddenState: hiddenState)
         }
         return .movable(
             WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
@@ -83,13 +67,15 @@ extension LayoutRefreshController {
         )
     }
 
-    private func settledParkFrame(
+    @inline(__always)
+    private static func settledParkFrame(
         target: CGRect,
         entry: borrowing WindowState,
-        liveFrame: CGRect,
-        observing observation: ParkBoundsObservation,
+        liveFrame: CGRect?,
+        observing observation: ParkBoundsObservation?,
         controller: borrowing WMController
     ) -> CGRect {
+        guard let observation, let liveFrame else { return target }
         let moveEpsilon: CGFloat = 0.01
         let aligned: CGRect = if let verified = controller.axManager.verifiedParkFrame(for: entry.windowId),
                                  verified.size == target.size,
@@ -97,11 +83,13 @@ extension LayoutRefreshController {
                                  abs(verified.origin.y - target.origin.y) < moveEpsilon
         { verified } else { target }
         if abs(liveFrame.origin.x - aligned.origin.x) < moveEpsilon,
-           abs(liveFrame.origin.y - aligned.origin.y) < moveEpsilon
+           abs(liveFrame.origin.y - aligned.origin.y) < moveEpsilon,
+           let windowId = UInt32(exactly: entry.windowId),
+           controller.axEventHandler.hasSuccessfulWindowSubscription(windowId),
+           !hasOutstandingFrameWrite(for: entry.token, axManager: controller.axManager)
         {
-            noteSettledParkBounds(
-                CGRect(origin: aligned.origin, size: liveFrame.size),
-                for: entry, observing: observation, controller: controller
+            controller.axManager.parkLedger.noteObservedParkBounds(
+                CGRect(origin: aligned.origin, size: liveFrame.size), entry: entry, observation: observation
             )
         }
         return aligned
@@ -314,19 +302,6 @@ extension LayoutRefreshController {
         return abs(verifiedFrame.origin.x - reusableFrame.origin.x) < moveEpsilon
             && abs(verifiedFrame.origin.y - reusableFrame.origin.y) < moveEpsilon
             && verifiedFrame.size == reusableFrame.size
-    }
-
-    private func noteSettledParkBounds(
-        _ frame: CGRect,
-        for entry: borrowing WindowState,
-        observing observation: ParkBoundsObservation,
-        controller: borrowing WMController
-    ) {
-        guard let windowId = UInt32(exactly: entry.windowId),
-              controller.axEventHandler.hasSuccessfulWindowSubscription(windowId),
-              !Self.hasOutstandingFrameWrite(for: entry.token, axManager: controller.axManager)
-        else { return }
-        controller.axManager.parkLedger.noteObservedParkBounds(frame, entry: entry, observation: observation)
     }
 
     private func primeHideFrames(
