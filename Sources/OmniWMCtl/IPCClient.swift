@@ -104,6 +104,11 @@ struct IPCClient {
     }
 
     private func configureSocket(_ fd: Int32) {
+        let descriptorFlags = fcntl(fd, F_GETFD, 0)
+        if descriptorFlags >= 0 {
+            _ = fcntl(fd, F_SETFD, descriptorFlags | FD_CLOEXEC)
+        }
+
         var noSigPipe: Int32 = 1
         _ = withUnsafePointer(to: &noSigPipe) { pointer in
             setsockopt(
@@ -147,18 +152,36 @@ actor IPCClientConnection {
     }
 
     func send(_ request: IPCRequest) throws {
-        try handle.write(contentsOf: IPCWire.encodeRequestLine(request.authorizing(with: authorizationToken)))
+        let data = try IPCWire.encodeRequestLine(request.authorizing(with: authorizationToken))
+        try data.withUnsafeBytes { bytes in
+            var offset = 0
+            while offset < bytes.count {
+                let count = Darwin.write(
+                    fileDescriptor,
+                    bytes.baseAddress?.advanced(by: offset),
+                    bytes.count - offset
+                )
+                if count > 0 {
+                    offset += count
+                } else if count < 0, errno == EINTR {
+                    continue
+                } else {
+                    let error = POSIXErrorCode(rawValue: errno) ?? .EIO
+                    throw POSIXError(error)
+                }
+            }
+        }
     }
 
-    func readResponse() throws -> IPCResponse {
-        guard let line = try readNextLine() else {
+    func readResponse(timeout: Duration? = .seconds(15)) throws -> IPCResponse {
+        guard let line = try readNextLine(timeout: timeout) else {
             throw IPCClientError.connectionClosedUnexpectedly
         }
         return try IPCWire.decodeResponse(from: line)
     }
 
     func readEvent() throws -> IPCEventEnvelope? {
-        guard let line = try readNextLine() else {
+        guard let line = try readNextLine(timeout: nil) else {
             return nil
         }
         return try IPCWire.decodeEvent(from: line)
@@ -173,7 +196,19 @@ actor IPCClientConnection {
         _ = Darwin.shutdown(fileDescriptor, SHUT_RDWR)
     }
 
-    private func readNextLine() throws -> Data? {
+    private func readNextLine(timeout: Duration?) throws -> Data? {
+        let deadlineNanoseconds = timeout.map { duration -> UInt64 in
+            let (seconds, attoseconds) = duration.components
+            let (secNanos, secOverflow) = UInt64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000_000)
+            let subsecNanos = UInt64(max(0, attoseconds)) / 1_000_000_000
+            let (totalNanos, totalOverflow) = secNanos.addingReportingOverflow(subsecNanos)
+            if secOverflow || totalOverflow {
+                return UInt64.max
+            }
+            let (deadline, deadlineOverflow) = DispatchTime.now().uptimeNanoseconds.addingReportingOverflow(totalNanos)
+            return deadlineOverflow ? UInt64.max : deadline
+        }
+
         while true {
             if let newlineIndex = readBuffer.firstIndex(of: 0x0A) {
                 let lineByteCount = readBuffer.distance(from: readBuffer.startIndex, to: newlineIndex)
@@ -185,7 +220,7 @@ actor IPCClientConnection {
                 return line
             }
 
-            guard try appendChunk() else {
+            guard try appendChunk(deadlineNanoseconds: deadlineNanoseconds) else {
                 guard !readBuffer.isEmpty else { return nil }
                 try Self.validateUTF8(readBuffer.span)
                 let remaining = readBuffer
@@ -195,8 +230,12 @@ actor IPCClientConnection {
         }
     }
 
-    private func appendChunk() throws -> Bool {
-        try withUnsafeMutableBytes(of: &readScratch) { bytes in
+    private func appendChunk(deadlineNanoseconds: UInt64?) throws -> Bool {
+        if let deadlineNanoseconds {
+            try waitForReadable(until: deadlineNanoseconds)
+        }
+
+        return try withUnsafeMutableBytes(of: &readScratch) { bytes in
             let buffer = bytes.bindMemory(to: UInt8.self)
             while true {
                 let count = Darwin.read(fileDescriptor, buffer.baseAddress!, buffer.count)
@@ -213,6 +252,35 @@ actor IPCClientConnection {
                 let error = POSIXErrorCode(rawValue: errno) ?? .EIO
                 throw IPCClientError.readFailed(error)
             }
+        }
+    }
+
+    private func waitForReadable(until deadlineNanoseconds: UInt64) throws {
+        while true {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadlineNanoseconds else {
+                throw POSIXError(.ETIMEDOUT)
+            }
+            let remainingMilliseconds = min(
+                UInt64(Int32.max),
+                (deadlineNanoseconds - now + 999_999) / 1_000_000
+            )
+            var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
+            let result = Darwin.poll(&descriptor, 1, Int32(remainingMilliseconds))
+            if result > 0 {
+                if (descriptor.revents & Int16(POLLNVAL)) != 0 {
+                    throw POSIXError(.EBADF)
+                }
+                return
+            }
+            if result == 0 {
+                throw POSIXError(.ETIMEDOUT)
+            }
+            if errno == EINTR {
+                continue
+            }
+            let error = POSIXErrorCode(rawValue: errno) ?? .EIO
+            throw POSIXError(error)
         }
     }
 

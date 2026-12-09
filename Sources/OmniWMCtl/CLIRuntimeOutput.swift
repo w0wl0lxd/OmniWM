@@ -44,7 +44,7 @@ enum CLIRuntimeOutput {
                 outputFormat: format,
                 code: .transportFailure,
                 exitCode: .transportFailure,
-                fallbackMessage: "omniwmctl: \(CLIRenderer.formattedErrorMessage(error))"
+                fallbackMessage: CLIRenderer.transportErrorMessage(for: error)
             )
             return CLIExitCode.transportFailure.rawValue
         }

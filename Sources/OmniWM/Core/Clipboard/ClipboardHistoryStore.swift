@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CryptoKit
-import Darwin
 import Foundation
 
 struct ClipboardHistoryPersistence: Sendable {
@@ -25,24 +24,8 @@ struct ClipboardHistoryPersistence: Sendable {
     }
 
     func save(_ items: [ClipboardHistoryItem]) throws {
-        let directory = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if chmod(directory.path, S_IRWXU) != 0 {
-            let code = errno
-            Log.clipboard.errorPrivate(
-                "Failed to set permissions on clipboard directory",
-                detail: "\(directory.path): errno=\(code)"
-            )
-        }
         let data = try JSONEncoder().encode(items)
-        try data.write(to: fileURL, options: .atomic)
-        if chmod(fileURL.path, S_IRUSR | S_IWUSR) != 0 {
-            let code = errno
-            Log.clipboard.errorPrivate(
-                "Failed to set permissions on clipboard history",
-                detail: "\(fileURL.path): errno=\(code)"
-            )
-        }
+        try SettingsFileAccess.replacePrivately(data, at: fileURL)
     }
 }
 
@@ -126,7 +109,9 @@ actor ClipboardHistoryStore {
         }
         guard !capture.contents.isEmpty else { return paletteItems() }
         let byteCount = capture.contents.reduce(0) { $0 + $1.data.count }
-        guard byteCount <= configuration.maxItemBytes else { return paletteItems() }
+        guard byteCount <= configuration.maxItemBytes, byteCount <= configuration.maxTotalBytes else {
+            return paletteItems()
+        }
 
         let digest = digest(for: capture.contents)
         let derivedText = searchable(capture.derivedText)

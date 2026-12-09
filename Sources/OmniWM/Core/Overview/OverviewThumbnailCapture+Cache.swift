@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
 import IOSurface
+import QuartzCore
 
 extension OverviewThumbnailCapture {
     var pinsAllRetainedPreviews: Bool {
@@ -130,6 +132,63 @@ extension OverviewThumbnailCapture {
     func removeCachedPreview(for handle: WindowHandle, reason: OverviewFrameTrace.PreviewReason) {
         guard let cached = previewCache.removeValue(forKey: handle) else { return }
         traceEviction(cached, reason: reason)
+    }
+
+    func trace(_ event: OverviewFrameTrace.Event, source: Source) {
+        guard traceRecorder.isActive else { return }
+        let cached = previewCache[source.request.handle]
+        traceRecorder.record(record(
+            event,
+            sourceId: source.id,
+            requestedAt: source.requestedAt,
+            sequence: UInt64(source.request.token.windowId),
+            token: source.request.token,
+            reason: event == .previewRequested ? (cached == nil ? .cacheMiss : .cachedRefresh) : nil,
+            pixelWidth: source.request.pixelWidth,
+            pixelHeight: source.request.pixelHeight,
+            bytes: cached?.frame.surface.allocationSize ?? 0
+        ))
+    }
+
+    func record(
+        _ event: OverviewFrameTrace.Event,
+        sourceId: UInt64 = 0,
+        requestedAt: CFTimeInterval? = nil,
+        sequence: UInt64 = 0,
+        token: WindowToken? = nil,
+        reason: OverviewFrameTrace.PreviewReason? = nil,
+        pixelWidth: Int = 0,
+        pixelHeight: Int = 0,
+        bytes: Int = 0,
+        cachedCount: Int? = nil
+    ) -> OverviewFrameTrace.Record {
+        let now = CACurrentMediaTime()
+        return OverviewFrameTrace.Record(
+            event: event,
+            mediaTime: now,
+            displayId: 0,
+            generation: sourceId,
+            sequence: sequence,
+            progress: 0,
+            durationMs: requestedAt.map { (now - $0) * 1000 } ?? 0,
+            waitMs: 0,
+            targetLeadMs: 0,
+            pendingInvalidations: 0,
+            endpointScheduled: false,
+            sessionCompleted: false,
+            preview: OverviewFrameTrace.Preview(
+                consumer: consumer,
+                cacheId: cacheId,
+                pid: token?.pid ?? 0,
+                windowId: token?.windowId ?? 0,
+                reason: reason,
+                firstFrameOnly: stopsAfterFirstFrame,
+                pixelWidth: pixelWidth,
+                pixelHeight: pixelHeight,
+                bytes: bytes,
+                cachedCount: cachedCount ?? previewCache.count
+            )
+        )
     }
 
     private func traceEviction(

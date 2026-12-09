@@ -6,6 +6,7 @@ import Darwin
 @main
 enum OmniWMCtlMain {
     static func main() async {
+        _ = signal(SIGPIPE, SIG_IGN)
         exit(await CLIRuntime.run(arguments: CommandLine.arguments))
     }
 }

@@ -4,6 +4,8 @@
 import Darwin
 import Foundation
 @testable import OmniWM
+@testable import OmniWMCtl
+import OmniWMIPC
 import XCTest
 
 final class IPCResourceOwnershipTests: XCTestCase {
@@ -121,6 +123,64 @@ final class IPCResourceOwnershipTests: XCTestCase {
         errno = 0
         XCTAssertEqual(fcntl(descriptor, F_GETFD), -1)
         XCTAssertEqual(errno, EBADF)
+    }
+
+    func testListeningSocketUsesOwnerOnlyPermissions() throws {
+        let path = "/tmp/omniwm-ipc-perm-\(UUID().uuidString.prefix(12))"
+        let listener = try IPCServer.makeListeningSocket(at: path)
+        defer {
+            _ = listener
+            unlink(path)
+        }
+        var status = stat()
+        XCTAssertEqual(lstat(path, &status), 0)
+        XCTAssertEqual(status.st_mode & 0o777, 0o600)
+    }
+
+    func testClientReadResponseTimesOutWhenServerDoesNotReply() async throws {
+        let descriptors = try makeSocketPair()
+        defer { close(descriptors.peer) }
+        let connection = IPCClientConnection(
+            handle: FileHandle(fileDescriptor: descriptors.connection, closeOnDealloc: true),
+            authorizationToken: nil
+        )
+        do {
+            _ = try await connection.readResponse(timeout: .milliseconds(50))
+            XCTFail("Expected readResponse to time out")
+        } catch let error as POSIXError {
+            XCTAssertEqual(error.code, .ETIMEDOUT)
+        }
+        await connection.close()
+    }
+
+    func testClientReadResponseHandlesFragmentedLineAndEOFWithoutNewline() async throws {
+        let descriptors = try makeSocketPair()
+        let peerDescriptor = descriptors.peer
+        let connection = IPCClientConnection(
+            handle: FileHandle(fileDescriptor: descriptors.connection, closeOnDealloc: true),
+            authorizationToken: nil
+        )
+        let response = IPCResponse.success(id: "frag", kind: .ping, result: IPCResult(pong: IPCPingResult()))
+        var payload = try IPCWire.encodeResponseLine(response)
+        payload.removeLast()
+        let split = payload.index(payload.startIndex, offsetBy: payload.count / 2)
+        let firstHalf = Data(payload[..<split])
+        let secondHalf = Data(payload[split...])
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            firstHalf.withUnsafeBytes { raw in
+                _ = Darwin.write(peerDescriptor, raw.baseAddress, raw.count)
+            }
+            usleep(20_000)
+            secondHalf.withUnsafeBytes { raw in
+                _ = Darwin.write(peerDescriptor, raw.baseAddress, raw.count)
+            }
+            close(peerDescriptor)
+        }
+
+        let decoded = try await connection.readResponse(timeout: .seconds(2))
+        XCTAssertEqual(decoded, response)
+        await connection.close()
     }
 
     private func makeHighDescriptor() throws -> Int32 {

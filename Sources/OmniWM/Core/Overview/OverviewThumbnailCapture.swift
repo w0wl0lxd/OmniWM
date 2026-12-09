@@ -14,11 +14,11 @@ final class OverviewThumbnailCapture {
     private static var nextCacheId: UInt64 = 0
     static let concurrentStartsLimit = 4
 
-    private enum Status {
+    enum Status {
         case queued, starting, running, completed, failed
     }
 
-    private final class Source {
+    final class Source {
         let id: UInt64
         let generation: UInt64
         let request: OverviewPreviewRequest
@@ -29,6 +29,7 @@ final class OverviewThumbnailCapture {
         var lastRequestedUse: UInt64 = 0
         var output: OverviewPreviewStream?
         var control: (any OverviewPreviewStreamControl)?
+        var startTimeoutTask: Task<Void, Never>?
         var firstFrameReservation: PreviewCaptureCoordinator.Reservation?
 
         init(id: UInt64, generation: UInt64, request: OverviewPreviewRequest) {
@@ -47,8 +48,8 @@ final class OverviewThumbnailCapture {
 
     private static let startTimeout: Duration = .seconds(3)
 
-    private let consumer: OverviewFrameTrace.PreviewConsumer
-    private let cacheId: UInt64
+    let consumer: OverviewFrameTrace.PreviewConsumer
+    let cacheId: UInt64
     let traceRecorder: OverviewFrameTrace.Recorder
     let coordinator: PreviewCaptureCoordinator
     let adoptsProvisionalPreviews: Bool
@@ -62,7 +63,7 @@ final class OverviewThumbnailCapture {
     private var starts: [UInt64: Task<Void, Never>] = [:]
     var previewCache: [WindowHandle: CachedPreview] = [:]
     let maximumRetainedBytes: Int
-    private var stopsAfterFirstFrame = false
+    var stopsAfterFirstFrame = false
     private(set) var isPresenting = false
     var onPreview: @MainActor (WindowHandle, OverviewPreviewFrame?) -> Void = { _, _ in }
     var onReadinessChange: @MainActor () -> Void = {}
@@ -92,6 +93,9 @@ final class OverviewThumbnailCapture {
     }
 
     isolated deinit {
+        for source in sources.values { retire(source) }
+        sources.removeAll()
+        sourceOrder.removeAll()
         coordinator.retireCapture(swiping: usesStrictCoverage)
     }
 
@@ -206,6 +210,8 @@ final class OverviewThumbnailCapture {
 
     private func retire(_ source: Source) {
         source.firstFrameReservation = nil
+        source.startTimeoutTask?.cancel()
+        source.startTimeoutTask = nil
         source.output?.invalidate()
         if starts[source.id] != nil {
             starts[source.id]?.cancel()
@@ -274,35 +280,71 @@ extension OverviewThumbnailCapture {
             }
         )
         source.output = output
-        starts[source.id] = Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let control = try await makeControl(request: source.request, output: output)
-                try Task.checkCancellation()
-                source.control = control
-                try await control.start()
-                guard starts[sourceId] != nil else { return }
-                finishStarting(source, failed: false)
-            } catch {
-                guard starts[sourceId] != nil else { return }
-                if !(error is CancellationError) {
-                    ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-                    FallbackFiringRecorder.shared.note(.capture, "overviewStreamStartException")
-                }
-                finishStarting(source, failed: true)
-            }
-        }
-        Task { @MainActor [weak self, sleep] in
+        starts[source.id] = makeStartTask(for: source, output: output)
+        source.startTimeoutTask = Task { @MainActor [weak self, sleep] in
             do {
                 try await sleep(Self.startTimeout)
             } catch {
                 return
             }
+            guard !Task.isCancelled else { return }
             self?.expireStart(of: source, key: key)
         }
     }
 
+    private func makeStartTask(for source: Source, output: OverviewPreviewStream) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
+            var startedControl: (any OverviewPreviewStreamControl)?
+            do {
+                let control: any OverviewPreviewStreamControl
+                do {
+                    guard let capture = self else { return }
+                    control = try await capture.makeControl(request: source.request, output: output)
+                }
+                try Task.checkCancellation()
+                source.control = control
+                startedControl = control
+                try await control.start()
+                guard let capture = self else {
+                    control.stop()
+                    return
+                }
+                capture.finishStartTask(for: source, control: control, error: nil)
+            } catch {
+                guard let capture = self else {
+                    startedControl?.stop()
+                    return
+                }
+                capture.finishStartTask(for: source, control: startedControl, error: error)
+            }
+        }
+    }
+
+    private func finishStartTask(
+        for source: Source,
+        control: (any OverviewPreviewStreamControl)?,
+        error: (any Error)?
+    ) {
+        guard starts[source.id] != nil else {
+            if let control {
+                if source.control === control { source.control = nil }
+                control.stop()
+            }
+            return
+        }
+        if let error {
+            if !(error is CancellationError) {
+                ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
+                FallbackFiringRecorder.shared.note(.capture, "overviewStreamStartException")
+            }
+            finishStarting(source, failed: true)
+        } else {
+            finishStarting(source, failed: false)
+        }
+    }
+
     private func expireStart(of source: Source, key: ObjectIdentifier) {
+        source.startTimeoutTask = nil
         let start = starts[source.id]
         if start == nil {
             guard usesStrictCoverage, source.stopsAfterFirstFrame, !source.published,
@@ -321,9 +363,15 @@ extension OverviewThumbnailCapture {
         starts.removeValue(forKey: source.id)
         if isCurrent(source), !failed, source.status != .failed, source.status != .completed {
             source.status = .running
+            if !(usesStrictCoverage && source.stopsAfterFirstFrame && !source.published) {
+                source.startTimeoutTask?.cancel()
+                source.startTimeoutTask = nil
+            }
             trace(.previewStarted, source: source)
         } else {
             source.firstFrameReservation = nil
+            source.startTimeoutTask?.cancel()
+            source.startTimeoutTask = nil
             source.output?.invalidate()
             source.control?.stop()
             source.control = nil
@@ -369,6 +417,8 @@ extension OverviewThumbnailCapture {
         )
         if !source.published {
             source.published = true
+            source.startTimeoutTask?.cancel()
+            source.startTimeoutTask = nil
             trace(.previewArrived, source: source)
         }
         onPreview(source.request.handle, frame)
@@ -394,6 +444,8 @@ extension OverviewThumbnailCapture {
     private func streamFailed(key: ObjectIdentifier, sourceId: UInt64) {
         guard let source = sources[key], source.id == sourceId, isCurrent(source) else { return }
         source.firstFrameReservation = nil
+        source.startTimeoutTask?.cancel()
+        source.startTimeoutTask = nil
         source.output?.invalidate()
         source.status = .failed
         if source.stopsAfterFirstFrame { source.control?.stop() }
@@ -436,62 +488,5 @@ extension OverviewThumbnailCapture {
             source.request.token == token || source.request.handle.token == token ? source.request.handle : nil
         })
         for handle in handles { remove(handle: handle) }
-    }
-
-    private func trace(_ event: OverviewFrameTrace.Event, source: Source) {
-        guard traceRecorder.isActive else { return }
-        let cached = previewCache[source.request.handle]
-        traceRecorder.record(record(
-            event,
-            sourceId: source.id,
-            requestedAt: source.requestedAt,
-            sequence: UInt64(source.request.token.windowId),
-            token: source.request.token,
-            reason: event == .previewRequested ? (cached == nil ? .cacheMiss : .cachedRefresh) : nil,
-            pixelWidth: source.request.pixelWidth,
-            pixelHeight: source.request.pixelHeight,
-            bytes: cached?.frame.surface.allocationSize ?? 0
-        ))
-    }
-
-    func record(
-        _ event: OverviewFrameTrace.Event,
-        sourceId: UInt64 = 0,
-        requestedAt: CFTimeInterval? = nil,
-        sequence: UInt64 = 0,
-        token: WindowToken? = nil,
-        reason: OverviewFrameTrace.PreviewReason? = nil,
-        pixelWidth: Int = 0,
-        pixelHeight: Int = 0,
-        bytes: Int = 0,
-        cachedCount: Int? = nil
-    ) -> OverviewFrameTrace.Record {
-        let now = CACurrentMediaTime()
-        return OverviewFrameTrace.Record(
-            event: event,
-            mediaTime: now,
-            displayId: 0,
-            generation: sourceId,
-            sequence: sequence,
-            progress: 0,
-            durationMs: requestedAt.map { (now - $0) * 1000 } ?? 0,
-            waitMs: 0,
-            targetLeadMs: 0,
-            pendingInvalidations: 0,
-            endpointScheduled: false,
-            sessionCompleted: false,
-            preview: OverviewFrameTrace.Preview(
-                consumer: consumer,
-                cacheId: cacheId,
-                pid: token?.pid ?? 0,
-                windowId: token?.windowId ?? 0,
-                reason: reason,
-                firstFrameOnly: stopsAfterFirstFrame,
-                pixelWidth: pixelWidth,
-                pixelHeight: pixelHeight,
-                bytes: bytes,
-                cachedCount: cachedCount ?? previewCache.count
-            )
-        )
     }
 }

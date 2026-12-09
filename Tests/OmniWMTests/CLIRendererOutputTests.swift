@@ -376,4 +376,37 @@ final class CLIRendererOutputTests: XCTestCase {
         XCTAssertEqual(lines[2][workspace], "3")
         XCTAssertEqual(lines[2][workspace + 1], "-")
     }
+
+    func testTransportErrorsProvideClearMessagesForDaemonUnavailableAndTimeout() throws {
+        let notRunning = try CLIRenderer.transportErrorOutput(POSIXError(.ECONNREFUSED), format: .text)
+        let notRunningText = try XCTUnwrap(String(data: notRunning.data, encoding: .utf8))
+        XCTAssertTrue(notRunningText.contains("OmniWM is not running"))
+        XCTAssertEqual(notRunning.destination, .standardError)
+
+        let missingSocket = try CLIRenderer.transportErrorOutput(POSIXError(.ENOENT), format: .text)
+        let missingText = try XCTUnwrap(String(data: missingSocket.data, encoding: .utf8))
+        XCTAssertTrue(missingText.contains("OmniWM is not running"))
+
+        let timedOut = try CLIRenderer.transportErrorOutput(POSIXError(.ETIMEDOUT), format: .text)
+        let timedOutText = try XCTUnwrap(String(data: timedOut.data, encoding: .utf8))
+        XCTAssertTrue(timedOutText.contains("timed out waiting for response from OmniWM"))
+
+        let closed = try CLIRenderer.transportErrorOutput(POSIXError(.EPIPE), format: .text)
+        let closedText = try XCTUnwrap(String(data: closed.data, encoding: .utf8))
+        XCTAssertTrue(closedText.contains("connection to OmniWM closed unexpectedly"))
+    }
+
+    func testProtocolMismatchIncludesBothClientAndServerProtocolVersions() throws {
+        let response = IPCResponse.failure(
+            id: "mismatch",
+            kind: .command,
+            code: .protocolMismatch,
+            result: IPCResult(version: IPCVersionResult(protocolVersion: 99, appVersion: "9.9.9"))
+        )
+        let output = try CLIRenderer.responseOutput(response, format: .text)
+        let text = try XCTUnwrap(String(data: output.data, encoding: .utf8))
+        XCTAssertTrue(text.contains("client protocol \(OmniWMIPCProtocol.version)"))
+        XCTAssertTrue(text.contains("server protocol 99"))
+        XCTAssertTrue(text.contains("app 9.9.9"))
+    }
 }

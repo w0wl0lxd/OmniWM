@@ -215,10 +215,7 @@ final class IPCServer: IPCServerLifecycle {
     @MainActor
     private func writeAuthorizationToken() throws {
         let data = Data((authorizationToken + "\n").utf8)
-        guard fileManager.createFile(atPath: secretPath, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw POSIXError(.EIO)
-        }
-        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: secretPath)
+        try SettingsFileAccess.replacePrivately(data, at: URL(fileURLWithPath: secretPath))
     }
 
     private static func removeExistingSocketIfNeeded(at path: String) throws {
@@ -296,11 +293,13 @@ final class IPCServer: IPCServerLifecycle {
 
         if chmod(path, 0o600) != 0 {
             let error = POSIXErrorCode(rawValue: errno) ?? .EPERM
+            _ = unlink(path)
             throw POSIXError(error)
         }
 
         guard listen(socket.rawValue, SOMAXCONN) == 0 else {
             let error = POSIXErrorCode(rawValue: errno) ?? .ECONNREFUSED
+            _ = unlink(path)
             throw POSIXError(error)
         }
 

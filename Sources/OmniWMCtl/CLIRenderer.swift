@@ -125,10 +125,42 @@ enum CLIRenderer {
     static func transportErrorOutput(_ error: Error, format: CLIOutputFormat) throws -> CLIRenderedOutput {
         try localFailureOutput(
             code: .transportFailure,
-            message: "omniwmctl: \(formattedErrorMessage(error))",
+            message: transportErrorMessage(for: error),
             exitCode: .transportFailure,
             format: format
         )
+    }
+
+    static func transportErrorMessage(for error: Error) -> String {
+        if let clientError = error as? IPCClientError {
+            return "omniwmctl: \(formattedErrorMessage(clientError))"
+        }
+        let nsError = error as NSError
+        let code: POSIXErrorCode? = if let posixError = error as? POSIXError {
+            posixError.code
+        } else if nsError.domain == NSPOSIXErrorDomain {
+            POSIXErrorCode(rawValue: Int32(nsError.code))
+        } else {
+            nil
+        }
+        guard let code else {
+            return "omniwmctl: \(formattedErrorMessage(error))"
+        }
+        switch code {
+        case .ENOENT,
+             .ECONNREFUSED:
+            return "omniwmctl: OmniWM is not running or its IPC socket is unavailable (\(IPCSocketPath.resolvedPath()))"
+        case .ETIMEDOUT:
+            return "omniwmctl: timed out waiting for response from OmniWM"
+        case .ECONNRESET,
+             .EPIPE:
+            return "omniwmctl: connection to OmniWM closed unexpectedly"
+        case .EACCES,
+             .EPERM:
+            return "omniwmctl: permission denied accessing OmniWM IPC socket (\(IPCSocketPath.resolvedPath()))"
+        default:
+            return "omniwmctl: \(formattedErrorMessage(error))"
+        }
     }
 
     static func internalErrorOutput(_ error: Error, format: CLIOutputFormat) throws -> CLIRenderedOutput {
@@ -247,7 +279,10 @@ enum CLIRenderer {
            let result = response.result,
            case let .version(version) = result.payload
         {
-            return "error: protocol_mismatch (server protocol \(version.protocolVersion), app \(version.appVersion ?? "unknown"))"
+            let client = OmniWMIPCProtocol.version
+            let server = version.protocolVersion
+            let app = version.appVersion ?? "unknown"
+            return "error: protocol_mismatch (client protocol \(client), server protocol \(server), app \(app))"
         }
 
         if let code = response.code {
