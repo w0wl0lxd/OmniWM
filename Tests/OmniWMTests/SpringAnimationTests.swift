@@ -72,8 +72,8 @@ final class SpringAnimationTests: XCTestCase {
     func testCubicConfigAndAnimationFailClosedOnNonFiniteInputs() {
         let config = CubicConfig(
             duration: .nan,
-            controlPoint1: CGPoint(x: .nan, y: .infinity),
-            controlPoint2: CGPoint(x: .infinity, y: .nan)
+            controlPoint1: CGPoint(x: CGFloat.nan, y: CGFloat.infinity),
+            controlPoint2: CGPoint(x: CGFloat.infinity, y: CGFloat.nan)
         )
         XCTAssertTrue(config.duration.isFinite)
         XCTAssertGreaterThanOrEqual(config.duration, 0.01)
