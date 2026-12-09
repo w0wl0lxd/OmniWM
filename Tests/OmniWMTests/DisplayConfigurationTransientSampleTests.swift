@@ -154,7 +154,7 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         let nanWidth = Monitor(
             id: .init(displayId: 2),
             displayId: 2,
-            frame: CGRect(x: 0, y: 0, width: .nan, height: 900),
+            frame: CGRect(x: 0, y: 0, width: CGFloat.nan, height: 900),
             visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
             hasNotch: false,
             name: "NaN"
@@ -162,7 +162,7 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         let infOrigin = Monitor(
             id: .init(displayId: 3),
             displayId: 3,
-            frame: CGRect(x: .infinity, y: 0, width: 1440, height: 900),
+            frame: CGRect(x: CGFloat.infinity, y: 0, width: 1440, height: 900),
             visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
             hasNotch: false,
             name: "Infinite"
