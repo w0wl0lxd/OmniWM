@@ -43,13 +43,10 @@ struct OverviewLayerMotion {
         if replacing {
             animation.beginTime = layer.convertTime(transition.startTime, from: nil)
         } else {
-            let remaining = transition.startTime + transition.duration - time
-            let rate = transition.duration / remaining
-            animation.stiffness *= rate * rate
-            animation.damping *= rate
-            animation.initialVelocity = 0
-            animation.duration = remaining
-            animation.beginTime = layer.convertTime(time, from: nil)
+            guard configureRemainingTiming(animation, transition: transition, at: time) else {
+                Self.remove(from: layer)
+                return
+            }
         }
         if replacing || modelPosition != layer.position {
             add(
@@ -78,6 +75,26 @@ struct OverviewLayerMotion {
                 changed: opacity != layer.opacity
             )
         }
+    }
+
+    private func configureRemainingTiming(
+        _ animation: CASpringAnimation,
+        transition: OverviewNativeTransition,
+        at time: CFTimeInterval
+    ) -> Bool {
+        let remaining = transition.startTime + transition.duration - time
+        guard remaining.isFinite, remaining > 0 else { return false }
+        let rate = transition.duration / remaining
+        guard rate.isFinite, rate > 0 else { return false }
+        let stiffness = animation.stiffness * rate * rate
+        let damping = animation.damping * rate
+        guard stiffness.isFinite, damping.isFinite else { return false }
+        animation.stiffness = stiffness
+        animation.damping = damping
+        animation.initialVelocity = 0
+        animation.duration = remaining
+        animation.beginTime = layer.convertTime(time, from: nil)
+        return true
     }
 
     static func remove(from layer: CALayer) {

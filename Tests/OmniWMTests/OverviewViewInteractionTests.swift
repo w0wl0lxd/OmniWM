@@ -384,6 +384,34 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertEqual(surface.recorder.dismissals, 0)
     }
 
+    func testDismissalOrWindowRemovalCancelsPendingDragCandidateBeforeMouseUp() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let moved = CGPoint(x: cardInterior.x + 20, y: cardInterior.y)
+
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.updateLayout(
+            surface.view.layout,
+            state: .closing(targetWindow: nil),
+            searchQuery: "",
+            selectedWindowHandle: nil
+        )
+        surface.view.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: moved, in: surface.panel))
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: moved, in: surface.panel))
+
+        XCTAssertTrue(surface.recorder.dragBegins.isEmpty)
+        XCTAssertTrue(surface.recorder.dragUpdates.isEmpty)
+        XCTAssertTrue(surface.recorder.dragEnds.isEmpty)
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+
+        surface.view.updateLayout(surface.view.layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.updateLayout(.init(), state: .open, searchQuery: "", selectedWindowHandle: nil)
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
+
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+    }
+
     private struct Surface {
         let view: OverviewView
         let panel: NSPanel

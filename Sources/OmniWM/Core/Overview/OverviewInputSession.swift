@@ -21,6 +21,10 @@ final class OverviewInputSession {
         self.wmController = wmController
     }
 
+    isolated deinit {
+        stop()
+    }
+
     func start(
         inputHandler: OverviewInputHandler?,
         onResignActive: @escaping () -> Void,

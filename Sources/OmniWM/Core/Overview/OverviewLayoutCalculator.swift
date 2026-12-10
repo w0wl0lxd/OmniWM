@@ -52,7 +52,8 @@ struct OverviewLayoutCalculator {
     }
 
     nonisolated static func clampedScale(_ scale: CGFloat) -> CGFloat {
-        max(0.5, min(1.5, scale))
+        guard scale.isFinite else { return 1.0 }
+        return max(0.5, min(1.5, scale))
     }
 
     static func viewportFrame(for monitorFrame: CGRect) -> CGRect {
@@ -149,6 +150,7 @@ struct OverviewLayoutCalculator {
     }
 
     private static func edgeAutoScrollVelocity(pointer: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {
+        guard pointer.isFinite, lower.isFinite, upper.isFinite else { return 0 }
         let band = OverviewLayoutMetrics.dragAutoScrollBand
         guard band > 0, upper - lower > band * 2 else { return 0 }
         let maximumSpeed: CGFloat = 1_400
@@ -186,7 +188,9 @@ struct OverviewLayoutCalculator {
         layout: OverviewLayout,
         screenFrame: CGRect
     ) -> CGFloat {
-        scrollOffset.clamped(to: scrollOffsetBounds(layout: layout, screenFrame: screenFrame))
+        let bounds = scrollOffsetBounds(layout: layout, screenFrame: screenFrame)
+        guard scrollOffset.isFinite else { return bounds.upperBound }
+        return scrollOffset.clamped(to: bounds)
     }
 
     static func visibleContentFrame(
