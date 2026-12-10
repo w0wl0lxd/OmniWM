@@ -26,15 +26,20 @@ struct ComposedUserRules {
         if rule.assignedWorkspaceName != nil || rule.validScratchpad != nil {
             Self.keepHigherRanked(&destination, candidate)
         }
-        if rule.minWidth != nil {
+        if Self.validMinimumDimension(rule.minWidth) != nil {
             Self.keepHigherRanked(&minWidth, candidate)
         }
-        if rule.minHeight != nil {
+        if Self.validMinimumDimension(rule.minHeight) != nil {
             Self.keepHigherRanked(&minHeight, candidate)
         }
         if rule.validInitialContainerPrimarySpan != nil {
             Self.keepHigherRanked(&initialContainerPrimarySpan, candidate)
         }
+    }
+
+    static func validMinimumDimension(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
     }
 
     private static func keepHigherRanked(_ winner: inout CompiledWindowRule?, _ candidate: CompiledWindowRule) {
@@ -134,6 +139,8 @@ struct MatchedWindowRules {
         let destinationRule = userRules.destination?.rule
         let scratchpad = destinationRule?.validScratchpad
         let workspaceName = scratchpad == nil ? destinationRule?.assignedWorkspaceName : nil
+        let minWidth = ComposedUserRules.validMinimumDimension(userRules.minWidth?.rule.minWidth)
+        let minHeight = ComposedUserRules.validMinimumDimension(userRules.minHeight?.rule.minHeight)
         return WindowDecision(
             disposition: disposition,
             source: source,
@@ -142,8 +149,8 @@ struct MatchedWindowRules {
             assignToWorkspaceForAllWindows: workspaceName != nil && destinationRule?
                 .assignToWorkspaceForAllWindows == true,
             ruleEffects: ManagedWindowRuleEffects(
-                minWidth: userRules.minWidth?.rule.minWidth,
-                minHeight: userRules.minHeight?.rule.minHeight
+                minWidth: minWidth,
+                minHeight: minHeight
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule
@@ -153,8 +160,8 @@ struct MatchedWindowRules {
             ruleProvenance: WindowRuleProvenance(
                 layout: layoutRuleId,
                 workspace: scratchpad == nil ? destinationRule?.id : nil,
-                minWidth: userRules.minWidth?.rule.id,
-                minHeight: userRules.minHeight?.rule.id,
+                minWidth: minWidth == nil ? nil : userRules.minWidth?.rule.id,
+                minHeight: minHeight == nil ? nil : userRules.minHeight?.rule.id,
                 initialContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule.id,
                 scratchpad: scratchpad == nil ? nil : destinationRule?.id
             ),

@@ -1557,6 +1557,57 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertNil(titleDecision.deferredReason)
     }
 
+    func testInvalidMinimumDimensionsAreIgnoredDuringRuleCompositionAndFallbackToValidRules() {
+        let engine = WindowRuleEngine()
+        let validRule = AppRule(bundleId: "com.test.app", minWidth: 320, minHeight: 240)
+        let invalidMoreSpecific = AppRule(
+            bundleId: "com.test.app",
+            titleSubstring: "Editor",
+            minWidth: .nan,
+            minHeight: -50
+        )
+        engine.rebuild(rules: [validRule, invalidMoreSpecific])
+
+        let decision = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Editor"))
+
+        XCTAssertEqual(decision.ruleEffects, ManagedWindowRuleEffects(minWidth: 320, minHeight: 240))
+        XCTAssertEqual(
+            decision.ruleProvenance,
+            WindowRuleProvenance(minWidth: validRule.id, minHeight: validRule.id)
+        )
+        XCTAssertEqual(decision.source, .userRule(validRule.id))
+
+        let onlyInvalid = [
+            AppRule(bundleId: "com.test.invalid", minWidth: .nan),
+            AppRule(bundleId: "com.test.invalid", minWidth: .infinity),
+            AppRule(bundleId: "com.test.invalid", minWidth: -.infinity),
+            AppRule(bundleId: "com.test.invalid", minWidth: 0),
+            AppRule(bundleId: "com.test.invalid", minHeight: -10)
+        ]
+        engine.rebuild(rules: onlyInvalid)
+
+        XCTAssertTrue(engine.compiledUserRules.isEmpty)
+        let fallback = evaluate(engine, facts(appName: "Invalid", bundleId: "com.test.invalid"))
+        XCTAssertEqual(fallback.ruleEffects, .none)
+        XCTAssertEqual(fallback.ruleProvenance, .none)
+        XCTAssertEqual(fallback.source, .heuristic)
+    }
+
+    func testWhitespacePaddedBundleIdMatchesAppAndWhitespaceOnlyBundleIdActsAsWildcard() {
+        let engine = WindowRuleEngine()
+        let paddedBundle = AppRule(bundleId: " com.test.app ", layout: .float)
+        let whitespaceWildcard = AppRule(bundleId: "   ", appNameSubstring: "VMD", layout: .float)
+        engine.rebuild(rules: [paddedBundle, whitespaceWildcard])
+
+        let bundleMatch = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app"))
+        XCTAssertEqual(bundleMatch.disposition, .floating)
+        XCTAssertEqual(bundleMatch.source, .userRule(paddedBundle.id))
+
+        let wildcardMatch = evaluate(engine, facts(appName: "VMD Viewer", bundleId: nil))
+        XCTAssertEqual(wildcardMatch.disposition, .floating)
+        XCTAssertEqual(wildcardMatch.source, .userRule(whitespaceWildcard.id))
+    }
+
     func testParentedHelpTagAndInputMethodShareExternalAdmissionSemantics() {
         let engine = WindowRuleEngine()
         let transientToken = WindowToken(pid: 84_071, windowId: 84_072)

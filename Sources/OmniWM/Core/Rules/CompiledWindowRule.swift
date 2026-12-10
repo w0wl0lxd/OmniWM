@@ -25,7 +25,7 @@ struct CompiledWindowRule {
     }
 
     func matchesApp(bundleId: String?, appName: String?) -> Bool {
-        if let requiredBundleId = nonEmpty(rule.bundleId),
+        if let requiredBundleId = trimmedBundleId(rule.bundleId),
            requiredBundleId.caseInsensitiveCompare(bundleId ?? "") != .orderedSame
         {
             return false
@@ -104,6 +104,11 @@ struct CompiledWindowRule {
     private func nonEmpty(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
         return value
+    }
+
+    private func trimmedBundleId(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static let finderQuickLookSubrole = "Quick Look"
