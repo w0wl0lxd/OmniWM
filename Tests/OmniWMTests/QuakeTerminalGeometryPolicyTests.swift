@@ -33,6 +33,26 @@ final class QuakeTerminalGeometryPolicyTests: XCTestCase {
         }
     }
 
+    func testConfiguredFrameSizeFallsBackForNonFiniteOrNonPositiveVisibleFrames() {
+        let invalidFrames: [CGRect] = [
+            .zero,
+            .null,
+            CGRect(x: 0, y: 0, width: -500, height: 600),
+            CGRect(x: 0, y: 0, width: .nan, height: .infinity)
+        ]
+        for frame in invalidFrames {
+            let size = QuakeTerminalGeometryPolicy.configuredFrameSize(
+                visibleFrame: frame,
+                widthPercent: 50,
+                heightPercent: 50
+            )
+            XCTAssertTrue(size.width.isFinite)
+            XCTAssertTrue(size.height.isFinite)
+            XCTAssertGreaterThanOrEqual(size.width, QuakeTerminalGeometryPolicy.minimumFrameWidthPoints)
+            XCTAssertGreaterThanOrEqual(size.height, QuakeTerminalGeometryPolicy.minimumFrameHeightPoints)
+        }
+    }
+
     func testChangedFrameReturnsExactOptionalFrame() {
         let moved = staleFrame.offsetBy(dx: 10, dy: -5)
         let resized = CGRect(x: 640, y: 353, width: 1200, height: 700)

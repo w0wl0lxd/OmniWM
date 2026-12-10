@@ -132,12 +132,12 @@ final class QuakeSplitContainer: NSView {
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
         super.resizeSubviews(withOldSize: oldSize)
-        relayout(rebuildDividers: true)
+        relayout()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        relayout(rebuildDividers: true)
+        relayout()
     }
 
     private func updateSurfaceSizes() {
@@ -154,9 +154,9 @@ final class QuakeSplitContainer: NSView {
         case .vertical: totalSize = bounds.height
         }
 
-        guard totalSize > 0 else { return }
+        guard totalSize.isFinite, totalSize > 0, delta.isFinite else { return }
         let ratioDelta = delta / totalSize
-        guard let currentRatio = root.ratio(at: info.address) else { return }
+        guard ratioDelta.isFinite, let currentRatio = root.ratio(at: info.address) else { return }
         let newRatio = min(max(currentRatio + ratioDelta, 0.1), 0.9)
 
         root = root.updatingRatio(at: info.address, newRatio: newRatio)
