@@ -368,7 +368,7 @@ final class CommandPaletteShellTests: XCTestCase {
 
     func testPlacementFrameRejectsNonFiniteBoundsAndClampsCompactDisplays() {
         let nonFiniteVisible = CommandPalettePanel.placementFrame(
-            visibleFrame: NSRect(x: .nan, y: 0, width: 1200, height: 800),
+            visibleFrame: NSRect(x: CGFloat.nan, y: 0, width: 1200, height: 800),
             screenFrame: NSRect(x: 0, y: 0, width: 1200, height: 800),
             savedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
             displayedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
@@ -382,7 +382,7 @@ final class CommandPaletteShellTests: XCTestCase {
             screenFrame: compactVisible,
             savedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
             displayedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
-            savedOrigin: NSPoint(x: .nan, y: .infinity)
+            savedOrigin: NSPoint(x: CGFloat.nan, y: CGFloat.infinity)
         )
         XCTAssertEqual(compactPlacement?.expandedSize, compactVisible.size)
         XCTAssertEqual(compactPlacement?.collapsedFrame.width, compactVisible.width)
@@ -399,7 +399,7 @@ final class CommandPaletteShellTests: XCTestCase {
         XCTAssertLessThanOrEqual(expanded?.maxY ?? 9999, 860)
 
         let nonFiniteExpanded = CommandPalettePanel.expandedFrame(
-            for: NSRect(x: .nan, y: 0, width: 640, height: CommandPalettePanel.collapsedHeight),
+            for: NSRect(x: CGFloat.nan, y: 0, width: 640, height: CommandPalettePanel.collapsedHeight),
             displayedExpandedSize: NSSize(width: 640, height: CommandPalettePanel.expandedHeight),
             visibleFrame: NSRect(x: 0, y: 0, width: 1440, height: 860)
         )
