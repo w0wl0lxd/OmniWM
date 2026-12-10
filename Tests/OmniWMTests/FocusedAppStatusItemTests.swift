@@ -151,7 +151,7 @@ final class FocusedAppStatusItemTests: XCTestCase {
             menu.items.compactMap { $0.representedObject as? HotkeyCommand },
             FocusedAppStatusItem.menuCommands
         )
-        XCTAssertEqual(menu.items.map(\.title), FocusedAppStatusItem.menuCommands.map(\.localizedDisplayName))
+        XCTAssertEqual(menu.items.map(\.title), FocusedAppStatusItem.menuCommands.map(\.displayName))
         let first = try XCTUnwrap(menu.items.first)
         let action = try XCTUnwrap(first.action)
         XCTAssertTrue(NSApplication.shared.sendAction(action, to: first.target, from: first))

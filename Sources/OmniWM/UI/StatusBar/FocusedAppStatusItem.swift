@@ -90,7 +90,7 @@ final class FocusedAppStatusItem: NSObject {
         menu.autoenablesItems = false
         for command in Self.menuCommands {
             let item = NSMenuItem(
-                title: command.localizedDisplayName,
+                title: command.displayName,
                 action: #selector(runCommand(_:)),
                 keyEquivalent: ""
             )
