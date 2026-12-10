@@ -79,6 +79,10 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         false
     }
 
+    isolated deinit {
+        destroy()
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
         frameRect
     }

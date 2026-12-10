@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import QuartzCore
 
 @MainActor
 final class ParkingEdgeMaskManager {
@@ -161,15 +162,38 @@ final class ParkingEdgeMaskWindow: NSPanel {
         false
     }
 
+    isolated deinit {
+        destroy()
+    }
+
     func apply(_ mask: DesiredParkingEdgeMask) {
         let previous = appliedMask
         appliedMask = mask
         if previous?.drawsMask != mask.drawsMask {
             let color: NSColor = mask.drawsMask ? .black : .clear
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             isOpaque = mask.drawsMask
             backgroundColor = color
             contentView?.layer?.backgroundColor = color.cgColor
+            CATransaction.commit()
         }
+        guard mask.frame.origin.x.isFinite, mask.frame.origin.y.isFinite,
+              mask.frame.size.hasFinitePositiveDimensions()
+        else {
+            endHover()
+            if isVisible {
+                orderOut(nil)
+            }
+            return
+        }
+        applyMaskFrameAndNavigation(mask, previous: previous)
+        if !isVisible {
+            orderFrontRegardless()
+        }
+    }
+
+    private func applyMaskFrameAndNavigation(_ mask: DesiredParkingEdgeMask, previous: DesiredParkingEdgeMask?) {
         if previous?.frame != mask.frame || frame != mask.frame {
             endHover()
             setFrame(mask.frame, display: true)
@@ -190,10 +214,6 @@ final class ParkingEdgeMaskWindow: NSPanel {
             fin?.hide()
         } else {
             updateDwell()
-        }
-
-        if !isVisible {
-            orderFrontRegardless()
         }
     }
 
@@ -230,7 +250,9 @@ final class ParkingEdgeMaskWindow: NSPanel {
             return
         }
         guard dwellTask == nil else { return }
-        let interval = navigationInterval()
+        let rawInterval = navigationInterval()
+        let interval = rawInterval.isFinite ? max(0, rawInterval) : SettingsExport.Focus.defaults()
+            .edgeNavigationInterval
         fin?.setProgress(duration: interval)
         let sleep = sleep
         dwellTask = Task { @MainActor [weak self] in

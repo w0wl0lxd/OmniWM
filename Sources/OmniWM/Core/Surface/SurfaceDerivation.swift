@@ -46,10 +46,12 @@ enum SurfaceDerivation {
         for monitor in monitors {
             guard spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true else { continue }
             let frame = monitor.visibleFrame
-            guard !frame.isNull,
-                  !frame.isInfinite,
-                  frame.width >= width * 2,
-                  frame.height > 0
+            guard frame.origin.x.isFinite,
+                  frame.origin.y.isFinite,
+                  frame.size.width.isFinite,
+                  frame.size.height.isFinite,
+                  frame.size.width >= width * 2,
+                  frame.size.height > 0
             else { continue }
 
             masks.append(

@@ -19,12 +19,17 @@ enum WorkspaceSwipeDisplaySnapshot {
             scale = WorkspaceSwipeDisplaySnapshot.captureScale(monitor.backingScale)
         }
 
+        var hasValidFrame: Bool {
+            frame.origin.x.isFinite && frame.origin.y.isFinite && frame.size.hasFinitePositiveDimensions()
+        }
+
         var estimatedBytes: Int {
             WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: frame, scale: scale)
         }
 
         func covers(_ image: CGImage) -> Bool {
             let size = WorkspaceSwipeDisplaySnapshot.pixelSize(of: frame, scale: scale)
+            guard size.width > 0, size.height > 0 else { return false }
             return image.width >= size.width && image.height >= size.height
         }
     }
@@ -32,16 +37,28 @@ enum WorkspaceSwipeDisplaySnapshot {
     static let sharpSetBudget = PreviewCaptureCoordinator.workspaceSwipeBudget / 2
 
     nonisolated static func captureScale(_ backingScale: CGFloat) -> CGFloat {
-        min(2, backingScale)
+        guard backingScale.isFinite, backingScale > 0 else { return 1 }
+        return min(2, backingScale)
     }
 
     nonisolated static func pixelSize(of frame: CGRect, scale: CGFloat) -> (width: Int, height: Int) {
-        (Int(ceil(frame.width * scale)), Int(ceil(frame.height * scale)))
+        guard scale.isFinite, scale > 0,
+              frame.size.hasFinitePositiveDimensions()
+        else { return (0, 0) }
+        let scaledWidth = ceil(frame.size.width * scale)
+        let scaledHeight = ceil(frame.size.height * scale)
+        guard scaledWidth.isFinite, scaledHeight.isFinite,
+              scaledWidth <= CGFloat(Int.max), scaledHeight <= CGFloat(Int.max)
+        else { return (0, 0) }
+        return (Int(scaledWidth), Int(scaledHeight))
     }
 
     nonisolated static func estimatedBytes(of frame: CGRect, scale: CGFloat) -> Int {
         let size = pixelSize(of: frame, scale: scale)
-        return size.width * size.height * MemoryLayout<UInt32>.size
+        let (pixels, pixelsOverflow) = size.width.multipliedReportingOverflow(by: size.height)
+        guard !pixelsOverflow else { return .max }
+        let (bytes, bytesOverflow) = pixels.multipliedReportingOverflow(by: MemoryLayout<UInt32>.size)
+        return bytesOverflow ? .max : bytes
     }
 
     static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {
@@ -58,6 +75,7 @@ enum WorkspaceSwipeDisplaySnapshot {
             let config = SCStreamConfiguration()
             config.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
             let pixels = pixelSize(of: frame, scale: captureScale(monitor.backingScale))
+            guard pixels.width > 0, pixels.height > 0 else { return nil }
             config.width = pixels.width
             config.height = pixels.height
             config.showsCursor = false
