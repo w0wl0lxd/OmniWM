@@ -183,6 +183,7 @@ int requireConfigModule(lua_State *L) {
     omni_config_location moduleSite{module.id, 0};
     if (loadChunk(moduleThread, vm.modules[module.id].chunk.c_str(), module.source, moduleSite.line,
         vm.failure, sizeof vm.failure) != OMNI_OK) {
+        vm.chain.pop_back();
         reject(L, vm, moduleSite, vm.failure);
     }
     lua_xmove(moduleThread, L, 1);
@@ -190,12 +191,14 @@ int requireConfigModule(lua_State *L) {
     vm.recordEntry();
     int result = lua_pcall(L, 0, 1, handler);
     if (result != LUA_OK || vm.rejected) {
+        vm.chain.pop_back();
         if (!vm.rejected) {
             copyValueMessage(L, -1, vm.failure, sizeof vm.failure);
         }
         reject(L, vm, moduleSite, vm.failure);
     }
     if (lua_isnil(L, -1)) {
+        vm.chain.pop_back();
         std::string reason = "Module " + vm.modules[module.id].chunk.substr(1) + " returned no value";
         reject(L, vm, site, reason.c_str());
     }

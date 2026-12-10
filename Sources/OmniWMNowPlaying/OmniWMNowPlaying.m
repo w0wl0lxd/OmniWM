@@ -5,6 +5,7 @@
 
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <math.h>
 #import <stdio.h>
 #import <stdlib.h>
 #import <unistd.h>
@@ -61,7 +62,7 @@ static void write_line(NSDictionary *payload) {
 
 static void emit(void) {
     getInfo(queue, ^(CFDictionaryRef raw) {
-        NSDictionary *info = (__bridge NSDictionary *)raw;
+        NSDictionary *info = [(__bridge NSDictionary *)raw copy];
         getPlaying(queue, ^(Boolean playing) {
             getPID(queue, ^(int pid) {
                 NSMutableDictionary *payload = [NSMutableDictionary dictionary];
@@ -79,13 +80,18 @@ static void emit(void) {
                 };
                 for (NSString *key in fields) {
                     id value = info[key];
-                    if ([value isKindOfClass:[NSString class]] || [value isKindOfClass:[NSNumber class]]) {
+                    if ([value isKindOfClass:[NSString class]]) {
+                        payload[fields[key]] = value;
+                    } else if ([value isKindOfClass:[NSNumber class]] && isfinite([(NSNumber *)value doubleValue])) {
                         payload[fields[key]] = value;
                     }
                 }
                 id timestamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
                 if ([timestamp isKindOfClass:[NSDate class]]) {
-                    payload[@"sampledAt"] = @([(NSDate *)timestamp timeIntervalSince1970]);
+                    double sampledAt = [(NSDate *)timestamp timeIntervalSince1970];
+                    if (isfinite(sampledAt)) {
+                        payload[@"sampledAt"] = @(sampledAt);
+                    }
                 }
                 id artwork = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
                 if ([artwork isKindOfClass:[NSData class]] && [(NSData *)artwork length] > 0) {
@@ -117,16 +123,22 @@ static void perform(NSString *line) {
     }
 }
 
+static const NSUInteger OmniNowPlayingMaxInputBytes = 4096;
+
 static void read_input(void) {
     uint8_t buffer[512];
     ssize_t count = read(STDIN_FILENO, buffer, sizeof buffer);
     if (count <= 0) {
         exit(0);
     }
+    if (input.length > OmniNowPlayingMaxInputBytes - (NSUInteger)count) {
+        [input setLength:0];
+        return;
+    }
     [input appendBytes:buffer length:(NSUInteger)count];
+    NSData *delimiter = [NSData dataWithBytes:"\n" length:1];
     while (true) {
-        NSRange newline = [input rangeOfData:[NSData dataWithBytes:"\n" length:1] options:0
-                                       range:NSMakeRange(0, input.length)];
+        NSRange newline = [input rangeOfData:delimiter options:0 range:NSMakeRange(0, input.length)];
         if (newline.location == NSNotFound) {
             break;
         }
