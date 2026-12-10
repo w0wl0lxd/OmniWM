@@ -62,6 +62,9 @@ struct MenuAXReader {
         "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled",
         "AXMenuItemMarkChar", "AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXChildren"
     ]
+    static let flattenDefaultTimeout: TimeInterval = 0.75
+    static let flattenMaxDepth = 8
+    static let flattenMaxItems = 2000
 
     private let environment: MenuExtractorEnvironment
     private let submenuTimeout: TimeInterval
@@ -69,6 +72,29 @@ struct MenuAXReader {
     init(environment: MenuExtractorEnvironment, submenuTimeout: TimeInterval) {
         self.environment = environment
         self.submenuTimeout = submenuTimeout
+    }
+
+    func readMenuBar(for pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        let timeout = Float(max(0.05, submenuTimeout))
+        guard let value = try? environment.readAttribute(app, kAXMenuBarAttribute as CFString, timeout) else {
+            return nil
+        }
+        return value.flatMap { AXUIElement.from($0 as CFTypeRef) }
+    }
+
+    func readAllMenuBarSnapshots(from element: AXUIElement) -> [MenuItemSnapshot] {
+        let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
+        guard let children = try? readChildren(from: element, deadline: deadline) else { return [] }
+        var results: [MenuItemSnapshot] = []
+        results.reserveCapacity(children.count)
+        for child in children {
+            guard !isExpired(deadline) else { break }
+            let attributes = (try? readItemAttributes(from: child, deadline: deadline)) ?? [:]
+            let submenuRoot = readSubmenuRootLenient(from: attributes, deadline: deadline)
+            results.append(MenuItemSnapshot(element: child, attributes: attributes, submenuRoot: submenuRoot))
+        }
+        return results
     }
 
     func readSubmenuSnapshots(from element: AXUIElement) throws -> [MenuItemSnapshot] {
@@ -79,6 +105,46 @@ struct MenuAXReader {
     func readMenuBarSnapshots(from element: AXUIElement, content: MenuContent) throws -> [MenuItemSnapshot] {
         let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
         return try readSnapshots(from: element, content: content, deadline: deadline)
+    }
+
+    func readChildren(from element: AXUIElement, deadline: MenuAXDeadline) throws -> [AXUIElement] {
+        let value = try environment.readAttribute(
+            element,
+            kAXChildrenAttribute as CFString,
+            deadline.remaining(at: environment.now())
+        )
+        guard let children = value as? [AXUIElement] else {
+            throw MenuExtractionError.invalidResponse
+        }
+        return children
+    }
+
+    func readItemAttributes(from element: AXUIElement, deadline: MenuAXDeadline) throws -> [String: Any] {
+        let values = try environment.readAttributes(
+            element,
+            Self.itemAttributeKeys as CFArray,
+            deadline.remaining(at: environment.now())
+        )
+        return try Self.decodeAttributeValues(names: Self.itemAttributeKeys, values: values)
+    }
+
+    func readSubmenuRootLenient(from attributes: [String: Any], deadline: MenuAXDeadline) -> AXUIElement? {
+        guard let children = attributes[kAXChildrenAttribute as String] as? [AXUIElement],
+              let submenuRoot = children.first,
+              let remaining = try? deadline.remaining(at: environment.now()),
+              let roleValue = try? environment.readAttribute(submenuRoot, kAXRoleAttribute as CFString, remaining),
+              let submenuRole = roleValue as? String,
+              submenuRole == (kAXMenuRole as String)
+        else { return nil }
+        return submenuRoot
+    }
+
+    func makeDeadline(timeout: TimeInterval) -> MenuAXDeadline {
+        MenuAXDeadline(start: environment.now(), timeout: timeout)
+    }
+
+    func isExpired(_ deadline: MenuAXDeadline) -> Bool {
+        (try? deadline.remaining(at: environment.now())) == nil
     }
 
     private func readSnapshots(

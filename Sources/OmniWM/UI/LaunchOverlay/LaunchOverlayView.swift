@@ -97,27 +97,37 @@ struct LaunchOverlayLayout {
     let fontSize: CGFloat
 
     init(bounds: CGRect) {
-        let lockupWidth = min(bounds.width * 0.45, 600)
-        let lockupHeight = lockupWidth / OmniWMBrandMark.launchLockupAspect
+        let safeBounds: CGRect = if bounds.origin.x.isFinite, bounds.origin.y.isFinite,
+                                    bounds.size.hasFinitePositiveDimensions()
+        {
+            bounds
+        } else {
+            CGRect(x: 0, y: 0, width: 640, height: 480)
+        }
+        let aspect = OmniWMBrandMark.launchLockupAspect.isFinite && OmniWMBrandMark.launchLockupAspect > 0
+            ? OmniWMBrandMark.launchLockupAspect
+            : 1
+        let lockupWidth = min(safeBounds.width * 0.45, 600)
+        let lockupHeight = lockupWidth / aspect
         lockupRect = CGRect(
-            x: bounds.midX - lockupWidth / 2,
-            y: bounds.midY - lockupHeight / 2,
+            x: safeBounds.midX - lockupWidth / 2,
+            y: safeBounds.midY - lockupHeight / 2,
             width: lockupWidth,
             height: lockupHeight
         )
 
-        let availableWidth = bounds.width * 0.8
-        var resolvedFontSize = min(max(bounds.width * 0.018, 18), 28)
+        let availableWidth = max(1, safeBounds.width * 0.8)
+        var resolvedFontSize = min(max(safeBounds.width * 0.018, 18), 28)
         var metrics = Self.textMetrics(fontSize: resolvedFontSize)
-        if metrics.totalWidth > availableWidth {
-            resolvedFontSize *= availableWidth / metrics.totalWidth
+        if metrics.totalWidth > availableWidth, metrics.totalWidth > 0 {
+            resolvedFontSize = max(1, resolvedFontSize * availableWidth / metrics.totalWidth)
             metrics = Self.textMetrics(fontSize: resolvedFontSize)
         }
         fontSize = resolvedFontSize
 
-        let taglineX = bounds.midX - metrics.totalWidth / 2
+        let taglineX = safeBounds.midX - metrics.totalWidth / 2
         let taglineY = max(
-            bounds.minY + 24,
+            safeBounds.minY + 24,
             lockupRect.minY - max(18, resolvedFontSize * 0.75) - metrics.lineHeight
         )
         prefixRect = CGRect(
@@ -175,7 +185,9 @@ final class LaunchOverlayPanel: NSPanel {
 
     init(screen: NSScreen) {
         let bounds = CGRect(origin: .zero, size: screen.frame.size)
-        overlay = LaunchOverlayView(frame: bounds, scale: screen.backingScaleFactor)
+        let rawScale = screen.backingScaleFactor
+        let scale = rawScale.isFinite && rawScale > 0 ? rawScale : 2
+        overlay = LaunchOverlayView(frame: bounds, scale: scale)
         super.init(
             contentRect: screen.frame,
             styleMask: [.borderless, .nonactivatingPanel],

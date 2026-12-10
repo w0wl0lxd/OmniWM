@@ -612,6 +612,125 @@ final class MenuExtractorTests: XCTestCase {
         XCTAssertEqual(contentReads, 0)
     }
 
+    func testFlattenMenuItemsStopsOnCyclicAXSubmenus() {
+        let menuBar = AXUIElementCreateApplication(91_700)
+        let parentItem = AXUIElementCreateApplication(91_701)
+        let subMenu = AXUIElementCreateApplication(91_702)
+        let cycleItem = AXUIElementCreateApplication(91_703)
+        let leafItem = AXUIElementCreateApplication(91_704)
+        let extractor = contentExtractor(
+            children: [
+                (menuBar, [parentItem]),
+                (subMenu, [cycleItem, leafItem])
+            ],
+            attributes: [
+                (
+                    parentItem,
+                    ["AXTitle": "File", "AXRole": "AXMenuBarItem", "AXEnabled": true, "AXChildren": [subMenu]]
+                ),
+                (cycleItem, ["AXTitle": "Loop", "AXRole": "AXMenuItem", "AXEnabled": true, "AXChildren": [subMenu]]),
+                (leafItem, ["AXTitle": "Save", "AXRole": "AXMenuItem", "AXEnabled": true])
+            ]
+        )
+
+        let items = extractor.flattenMenuItems(from: menuBar, excludeAppleMenu: true)
+
+        XCTAssertEqual(items.map(\.fullPath), ["File > Save"])
+    }
+
+    func testFlattenMenuItemsEnforcesMaxDepthAndMaxItems() {
+        let root = AXUIElementCreateApplication(91_710)
+        let level1Item = AXUIElementCreateApplication(91_711)
+        let level1Menu = AXUIElementCreateApplication(91_712)
+        let level2Item = AXUIElementCreateApplication(91_713)
+        let level2Menu = AXUIElementCreateApplication(91_714)
+        let deepLeaf = AXUIElementCreateApplication(91_715)
+        let shallowLeafA = AXUIElementCreateApplication(91_716)
+        let shallowLeafB = AXUIElementCreateApplication(91_717)
+        let extractor = contentExtractor(
+            children: [
+                (root, [level1Item]),
+                (level1Menu, [shallowLeafA, shallowLeafB, level2Item]),
+                (level2Menu, [deepLeaf])
+            ],
+            attributes: [
+                (
+                    level1Item,
+                    ["AXTitle": "Edit", "AXRole": "AXMenuBarItem", "AXEnabled": true, "AXChildren": [level1Menu]]
+                ),
+                (shallowLeafA, ["AXTitle": "Undo", "AXRole": "AXMenuItem", "AXEnabled": true]),
+                (shallowLeafB, ["AXTitle": "Redo", "AXRole": "AXMenuItem", "AXEnabled": true]),
+                (
+                    level2Item,
+                    ["AXTitle": "More", "AXRole": "AXMenuItem", "AXEnabled": true, "AXChildren": [level2Menu]]
+                ),
+                (deepLeaf, ["AXTitle": "Deep", "AXRole": "AXMenuItem", "AXEnabled": true])
+            ]
+        )
+
+        let depthBounded = extractor.flattenMenuItems(from: root, maxDepth: 1, maxItems: 10)
+        XCTAssertEqual(depthBounded.map(\.fullPath), ["Edit > Undo", "Edit > Redo"])
+
+        let countBounded = extractor.flattenMenuItems(from: root, maxDepth: 4, maxItems: 1)
+        XCTAssertEqual(countBounded.map(\.fullPath), ["Edit > Undo"])
+    }
+
+    func testFlattenMenuItemsStopsWhenDeadlineExpires() {
+        let root = AXUIElementCreateApplication(91_720)
+        let first = AXUIElementCreateApplication(91_721)
+        let second = AXUIElementCreateApplication(91_722)
+        var now: TimeInterval = 0
+        var reads = 0
+        let extractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { now },
+                readAttribute: { _, _, _ in [first, second] },
+                readAttributes: { element, attributes, _ in
+                    reads += 1
+                    now = 1.0
+                    let title = CFEqual(element, first) ? "First" : "Second"
+                    return self.attributeValues(
+                        attributes,
+                        values: ["AXTitle": title, "AXRole": "AXMenuItem", "AXEnabled": true]
+                    )
+                }
+            )
+        )
+
+        let items = extractor.flattenMenuItems(from: root, timeout: 0.25)
+
+        XCTAssertEqual(items.map(\.title), ["First"])
+        XCTAssertEqual(reads, 1)
+    }
+
+    func testBuildAllMenuRespectsDeadlineAndReturnsPartialItems() {
+        let root = AXUIElementCreateApplication(91_730)
+        let first = AXUIElementCreateApplication(91_731)
+        let second = AXUIElementCreateApplication(91_732)
+        var now: TimeInterval = 0
+        var reads = 0
+        let extractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { now },
+                readAttribute: { _, _, _ in [first, second] },
+                readAttributes: { _, attributes, _ in
+                    reads += 1
+                    now = 0.5
+                    return self.attributeValues(
+                        attributes,
+                        values: ["AXTitle": "File", "AXRole": "AXMenuBarItem", "AXEnabled": true]
+                    )
+                }
+            ),
+            submenuTimeout: 0.25
+        )
+
+        let items = extractor.buildMenu(from: root, target: nil, action: nil)
+
+        XCTAssertEqual(items.map(\.title), ["File"])
+        XCTAssertEqual(reads, 1)
+    }
+
     private func contentExtractor(
         children: [(AXUIElement, [AXUIElement])],
         attributes: [(AXUIElement, [String: Any])],

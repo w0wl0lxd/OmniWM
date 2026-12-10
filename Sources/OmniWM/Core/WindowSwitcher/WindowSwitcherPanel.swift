@@ -76,6 +76,13 @@ final class WindowSwitcherPanel: NSPanel {
         setAccessibilityLabel(String(localized: "Window Switcher"))
     }
 
+    isolated deinit {
+        NotificationCenter.default.removeObserver(
+            self, name: NSView.boundsDidChangeNotification, object: scrollView.contentView
+        )
+        ownedWindowRegistry.unregister(surfaceId: Self.surfaceId)
+    }
+
     override var canBecomeKey: Bool {
         false
     }
@@ -100,6 +107,9 @@ final class WindowSwitcherPanel: NSPanel {
     }
 
     func updateContent(_ content: Content, screenFrame: CGRect) {
+        guard screenFrame.origin.x.isFinite, screenFrame.origin.y.isFinite,
+              screenFrame.size.hasFinitePositiveDimensions()
+        else { return }
         isLayingOut = true
         let oldOrigin = scrollView.contentView.bounds.origin
         let revealSelection = !isVisible || selected != content.selected || items.map(\.handle.id) != content.items

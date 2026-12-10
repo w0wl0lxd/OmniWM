@@ -54,12 +54,23 @@ final class WindowSwitcherController {
             self?.presentWhenReady()
         }
         panel.onSelect = { [weak self] token in
-            self?.selection.select(token)
-            self?.commit(focusOrigin: .pointerSelection)
+            guard let self else { return }
+            reconcileItems()
+            guard selection.tokens.contains(token) else {
+                render()
+                return
+            }
+            selection.select(token)
+            commit(focusOrigin: .pointerSelection)
         }
         panel.onCycleScope = { [weak self] in self?.handle(.cycleScope) }
         panel.onClose = { [weak self] token in self?.close(token) }
         panel.onVisibleItemsChanged = { [weak self] displayed in self?.captureVisibleItems(displayed) }
+    }
+
+    isolated deinit {
+        dismiss()
+        panel.close()
     }
 
     func handle(_ action: WindowSwitcherAction, generation: UInt64? = nil) {
@@ -326,9 +337,12 @@ extension WindowSwitcherController {
     }
 
     private func close(_ token: WindowToken) {
-        guard isVisible, let controller,
-              let target = scopedItems().first(where: { $0.handle.id == token })
-        else { return }
+        guard isVisible, let controller else { return }
+        reconcileItems()
+        guard let target = scopedItems().first(where: { $0.handle.id == token }) else {
+            render()
+            return
+        }
         selection.select(token)
         render()
         if !controller.windowActionHandler.closeWindow(handle: target.handle) { NSSound.beep() }

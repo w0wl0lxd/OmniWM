@@ -532,6 +532,23 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
     }
 
+    func testClickingStaleTileAfterWindowClosesReconcilesWithoutSwitchingToWrongWindow() async throws {
+        let fixture = try makePresentationFixture(windowCount: 3)
+        defer { fixture.close() }
+        await fixture.enableFocusNavigation()
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        let staleToken = fixture.tokens[2]
+        _ = fixture.controller.workspaceManager.removeWindow(pid: staleToken.pid, windowId: staleToken.windowId)
+
+        panel.onSelect(staleToken)
+
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertEqual(try fixture.cardTokens(), [fixture.tokens[0], fixture.tokens[1]])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+        XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
+    }
+
     private final class ModifierState {
         var flags: CGEventFlags = []
         var tapAvailable = true
