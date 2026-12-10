@@ -77,10 +77,10 @@ struct MenuAXReader {
     func readMenuBar(for pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         let timeout = Float(max(0.05, submenuTimeout))
-        guard let value = try? environment.readAttribute(app, kAXMenuBarAttribute as CFString, timeout) else {
+        guard let value = (try? environment.readAttribute(app, kAXMenuBarAttribute as CFString, timeout)) ?? nil else {
             return nil
         }
-        return value.flatMap { AXUIElement.from($0 as CFTypeRef) }
+        return AXUIElement.from(value as CFTypeRef)
     }
 
     func readAllMenuBarSnapshots(from element: AXUIElement) -> [MenuItemSnapshot] {
