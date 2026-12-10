@@ -309,6 +309,7 @@ final class ParkingEdgeMaskTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testFinFrameRejectsNonFinitePointsAndNonPositiveMasks() {
         let validMask = CGRect(x: 0, y: 0, width: 1, height: 800)
         let validPoint = CGPoint(x: 0.5, y: 400)
