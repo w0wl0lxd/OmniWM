@@ -198,43 +198,70 @@ extension WMController {
         return rescuePlan.rescuedCount
     }
 
-    private func floatingRescueCandidates() -> [RestorePlanner.FloatingRescueCandidate] {
-        var candidates: [RestorePlanner.FloatingRescueCandidate] = []
-        let visibleWorkspaceIds = workspaceManager.visibleWorkspaceIds()
+    private struct FloatingRescueTarget {
+        let entry: WindowState
+        let targetMonitor: Monitor
+        let targetFrame: CGRect
+    }
 
+    private func floatingRescueCandidates() -> [RestorePlanner.FloatingRescueCandidate] {
+        let targets = eligibleFloatingRescueTargets()
+        let windowIds = targets.compactMap { target -> UInt32? in
+            guard target.entry.axRef != nil else { return nil }
+            return UInt32(exactly: target.entry.windowId)
+        }
+        let boundsByWindowId = windowIds.isEmpty
+            ? [:]
+            : layoutRefreshController.windowBoundsProvider(windowIds)
+        return targets.map { target in
+            let entry = target.entry
+            return RestorePlanner.FloatingRescueCandidate(
+                token: entry.token,
+                pid: entry.pid,
+                windowId: entry.windowId,
+                workspaceId: entry.workspaceId,
+                targetMonitor: target.targetMonitor,
+                currentFrame: rescueCurrentFrame(for: entry, batchedBounds: boundsByWindowId),
+                targetFrame: target.targetFrame,
+                isScratchpadHidden: workspaceManager.hiddenState(for: entry.token)?.isScratchpad == true,
+                isWorkspaceInactiveHidden: workspaceManager.hiddenState(for: entry.token)?.workspaceInactive == true
+            )
+        }
+    }
+
+    private func eligibleFloatingRescueTargets() -> [FloatingRescueTarget] {
+        let visibleWorkspaceIds = workspaceManager.visibleWorkspaceIds()
+        var targets: [FloatingRescueTarget] = []
         for entry in workspaceManager.allFloatingEntries() {
-            guard entry.layoutReason == .standard else { continue }
-            guard !workspaceManager.isWindowSuppressedByMacOS(entry.token) else { continue }
-            guard visibleWorkspaceIds.contains(entry.workspaceId) else { continue }
-            guard let targetMonitor = workspaceManager.monitor(for: entry.workspaceId)
-                ?? monitorForInteraction()
-                ?? workspaceManager.monitors.first
+            guard entry.layoutReason == .standard,
+                  !workspaceManager.isWindowSuppressedByMacOS(entry.token),
+                  visibleWorkspaceIds.contains(entry.workspaceId),
+                  let targetMonitor = workspaceManager.monitor(for: entry.workspaceId)
+                  ?? monitorForInteraction()
+                  ?? workspaceManager.monitors.first,
+                  let targetFrame = workspaceManager.resolvedFloatingFrame(
+                      for: entry.token,
+                      preferredMonitor: targetMonitor
+                  )
             else {
                 continue
             }
-
-            guard let targetFrame = workspaceManager.resolvedFloatingFrame(
-                for: entry.token,
-                preferredMonitor: targetMonitor
-            ) else {
-                continue
-            }
-
-            candidates.append(
-                .init(
-                    token: entry.token,
-                    pid: entry.pid,
-                    windowId: entry.windowId,
-                    workspaceId: entry.workspaceId,
-                    targetMonitor: targetMonitor,
-                    currentFrame: liveFrame(for: entry),
-                    targetFrame: targetFrame,
-                    isScratchpadHidden: workspaceManager.hiddenState(for: entry.token)?.isScratchpad == true,
-                    isWorkspaceInactiveHidden: workspaceManager.hiddenState(for: entry.token)?.workspaceInactive == true
-                )
+            targets.append(
+                FloatingRescueTarget(entry: entry, targetMonitor: targetMonitor, targetFrame: targetFrame)
             )
         }
+        return targets
+    }
 
-        return candidates
+    private func rescueCurrentFrame(
+        for entry: WindowState,
+        batchedBounds: [UInt32: CGRect]
+    ) -> CGRect? {
+        guard let axRef = entry.axRef else { return shellAppWindowManager.frame(for: entry.token) }
+        if let windowId = UInt32(exactly: entry.windowId), let bounds = batchedBounds[windowId] {
+            return ScreenCoordinateSpace.toAppKit(rect: bounds)
+        }
+        return axManager.lastAppliedFrame(for: entry.windowId)
+            ?? (try? AXWindowService.frame(axRef))
     }
 }
