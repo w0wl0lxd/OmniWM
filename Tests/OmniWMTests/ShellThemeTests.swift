@@ -323,4 +323,41 @@ final class ShellThemeTests: XCTestCase {
         XCTAssertEqual(ids(.secondary, .leading), ["spaces"])
         XCTAssertEqual(ids(.secondary, .trailing), ["clock"])
     }
+
+    func testBundledDefaultThemesMeetReadableForegroundAndSecondaryContrast() throws {
+        for source in try ShellStyleFixture.themeFiles(in: ShellStyleFixture.defaults) {
+            let name = source.deletingPathExtension().lastPathComponent
+            var problems: [String] = []
+            let theme = try ShellTheme(
+                values: ShellLuauFixture.table(at: source),
+                name: name,
+                problems: &problems
+            )
+            XCTAssertEqual(problems, [], name)
+            for appearanceName in [NSAppearance.Name.aqua, .darkAqua] {
+                let palette = ShellPalette(theme: theme, appearance: try XCTUnwrap(NSAppearance(named: appearanceName)))
+                func role(_ role: ShellRole) throws -> ShellRGBA {
+                    try ShellRGBA(XCTUnwrap(palette.color(Color(
+                        packed: 0,
+                        role: UInt16(role.rawValue + 1) | (255 << 8)
+                    ))))
+                }
+                let label = "\(name) \(appearanceName.rawValue)"
+                for ground in [ShellRole.background, .surface, .elevatedSurface] {
+                    XCTAssertGreaterThanOrEqual(
+                        try role(.foreground).contrast(role(ground)),
+                        ShellRGBA.readableTextContrast,
+                        "\(label) foreground/\(ground)"
+                    )
+                }
+                for ground in [ShellRole.background, .surface] {
+                    XCTAssertGreaterThanOrEqual(
+                        try role(.secondaryForeground).contrast(role(ground)),
+                        ShellRGBA.readableTextContrast,
+                        "\(label) secondaryForeground/\(ground)"
+                    )
+                }
+            }
+        }
+    }
 }

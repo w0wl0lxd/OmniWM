@@ -26,12 +26,11 @@ function battery.state(ctx)
         return nil
     end
     local charging = ctx.data.charging == true
-    local power = ctx.data.power
-    local plugged = power ~= nil and power.source == "ac"
+    local plugged = ctx.select("power", "source") == "ac"
     return { level = level, charging = charging, plugged = plugged, low = level <= 20 and not charging,
         tint = tint(level, charging), symbol = look.batterySymbol(level, charging or plugged), text = tostring(level),
         percent = ctx.format.percent(level / 100), reserve = ctx.format.percent(1),
-        mode = (ctx.data.settings or {}).percent or "beside" }
+        mode = ctx.select("settings", "percent") or "beside" }
 end
 
 function battery.model(ctx)

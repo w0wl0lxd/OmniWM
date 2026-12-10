@@ -39,8 +39,8 @@ end
 
 function popout(ctx)
     local hidden = ctx.data.hiddenBar
-    local page = hidden.menu
-    local width = math.min(320, hidden.maxWidth > 0 and hidden.maxWidth or 320)
+    local page = hidden and hidden.menu
+    local width = math.min(320, hidden and hidden.maxWidth > 0 and hidden.maxWidth or 320)
     local rows = { w = width, pad = 8, gap = 0, scroll = true }
     local height = 16
     if not page then
@@ -74,6 +74,6 @@ function popout(ctx)
             height += CELL
         end
     end
-    rows.h = math.min(height, hidden.maxHeight > 0 and hidden.maxHeight or height)
+    rows.h = math.min(height, hidden and hidden.maxHeight > 0 and hidden.maxHeight or height)
     return if look.hiddenMenuPanel then look.hiddenMenuPanel(ctx, rows) else look.panel(ctx, rows)
 end

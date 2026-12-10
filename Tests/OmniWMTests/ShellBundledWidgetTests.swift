@@ -567,9 +567,9 @@ final class ShellBundledWidgetTests: XCTestCase {
         let focusMoved = [workspaceWithFocusedWindow(false)]
 
         for name in [
-            "active-window", "apple-menu", "battery", "battery-details", "calendar", "clock",
-            "control-center", "media", "notifications", "stats", "volume", "weather", "wifi",
-            "world-clock"
+            "active-window", "apple-menu", "battery", "battery-details", "bluetooth", "calendar", "clock",
+            "control-center", "input-source", "launcher", "media", "notifications", "omniwm", "privacy", "stats",
+            "system-stats", "volume", "weather", "wifi", "wifi-networks", "world-clock"
         ] {
             let widget = try ShellRenderedWidget(name)
             for (key, bytes) in inputs {
@@ -1099,6 +1099,66 @@ final class ShellBundledWidgetTests: XCTestCase {
                 XCTAssertNotEqual(UInt32(root.flags) & OMNI_NODE_OPENS_POPOUT, 0)
                 XCTAssertEqual(root.action, OMNI_ACTION_POPOUT)
                 XCTAssertTrue(root.hover != 0 || root.hover_role != 0)
+            }
+        )
+    }
+
+    func testEffectsLabAndHiddenBarMenuHandleFocusUpdatesAndMissingHiddenBar() throws {
+        var bar = ShellBarData()
+        let inputs = try fullData { seed in
+            seed.workspaces = [workspaceWithFocusedWindow(true)]
+            bar = seed
+        }
+        let effectsLab = try ShellRenderedWidget("effects-lab")
+        for (key, bytes) in inputs {
+            XCTAssertEqual(bytes.withUnsafeBufferPointer {
+                omni_instance_set_value(effectsLab.instance, key, $0.baseAddress, $0.count)
+            }, OMNI_OK)
+        }
+        var initial = omni_render_stats()
+        XCTAssertEqual(omni_instance_render(
+            effectsLab.instance, OMNI_VIEW_BAR, ShellRenderTestBudget.unlimited, &initial, nil, 0
+        ), OMNI_OK)
+
+        var changed = bar
+        changed.workspaces = [workspaceWithFocusedWindow(false)]
+        let focus = stepBarUpdate(effectsLab, changed, name: "effects-lab")
+        XCTAssertEqual(focus.kind, OMNI_RENDER_IDLE)
+        XCTAssertTrue(focus.done)
+
+        changed.style.vertical = true
+        let orientation = stepBarUpdate(effectsLab, changed, name: "effects-lab")
+        XCTAssertEqual(orientation.kind, OMNI_RENDER_ROOT)
+        XCTAssertEqual(orientation.unit_status, OMNI_OK)
+
+        let withoutHiddenBar = inputs.filter { $0.0 != "hiddenBar" }
+        try render("hidden-bar-menu", data: withoutHiddenBar, inspect: { view, nodes, text in
+            guard view == OMNI_VIEW_POPOUT else { return }
+            let joined = nodes.map { text.string($0.text) }.joined(separator: "\n")
+            XCTAssertTrue(joined.contains("Unavailable"))
+        })
+    }
+
+    func testSkinButtonPreservesCustomHoverAndFallsBackWhenBarHeightIsAbsent() throws {
+        let skinURL = try XCTUnwrap(ShellDefaults.bundledFile("lib/skin.luau"))
+        let skinSource = try String(contentsOf: skinURL, encoding: .utf8)
+        let source = """
+        local skin = require("../lib/skin")
+        local look = skin({})
+        function render(ctx)
+            return look.bar(ctx, { look.button("sparkles", "shell menu", { hover = "#112233FF" }) })
+        end
+        """
+        try render(
+            "skin-button-custom-hover",
+            source: source,
+            chunk: "@default/widgets/check/init.luau",
+            modules: [("default/lib/skin.luau", skinSource)],
+            data: [],
+            inspect: { view, nodes, _ in
+                guard view == OMNI_VIEW_BAR else { return }
+                let button = try XCTUnwrap(nodes.first(where: { $0.hover == 0x1122_33FF }))
+                XCTAssertEqual(button.hover_role, 0)
             }
         )
     }

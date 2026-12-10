@@ -7,11 +7,11 @@ local actions = require("./actions")
 local inputSource = { settings = "input-source settings", width = 292 }
 
 function inputSource.state(ctx)
-    local source = ctx.data.inputSource
-    if not source then
+    local id = ctx.select("inputSource", "id")
+    if not id then
         return nil
     end
-    return { id = source.id, name = source.name, short = source.short }
+    return { id = id, name = ctx.select("inputSource", "name"), short = ctx.select("inputSource", "short") }
 end
 
 function inputSource.model(ctx)
@@ -20,7 +20,7 @@ function inputSource.model(ctx)
         return nil
     end
     m.sources = {}
-    for _, entry in ctx.data.inputSource.sources do
+    for _, entry in ctx.data.inputSource.sources or {} do
         m.sources[#m.sources + 1] = { id = entry.id, name = entry.name, short = entry.short,
             selected = entry.id == m.id, command = "input-source select " .. entry.id }
     end

@@ -385,7 +385,7 @@ function render(ctx)
         presentation.icon(issue, 14 * scale, ctx) }
     if count > 0 then
         local size = if ctx.select("bar", "style", "vertical")
-            then math.min(12 * scale, (ctx.select("bar", "style", "height") - 8) / 2) else 12 * scale
+            then math.min(12 * scale, ((ctx.select("bar", "style", "height") or 24) - 8) / 2) else 12 * scale
         rows[#rows + 1] = presentation.text{ text = tostring(count), style = "small", size = size }
     end
     local bar = presentation.bar(ctx, rows)

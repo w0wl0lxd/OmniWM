@@ -176,10 +176,10 @@ local function pill(ctx: Context, scratchpad: BarScratchpad, bar: Bar, m: Metric
 end
 
 function render(ctx: Context)
-    local bar = ctx.data.bar
-    if bar.island == "active" then
+    if ctx.select("bar", "island") == "active" then
         return ui.row{}
     end
+    local bar = ctx.data.bar
     local m = metrics(ctx, bar.style, ctx.data.settings or {})
     local items = { gap = m.spacing }
     for _, scratchpad in ipairs(bar.scratchpads) do

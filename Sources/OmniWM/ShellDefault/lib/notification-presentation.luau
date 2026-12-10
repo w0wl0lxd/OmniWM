@@ -3,7 +3,7 @@
 
 local function presentation(look)
     look.text = look.text or ui.text
-    look.scale = look.scale or function(ctx) return ctx.select("bar", "style", "height") / 24 end
+    look.scale = look.scale or function(ctx) return (ctx.select("bar", "style", "height") or 24) / 24 end
     look.icon = look.icon or function(issue, size)
         return ui.symbol{ name = if issue then "bell.badge" else "bell", size = size }
     end
