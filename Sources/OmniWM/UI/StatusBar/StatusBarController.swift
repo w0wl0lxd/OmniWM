@@ -343,7 +343,7 @@ extension StatusBarController {
     }
 
     private func removeFocusedAppItem(resettingStoredVisibility: Bool = false) {
-        focusedAppItem?.remove(resettingStoredVisibility: resettingStoredVisibility ? .standard : nil)
+        focusedAppItem?.remove(resettingStoredVisibility: resettingStoredVisibility ? statusItemDefaults : nil)
         focusedAppItem = nil
     }
 

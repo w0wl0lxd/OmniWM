@@ -201,10 +201,12 @@ final class FocusedAppStatusItemTests: XCTestCase {
         statusBar.refreshWorkspaces()
         XCTAssertEqual(item.title, "Ghostty")
 
+        defaults.set(false, forKey: StatusItemPersistence.visibleKey(for: name))
         controller.settings.statusBar.focusedAppItem = false
         statusBar.applyStatusItemVisibility()
         XCTAssertNil(statusBar.focusedAppItem)
         XCTAssertNil(item.statusItem)
+        XCTAssertNil(defaults.object(forKey: StatusItemPersistence.visibleKey(for: name)))
         XCTAssertNotNil(statusBar.statusButton)
     }
 }
