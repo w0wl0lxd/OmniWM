@@ -216,7 +216,7 @@ final class ShellDirectoryObservation {
         guard retryTimer == nil else { return }
         Log.shell.error("Failed to start shell directory observation; retrying with periodic refreshes")
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 1, repeating: 1)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
         timer.setEventHandler { [weak self] in
             guard let self else { return }
             sync(paths: paths, recursivePaths: recursivePaths)

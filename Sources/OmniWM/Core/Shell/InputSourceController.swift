@@ -71,6 +71,11 @@ final class InputSourceController: ShellDeviceSource {
         readSource = read
     }
 
+    isolated deinit {
+        observers.forEach(center.removeObserver)
+        observers = []
+    }
+
     func setListening(_ listening: Bool) {
         guard listening == observers.isEmpty else { return }
         guard listening else {

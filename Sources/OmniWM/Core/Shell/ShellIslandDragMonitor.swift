@@ -52,6 +52,13 @@ final class ShellIslandDragMonitor {
         self.onChange = onChange
     }
 
+    isolated deinit {
+        inbox?.close()
+        inbox = nil
+        environment.remove(monitors)
+        monitors.removeAll()
+    }
+
     func setDemand(_ demanded: Bool) {
         guard demanded != monitoring else { return }
         if !demanded {

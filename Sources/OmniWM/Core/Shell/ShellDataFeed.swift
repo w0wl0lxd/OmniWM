@@ -58,8 +58,8 @@ final class ShellDataFeed {
     private(set) var interval = 0
     var started = false
     var paused = false
-    private var powerSource: CFRunLoopSource?
-    private var lowPowerObserver: (any NSObjectProtocol)?
+    var powerSource: CFRunLoopSource?
+    var lowPowerObserver: (any NSObjectProtocol)?
     var cpuMeter = CPUMeter()
     var data = ShellWidgetData()
     var tick = 0
@@ -130,6 +130,10 @@ final class ShellDataFeed {
         }
     }
 
+    isolated deinit {
+        stop()
+    }
+
     var current: ShellWidgetData {
         data
     }
@@ -171,14 +175,9 @@ final class ShellDataFeed {
     func start() {
         guard !started else { return }
         started = true
-        listenToAwake(!paused && demands(.awake))
-        listenToMicrophone(!paused && demands(.microphone))
-        listenToBadges()
-        listenToNotifications(!paused && demands(.notifications))
-        sampleBattery()
+        updateProviders()
         refresh()
         deliver(data)
-        reschedule()
     }
 
     func stop() {
@@ -237,59 +236,14 @@ final class ShellDataFeed {
         let step = Double(interval)
         let now = Date().timeIntervalSince1970
         let next = (now / step).rounded(.down) * step + step
-        timer.schedule(
-            wallDeadline: .now() + (next - now),
-            leeway: .milliseconds(interval >= 60 ? 500 : 50)
-        )
+        let leewayMs = interval >= 60 ? 1000 : (interval >= 2 ? 250 : 50)
+        timer.schedule(wallDeadline: .now() + (next - now), leeway: .milliseconds(leewayMs))
     }
 
     private func cancelTimer() {
         timer?.cancel()
         timer = nil
         interval = 0
-    }
-
-    func observePowerSources() {
-        guard powerSource == nil else { return }
-        let context = Unmanaged.passRetained(self).toOpaque()
-        guard let source = IOPSNotificationCreateRunLoopSource({ context in
-            guard let context else { return }
-            let feed = Unmanaged<ShellDataFeed>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated {
-                feed.powerSourcesChanged()
-            }
-        }, context)?.takeRetainedValue() else {
-            Unmanaged<ShellDataFeed>.fromOpaque(context).release()
-            return
-        }
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        powerSource = source
-        lowPowerObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.powerSourcesChanged()
-            }
-        }
-    }
-
-    func removePowerSource() {
-        guard let powerSource else { return }
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes)
-        self.powerSource = nil
-        lowPowerObserver.map(NotificationCenter.default.removeObserver)
-        lowPowerObserver = nil
-        Unmanaged.passUnretained(self).release()
-    }
-
-    private func powerSourcesChanged() {
-        let previous = (data.battery, data.charging, data.power)
-        sampleBattery()
-        if previous != (data.battery, data.charging, data.power) {
-            publish()
-        }
     }
 
     private func fire() {
@@ -309,10 +263,11 @@ final class ShellDataFeed {
     }
 
     private func refresh() {
+        guard demands(.clock) || demands(.date) || demands(.seconds) else { return }
         let now = Date()
-        data.clock = clockFormatter.string(from: now)
-        data.date = dateFormatter.string(from: now)
-        data.seconds = now.timeIntervalSince1970.rounded(.down)
+        if demands(.clock) { data.clock = clockFormatter.string(from: now) }
+        if demands(.date) { data.date = dateFormatter.string(from: now) }
+        if demands(.seconds) { data.seconds = now.timeIntervalSince1970.rounded(.down) }
     }
 
     func setDemand(_ deps: UInt64, cadence: Cadence) {
@@ -320,10 +275,9 @@ final class ShellDataFeed {
         let changed = deps != demand
         demand = deps
         self.cadence = cadence
+        if !paused { refresh() }
         updateProviders()
-        if changed {
-            publish()
-        }
+        if changed { publish() }
     }
 
     func demands(_ key: ShellDataKey) -> Bool {
