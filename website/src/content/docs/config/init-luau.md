@@ -81,7 +81,7 @@ Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the 
 
 Set `fromWidgets = true` on a named command in `init.luau` to make it callable by its exact name from an [OmniShell click handler](/omnishell/reference/services/#flex-commands). The command stays available in the palette. It receives the same interaction focus and [declared reads](#reads) as a palette invocation, even when the widget is on a different display.
 
-A mouse click on a bar, popout or drawer can submit one command. The handler finishes independently of the command. OmniWM resolves the name against the active Flex configuration when it receives the request. After admission, a successful Flex reload drops work that still belongs to the old configuration. A widget reload or removal drops requests that have yet to reach Flex.
+A mouse click on an eligible bar widget, popout, drawer, hosted app window, Hidden Bar menu, or command palette can submit one command. The handler finishes independently of the command. OmniWM resolves the name against the active Flex configuration when it receives the request. After admission, a successful Flex reload drops work that still belongs to the old configuration. A closed source, widget reload, or widget removal drops requests that have yet to reach Flex. Admission also checks whether the screen is locked or displays are asleep.
 
 The widget logs refusals for unexported commands, paused Shell, unavailable Flex, disabled OmniWM, active Overview and full queues. Errors after admission appear in Flex's usual [diagnostics](#when-a-callback-fails).
 
@@ -578,6 +578,21 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Other text:** bundle IDs up to 255 bytes, and notice text up to 512 bytes.
 - **Saved values:** up to 128 keys, 8 levels of tables, 64 entries in each list or table, strings up to 4 KiB, and 64 KiB once saved. A callback can change the store up to 64 times.
 
+## Recipes from Community
+
+**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
+
+- **Turn On** loads the recipe as its own script, next to yours, and shows what it adds: shortcuts, modes, window rules, placements, commands, events and timers. Its callbacks can change windows, run OmniWM actions and launch programs. A load error names the recipe, file and line, and everything else keeps running.
+- **Your shortcuts win.** A recipe can't take a shortcut, mode key, command name or rule ID from your `init.luau`, your Settings or another recipe that's on; Turn On names the clash instead. If you later claim one of its shortcuts yourself, OmniWM stops the recipe on this Mac and says why. It stays on in `recipes.json`; free the shortcut, then choose **Review…** to start it again.
+- **Changes apply live.** Turning a recipe on or off in `recipes.json`, or pulling a new version into `flex/`, applies when the file changes. If the file can't be read, the recipes that were running keep running and **Issues Detected** shows the error.
+- **Each Mac reviews a recipe once.** A recipe that's on starts by itself only on a Mac where you turned it on or reviewed it, for that exact version and files. Recipes that arrive with copied dotfiles, or that you turn on by editing `recipes.json`, wait in Community with **Review…** and **Keep Off**, and **Issues Detected** counts them.
+- **Installed recipes stay as installed.** A recipe file you edit fails to load until you update or reinstall the recipe. To change one, copy its code into your own `init.luau`.
+- **Turn Off** removes everything it added and stops its timers and callbacks. Window changes it already made, and programs it already started, stay.
+- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
+- Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
+
+To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files, `README.md`, a licence file and previews; Community refuses executable files. [Publish to Community](/omnishell/guides/publish/) covers the rest.
+
 ## Recipes
 
 Put these in `init.luau`, and save the file to apply them.
@@ -626,6 +641,15 @@ end, { filter = { bundleId = "com.apple.Safari" } })
 omniwm.command("Focus left", function()
     omniwm.dispatch(omniwm.cmd.focus("left"))
 end, { fromWidgets = true })
+```
+
+**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves **Center Focused Column** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
+
+```lua
+local wm = omniwm
+wm.keymap.set("Control+Option+Shift+A", wm.cmd.alignColumn("left"))
+wm.keymap.set("Control+Option+Shift+D", wm.cmd.alignColumn("right"))
+wm.keymap.set("Control+Option+Shift+C", wm.cmd.alignColumn("center"))
 ```
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.

@@ -46,10 +46,10 @@ extension SettingsExport {
             hiddenBar: HiddenBar.defaults(),
             animationsEnabled: true,
             animationSpeed: 1,
-            language: nil,
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
-            tabRailAppIcons: false
+            tabRailAppIcons: false,
+            tabRailMode: .reserved
         )
     }
 }
@@ -133,7 +133,8 @@ extension SettingsExport.Niri {
             keepSizeOnUnstack: false,
             keepSizesOnDisplayMove: false,
             keepSizesOnSettingsChange: false,
-            keepStripEndsOnScreen: false
+            keepStripEndsOnScreen: false,
+            showSharedEdgePreviews: false
         )
     }
 }

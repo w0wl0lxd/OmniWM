@@ -86,7 +86,7 @@ final class StatusMenuHost {
         guard !isVisible else { return }
         placement = (attachment, visibleFrame)
         presentation.expandedPage = nil
-        presentation.showsFocusRing = false
+        presentation.notePointerUse()
         presentation.rootFocusRequest = nil
         model.menuWillOpen()
         let root = self.root ?? makePanel()
@@ -237,7 +237,7 @@ final class StatusMenuHost {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
-        panel.title = String(localized: "OmniWM Controls")
+        panel.title = "OmniWM Controls"
         let hostingView = NSHostingView(rootView: AnyView(EmptyView()))
         hostingView.sizingOptions = [.intrinsicContentSize]
         let scrollView = NSScrollView()
@@ -261,7 +261,7 @@ final class StatusMenuHost {
                 onHoverSubmenu: { [weak self] in self?.hoverSubmenu($0, hovered: $1) },
                 onSubmenuRowFrame: { [weak self] in self?.updateSubmenuRowFrame($0, frame: $1) },
                 onSubmenuEnter: { [weak self] in self?.submenuEntered() },
-                onFocusPanel: { [weak self] in self?.focusPanel(page) },
+                onFocusHoveredPanel: { [weak self] in self?.focusHoveredPanel(page) },
                 onCloseSubmenu: { [weak self] in self?.closeSubmenu() },
                 onContentSizeChange: { [weak self] in self?.applyContentSize($0, for: page) }
             )
@@ -363,11 +363,12 @@ extension StatusMenuHost {
 }
 
 extension StatusMenuHost {
-    func focusPanel(_ page: StatusMenuPage) {
+    func focusHoveredPanel(_ page: StatusMenuPage) {
         guard isVisible, page == .root || presentation.expandedPage == page,
-              let window = (page == .root ? root : submenu)?.window,
-              window.isVisible, !window.isKeyWindow
+              let window = page == .root ? root?.window : submenu?.window,
+              window.isVisible
         else { return }
-        window.makeKey()
+        presentation.notePointerUse()
+        if !window.isKeyWindow { window.makeKey() }
     }
 }

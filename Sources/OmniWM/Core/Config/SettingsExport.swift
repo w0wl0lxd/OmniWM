@@ -58,7 +58,6 @@ struct SettingsExport: Equatable {
     var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true
     var showSecureInputExplanation = true
-    var language: String?
 
     var launcher = LauncherConfiguration()
     var commandPalette = CommandPalette()
@@ -68,7 +67,8 @@ struct SettingsExport: Equatable {
     var quakeTerminal: QuakeTerminal
     var appTheming = AppTheming()
 
-    var tabRailAppIcons: Bool
+    var tabRailAppIcons = false
+    var tabRailMode = TabRailMode.reserved
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {
@@ -136,6 +136,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnDisplayMove: Bool?
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
+        var showSharedEdgePreviews: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
