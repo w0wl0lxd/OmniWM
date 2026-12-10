@@ -21,7 +21,10 @@ extension WorldStore {
 
     func refreshRestoreIntents(monitors: [Monitor]) {
         for entry in windows.allEntries() {
-            setRestoreIntent(StateReducer.restoreIntent(for: entry, monitors: monitors), for: entry.token)
+            let restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
+            if entry.restoreIntent != restoreIntent {
+                setRestoreIntent(restoreIntent, for: entry.token)
+            }
         }
     }
 

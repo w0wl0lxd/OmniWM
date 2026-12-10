@@ -182,12 +182,23 @@ final class IntentLedger {
 
     @discardableResult
     func registerSameAppCloseProbe(_ payload: SameAppCloseProbePayload) -> Intent {
-        append(kind: .sameAppCloseProbe(payload), origin: .keyboardOrProgrammatic)
+        if let open = openSameAppCloseProbe() {
+            _ = cancel(id: open.intent.id)
+            deadlineWheel?.cancel(intentId: open.intent.id)
+        }
+        return append(kind: .sameAppCloseProbe(payload), origin: .keyboardOrProgrammatic)
     }
 
     @discardableResult
     func registerFocusPolicyLease(owner: FocusPolicyLeaseOwner) -> Intent {
-        append(kind: .focusPolicyLease(owner: owner), origin: .keyboardOrProgrammatic)
+        for entry in entries where entry.phase == .pending {
+            guard case let .focusPolicyLease(existingOwner) = entry.kind,
+                  existingOwner == owner
+            else { continue }
+            _ = supersede(id: entry.id)
+            deadlineWheel?.cancel(intentId: entry.id)
+        }
+        return append(kind: .focusPolicyLease(owner: owner), origin: .keyboardOrProgrammatic)
     }
 
     func updateSameAppCloseProbe(id: IntentID, _ mutate: (inout SameAppCloseProbePayload) -> Void) {
@@ -226,32 +237,17 @@ final class IntentLedger {
         intentIssuanceGeneration
     }
 
-    func rekey(from oldToken: WindowToken, to newToken: WindowToken) {
-        if deferredRetryRaise?.request.token == oldToken {
-            cancelDeferredRetryRaise(rearmingRequest: true)
-        }
-        for index in entries.indices {
-            switch entries[index].rekeyedKind(from: oldToken, to: newToken) {
-            case .unchanged:
-                continue
-            case let .updated(kind):
-                entries[index].kind = kind
-            case let .cancel(reason):
-                let intentId = entries[index].id
-                _ = retire(id: intentId, phase: .cancelled, source: nil, reason: reason)
-                deadlineWheel?.cancel(intentId: intentId)
-            }
-        }
-    }
-
     func reset() {
         cancelDeferredRetryRaise()
+        for entry in entries where entry.phase == .pending {
+            deadlineWheel?.cancel(intentId: entry.id)
+        }
         intentIssuanceGeneration &+= 1
         entries.removeAll(keepingCapacity: false)
         lastConfirmedManagedFocus = nil
     }
 
-    private func append(
+    func append(
         kind: IntentKind,
         origin: ManagedFocusOrigin
     ) -> Intent {
@@ -274,6 +270,19 @@ final class IntentLedger {
         source: ActivationEventSource?,
         reason: AppVisibilityTrace.Reason? = nil
     ) -> Intent? {
+        guard let retired = retireWithoutTrim(id: id, phase: phase, source: source, reason: reason) else {
+            return nil
+        }
+        trim()
+        return retired
+    }
+
+    func retireWithoutTrim(
+        id: IntentID,
+        phase: IntentPhase,
+        source: ActivationEventSource?,
+        reason: AppVisibilityTrace.Reason?
+    ) -> Intent? {
         guard let index = openIndex(where: { $0.id == id }) else { return nil }
         if deferredRetryRaise?.request.requestId == id,
            phase != .confirmed || deferredRetryRaise?.required != true
@@ -285,20 +294,28 @@ final class IntentLedger {
         if let source {
             entries[index].lastActivationSource = source
         }
-        entries[index].recordRetirement(reason: reason)
-        return entries[index]
+        let retired = entries[index]
+        retired.recordRetirement(reason: reason)
+        return retired
     }
 
-    private func trim() {
+    func trim() {
         var overflow = entries.count - Self.capacity
-        var index = entries.startIndex
-        while overflow > 0, index < entries.endIndex {
-            if entries[index].phase.isRetired {
-                entries.remove(at: index)
-                overflow -= 1
-            } else {
-                index += 1
-            }
+        guard overflow > 0 else { return }
+        entries.removeAll { entry in
+            guard overflow > 0, entry.phase.isRetired else { return false }
+            overflow -= 1
+            return true
+        }
+    }
+
+    func updateEntryKind(at index: Int, to kind: IntentKind) {
+        entries[index].kind = kind
+    }
+
+    func cancelDeferredRetryRaiseIfMatching(_ token: WindowToken) {
+        if deferredRetryRaise?.request.token == token {
+            cancelDeferredRetryRaise(rearmingRequest: true)
         }
     }
 }
@@ -365,48 +382,6 @@ extension IntentLedger {
             workspaceId: workspaceId,
             phase: requestPhase
         )
-        return entries[index].asManagedFocusRequest
-    }
-
-    func beginSameAppActivationHandoff(
-        requestId: IntentID,
-        sourceToken: WindowToken,
-        isRetry: Bool = false
-    ) -> ManagedFocusRequest? {
-        guard let index = openIndex(where: { $0.id == requestId }),
-              case let .focusWindow(token, workspaceId, requestPhase) = entries[index].kind,
-              token.pid == sourceToken.pid,
-              token != sourceToken,
-              entries[index].origin.allowsSameAppHandoff
-        else {
-            return nil
-        }
-        let phase = ManagedFocusRequest.Phase.awaitingSameAppActivation(
-            sourceToken: sourceToken,
-            isRetry: isRetry
-        )
-        guard requestPhase != phase else { return entries[index].asManagedFocusRequest }
-        entries[index].kind = .focusWindow(
-            token: token,
-            workspaceId: workspaceId,
-            phase: phase
-        )
-        deadlineWheel?.schedule(intentId: requestId, after: Self.sameAppActivationHandoffDeadline)
-        return entries[index].asManagedFocusRequest
-    }
-
-    func completeSameAppActivationHandoff(requestId: IntentID) -> ManagedFocusRequest? {
-        guard let index = openIndex(where: { $0.id == requestId }),
-              case let .focusWindow(token, workspaceId, .awaitingSameAppActivation) = entries[index].kind
-        else {
-            return nil
-        }
-        entries[index].kind = .focusWindow(
-            token: token,
-            workspaceId: workspaceId,
-            phase: .awaitingConfirmation
-        )
-        deadlineWheel?.schedule(intentId: requestId, after: Self.activationSettleDeadline)
         return entries[index].asManagedFocusRequest
     }
 

@@ -135,6 +135,7 @@ final class WorldStore {
     }
 
     func noteInvalidation(workspaceId: WorkspaceDescriptor.ID?, domains: InvalidationDomain) {
+        guard !domains.isEmpty else { return }
         seq &+= 1
         epochMarks.record(seq, domains: domains)
         if let workspaceId {
@@ -148,7 +149,7 @@ final class WorldStore {
         workspaceIds: Set<WorkspaceDescriptor.ID>,
         domains: InvalidationDomain
     ) {
-        guard !workspaceIds.isEmpty else { return }
+        guard !workspaceIds.isEmpty, !domains.isEmpty else { return }
         seq &+= 1
         epochMarks.record(seq, domains: domains)
         for workspaceId in workspaceIds {
@@ -180,16 +181,11 @@ final class WorldStore {
 
     private func applyWindowEventBeforePlan(_ event: WMEvent, monitors: [Monitor]) {
         switch event {
-        case .windowAdmitted:
-            applyWindowAdmission(event, monitors: monitors)
-
-        case .windowRekeyed:
-            applyWindowRekey(event)
-
+        case .windowAdmitted: applyWindowAdmission(event, monitors: monitors)
+        case .windowRekeyed: applyWindowRekey(event)
         case let .nativeFullscreenTransition(token, _, _, _, _):
             niriEngine?.discardInitialPlacement(for: token)
             fallthrough
-
         case .topLevelInventoryObserved,
              .floatingGeometryUpdated,
              .hostedWindowGeometryObserved,
@@ -200,45 +196,28 @@ final class WorldStore {
              .hiddenStateChanged,
              .managedReplacementMetadataChanged:
             model.applyFieldMutation(event, monitors: monitors)
-
-        case let .workspaceAssigned(token, _, to, _, _):
+        case let .workspaceAssigned(token, from, to, _, _):
+            let previousWorkspace = from ?? windows.workspace(for: token)
             updateWorkspace(for: token, workspace: to, monitors: monitors)
-            refreshProjectionExclusions(in: [to])
-
+            refreshProjectionExclusions(in: previousWorkspace.map { [$0, to] } ?? [to])
         case let .windowModeChanged(token, workspaceId, _, mode, _):
+            let previousMode = windows.mode(for: token)
             setMode(mode, for: token, monitors: monitors)
-            if mode == .tiling {
-                refreshProjectionExclusions(in: [workspaceId])
-            }
-
+            if mode == .tiling || previousMode == .tiling { refreshProjectionExclusions(in: [workspaceId]) }
         case let .windowAdmissionHintsChanged(token, _, admissionHints, _):
             guard canUpdateAdmissionHints(for: token) else { return }
             model.setAdmissionHints(admissionHints, for: token)
-
-        case .hiddenApplicationsChanged:
-            applyHiddenApplications(event)
-
+        case .hiddenApplicationsChanged: applyHiddenApplications(event)
         case let .windowMinimizedChanged(token, workspaceId, minimized, _):
-            guard var state = windows.entry(for: token)?.observedState else { return }
-            state.isMinimized = minimized
-            model.setObservedState(state, for: token)
-            refreshProjectionExclusions(in: [workspaceId])
-
+            applyObservedSuppression(for: token, in: workspaceId, minimized: minimized, withdrawn: nil)
         case let .windowNativeWithdrawalChanged(token, workspaceId, withdrawn, _):
-            guard var state = windows.entry(for: token)?.observedState else { return }
-            state.isNativeWithdrawn = withdrawn
-            model.setObservedState(state, for: token)
-            refreshProjectionExclusions(in: [workspaceId])
-
+            applyObservedSuppression(for: token, in: workspaceId, minimized: nil, withdrawn: withdrawn)
         case let .appVisibilityInvalidated(pid, _, _):
             appVisibilityGenerationByPID[pid, default: 0] &+= 1
-
         case .layoutOperationPerformed,
              .windowRemoved:
             break
-
-        default:
-            preconditionFailure("Expected a window event")
+        default: preconditionFailure("Expected a window event")
         }
     }
 
@@ -283,6 +262,7 @@ final class WorldStore {
             _,
             _
         ) = event else { preconditionFailure("Unexpected event for applyWindowAdmission") }
+        let previousWorkspace = windows.workspace(for: token)
         let resolvedAdmissionHints = canUpdateAdmissionHints(for: token)
             ? admissionHints
             : model.admissionHints(for: token) ?? admissionHints
@@ -298,7 +278,7 @@ final class WorldStore {
             managedReplacementMetadata: metadata
         )
         reconcileNiriMembership(for: token, keeping: mode == .tiling ? workspaceId : nil, monitors: monitors)
-        refreshProjectionExclusions(in: [workspaceId])
+        refreshProjectionExclusions(in: previousWorkspace.map { [$0, workspaceId] } ?? [workspaceId])
     }
 
     private func applyWindowRekey(_ event: WMEvent) {
@@ -329,9 +309,15 @@ final class WorldStore {
 
     private func applyWindowRemovalAfterPlan(_ event: WMEvent, monitors: [Monitor]) {
         guard case let .windowRemoved(token, _, _) = event else { return }
-        model.removeWindow(key: token)
+        let removedEntry = model.removeWindow(key: token)
         spaceTopology.windowSpace.removeValue(forKey: token.windowId)
         reconcileNiriMembership(for: token, keeping: nil, monitors: monitors)
+        if let removedEntry,
+           removedEntry.mode == .tiling,
+           hiddenAppPIDs.contains(removedEntry.pid) || removedEntry.observedState.isNativeSuppressed
+        {
+            refreshProjectionExclusions(in: [removedEntry.workspaceId])
+        }
     }
 }
 
@@ -364,6 +350,10 @@ extension WorldStore {
 
     func setObservedState(_ state: ObservedWindowState, for token: WindowToken) {
         assertInCommit("setObservedState")
+        model.setObservedState(state, for: token)
+    }
+
+    func setModelObservedState(_ state: ObservedWindowState, for token: WindowToken) {
         model.setObservedState(state, for: token)
     }
 
