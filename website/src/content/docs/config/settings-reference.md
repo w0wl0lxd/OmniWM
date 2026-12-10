@@ -217,6 +217,7 @@ Border drawn around the focused window.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Draws the focused-window border. |
+| `aboveWindows` | boolean | `false` | Draws the settled border above the focused window instead of just under it. When off (default), the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. When on, the settled border draws above the focused window's shadow; Webex may switch to its floating mini window while the meeting is focused. Settings > Appearance > Window Borders > Draw Border Above Windows. |
 | `width` | float | `5.0` | Exterior border width in points; configured values are clamped to 1–12 points when applied. Managed layout frames use its physical-pixel ceiling as the minimum runtime inner and outer clearance while borders are enabled; stored gap values are unchanged. |
 | `color` | color table | red ≈ `0.0846`, green `1.0`, blue ≈ `0.9793`, alpha `1.0` | Border color (default is a cyan accent) used in light appearance. |
 | `darkColor` | optional color table | absent | Border color used when macOS is in dark appearance. Falls back to `color` when absent. The glow also inherits it unless `glow.color` or `glow.darkColor` is set. |
@@ -719,6 +720,7 @@ Array of per-app window rules, editable in the **App Rules** window. Matchers se
 | `initialContainerPrimarySpan` *(optional)* | float | Initial Niri span for the window's container (`0.05`–`1.0`). |
 | `minWidth` *(optional)* | float | Minimum layout width in points. |
 | `minHeight` *(optional)* | float | Minimum layout height in points. |
+| `borderPlacement` *(optional)* | string | `above` or `below`: draws the focus border above or just under matching windows. The most specific matching rule that sets it wins, ties follow list order, and `borders.aboveWindows` applies when none does. Below: the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused. |
 | `passThrough` *(optional)* | string array | Shortcuts that go to the app instead of OmniWM while a matching window has focus, such as `{ "Option+H", "Option+L" }`. Up to 64, with the same names as [`keymap.set`](/config/init-luau/#functions). When several rules match, the app gets all of their shortcuts. Global keyboard shortcuts only. Set them in App Rules or `settings.luau`. |
 | `scratchpad` *(optional)* | integer | [Scratchpad](/features/scratchpads/#joining-by-app-rule) slot (`1`–`10`) that matching windows join when OmniWM starts managing them. Forms one [destination](/features/app-rules/#rule-destination) with `assignToWorkspace`, so a rule can't set both; it also can't be combined with `layout = "tile"`. Such a rule, or a slot outside `1`–`10`, loads with a validation message and its `scratchpad` is ignored. |
 

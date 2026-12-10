@@ -8,6 +8,7 @@ export type OmniWMSettings = {
         assignToWorkspaceForAllWindows: boolean?,
         axRole: string?,
         axSubrole: string?,
+        borderPlacement: ("above" | "below")?,
         bundleId: string,
         id: string?,
         initialContainerPrimarySpan: number?,
@@ -45,6 +46,7 @@ export type OmniWMSettings = {
         tabRailMode: ("reserved" | "overlay" | "hidden")?,
     }?,
     borders: {
+        aboveWindows: boolean?,
         color: {
             alpha: number?,
             blue: number?,
@@ -589,6 +591,7 @@ export type ConfigRule = {
     initialContainerPrimarySpan: number?,
     minWidth: number?,
     minHeight: number?,
+    borderPlacement: ("above" | "below")?,
     scratchpad: number?,
     passThrough: { string }?,
 }
@@ -651,6 +654,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
+    read borderPlacement: ("above" | "below")?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },
