@@ -78,7 +78,10 @@ final class AXWriteMetrics: Sendable {
     func register(_ token: ContextToken, app: String?, bundleId: String?) {
         state.withLock { state in
             guard state.live[token] == nil else { return }
-            state.live[token] = LiveContext(app: app, bundleId: bundleId)
+            state.live[token] = LiveContext(
+                app: app.map { RuntimeTraceLimits.boundedString($0, maxBytes: 256) },
+                bundleId: bundleId.map { RuntimeTraceLimits.boundedString($0, maxBytes: 256) }
+            )
         }
     }
 

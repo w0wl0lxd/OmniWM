@@ -21,7 +21,7 @@ enum CLIArgumentParser {
     }
 
     static func parsePositiveDouble(_ rawValue: String) throws -> Double {
-        guard let value = Double(rawValue), value > 0 else {
+        guard let value = Double(rawValue), value.isFinite, value > 0 else {
             throw CLIParseError.usage(CLIParser.usageText)
         }
         return value

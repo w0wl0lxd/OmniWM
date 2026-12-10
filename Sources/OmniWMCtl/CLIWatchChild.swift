@@ -8,11 +8,23 @@ import OmniWMIPC
 final class CLIWatchProcessState: @unchecked Sendable {
     private let lock = NSLock()
     private var currentProcess: Process?
+    private var terminated = false
+
+    var isTerminated: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return terminated
+    }
 
     func set(_ process: Process) {
         lock.lock()
         currentProcess = process
+        let shouldTerminate = terminated
         lock.unlock()
+
+        if shouldTerminate, process.isRunning {
+            process.terminate()
+        }
     }
 
     func clear(_ process: Process) {
@@ -25,6 +37,7 @@ final class CLIWatchProcessState: @unchecked Sendable {
 
     func terminateCurrent() {
         lock.lock()
+        terminated = true
         let process = currentProcess
         lock.unlock()
 
@@ -67,29 +80,46 @@ enum CLIWatchChild {
         process.arguments = Array(childArguments.dropFirst())
         process.environment = childEnvironment(for: event)
 
+        let payload = try IPCWire.encodeEventLine(event)
+        try Task.checkCancellation()
         try process.run()
         processState.set(process)
         defer {
             processState.clear(process)
         }
 
+        var writeError: Error?
         do {
-            try stdinPipe.fileHandleForWriting.write(contentsOf: IPCWire.encodeEventLine(event))
-            try stdinPipe.fileHandleForWriting.close()
+            try stdinPipe.fileHandleForWriting.write(contentsOf: payload)
         } catch {
+            writeError = error
+        }
+        try? stdinPipe.fileHandleForWriting.close()
+
+        let result: WatchChildResult
+        if let writeError, !isBrokenPipeError(writeError) {
             if process.isRunning {
                 process.terminate()
             }
             _ = await waitForTermination(of: process)
             process.terminationHandler = nil
             processState.clear(process)
-            throw error
+            throw writeError
+        } else {
+            result = await waitForTermination(of: process)
+            process.terminationHandler = nil
+            processState.clear(process)
         }
 
-        let result = await waitForTermination(of: process)
-        process.terminationHandler = nil
-        processState.clear(process)
         return result
+    }
+
+    private static func isBrokenPipeError(_ error: Error) -> Bool {
+        if let posix = error as? POSIXError, posix.code == .EPIPE {
+            return true
+        }
+        let nsError = error as NSError
+        return nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(EPIPE)
     }
 
     private static func waitForTermination(of process: Process) async -> WatchChildResult {

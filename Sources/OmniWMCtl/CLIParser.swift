@@ -17,11 +17,11 @@ enum CLIParseError: Error, Equatable {
     case usage(String)
 }
 
-struct CLIWatchConfiguration: Equatable {
+struct CLIWatchConfiguration: Equatable, Sendable {
     let childArguments: [String]
 }
 
-struct ParsedCLICommand: Equatable {
+struct ParsedCLICommand: Equatable, Sendable {
     let invocation: CLIInvocation
     let outputFormat: CLIOutputFormat
     let expectsEventStream: Bool

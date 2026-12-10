@@ -94,6 +94,17 @@ final class AXWriteMetricsTests: XCTestCase {
         XCTAssertEqual(snapshot.buckets.first?.lane, .closing)
     }
 
+    func testRegisterBoundsOversizedAppAndBundleIdStrings() throws {
+        let metrics = AXWriteMetrics()
+        let oversized = String(repeating: "a", count: 1_024)
+        metrics.register(blender, app: oversized, bundleId: oversized)
+        metrics.record(blender, lane: .ordinary, nanoseconds: 100, succeeded: true)
+
+        let bucket = try XCTUnwrap(metrics.snapshot().buckets.first)
+        XCTAssertLessThanOrEqual(bucket.app?.utf8.count ?? 0, 256)
+        XCTAssertLessThanOrEqual(bucket.bundleId?.utf8.count ?? 0, 256)
+    }
+
     func testUnregisteredContextOnlyAdvancesTheLifetimeTotals() {
         let metrics = AXWriteMetrics()
         let unknown = AXWriteMetrics.ContextToken(pid: 9, callbackGeneration: 0)

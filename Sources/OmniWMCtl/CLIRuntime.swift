@@ -70,6 +70,15 @@ enum CLIRuntime {
         }
     }
 
+    private struct SubscriptionContext: Sendable {
+        let request: IPCRequest
+        let subscription: IPCSubscribeRequest
+        let parsed: ParsedCLICommand
+        let processState: CLIWatchProcessState
+        let connections: CLIConnectionBox
+        let environment: CLIRuntimeEnvironment
+    }
+
     private static func runSubscription(
         request: IPCRequest,
         subscription: IPCSubscribeRequest,
@@ -78,55 +87,99 @@ enum CLIRuntime {
     ) async -> Int32 {
         let processState = CLIWatchProcessState()
         let connections = CLIConnectionBox()
-        let outputFormat = parsed.outputFormat
+        let context = SubscriptionContext(
+            request: request,
+            subscription: subscription,
+            parsed: parsed,
+            processState: processState,
+            connections: connections,
+            environment: environment
+        )
+        let signalTask = Task {
+            await executeSubscriptionLoop(context)
+        }
+        let signalSources = installSubscriptionSignalHandlers(
+            task: signalTask,
+            processState: processState,
+            connections: connections
+        )
+        defer {
+            stopSubscriptionSignalHandlers(signalSources)
+        }
+        return await withTaskCancellationHandler {
+            await signalTask.value
+        } onCancel: {
+            signalTask.cancel()
+        }
+    }
 
+    private static func executeSubscriptionLoop(_ context: SubscriptionContext) async -> Int32 {
+        let outputFormat = context.parsed.outputFormat
         return await withTaskCancellationHandler {
             defer {
-                connections.closeCurrent()
+                context.connections.closeCurrent()
             }
             do {
                 var session = try await CLISubscriptionSession.open(
-                    requestID: request.id,
-                    subscription: subscription,
-                    sendInitial: subscription.sendInitial,
-                    connections: connections,
-                    environment: environment
+                    requestID: context.request.id,
+                    subscription: context.subscription,
+                    sendInitial: context.subscription.sendInitial,
+                    connections: context.connections,
+                    environment: context.environment
                 )
-                if !session.response.ok || parsed.watchConfiguration == nil {
+                if !session.response.ok || context.parsed.watchConfiguration == nil {
                     CLIRenderer.write(try CLIRenderer.responseOutput(session.response, format: outputFormat))
                 }
                 guard session.response.ok else {
                     return CLIRenderer.exitCode(for: session.response).rawValue
                 }
-
-                while true {
-                    do {
-                        try await forwardEvents(from: session.connection, parsed: parsed, processState: processState)
-                    } catch let error
-                        where parsed.reconnect && CLIRuntimeOutput.isTransportError(error) && !Task.isCancelled
-                    {
-                        connections.closeCurrent()
-                        let reason = CLIRenderer.formattedErrorMessage(error)
-                        CLIRuntimeOutput.writeNotice("omniwmctl: connection lost: \(reason); reconnecting")
-                        session = try await CLISubscriptionSession.reconnect(
-                            requestID: request.id,
-                            subscription: subscription,
-                            connections: connections,
-                            environment: environment
-                        )
-                        guard session.response.ok else {
-                            CLIRenderer.write(try CLIRenderer.responseOutput(session.response, format: outputFormat))
-                            return CLIRenderer.exitCode(for: session.response).rawValue
-                        }
-                        CLIRuntimeOutput.writeNotice("omniwmctl: reconnected")
-                    }
-                }
+                return try await streamWithReconnect(session: &session, context: context)
             } catch {
+                if context.processState.isTerminated {
+                    return CLIExitCode.success.rawValue
+                }
                 return CLIRuntimeOutput.reportSubscriptionError(error, format: outputFormat)
             }
         } onCancel: {
-            processState.terminateCurrent()
-            connections.interruptCurrent()
+            context.processState.terminateCurrent()
+            context.connections.interruptCurrent()
+        }
+    }
+
+    private static func streamWithReconnect(
+        session: inout CLISubscriptionSession,
+        context: SubscriptionContext
+    ) async throws -> Int32 {
+        while true {
+            do {
+                try await forwardEvents(
+                    from: session.connection,
+                    parsed: context.parsed,
+                    processState: context.processState
+                )
+            } catch let error
+                where context.parsed.reconnect
+                && CLIRuntimeOutput.isTransportError(error)
+                && !Task.isCancelled
+                && !context.processState.isTerminated
+            {
+                context.connections.closeCurrent()
+                let reason = CLIRenderer.formattedErrorMessage(error)
+                CLIRuntimeOutput.writeNotice("omniwmctl: connection lost: \(reason); reconnecting")
+                session = try await CLISubscriptionSession.reconnect(
+                    requestID: context.request.id,
+                    subscription: context.subscription,
+                    connections: context.connections,
+                    environment: context.environment
+                )
+                guard session.response.ok else {
+                    CLIRenderer.write(
+                        try CLIRenderer.responseOutput(session.response, format: context.parsed.outputFormat)
+                    )
+                    return CLIRenderer.exitCode(for: session.response).rawValue
+                }
+                CLIRuntimeOutput.writeNotice("omniwmctl: reconnected")
+            }
         }
     }
 
@@ -137,8 +190,14 @@ enum CLIRuntime {
     ) async throws {
         while true {
             try Task.checkCancellation()
+            if processState.isTerminated {
+                throw CancellationError()
+            }
             guard let event = try await connection.readEvent() else {
                 throw POSIXError(.ECONNRESET)
+            }
+            if processState.isTerminated {
+                throw CancellationError()
             }
             try await deliver(event, parsed: parsed, processState: processState)
         }
@@ -179,5 +238,35 @@ enum CLIRuntime {
 
         let terminated = text.hasSuffix("\n") ? text : text + "\n"
         return CLIRenderedOutput(data: Data(terminated.utf8), destination: .standardOutput)
+    }
+
+    private static func installSubscriptionSignalHandlers(
+        task: Task<Int32, Never>,
+        processState: CLIWatchProcessState,
+        connections: CLIConnectionBox
+    ) -> [any DispatchSourceSignal] {
+        var sources: [any DispatchSourceSignal] = []
+        let queue = DispatchQueue(label: "com.barut.OmniWM.cli.signal")
+        for sig in [SIGTERM, SIGINT] {
+            _ = Darwin.signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: queue)
+            source.setEventHandler {
+                processState.terminateCurrent()
+                connections.interruptCurrent()
+                task.cancel()
+            }
+            source.resume()
+            sources.append(source)
+        }
+        return sources
+    }
+
+    private static func stopSubscriptionSignalHandlers(_ sources: [any DispatchSourceSignal]) {
+        for source in sources {
+            source.cancel()
+        }
+        for sig in [SIGTERM, SIGINT] {
+            _ = Darwin.signal(sig, SIG_DFL)
+        }
     }
 }
