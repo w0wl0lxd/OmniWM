@@ -343,7 +343,20 @@ extension SettingsSearchIndex {
             route: SettingsRoute(section: section),
             keywords: aliases(for: section)
         )
-    } + settings + styleSettings + advancedSettings + networkSettings
+    } + settings + windowSwitcherSettings + keyboardModeSettings + styleSettings + advancedSettings + networkSettings
+
+    private static let windowSwitcherSettings: [SettingsSearchEntry] = [
+        setting("Enable Window Switcher", section: .windowSwitcher),
+        setting("Command-Tab", section: .windowSwitcher),
+        setting("Option-Tab", section: .windowSwitcher),
+        setting("Window Order", section: .windowSwitcher),
+        setting("Show Switcher Footer", section: .windowSwitcher)
+    ]
+
+    private static let keyboardModeSettings: [SettingsSearchEntry] = [
+        setting("Keyboard Modes", section: .hotkeys, anchor: "Keyboard Modes"),
+        setting("Pause Timeout", section: .hotkeys, anchor: "Keyboard Modes")
+    ]
 
     private static func setting(
         _ title: LocalizedStringResource,
@@ -419,43 +432,16 @@ extension SettingsSearchIndex {
         switch section {
         case .general: ["language", "startup", "login", "updates"]
         case .appearance: ["theme", "dark", "light", "animations", "corners", "borders", "glow"]
+        case .appTheming: ["ghostty", "kitty", "neovim", "nvim", "palette", "terminal", "colors", "templates"]
         case .styles: [
-                "shell",
-                "profile",
-                "preset",
-                "palette",
-                "theme",
-                "wallpaper",
-                "custom bar",
-                "workspace bar",
-                "widgets",
-                "widget",
-                "clock",
-                "calendar",
-                "weather",
-                "media",
-                "volume",
-                "drawer",
-                "dynamic island",
-                "focus ribbon",
-                "components"
+                "shell", "profile", "preset", "palette", "theme", "wallpaper", "custom bar", "workspace bar",
+                "widgets", "widget", "clock", "calendar", "weather", "media", "volume", "drawer",
+                "dynamic island", "focus ribbon", "components"
             ]
         case .menuBar: ["status bar", "hidden bar", "menu bar", "icons", "status menu", "controls"]
         case .network: [
-                "permissions",
-                "network",
-                "internet",
-                "privacy",
-                "hosts",
-                "servers",
-                "consent",
-                "trust",
-                "providers",
-                "programs",
-                "weather",
-                "lyrics",
-                "organization",
-                "mdm"
+                "permissions", "network", "internet", "privacy", "hosts", "servers", "consent", "trust",
+                "providers", "programs", "weather", "lyrics", "organization", "mdm"
             ]
         case .layouts: ["spacing", "gaps", "margins", "niri", "dwindle", "columns", "tiling"]
         case .monitors: ["monitors", "displays", "screens", "routing"]
@@ -463,7 +449,7 @@ extension SettingsSearchIndex {
         case .windowSwitcher: ["alt-tab", "command-tab", "option-tab", "app switcher", "previews"]
         case .commandPalette: ["palette", "unified search", "top hits", "spotlight", "alfred"]
         case .hotkeys: ["hotkeys", "keyboard", "shortcuts", "hyper", "commands", "pause", "prefix", "mode key"]
-        case .advanced: ["config", "luau", "luau", "ipc", "cli", "terminal"]
+        case .advanced: ["config", "luau", "ipc", "cli", "terminal"]
         default: [section.rawValue]
         }
     }

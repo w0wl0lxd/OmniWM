@@ -199,4 +199,41 @@ final class AppThemeFileTransactionTests: XCTestCase {
             XCTAssertEqual(error as? AppThemeEngineError, .notText("~/\(config)"))
         }
     }
+
+    func testAtomicWriteRefusesToReplaceASymlinkDirectly() throws {
+        let storeTarget = sandbox.root.appendingPathComponent("nix-store-target.conf")
+        try "immutable store content\n".write(to: storeTarget, atomically: true, encoding: .utf8)
+        let configDir = sandbox.path(".config/kitty")
+        try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+        let link = configDir.appendingPathComponent("dark-theme.auto.conf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: storeTarget)
+
+        XCTAssertThrowsError(try AppThemeFileWriter.writeAtomically(Data("override\n".utf8), to: link)) { error in
+            XCTAssertEqual(error as? AppThemeOutputError, .notRegularFile(link.path))
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), storeTarget.path)
+        XCTAssertEqual(try String(contentsOf: storeTarget, encoding: .utf8), "immutable store content\n")
+        XCTAssertEqual(AppThemeSeen.leftovers(beside: link), [])
+    }
+
+    func testAtomicWriteRefusesSymlinkSwappedInBeforeReplace() throws {
+        let storeTarget = sandbox.root.appendingPathComponent("nix-store-target.conf")
+        try "immutable store content\n".write(to: storeTarget, atomically: true, encoding: .utf8)
+        let configDir = sandbox.path(".config/kitty")
+        try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+        let url = configDir.appendingPathComponent("dark-theme.auto.conf")
+        try "original\n".write(to: url, atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(
+            try AppThemeFileWriter.writeAtomically(Data("override\n".utf8), to: url) {
+                try FileManager.default.removeItem(at: url)
+                try FileManager.default.createSymbolicLink(at: url, withDestinationURL: storeTarget)
+            }
+        ) { error in
+            XCTAssertEqual(error as? AppThemeOutputError, .notRegularFile(url.path))
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), storeTarget.path)
+        XCTAssertEqual(try String(contentsOf: storeTarget, encoding: .utf8), "immutable store content\n")
+        XCTAssertEqual(AppThemeSeen.leftovers(beside: url), [])
+    }
 }

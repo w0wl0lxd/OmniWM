@@ -129,7 +129,12 @@ final class AppThemeService {
         let dark = systemIsDark()
         guard dark != isDark else { return }
         isDark = dark
-        schedule()
+        guard settings.values.anyEnabled else { return }
+        let targets = settings.values.targets(configHome: configHome)
+        guard targets.contains(where: { target in
+            target.outputs.contains { $0.variant == .current }
+        }) else { return }
+        schedule(targets)
     }
 
     func settingsDidChange() {

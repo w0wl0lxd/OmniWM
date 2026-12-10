@@ -9,6 +9,7 @@ struct AdvancedSettingsPage: View {
     @Bindable var controller: WMController
     @State private var fileStatus: SettingsFileStatus?
     @State private var widget: String?
+    @State private var widgets: [String] = []
     @State private var sourceError: String?
     @State private var editingSource = false
 
@@ -39,9 +40,6 @@ struct AdvancedSettingsPage: View {
                         Link("Shell Documentation", destination: documentation)
                     }
                 }
-                let widgets =
-                    Array(Set(configuration.config.directories
-                            .flatMap { ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent) })).sorted()
                 Picker("Widget Source", selection: $widget) {
                     Text("Choose a widget").tag(String?.none)
                     ForEach(widgets, id: \.self) { name in
@@ -92,8 +90,17 @@ struct AdvancedSettingsPage: View {
         .formStyle(.grouped)
         .task {
             do { try await configuration.refresh() }
+            catch is CancellationError { return }
             catch { sourceError = error.localizedDescription }
             menu?.refreshCLIStatus()
+        }
+        .task(id: configuration.revision) {
+            let directories = configuration.config.directories
+            widgets = await Task.detached {
+                Array(Set(directories.flatMap {
+                    ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent)
+                })).sorted()
+            }.value
         }
     }
 
