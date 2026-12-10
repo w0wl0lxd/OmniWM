@@ -14,16 +14,17 @@ extension CommandPaletteController {
             retireShellFilePreview()
             return Self.blankFilePreview
         }
+        let safeScale = scale.isFinite && scale > 0 ? scale : 1
         let store = LauncherIconStore.shared
-        let image = store.fileThumbnail(for: item, points: Self.shellPreviewPoints, scale: scale)
-        store.loadFileThumbnail(for: item, points: Self.shellPreviewPoints, scale: scale)
+        let image = store.fileThumbnail(for: item, points: Self.shellPreviewPoints, scale: safeScale)
+        store.loadFileThumbnail(for: item, points: Self.shellPreviewPoints, scale: safeScale)
         let previous = shellFilePreviewCache
-        if let previous, previous.item.id == item.id, previous.scale == scale, previous.image === image,
+        if let previous, previous.item.id == item.id, previous.scale == safeScale, previous.image === image,
            previous.owner == ObjectIdentifier(shell), previous.generation == shell.bitmapGeneration
         {
             return previous.data
         }
-        if let previous, previous.item.id != item.id || previous.scale != scale {
+        if let previous, previous.item.id != item.id || previous.scale != safeScale {
             store.cancelFileThumbnail(for: previous.item, points: Self.shellPreviewPoints, scale: previous.scale)
         }
         var preview = ShellCommandPaletteData.Preview(
@@ -35,12 +36,15 @@ extension CommandPaletteController {
         if let image, let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             shellImageSequence &+= 1
             preview.image = shell.registerBitmap(bitmap, key: "preview-" + String(shellImageSequence))
-            preview.width = Double(CGFloat(bitmap.width) / scale)
-            preview.height = Double(CGFloat(bitmap.height) / scale)
+            preview.width = Double(CGFloat(bitmap.width) / safeScale)
+            preview.height = Double(CGFloat(bitmap.height) / safeScale)
+        }
+        if let previousImage = previous?.data.image, previousImage != shell.published?.preview?.image {
+            shell.removeBitmap(previousImage)
         }
         shellFilePreviewCache = .init(
             item: item,
-            scale: scale,
+            scale: safeScale,
             image: image,
             owner: ObjectIdentifier(shell),
             generation: shell.bitmapGeneration,
@@ -52,6 +56,12 @@ extension CommandPaletteController {
     func retireShellFilePreview() {
         guard let cache = shellFilePreviewCache else { return }
         shellFilePreviewCache = nil
+        if let image = cache.data.image,
+           let shell = presentation.shell,
+           image != shell.published?.preview?.image
+        {
+            shell.removeBitmap(image)
+        }
         LauncherIconStore.shared.cancelFileThumbnail(
             for: cache.item,
             points: Self.shellPreviewPoints,

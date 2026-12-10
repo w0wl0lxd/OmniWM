@@ -365,4 +365,70 @@ final class CommandPaletteShellTests: XCTestCase {
         wait(for: [bundledTree], timeout: failureBound)
         XCTAssertNotNil(shell.surface.layout.handle(forKey: CommandPaletteShellPresenter.queryKey))
     }
+
+    func testPlacementFrameRejectsNonFiniteBoundsAndClampsCompactDisplays() {
+        let nonFiniteVisible = CommandPalettePanel.placementFrame(
+            visibleFrame: NSRect(x: .nan, y: 0, width: 1200, height: 800),
+            screenFrame: NSRect(x: 0, y: 0, width: 1200, height: 800),
+            savedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
+            displayedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
+            savedOrigin: nil
+        )
+        XCTAssertNil(nonFiniteVisible)
+
+        let compactVisible = NSRect(x: 0, y: 0, width: 500, height: 300)
+        let compactPlacement = CommandPalettePanel.placementFrame(
+            visibleFrame: compactVisible,
+            screenFrame: compactVisible,
+            savedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
+            displayedExpandedSize: NSSize(width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight),
+            savedOrigin: NSPoint(x: .nan, y: .infinity)
+        )
+        XCTAssertEqual(compactPlacement?.expandedSize, compactVisible.size)
+        XCTAssertEqual(compactPlacement?.collapsedFrame.width, compactVisible.width)
+        XCTAssertEqual(compactPlacement?.collapsedFrame.height, CommandPalettePanel.collapsedHeight)
+        XCTAssertTrue(compactPlacement.map { compactVisible.contains($0.collapsedFrame) } ?? false)
+
+        let expanded = CommandPalettePanel.expandedFrame(
+            for: NSRect(x: 50, y: 20, width: 640, height: CommandPalettePanel.collapsedHeight),
+            displayedExpandedSize: NSSize(width: 640, height: CommandPalettePanel.expandedHeight),
+            visibleFrame: NSRect(x: 0, y: 0, width: 1440, height: 860)
+        )
+        XCTAssertNotNil(expanded)
+        XCTAssertGreaterThanOrEqual(expanded?.minY ?? -1, 0)
+        XCTAssertLessThanOrEqual(expanded?.maxY ?? 9999, 860)
+
+        let nonFiniteExpanded = CommandPalettePanel.expandedFrame(
+            for: NSRect(x: .nan, y: 0, width: 640, height: CommandPalettePanel.collapsedHeight),
+            displayedExpandedSize: NSSize(width: 640, height: CommandPalettePanel.expandedHeight),
+            visibleFrame: NSRect(x: 0, y: 0, width: 1440, height: 860)
+        )
+        XCTAssertNil(nonFiniteExpanded)
+    }
+
+    func testShellPresenterCloseDetachesAllSurfaceCallbacks() throws {
+        _ = NSApplication.shared
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let presenter = try CommandPaletteShellPresenter(
+            source: ShellCommandPaletteSource(
+                config: ShellConfig(),
+                bundled: true,
+                fingerprint: [:],
+                source: ShellRenderedWidget.bundledSource(ShellWidgetHost.commandPaletteWidget),
+                directories: [],
+                resources: resources,
+                permissions: ShellNetworkPermissions()
+            ),
+            scale: 2,
+            fieldFrame: Self.fieldFrame
+        ) { nil }
+        XCTAssertNotNil(presenter.surface.onAction)
+        XCTAssertNotNil(presenter.surface.onMove)
+        XCTAssertNotNil(presenter.surface.onMenu)
+
+        presenter.close()
+        XCTAssertNil(presenter.surface.onAction)
+        XCTAssertNil(presenter.surface.onMove)
+        XCTAssertNil(presenter.surface.onMenu)
+    }
 }

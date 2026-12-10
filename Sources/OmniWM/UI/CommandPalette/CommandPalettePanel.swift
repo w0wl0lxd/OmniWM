@@ -155,7 +155,9 @@ final class CommandPalettePanel {
 
     func liveResized(_ panel: NSPanel, expanded: Bool) {
         guard expanded, panel.inLiveResize else { return }
-        displayedExpandedSize = panel.frame.size
+        let size = panel.frame.size
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
+        displayedExpandedSize = size
     }
 
     private func applyShellChrome() {
@@ -184,37 +186,28 @@ final class CommandPalettePanel {
     }
 
     func position(_ panel: NSPanel) {
-        guard let screen = NSScreen.screen(containing: NSEvent.mouseLocation) ?? NSScreen.main else { return }
+        guard let screen = NSScreen.screen(containing: NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens
+            .first,
+            let placement = Self.placementFrame(
+                visibleFrame: screen.visibleFrame,
+                screenFrame: screen.frame,
+                savedExpandedSize: savedExpandedSize,
+                displayedExpandedSize: displayedExpandedSize,
+                savedOrigin: savedOrigin
+            )
+        else { return }
 
         transitionID += 1
         dismissalCompletion = nil
         panel.alphaValue = animatesPresentation ? 0 : 1
         panel.ignoresMouseEvents = false
 
-        let visibleFrame = screen.visibleFrame
-        let size = NSSize(
-            width: min(savedExpandedSize.width, visibleFrame.width),
-            height: min(savedExpandedSize.height, visibleFrame.height)
+        displayedExpandedSize = placement.expandedSize
+        panel.contentMinSize = NSSize(
+            width: min(Self.width, placement.expandedSize.width),
+            height: min(Self.collapsedHeight, placement.collapsedFrame.height)
         )
-        let savedTopCenter = savedOrigin.map {
-            NSPoint(
-                x: $0.x + displayedExpandedSize.width / 2,
-                y: $0.y + displayedExpandedSize.height - Self.collapsedHeight / 2
-            )
-        }
-        let preferredOrigin = if let savedOrigin, let savedTopCenter, screen.frame.contains(savedTopCenter) {
-            savedOrigin
-        } else {
-            NSPoint(x: visibleFrame.midX - size.width / 2, y: visibleFrame.midY - size.height / 2 + 80)
-        }
-        let x = min(max(preferredOrigin.x, visibleFrame.minX), visibleFrame.maxX - size.width)
-        let y = min(max(preferredOrigin.y, visibleFrame.minY), visibleFrame.maxY - size.height)
-        displayedExpandedSize = size
-        panel.contentMinSize = NSSize(width: Self.width, height: Self.collapsedHeight)
-        panel.setFrame(
-            NSRect(x: x, y: y + size.height - Self.collapsedHeight, width: size.width, height: Self.collapsedHeight),
-            display: true
-        )
+        panel.setFrame(placement.collapsedFrame, display: true)
         shell?.surface.updateDisplayContext(scale: screen.backingScaleFactor)
     }
 
@@ -232,14 +225,18 @@ final class CommandPalettePanel {
     }
 
     func expand(_ panel: NSPanel) {
-        let frame = NSRect(
-            x: panel.frame.minX,
-            y: panel.frame.maxY - displayedExpandedSize.height,
-            width: panel.frame.width,
-            height: displayedExpandedSize.height
-        )
+        guard let frame = Self.expandedFrame(
+            for: panel.frame,
+            displayedExpandedSize: displayedExpandedSize,
+            visibleFrame: panel.screen?.visibleFrame
+        ) else {
+            return
+        }
         transitionID += 1
-        panel.contentMinSize = NSSize(width: Self.width, height: Self.expandedHeight)
+        panel.contentMinSize = NSSize(
+            width: min(Self.width, frame.width),
+            height: min(Self.expandedHeight, frame.height)
+        )
         guard animatesPresentation else {
             panel.setFrame(frame, display: true)
             return
@@ -253,6 +250,7 @@ final class CommandPalettePanel {
 
     func rememberPlacement(_ panel: NSPanel, expanded: Bool) {
         let frame = panel.frame
+        guard Self.isFiniteRect(frame), frame.width > 0, frame.height > 0 else { return }
         if expanded, frame.height >= Self.expandedHeight {
             if frame.size != displayedExpandedSize {
                 savedExpandedSize = frame.size
@@ -269,14 +267,23 @@ final class CommandPalettePanel {
         transitionID += 1
         let currentTransition = transitionID
         dismissalCompletion = completion
+        let currentFrame = panel.frame
+        let collapsedHeight = min(Self.collapsedHeight, currentFrame.height)
         let frame = NSRect(
-            x: panel.frame.minX,
-            y: panel.frame.maxY - Self.collapsedHeight,
-            width: panel.frame.width,
-            height: Self.collapsedHeight
+            x: currentFrame.minX,
+            y: currentFrame.maxY - collapsedHeight,
+            width: currentFrame.width,
+            height: collapsedHeight
         )
-        panel.contentMinSize = NSSize(width: Self.width, height: Self.collapsedHeight)
+        panel.contentMinSize = NSSize(
+            width: min(Self.width, currentFrame.width),
+            height: min(Self.collapsedHeight, collapsedHeight)
+        )
         panel.ignoresMouseEvents = true
+        guard Self.isFiniteRect(frame), frame.width > 0, frame.height > 0 else {
+            completeDismissal(currentTransition)
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.dismissalDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -295,5 +302,92 @@ final class CommandPalettePanel {
         let completion = dismissalCompletion
         dismissalCompletion = nil
         completion?()
+    }
+}
+
+extension CommandPalettePanel {
+    static func placementFrame(
+        visibleFrame: NSRect,
+        screenFrame: NSRect,
+        savedExpandedSize: NSSize,
+        displayedExpandedSize: NSSize,
+        savedOrigin: NSPoint?
+    ) -> (collapsedFrame: NSRect, expandedSize: NSSize)? {
+        guard isFiniteRect(visibleFrame),
+              visibleFrame.width > 0,
+              visibleFrame.height > 0,
+              isFiniteRect(screenFrame)
+        else {
+            return nil
+        }
+
+        let baseWidth = savedExpandedSize.width.isFinite && savedExpandedSize.width > 0
+            ? savedExpandedSize.width : Self.width
+        let baseHeight = savedExpandedSize.height.isFinite && savedExpandedSize.height > 0
+            ? savedExpandedSize.height : Self.expandedHeight
+        let size = NSSize(
+            width: min(baseWidth, visibleFrame.width),
+            height: min(baseHeight, visibleFrame.height)
+        )
+        let collapsedHeight = min(Self.collapsedHeight, size.height)
+        let priorWidth = displayedExpandedSize.width.isFinite && displayedExpandedSize.width > 0
+            ? displayedExpandedSize.width : size.width
+        let priorHeight = displayedExpandedSize.height.isFinite && displayedExpandedSize.height > 0
+            ? displayedExpandedSize.height : size.height
+        let savedTopCenter = savedOrigin.flatMap { origin -> NSPoint? in
+            guard origin.x.isFinite, origin.y.isFinite else { return nil }
+            return NSPoint(
+                x: origin.x + priorWidth / 2,
+                y: origin.y + priorHeight - collapsedHeight / 2
+            )
+        }
+        let preferredOrigin = if let savedOrigin, let savedTopCenter, screenFrame.contains(savedTopCenter) {
+            savedOrigin
+        } else {
+            NSPoint(x: visibleFrame.midX - size.width / 2, y: visibleFrame.midY - size.height / 2 + 80)
+        }
+        let x = min(max(preferredOrigin.x, visibleFrame.minX), visibleFrame.maxX - size.width)
+        let y = min(max(preferredOrigin.y, visibleFrame.minY), visibleFrame.maxY - size.height)
+        let collapsedFrame = NSRect(
+            x: x,
+            y: y + size.height - collapsedHeight,
+            width: size.width,
+            height: collapsedHeight
+        )
+        guard isFiniteRect(collapsedFrame) else { return nil }
+        return (collapsedFrame, size)
+    }
+
+    static func expandedFrame(
+        for panelFrame: NSRect,
+        displayedExpandedSize: NSSize,
+        visibleFrame: NSRect?
+    ) -> NSRect? {
+        guard isFiniteRect(panelFrame),
+              panelFrame.width > 0,
+              displayedExpandedSize.height.isFinite,
+              displayedExpandedSize.height > 0
+        else {
+            return nil
+        }
+        var height = displayedExpandedSize.height
+        var x = panelFrame.minX
+        var y = panelFrame.maxY - height
+        if let visibleFrame, isFiniteRect(visibleFrame), visibleFrame.width > 0, visibleFrame.height > 0 {
+            height = min(height, visibleFrame.height)
+            y = min(max(panelFrame.maxY - height, visibleFrame.minY), visibleFrame.maxY - height)
+            x = min(max(x, visibleFrame.minX), visibleFrame.maxX - min(panelFrame.width, visibleFrame.width))
+        }
+        let width = if let visibleFrame, isFiniteRect(visibleFrame), visibleFrame.width > 0 {
+            min(panelFrame.width, visibleFrame.width)
+        } else {
+            panelFrame.width
+        }
+        let frame = NSRect(x: x, y: y, width: width, height: height)
+        return isFiniteRect(frame) ? frame : nil
+    }
+
+    static func isFiniteRect(_ rect: NSRect) -> Bool {
+        rect.origin.x.isFinite && rect.origin.y.isFinite && rect.size.width.isFinite && rect.size.height.isFinite
     }
 }

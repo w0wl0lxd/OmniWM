@@ -177,6 +177,11 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
             CGPoint(x: control.minX, y: control.maxY)
         )
         XCTAssertNil(CommandPaletteNativeMenu.location(for: anchor, in: NSView()))
+        let nonFiniteAnchor = ShellAnchor(
+            frame: CGRect(x: .nan, y: 10, width: 50, height: 24),
+            level: .normal
+        )
+        XCTAssertNil(CommandPaletteNativeMenu.location(for: nonFiniteAnchor, in: view))
     }
 
     func testControllerRejectsRemovedFilteredAndDisabledClipboardTargets() throws {

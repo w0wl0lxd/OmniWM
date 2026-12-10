@@ -57,8 +57,16 @@ final class CommandPaletteNativeMenu: NSObject {
 
     static func location(for anchor: ShellAnchor, in view: NSView) -> CGPoint? {
         guard let window = view.window else { return nil }
-        let rect = view.convert(window.convertFromScreen(anchor.frame), from: nil)
-        return CGPoint(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY)
+        let frame = anchor.frame
+        guard frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.size.width.isFinite, frame.size.height.isFinite
+        else {
+            return nil
+        }
+        let rect = view.convert(window.convertFromScreen(frame), from: nil)
+        let point = CGPoint(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY)
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        return point
     }
 
     func makeMenu(_ items: [Item]) -> NSMenu {
