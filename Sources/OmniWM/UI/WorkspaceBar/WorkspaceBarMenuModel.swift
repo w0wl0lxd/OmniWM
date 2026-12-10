@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Foundation
 
 enum WorkspaceBarMenuAction: Equatable {
@@ -32,9 +33,40 @@ enum ShellWidgetEdit: Equatable {
     case remove
 }
 
+enum WorkspaceBarMenuSelection: Equatable {
+    case action(WorkspaceBarMenuAction)
+    case focusWindow(WindowToken)
+}
+
+struct WorkspaceBarMenuIcon: Equatable, @unchecked Sendable {
+    let image: NSImage
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.image === rhs.image
+    }
+}
+
 indirect enum WorkspaceBarMenuItem: Equatable {
-    case action(String, WorkspaceBarMenuAction, isEnabled: Bool = true, isChecked: Bool = false)
-    case submenu(String, [WorkspaceBarMenuItem], isEnabled: Bool = true)
+    case action(
+        String,
+        WorkspaceBarMenuAction,
+        isEnabled: Bool = true,
+        isChecked: Bool = false,
+        icon: WorkspaceBarMenuIcon? = nil
+    )
+    case focusWindow(
+        String,
+        WindowToken,
+        isEnabled: Bool = true,
+        isChecked: Bool = false,
+        icon: WorkspaceBarMenuIcon? = nil
+    )
+    case submenu(
+        String,
+        [WorkspaceBarMenuItem],
+        isEnabled: Bool = true,
+        icon: WorkspaceBarMenuIcon? = nil
+    )
     case header(String)
     case separator
 }
@@ -59,6 +91,29 @@ struct WorkspaceBarMenuFacts: Equatable {
     let displays: [Display]
     let focusedWindowWorkspaceId: WorkspaceDescriptor.ID?
     let scratchpadSlots: [ScratchpadSlot]
+}
+
+struct WorkspaceBarWorkspaceWindowEntry: Equatable {
+    let token: WindowToken
+    let appName: String
+    let title: String
+    let isFocused: Bool
+    let isAppHidden: Bool
+    let isFloating: Bool
+    let icon: WorkspaceBarMenuIcon?
+
+    var menuTitle: String {
+        let base = if title.isEmpty || title == appName {
+            appName
+        } else {
+            "\(appName) — \(title)"
+        }
+        var badges: [String] = []
+        if isFloating { badges.append(String(localized: "Floating")) }
+        if isAppHidden { badges.append(String(localized: "Hidden")) }
+        guard !badges.isEmpty else { return base }
+        return "\(base) (\(badges.joined(separator: ", ")))"
+    }
 }
 
 struct WorkspaceBarWorkspaceMenuTarget: Equatable {
@@ -131,18 +186,57 @@ enum WorkspaceBarMenuBuilder {
 
     static func workspaceMenu(
         for target: WorkspaceBarWorkspaceMenuTarget,
-        facts: WorkspaceBarMenuFacts
+        facts: WorkspaceBarMenuFacts,
+        windows: [WorkspaceBarWorkspaceWindowEntry] = []
     ) -> [WorkspaceBarMenuItem] {
         let canMoveFocusedWindow = facts.focusedWindowWorkspaceId.map { $0 != target.id } ?? false
-        let otherDisplays = facts.displays.filter { $0.id != target.monitorId }
-        return [
+        var items: [WorkspaceBarMenuItem] = [
             .action(String(localized: "Focus Workspace"), .focusWorkspace(target.id)),
             .action(
                 String(localized: "Move Focused Window Here"),
                 .moveFocusedWindow(toWorkspace: target.id),
                 isEnabled: canMoveFocusedWindow
-            ),
+            )
+        ]
+        if !windows.isEmpty {
+            items += [
+                .separator,
+                .submenu(String(localized: "Windows (\(windows.count))"), workspaceWindowItems(windows))
+            ]
+        }
+        return items + [.separator] + workspaceManagementItems(for: target, facts: facts)
+    }
+
+    static func workspaceWindowsMenu(
+        workspaceName: String,
+        target: WorkspaceBarWorkspaceMenuTarget,
+        windows: [WorkspaceBarWorkspaceWindowEntry],
+        facts: WorkspaceBarMenuFacts
+    ) -> [WorkspaceBarMenuItem] {
+        let canMoveFocusedWindow = facts.focusedWindowWorkspaceId.map { $0 != target.id } ?? false
+        var items: [WorkspaceBarMenuItem] = [.header(workspaceName)]
+        if windows.isEmpty {
+            items.append(.header(String(localized: "No Windows")))
+        } else {
+            items += workspaceWindowItems(windows)
+        }
+        return items + [
             .separator,
+            .action(String(localized: "Switch to Workspace"), .focusWorkspace(target.id)),
+            .action(
+                String(localized: "Move Focused Window Here"),
+                .moveFocusedWindow(toWorkspace: target.id),
+                isEnabled: canMoveFocusedWindow
+            )
+        ] + workspaceManagementItems(for: target, facts: facts)
+    }
+
+    private static func workspaceManagementItems(
+        for target: WorkspaceBarWorkspaceMenuTarget,
+        facts: WorkspaceBarMenuFacts
+    ) -> [WorkspaceBarMenuItem] {
+        let otherDisplays = facts.displays.filter { $0.id != target.monitorId }
+        return [
             .action(
                 target.isConfigured
                     ? String(localized: "Rename…")
@@ -163,6 +257,19 @@ enum WorkspaceBarMenuBuilder {
                 isEnabled: !otherDisplays.isEmpty
             )
         ]
+    }
+
+    private static func workspaceWindowItems(
+        _ windows: [WorkspaceBarWorkspaceWindowEntry]
+    ) -> [WorkspaceBarMenuItem] {
+        windows.map { entry in
+            .focusWindow(
+                entry.menuTitle,
+                entry.token,
+                isChecked: entry.isFocused,
+                icon: entry.icon
+            )
+        }
     }
 
     static func windowMenu(

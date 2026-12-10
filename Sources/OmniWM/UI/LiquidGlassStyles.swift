@@ -12,6 +12,15 @@ extension View {
             self.glassEffect(.regular, in: shape)
         }
     }
+
+    @ViewBuilder
+    func omniGlassSurface<S: Shape>(in shape: S, tint: Color? = nil) -> some View {
+        if let tint {
+            self.glassEffect(.regular.tint(tint), in: shape)
+        } else {
+            self.glassEffect(.regular, in: shape)
+        }
+    }
 }
 
 struct OmniGlassButtonStyle: ButtonStyle {
