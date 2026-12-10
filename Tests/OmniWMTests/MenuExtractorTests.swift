@@ -697,7 +697,8 @@ final class MenuExtractorTests: XCTestCase {
             )
         )
 
-        let items = extractor.flattenMenuItems(from: root, timeout: 0.25)
+        let deadlineBudget: TimeInterval = 0.25
+        let items = extractor.flattenMenuItems(from: root, timeout: deadlineBudget)
 
         XCTAssertEqual(items.map(\.title), ["First"])
         XCTAssertEqual(reads, 1)
