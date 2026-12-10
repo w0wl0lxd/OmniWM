@@ -24,6 +24,12 @@ extension WorkspaceSwipePresentation {
         }
     }
 
+    func invalidateBackdrops() {
+        for preview in allPreviews {
+            preview.invalidateBackdrop()
+        }
+    }
+
     func syncAvailability() {
         guard let controller else { return }
         let swipes = controller.settings.gestures.workspaceSwipeEnabled

@@ -101,6 +101,17 @@ final class WorkspaceSwipeMotionTests: XCTestCase {
         XCTAssertTrue(motion.isComplete(at: 1.1))
     }
 
+    func testQuickFlickAfterSlowLandingUsesTrailingWindowWithoutDilution() {
+        let motion = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1.00)
+        XCTAssertTrue(motion.update(cumulativeUnits: 5, timestamp: 1.04))
+        XCTAssertTrue(motion.update(cumulativeUnits: 10, timestamp: 1.08))
+        XCTAssertTrue(motion.update(cumulativeUnits: 90, timestamp: 1.12))
+
+        XCTAssertTrue(motion.release(timestamp: 1.14, allowFlick: true, animationTime: 1.14))
+        XCTAssertEqual(motion.target, 1)
+        XCTAssertGreaterThan(motion.velocity(at: 1.14), 5.0)
+    }
+
     func testQuickFlickCommitsBeforeHalfway() {
         let motion = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1)
         motion.update(cumulativeUnits: 60, timestamp: 1.04)

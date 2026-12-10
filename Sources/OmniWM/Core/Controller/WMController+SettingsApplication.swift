@@ -135,6 +135,7 @@ extension WMController {
 
     func refreshEffectiveAppearance(dark: Bool) {
         refreshBorderAppearance(dark: dark)
+        layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         workspaceBarManager.refreshShellAppearance()
         statusBarController?.updateMenuBarAppearance()
         noteConfigScriptAppearance(dark: dark)

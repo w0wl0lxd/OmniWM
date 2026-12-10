@@ -355,7 +355,46 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(preview.isVisible)
     }
 
-    func testIdleStopsReuseWallpaperButVisiblePreviewStopRefreshesIt() throws {
+    func testPreviewLayersUseAppKitLayerContentsRectForCroppedFrames() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: try makeBackdrop(), hasCaptureAccess: { true }
+        )
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let item = item()
+        let request = item.captureRequest(backingScale: monitor.backingScale)
+        let initial = try makeOverviewPreviewFrame(
+            width: request.pixelWidth, height: request.pixelHeight * 2,
+            contentRect: CGRect(x: 0, y: 0, width: request.pixelWidth, height: request.pixelHeight)
+        )
+        let updated = try makeOverviewPreviewFrame(
+            width: request.pixelWidth, height: request.pixelHeight * 4,
+            contentRect: CGRect(x: 0, y: 0, width: request.pixelWidth, height: request.pixelHeight)
+        )
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture, frame: initial)
+        try await driver.waitForStops(1)
+
+        XCTAssertTrue(preview.begin(source: [item], destination: [], monitor: monitor))
+        let content = try XCTUnwrap(preview.contents[item.handle]?.first)
+        XCTAssertEqual(content.layer.contentsRect, initial.layerContentsRect)
+        XCTAssertNotEqual(initial.contentsRect, initial.layerContentsRect)
+
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture, frame: updated)
+        XCTAssertEqual(content.layer.contentsRect, updated.layerContentsRect)
+    }
+
+    func testIdleAndVisibleStopsReuseWallpaperUntilInvalidated() throws {
         let image = try makeWallpaperImage()
         var captures = 0
         let cache = OverviewWallpaperCache()
@@ -378,7 +417,11 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
         preview.stop()
         preview.prepare(source: [], destination: [], monitor: monitor)
-        XCTAssertEqual(captures, 2, "A new visible swipe must refresh the wallpaper")
+        XCTAssertEqual(captures, 1, "Consecutive visible swipes should reuse the cached wallpaper")
+
+        preview.invalidateBackdrop()
+        preview.prepare(source: [], destination: [], monitor: monitor)
+        XCTAssertEqual(captures, 2, "Explicit backdrop invalidation must trigger a fresh wallpaper capture")
     }
 
     func testFailedWallpaperCaptureRecoversOnNextSwipeWithoutRecapturingIdleTouches() throws {
@@ -442,6 +485,11 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
         XCTAssertEqual(accessChecks, 2)
         preview.stop()
+        preview.warm(source: [], destination: [], monitor: monitor)
+        XCTAssertEqual(accessChecks, 2)
+        XCTAssertEqual(captures, 1)
+
+        preview.invalidateBackdrop()
         preview.warm(source: [], destination: [], monitor: monitor)
         XCTAssertEqual(accessChecks, 3)
         XCTAssertEqual(captures, 2)
