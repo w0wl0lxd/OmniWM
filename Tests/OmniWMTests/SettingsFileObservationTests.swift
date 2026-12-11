@@ -227,6 +227,31 @@ final class SettingsFileObservationTests: XCTestCase {
         XCTAssertEqual(reloads, [externalSize])
     }
 
+    func testObservationDescriptorsSetCloseOnExec() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = try makeDirectory("config", in: root)
+        try writeSettings(17, in: config)
+        let persistence = SettingsFilePersistence(directory: config, deferSaves: false)
+        defer { persistence.observation.stop() }
+        XCTAssertEqual(persistence.load().gaps.size, 17)
+
+        let targetPath = persistence.fileURL.path
+        var matched = false
+        for fd in CInt(3) ..< CInt(4096) {
+            let flags = fcntl(fd, F_GETFD)
+            guard flags >= 0 else { continue }
+            var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(fd, F_GETPATH, &pathBuffer) == 0 else { continue }
+            let path = String(decoding: pathBuffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+            if path == targetPath || path == config.path {
+                matched = true
+                XCTAssertNotEqual(flags & FD_CLOEXEC, 0, "Expected FD_CLOEXEC on \(path)")
+            }
+        }
+        XCTAssertTrue(matched)
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMSettingsObservationTests-\(UUID().uuidString)", isDirectory: true)
