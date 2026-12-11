@@ -45,6 +45,7 @@ final class WorldStoreStateMaintenanceTests: XCTestCase {
                 to: rekeyedToken,
                 workspaceId: workspaceId,
                 monitorId: nil,
+                reason: .manualRekey,
                 newAXRef: makeAXRef(rekeyedToken),
                 managedReplacementMetadata: nil,
                 source: .workspaceManager

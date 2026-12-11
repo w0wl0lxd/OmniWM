@@ -195,7 +195,7 @@ final class IntentLedger {
             guard case let .focusPolicyLease(existingOwner) = entry.kind,
                   existingOwner == owner
             else { continue }
-            _ = supersede(id: entry.id)
+            _ = retireWithoutTrim(id: entry.id, phase: .superseded, source: nil, reason: nil)
             deadlineWheel?.cancel(intentId: entry.id)
         }
         return append(kind: .focusPolicyLease(owner: owner), origin: .keyboardOrProgrammatic)
