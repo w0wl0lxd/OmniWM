@@ -165,12 +165,14 @@ extension NiriLayoutEngine {
         guard span.isFinite, span != currentSpan else { return false }
         beginManualPrimarySpanResize(column, in: resize.workspaceId, orientation: resize.orientation)
         applyPrimarySpanResize(span, to: column, orientation: resize.orientation)
-        if leadingEdge, let originalOffset = resize.originalViewOffset {
-            let targetOffset = originalOffset + span - originalSpan
-            if targetOffset.isFinite {
-                viewportState { state in
-                    state.jumpOffset(to: targetOffset)
-                }
+        if let originalOffset = resize.originalViewOffset {
+            let growth = span - originalSpan
+            let columnIndex = resize.columnIndex
+            viewportState { state in
+                var offset = originalOffset
+                if leadingEdge { offset += growth }
+                if columnIndex < state.activeColumnIndex { offset -= growth }
+                if offset.isFinite, offset != state.viewOffset { state.jumpOffset(to: offset) }
             }
         }
         return true

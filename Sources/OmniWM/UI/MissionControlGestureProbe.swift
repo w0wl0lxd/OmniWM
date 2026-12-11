@@ -90,6 +90,19 @@ final class MissionControlGestureProbe {
         return fingerCount == .three || fingerCount == .four
     }
 
+    func mayInterceptGestures(_ gestures: GestureSettings) -> Bool {
+        guard status == .enabled else { return false }
+        if gestures.workspaceSwipeEnabled,
+           shouldWarn(axis: gestures.effectiveWorkspaceSwipeAxis, fingerCount: gestures.workspaceSwipeFingerCount)
+        {
+            return true
+        }
+        guard gestures.overviewGestureEnabled,
+              let overviewFingers = GestureFingerCount(rawValue: gestures.overviewGestureFingerCount.rawValue)
+        else { return false }
+        return shouldWarn(axis: .vertical, fingerCount: overviewFingers)
+    }
+
     func openTrackpadSettings() {
         guard let url = URL(string: Self.trackpadSettingsURLString) else { return }
         urlOpener(url)
