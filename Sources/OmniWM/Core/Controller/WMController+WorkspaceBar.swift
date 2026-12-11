@@ -333,7 +333,9 @@ extension WMController {
         } else {
             []
         }
-        guard desired.windowFlags != previous.windowFlags else { return columnChannels }
+        guard desired.windowFlags != nil || previous.windowFlags != nil,
+              (desired.windowFlags ?? [:]) != (previous.windowFlags ?? [:])
+        else { return columnChannels }
         if columnChannels.contains(.windowsChanged) {
             return columnChannels
         }

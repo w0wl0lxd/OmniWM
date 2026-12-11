@@ -216,7 +216,6 @@ final class SurfaceReconciler {
             workspaceManager: controller.workspaceManager
         )
         var desired = SurfaceDerivation.derive(world: world, retainedBounds: &settledBorderBounds)
-        desired.windowFlags = world.hasStartedServices ? controller.windowFlagSummaries() : [:]
         nativeFullscreenState.replaceDescriptors(desired.placeholders)
         desired.placeholders = desired.placeholders.map { descriptor in
             let previous = appliedScene.placeholders.first {
