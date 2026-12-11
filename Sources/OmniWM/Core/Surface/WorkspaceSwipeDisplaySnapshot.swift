@@ -20,7 +20,9 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
 
         var hasValidFrame: Bool {
-            frame.origin.x.isFinite && frame.origin.y.isFinite && frame.size.hasFinitePositiveDimensions()
+            !frame.isNull && !frame.isInfinite
+                && frame.origin.x.isFinite && frame.origin.y.isFinite
+                && frame.size.hasFinitePositiveDimensions()
         }
 
         var estimatedBytes: Int {

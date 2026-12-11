@@ -109,6 +109,7 @@ final class ParkingEdgeFinWindow: NSPanel {
 
     static func frame(at point: CGPoint, maskFrame: CGRect, side: ParkingEdgeMaskKey.Side) -> CGRect {
         guard point.x.isFinite, point.y.isFinite,
+              !maskFrame.isNull, !maskFrame.isInfinite,
               maskFrame.origin.x.isFinite, maskFrame.origin.y.isFinite,
               maskFrame.size.hasFinitePositiveDimensions()
         else { return .zero }

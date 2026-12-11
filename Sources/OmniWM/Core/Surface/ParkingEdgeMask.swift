@@ -178,7 +178,8 @@ final class ParkingEdgeMaskWindow: NSPanel {
             contentView?.layer?.backgroundColor = color.cgColor
             CATransaction.commit()
         }
-        guard mask.frame.origin.x.isFinite, mask.frame.origin.y.isFinite,
+        guard !mask.frame.isNull, !mask.frame.isInfinite,
+              mask.frame.origin.x.isFinite, mask.frame.origin.y.isFinite,
               mask.frame.size.hasFinitePositiveDimensions()
         else {
             endHover()

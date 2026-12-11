@@ -535,6 +535,8 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         defer { preview.stop() }
 
         XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .zero))
+        XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .null))
+        XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .infinite))
         XCTAssertFalse(preview.begin(
             source: [], destination: [], monitor: monitor,
             workingFrame: CGRect(x: CGFloat.nan, y: 0, width: 400, height: 300)
