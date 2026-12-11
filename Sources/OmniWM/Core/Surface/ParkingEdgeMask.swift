@@ -251,8 +251,9 @@ final class ParkingEdgeMaskWindow: NSPanel {
         }
         guard dwellTask == nil else { return }
         let rawInterval = navigationInterval()
-        let interval = rawInterval.isFinite ? max(0, rawInterval) : SettingsExport.Focus.defaults()
-            .edgeNavigationInterval
+        let interval = rawInterval.isFinite
+            ? min(max(0, rawInterval), 3_600)
+            : SettingsExport.Focus.defaults().edgeNavigationInterval
         fin?.setProgress(duration: interval)
         let sleep = sleep
         dwellTask = Task { @MainActor [weak self] in

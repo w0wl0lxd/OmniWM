@@ -47,10 +47,10 @@ enum WorkspaceSwipeDisplaySnapshot {
         else { return (0, 0) }
         let scaledWidth = ceil(frame.size.width * scale)
         let scaledHeight = ceil(frame.size.height * scale)
-        guard scaledWidth.isFinite, scaledHeight.isFinite,
-              scaledWidth <= CGFloat(Int.max), scaledHeight <= CGFloat(Int.max)
+        guard let width = Int(exactly: scaledWidth),
+              let height = Int(exactly: scaledHeight)
         else { return (0, 0) }
-        return (Int(scaledWidth), Int(scaledHeight))
+        return (width, height)
     }
 
     nonisolated static func estimatedBytes(of frame: CGRect, scale: CGFloat) -> Int {

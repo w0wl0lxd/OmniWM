@@ -509,8 +509,14 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertEqual(negativeSize.width, 0)
         XCTAssertEqual(negativeSize.height, 0)
 
-        let overflowBytes = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+        let unrepresentableSize = WorkspaceSwipeDisplaySnapshot.pixelSize(
             of: CGRect(x: 0, y: 0, width: CGFloat(Int.max), height: CGFloat(Int.max)), scale: 1
+        )
+        XCTAssertEqual(unrepresentableSize.width, 0)
+        XCTAssertEqual(unrepresentableSize.height, 0)
+
+        let overflowBytes = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+            of: CGRect(x: 0, y: 0, width: CGFloat(1 << 40), height: CGFloat(1 << 40)), scale: 1
         )
         XCTAssertEqual(overflowBytes, .max)
 
