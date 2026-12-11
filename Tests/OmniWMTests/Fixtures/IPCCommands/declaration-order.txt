@@ -12,8 +12,10 @@ focus-window-or-workspace-up
 focus-column
 focus-column-first
 focus-column-last
-center-column
 center-visible-columns
+align-column-left
+align-column-center
+align-column-right
 move
 move-window-down
 move-window-up

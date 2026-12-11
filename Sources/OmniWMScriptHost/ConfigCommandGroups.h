@@ -4,11 +4,11 @@
 #pragma once
 
 constexpr std::array commandGroups{
+    CommandGroup{"alignColumn", 12},
     CommandGroup{"appNewWindow", 14},
     CommandGroup{"appOpen", 8},
     CommandGroup{"balanceSizes", 13},
     CommandGroup{"beginPrefix", 12},
-    CommandGroup{"centerColumn", 13},
     CommandGroup{"centerVisibleColumns", 22},
     CommandGroup{"closeFocusedWindow", 20},
     CommandGroup{"consumeOrExpelWindowLeft", 28},

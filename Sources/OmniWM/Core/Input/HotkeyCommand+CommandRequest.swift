@@ -101,8 +101,12 @@ extension HotkeyCommand {
             self = .focusNavigation(.columnFirst)
         case .columnLast:
             self = .focusNavigation(.columnLast)
-        case .centerColumn:
-            self = .focusNavigation(.centerColumn)
+        case .alignColumnCenter:
+            self = .focusNavigation(.alignColumn(.center))
+        case .alignColumnLeft:
+            self = .focusNavigation(.alignColumn(.left))
+        case .alignColumnRight:
+            self = .focusNavigation(.alignColumn(.right))
         case .centerVisibleColumns:
             self = .focusNavigation(.centerVisibleColumns)
         }

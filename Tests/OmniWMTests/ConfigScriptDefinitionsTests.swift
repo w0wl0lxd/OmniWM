@@ -206,6 +206,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
             case .string,
                  .uuid: "string"
             case .layout: "(\(union(IPCRuleLayout.allCases.map(\.rawValue))))"
+            case .borderPlacement: "(\(union(IPCRuleBorderPlacement.allCases.map(\.rawValue))))"
             case .boolean: "boolean"
             case .chordList: "{ string }"
             case .number,
@@ -425,10 +426,14 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         XCTAssertTrue(definitions.contains(
             "callback: ConfigFunction, options: { \(keyOptions), read reads: { read [number]: ConfigRead }? }?"
         ))
-        XCTAssertTrue(definitions
-            .contains("{ read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }"))
-        XCTAssertTrue(definitions
-            .contains("command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> ()"))
+        XCTAssertTrue(
+            definitions
+                .contains("{ read mode: (name: string, options: { read oneShot: boolean? }?) -> ConfigAction }")
+        )
+        XCTAssertTrue(
+            definitions
+                .contains("command: (name: string, callback: ConfigFunction, options: ConfigCommandOptions?) -> ()")
+        )
         XCTAssertTrue(definitions.contains("read dispatch: (action: ConfigAction) -> ()"))
         XCTAssertTrue(definitions.contains(#"read dispatch: (kind: "window", action: "focus", id: string) -> ()"#))
         XCTAssertTrue(definitions.contains("callbackOptions: ConfigReadOptions) -> ConfigTimer"))
@@ -508,6 +513,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
+    read borderPlacement: ("above" | "below")?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },
