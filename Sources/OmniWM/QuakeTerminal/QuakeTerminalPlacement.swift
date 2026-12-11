@@ -20,8 +20,14 @@ struct QuakeTerminalPlacement {
     func setInitial(in window: NSWindow) {
         window.alphaValue = 0
         let size = configuredFrameSize()
+        let visibleFrame = screen.visibleFrame
+        guard visibleFrame.origin.x.isFinite,
+              visibleFrame.origin.y.isFinite,
+              visibleFrame.width.isFinite,
+              visibleFrame.height.isFinite
+        else { return }
         window.setFrame(.init(
-            origin: position.initialOrigin(visibleFrame: screen.visibleFrame, windowSize: size),
+            origin: position.initialOrigin(visibleFrame: visibleFrame, windowSize: size),
             size: size
         ), display: false)
     }
@@ -29,8 +35,14 @@ struct QuakeTerminalPlacement {
     func setFinal(in window: NSWindow) {
         window.alphaValue = 1
         let size = configuredFrameSize()
+        let visibleFrame = screen.visibleFrame
+        guard visibleFrame.origin.x.isFinite,
+              visibleFrame.origin.y.isFinite,
+              visibleFrame.width.isFinite,
+              visibleFrame.height.isFinite
+        else { return }
         window.setFrame(.init(
-            origin: position.finalOrigin(visibleFrame: screen.visibleFrame, windowSize: size),
+            origin: position.finalOrigin(visibleFrame: visibleFrame, windowSize: size),
             size: size
         ), display: true)
     }
@@ -41,7 +53,7 @@ struct QuakeTerminalPlacement {
         mainScreen: NSScreen?,
         monitors: () -> [Monitor],
         focusedWindowScreenProvider: @MainActor () -> NSScreen?
-    ) -> NSScreen {
+    ) -> NSScreen? {
         switch settings.quakeTerminal.monitorMode {
         case .mouseCursor:
             let mouseLocation = NSEvent.mouseLocation
@@ -70,10 +82,10 @@ struct QuakeTerminalPlacement {
             {
                 return screen
             }
-            return screens.first ?? mainScreen!
+            return screens.first ?? mainScreen
         }
 
-        return mainScreen ?? screens.first!
+        return mainScreen ?? screens.first
     }
 
     private func configuredFrameSize() -> NSSize {

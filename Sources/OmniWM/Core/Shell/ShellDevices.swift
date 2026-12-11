@@ -60,19 +60,20 @@ final class ShellDevices {
 
 extension ShellDataFeed {
     func listenToDevices(_ devices: ShellDevices) {
-        listen(devices.inputSource, !paused && demands(.inputSource), into: \.inputSource)
-        listen(devices.privacy, !paused && demands(.privacy), into: \.privacy)
-        listen(devices.wifi, !paused && demands(.wifi), into: \.wifi)
-        listen(devices.wifiNetworks, !paused && demands(.wifiNetworks), into: \.wifiNetworks)
-        listen(devices.connection, !paused && demands(.connection), into: \.connection)
-        listen(devices.bluetooth, !paused && demands(.bluetooth), into: \.bluetooth)
-        listen(devices.user, !paused && demands(.user), into: \.user)
-        listen(devices.thermal, !paused && demands(.thermal), into: \.thermal)
-        listen(devices.thaw, !paused && demands(.thaw), into: \.thaw)
-        listen(devices.appearance, !paused && demands(.appearance), into: \.appearance)
-        listen(devices.brightness, !paused && demands(.brightness), into: \.brightness)
-        listen(devices.nightShift, !paused && demands(.nightShift), into: \.nightShift)
-        listen(devices.spectrum, !paused && (demands(.spectrum) || demands(.tempo)), into: \.spectrum)
+        let active = started && !paused
+        listen(devices.inputSource, active && demands(.inputSource), into: \.inputSource)
+        listen(devices.privacy, active && demands(.privacy), into: \.privacy)
+        listen(devices.wifi, active && demands(.wifi), into: \.wifi)
+        listen(devices.wifiNetworks, active && demands(.wifiNetworks), into: \.wifiNetworks)
+        listen(devices.connection, active && demands(.connection), into: \.connection)
+        listen(devices.bluetooth, active && demands(.bluetooth), into: \.bluetooth)
+        listen(devices.user, active && demands(.user), into: \.user)
+        listen(devices.thermal, active && demands(.thermal), into: \.thermal)
+        listen(devices.thaw, active && demands(.thaw), into: \.thaw)
+        listen(devices.appearance, active && demands(.appearance), into: \.appearance)
+        listen(devices.brightness, active && demands(.brightness), into: \.brightness)
+        listen(devices.nightShift, active && demands(.nightShift), into: \.nightShift)
+        listen(devices.spectrum, active && (demands(.spectrum) || demands(.tempo)), into: \.spectrum)
     }
 
     func stopDevices(_ devices: ShellDevices) {

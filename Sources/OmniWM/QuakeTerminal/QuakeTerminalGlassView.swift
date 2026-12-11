@@ -29,7 +29,8 @@ final class QuakeTerminalGlassView: NSView {
         isKeyWindow: Bool
     ) {
         glassEffectView.style = style
-        glassEffectView.tintColor = backgroundColor.withAlphaComponent(backgroundOpacity)
+        let normalizedOpacity = backgroundOpacity.isFinite ? min(max(backgroundOpacity, 0), 1) : 1.0
+        glassEffectView.tintColor = backgroundColor.withAlphaComponent(normalizedOpacity)
         let cornerRadiusKey = "_cornerRadius"
         glassEffectView.cornerRadius = if let window,
                                           window.responds(to: Selector(cornerRadiusKey)),

@@ -38,6 +38,17 @@ final class AudioSpectrumMonitor: ShellDeviceSource {
         self.capture = capture
     }
 
+    isolated deinit {
+        if listening {
+            version += 1
+            let version = version
+            let engine = engine
+            Task {
+                await engine.update(version: version, listening: false)
+            }
+        }
+    }
+
     func setListening(_ listening: Bool) {
         guard self.listening != listening else { return }
         self.listening = listening

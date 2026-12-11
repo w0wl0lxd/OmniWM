@@ -7,7 +7,7 @@ import IOKit.ps
 
 extension ShellDataFeed {
     func updateBattery() {
-        let wanted = !paused && (demands(.battery) || demands(.charging) || demands(.power))
+        let wanted = started && !paused && (demands(.battery) || demands(.charging) || demands(.power))
         guard wanted != observesPowerSources else {
             if wanted, (data.power != nil) != demands(.power) {
                 sampleBattery()
@@ -19,6 +19,9 @@ extension ShellDataFeed {
             observePowerSources()
         } else {
             removePowerSource()
+            data.battery = nil
+            data.charging = false
+            data.power = nil
         }
     }
 

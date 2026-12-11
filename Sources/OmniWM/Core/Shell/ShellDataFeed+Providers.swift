@@ -79,18 +79,19 @@ extension ShellDataFeed {
     }
 
     func updateProviders() {
-        if !paused {
+        let active = started && !paused
+        if active {
             sampleSystem()
         }
         updateAudio()
-        listenToAwake(started && !paused && demands(.awake))
-        listenToMicrophone(started && !paused && demands(.microphone))
-        listAudioApps(!paused && demands(.audioApps))
-        listenToMedia(!paused && (demands(.media) || demands(.lyrics)))
-        showLyrics(!paused && demands(.lyrics))
-        listenToCalendar(!paused && demands(.calendar))
-        listenToReminders(!paused && demands(.reminders))
-        listenToNotifications(started && !paused && demands(.notifications))
+        listenToAwake(active && demands(.awake))
+        listenToMicrophone(active && demands(.microphone))
+        listAudioApps(active && demands(.audioApps))
+        listenToMedia(active && (demands(.media) || demands(.lyrics)))
+        showLyrics(active && demands(.lyrics))
+        listenToCalendar(active && demands(.calendar))
+        listenToReminders(active && demands(.reminders))
+        listenToNotifications(active && demands(.notifications))
         listenToBadges()
         devices.map(listenToDevices)
         updateBattery()
@@ -158,7 +159,7 @@ extension ShellDataFeed {
         media.onChange = { [weak self] value in
             guard let self, data.media != value else { return }
             data.media = value
-            showLyrics(!paused && demands(.lyrics))
+            showLyrics(started && !paused && demands(.lyrics))
             publish()
         }
         data.media = media.media

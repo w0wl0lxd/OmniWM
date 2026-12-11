@@ -1047,6 +1047,67 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
+    func testDisconnectingPreparedOrChainedDisplayClearsPreparationAndChainMonitor() throws {
+        var mediaTime = 1.06
+        let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
+        defer { withExtendedLifetime(controller) { swipe.cancelAll(reason: "test-complete") } }
+
+        XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.0))
+        XCTAssertEqual(swipe.preparation?.monitor.id, other.id)
+
+        swipe.cancelFlights(onDisplay: other.displayId, reason: "display-disconnected")
+
+        XCTAssertNil(swipe.preparation)
+        XCTAssertNil(swipe.chainMonitorId)
+
+        _ = try settleForwardSwipe(swipe, on: monitor)
+        mediaTime = 1.1
+        XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: 1.1))
+        XCTAssertEqual(swipe.chainMonitorId, monitor.id)
+
+        swipe.cancelFlights(onDisplay: monitor.displayId, reason: "display-disconnected")
+
+        XCTAssertNil(swipe.chainMonitorId)
+        XCTAssertNil(swipe.preparation)
+        XCTAssertNil(swipe.flights[monitor.id])
+    }
+
+    func testMakeWorkspaceBatchesLiveWindowBoundsIntoOneQuery() throws {
+        let (controller, swipe, monitor, source) = try fixture()
+        defer { swipe.cancelAll(reason: "test-complete") }
+        controller.niriLayoutHandler.enableNiriLayout()
+        let engine = try XCTUnwrap(controller.niriEngine)
+
+        var tokens: [WindowToken] = []
+        for offset in 0 ..< 3 {
+            let pid: pid_t = 765_100 + pid_t(offset)
+            let windowId = 765_200 + offset
+            let token = controller.workspaceManager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+                pid: pid,
+                windowId: windowId,
+                to: source
+            )
+            controller.workspaceManager.setCachedConstraints(.unconstrained, for: token)
+            _ = engine.addWindow(token: token, to: source, afterSelection: nil)
+            tokens.append(token)
+        }
+
+        var queriedBatches: [[UInt32]] = []
+        controller.layoutRefreshController.windowBoundsProvider = { ids in
+            queriedBatches.append(ids)
+            return Dictionary(uniqueKeysWithValues: ids.map { id in
+                (id, ScreenCoordinateSpace.toWindowServer(rect: Self.sourceFrame))
+            })
+        }
+
+        let workspace = try XCTUnwrap(swipe.makeWorkspace(source, monitor: monitor, active: true, liveFrames: true))
+
+        XCTAssertEqual(queriedBatches.count, 1)
+        XCTAssertEqual(Set(queriedBatches[0]), Set(tokens.map { UInt32($0.windowId) }))
+        XCTAssertEqual(workspace.items.count, 3)
+    }
+
     private func settleForwardSwipe(
         _ swipe: WorkspaceSwipePresentation, on monitor: Monitor
     ) throws -> WorkspaceSwipePresentation.Flight {

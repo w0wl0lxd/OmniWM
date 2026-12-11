@@ -20,6 +20,13 @@ final class QuakeTerminalAnimator {
         animationGeneration &+= 1
     }
 
+    private var effectiveAnimationDuration: TimeInterval {
+        guard motionPolicy.animationsEnabled else { return 0 }
+        let duration = settings.quakeTerminal.animationDuration
+        guard duration.isFinite, duration > 0 else { return 0 }
+        return duration
+    }
+
     func animateIn(
         window: QuakeTerminalWindow,
         screen: NSScreen,
@@ -28,28 +35,16 @@ final class QuakeTerminalAnimator {
         completion: @escaping @MainActor (CompletionPhase) -> Void
     ) {
         let generation = beginAnimationTransition()
+        let duration = effectiveAnimationDuration
 
         if let customFrame = customFrame() {
-            window.setFrame(customFrame, display: false)
-            window.level = .popUpMenu
-            orderFront(window)
-
-            if !motionPolicy.animationsEnabled {
-                completion(.immediate)
-                return
-            }
-
-            window.alphaValue = 0
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = settings.quakeTerminal.animationDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                window.animator().alphaValue = 1
-            }, completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.animationGeneration == generation else { return }
-                    completion(.animated)
-                }
-            })
+            animateCustomIn(
+                window: window,
+                customFrame: customFrame,
+                generation: generation,
+                orderFront: orderFront,
+                completion: completion
+            )
             return
         }
 
@@ -61,75 +56,105 @@ final class QuakeTerminalAnimator {
         )
 
         placement.setInitial(in: window)
-
         window.level = .popUpMenu
         orderFront(window)
 
-        if !motionPolicy.animationsEnabled {
+        if duration == 0 {
             placement.setFinal(in: window)
             completion(.immediate)
             return
         }
 
         window.isAnimating = true
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = settings.quakeTerminal.animationDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        runAnimation(duration: duration, generation: generation, completion: completion) {
             placement.setFinal(in: window.animator())
-        }, completionHandler: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.animationGeneration == generation else { return }
-                completion(.animated)
-            }
-        })
+        }
     }
 
     func animateOut(
         window: QuakeTerminalWindow,
-        screen: () -> NSScreen,
+        screen: () -> NSScreen?,
         completion: @escaping @MainActor (CompletionPhase) -> Void
     ) {
         let generation = beginAnimationTransition()
-
+        let duration = effectiveAnimationDuration
         window.level = .popUpMenu
 
-        if settings.quakeTerminalUseCustomFrame {
-            if !motionPolicy.animationsEnabled {
+        guard let targetScreen = screen() else {
+            completion(.immediate)
+            return
+        }
+
+        if shouldFadeOut(on: targetScreen) {
+            if duration == 0 {
                 completion(.immediate)
                 return
             }
-
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = settings.quakeTerminal.animationDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            runAnimation(duration: duration, generation: generation, completion: completion) {
                 window.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                Task { @MainActor in
-                    guard let self, self.animationGeneration == generation else { return }
-                    completion(.animated)
-                }
-            })
+            }
             return
         }
 
         let placement = QuakeTerminalPlacement(
             position: settings.quakeTerminal.position,
-            on: screen(),
+            on: targetScreen,
             widthPercent: settings.quakeTerminal.widthPercent,
             heightPercent: settings.quakeTerminal.heightPercent
         )
 
-        if !motionPolicy.animationsEnabled {
+        if duration == 0 {
             placement.setInitial(in: window)
             completion(.immediate)
             return
         }
 
         window.isAnimating = true
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = settings.quakeTerminal.animationDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        runAnimation(duration: duration, generation: generation, completion: completion) {
             placement.setInitial(in: window.animator())
+        }
+    }
+
+    private func animateCustomIn(
+        window: QuakeTerminalWindow,
+        customFrame: NSRect,
+        generation: UInt64,
+        orderFront: (NSWindow) -> Void,
+        completion: @escaping @MainActor (CompletionPhase) -> Void
+    ) {
+        let duration = effectiveAnimationDuration
+        window.setFrame(customFrame, display: false)
+        window.level = .popUpMenu
+        orderFront(window)
+
+        if duration == 0 {
+            completion(.immediate)
+            return
+        }
+
+        window.alphaValue = 0
+        runAnimation(duration: duration, generation: generation, completion: completion) {
+            window.animator().alphaValue = 1
+        }
+    }
+
+    private func shouldFadeOut(on screen: NSScreen) -> Bool {
+        guard settings.quakeTerminalUseCustomFrame,
+              let frame = QuakeTerminalGeometryPolicy.normalizedCustomFrame(settings.quakeTerminalCustomFrame)
+        else { return false }
+        return QuakeTerminalGeometryPolicy.customFrameFits(frame, in: screen.frame)
+    }
+
+    private func runAnimation(
+        duration: TimeInterval,
+        generation: UInt64,
+        completion: @escaping @MainActor (CompletionPhase) -> Void,
+        changes: () -> Void
+    ) {
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            changes()
         }, completionHandler: { [weak self] in
             Task { @MainActor in
                 guard let self, self.animationGeneration == generation else { return }

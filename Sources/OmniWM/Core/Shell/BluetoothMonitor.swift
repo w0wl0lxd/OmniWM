@@ -127,6 +127,10 @@ final class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDeleg
     private var disconnections: [String: IOBluetoothUserNotification] = [:]
     private var batteryTimer: DispatchSourceTimer?
 
+    isolated deinit {
+        stopWatching()
+    }
+
     var isWatching: Bool {
         connections != nil
     }

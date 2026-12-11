@@ -23,10 +23,13 @@ enum QuakeTerminalGeometryPolicy {
         widthPercent: Double,
         heightPercent: Double
     ) -> CGSize {
-        CGSize(
-            width: visibleFrame.width * normalizedDimensionPercent(widthPercent) / 100.0,
-            height: visibleFrame.height * normalizedDimensionPercent(heightPercent) / 100.0
-        )
+        let width = visibleFrame.width.isFinite && visibleFrame.width > 0
+            ? visibleFrame.width * normalizedDimensionPercent(widthPercent) / 100.0
+            : minimumFrameWidthPoints
+        let height = visibleFrame.height.isFinite && visibleFrame.height > 0
+            ? visibleFrame.height * normalizedDimensionPercent(heightPercent) / 100.0
+            : minimumFrameHeightPoints
+        return CGSize(width: width, height: height)
     }
 
     static func normalizedCustomFrame(_ frame: CGRect?) -> CGRect? {

@@ -210,6 +210,17 @@ final class OverviewWallpaperCacheTests: XCTestCase {
         XCTAssertFalse(cache.image(for: 2, maxPixelSize: 512) === original)
     }
 
+    func testRejectsNonPositivePixelSizeAndBucketsInvalidSizes() throws {
+        let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let solid = try makeSolidImage(gray: 0.5)
+        let cache = OverviewWallpaperCache(captureWallpaper: { _ in solid })
+
+        XCTAssertEqual(OverviewWallpaperCache.bucketedPixelSize(.nan), 64)
+        XCTAssertEqual(OverviewWallpaperCache.bucketedPixelSize(-10), 64)
+        XCTAssertNil(cache.image(for: 1, maxPixelSize: 0, frame: frame))
+        XCTAssertNil(cache.image(for: 1, maxPixelSize: -64, frame: frame))
+    }
+
     private func assertGray(
         _ image: CGImage?, equals gray: CGFloat, file: StaticString = #filePath, line: UInt = #line
     ) throws {

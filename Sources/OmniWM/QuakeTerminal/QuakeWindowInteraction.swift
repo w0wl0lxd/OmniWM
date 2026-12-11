@@ -110,30 +110,26 @@ final class QuakeWindowInteraction {
         )
     }
 
-    private func calculateResizedFrame(startFrame: NSRect, edges: ResizeEdge, delta: CGPoint) -> NSRect {
+    func calculateResizedFrame(startFrame: NSRect, edges: ResizeEdge, delta: CGPoint) -> NSRect {
         var frame = startFrame
-        let minWidth: CGFloat = 200
-        let minHeight: CGFloat = 100
+        let minWidth = QuakeTerminalGeometryPolicy.minimumFrameWidthPoints
+        let minHeight = QuakeTerminalGeometryPolicy.minimumFrameHeightPoints
 
         if edges.contains(.right) {
             frame.size.width = max(minWidth, startFrame.width + delta.x)
         }
         if edges.contains(.left) {
-            let proposed = startFrame.width - delta.x
-            if proposed >= minWidth {
-                frame.origin.x = startFrame.origin.x + delta.x
-                frame.size.width = proposed
-            }
+            let clampedWidth = max(minWidth, startFrame.width - delta.x)
+            frame.origin.x = startFrame.maxX - clampedWidth
+            frame.size.width = clampedWidth
         }
         if edges.contains(.top) {
             frame.size.height = max(minHeight, startFrame.height + delta.y)
         }
         if edges.contains(.bottom) {
-            let proposed = startFrame.height - delta.y
-            if proposed >= minHeight {
-                frame.origin.y = startFrame.origin.y + delta.y
-                frame.size.height = proposed
-            }
+            let clampedHeight = max(minHeight, startFrame.height - delta.y)
+            frame.origin.y = startFrame.maxY - clampedHeight
+            frame.size.height = clampedHeight
         }
         return frame
     }

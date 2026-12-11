@@ -22,10 +22,15 @@ local function secondaryHasContent(bar: Bar): boolean
 end
 
 function render(ctx: Context)
-    local bar = ctx.data.bar
-    local style = bar.style
-    if not style.statsButton or (bar.island ~= "all" and (bar.island == "secondary") ~= secondaryHasContent(bar)) then
+    if not ctx.select("bar", "style", "statsButton") then
         return ui.row{}
+    end
+    local island = ctx.select("bar", "island")
+    if island ~= "all" then
+        local bar = ctx.data.bar
+        if (island == "secondary") ~= secondaryHasContent(bar) then
+            return ui.row{}
+        end
     end
     local behaviour = { onClick = ui.popout, help = "Show system stats" }
     local glyph = { name = "gauge.with.needle", size = look.px(ctx, "symbol") }

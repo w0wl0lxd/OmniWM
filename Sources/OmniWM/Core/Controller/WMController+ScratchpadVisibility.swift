@@ -46,10 +46,8 @@ extension WMController {
         if captureGeometry {
             _ = captureVisibleFloatingGeometry(for: entry.token, preferredMonitor: monitor)
         }
-        if let axRef = entry.axRef,
-           let ref = admission == nil ? AXWindowService.axWindowRef(for: UInt32(entry.windowId), pid: entry.pid) : axRef
-        {
-            AXWindowService.pinAXElement(ref.element, for: UInt32(entry.windowId))
+        if let axRef = entry.axRef {
+            AXWindowService.pinAXElement(axRef.element, for: UInt32(entry.windowId))
         }
 
         let parked = layoutRefreshController.hideWindow(

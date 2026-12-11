@@ -10,10 +10,10 @@ final class WorkspaceSwipePresentation {
     var preparation: Preparation?
     private(set) var flights: [Monitor.ID: Flight] = [:]
     private weak var gestureFlight: Flight?
-    private var chainMonitorId: Monitor.ID?
     private var latestSerial = 0
     private var latestGestureMonitorId: Monitor.ID?
     private var focusOwed = false
+    var chainMonitorId: Monitor.ID?
     var previews: [Monitor.ID: WorkspaceSwipePreview] = [:]
     var unclaimedPreview: WorkspaceSwipePreview?
     let previewFactory: (@MainActor (WMController) -> WorkspaceSwipePreview)?

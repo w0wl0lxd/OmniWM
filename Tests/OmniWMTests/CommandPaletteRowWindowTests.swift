@@ -115,4 +115,23 @@ final class CommandPaletteRowWindowTests: XCTestCase {
         window.reset()
         XCTAssertEqual(window, CommandPaletteRowWindow())
     }
+
+    func testNonFiniteMeasurementsAndLimitsAreIgnoredWithoutPoisoningState() {
+        var window = CommandPaletteRowWindow()
+        XCTAssertFalse(window.record(viewport: .nan, offset: 0, gap: 0))
+        XCTAssertFalse(window.record(viewport: viewport, offset: .infinity, gap: 0))
+        XCTAssertFalse(window.record(viewport: viewport, offset: 0, gap: -.infinity))
+        XCTAssertFalse(window.record(anchor: ids[0], top: .nan))
+        XCTAssertFalse(window.record(advance: .nan, for: ids[0]))
+        XCTAssertFalse(window.record(advance: .infinity, for: ids[0]))
+        XCTAssertEqual(window, CommandPaletteRowWindow())
+
+        let nanSlice = window.slice(ids: ids, selected: 0, limit: .nan)
+        XCTAssertFalse(nanSlice.range.isEmpty)
+        XCTAssertTrue(nanSlice.before.isFinite)
+        XCTAssertTrue(nanSlice.after.isFinite)
+
+        let zeroSlice = window.slice(ids: ids, selected: 0, limit: 0)
+        XCTAssertFalse(zeroSlice.range.isEmpty)
+    }
 }

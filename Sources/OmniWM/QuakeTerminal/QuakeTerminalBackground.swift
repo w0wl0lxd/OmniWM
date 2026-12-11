@@ -95,9 +95,10 @@ final class QuakeTerminalBackground {
         guard let window, window.isVisible else { return }
         let windowNumber = window.windowNumber
         guard windowNumber > 0 else { return }
-        guard appliedBackgroundBlurRadius != radius else { return }
-        guard SkyLight.shared.setWindowBackgroundBlurRadius(UInt32(windowNumber), radius: radius) else { return }
-        appliedBackgroundBlurRadius = radius
+        let normalized = QuakeTerminalAppearancePolicy.normalizedBackgroundBlurRadius(radius)
+        guard appliedBackgroundBlurRadius != normalized else { return }
+        guard SkyLight.shared.setWindowBackgroundBlurRadius(UInt32(windowNumber), radius: normalized) else { return }
+        appliedBackgroundBlurRadius = normalized
     }
 
     func reset() {

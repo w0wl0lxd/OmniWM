@@ -36,7 +36,7 @@ extension ShellProvider {
                 guard lifecycle.identity == identity else { continue }
                 killSource?.cancel()
                 let source = DispatchSource.makeTimerSource(queue: queue)
-                source.schedule(deadline: .now() + 2)
+                source.schedule(deadline: .now() + 2, leeway: .milliseconds(200))
                 let signals = signals
                 source.setEventHandler { signals.post(.kill, identity: identity) }
                 killSource = source

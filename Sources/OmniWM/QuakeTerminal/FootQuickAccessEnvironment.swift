@@ -69,9 +69,11 @@ final class FootServerStartup: Sendable {
         } catch {
             process.terminationHandler = nil
             startup.abandon()
+            Self.closeWriter(output.fileHandleForWriting)
             Log.terminal.error("Failed to start foot's server: \(error.localizedDescription)")
             return nil
         }
+        Self.closeWriter(output.fileHandleForWriting)
         startup.begin(pid: process.processIdentifier, deadline: deadline)
         return process
     }
@@ -104,10 +106,12 @@ final class FootServerStartup: Sendable {
             state.line.append(data)
             guard let newline = state.line.firstIndex(of: UInt8(ascii: "\n")) else {
                 guard state.line.count > Self.maximumLineLength, Self.settle(&state) else { return nil }
+                Self.closeReader(&state)
                 return .startupFailed
             }
             let pid = Int32(String(decoding: state.line[..<newline], as: UTF8.self))
             guard Self.settle(&state) else { return nil }
+            Self.closeReader(&state)
             return pid == state.pid ? .ready : .startupFailed
         }
         if let event {
@@ -116,12 +120,22 @@ final class FootServerStartup: Sendable {
     }
 
     private func exited(_ status: Int32) {
-        state.withLock { _ = Self.settle(&$0) }
+        state.withLock {
+            _ = Self.settle(&$0)
+            Self.closeReader(&$0)
+        }
         deliver(.exited(status))
     }
 
     private func expire() {
-        if state.withLock({ Self.settle(&$0) }) {
+        let timedOut = state.withLock { state -> Bool in
+            let settled = Self.settle(&state)
+            if settled {
+                Self.closeReader(&state)
+            }
+            return settled
+        }
+        if timedOut {
             deliver(.startupTimedOut)
         }
     }
@@ -154,6 +168,14 @@ final class FootServerStartup: Sendable {
             try reader.close()
         } catch {
             Log.terminal.error("Could not close foot's server startup output: \(error.localizedDescription)")
+        }
+    }
+
+    private static func closeWriter(_ writer: FileHandle) {
+        do {
+            try writer.close()
+        } catch {
+            Log.terminal.error("Could not close foot's server startup pipe writer: \(error.localizedDescription)")
         }
     }
 }

@@ -21,6 +21,11 @@ final class HiddenBarObservation {
     var onRunningApplicationsRefreshForTests: (() -> Void)?
     private weak var controller: HiddenBarController?
 
+    isolated deinit {
+        invalidate()
+        removeObservers()
+    }
+
     func connect(controller: HiddenBarController) {
         self.controller = controller
     }
