@@ -337,10 +337,32 @@ extension WindowActionHandler {
         groups.collect(windows: windows, cache: controller.appInfoCache) { token, icon in
             icons[token] = icon
         }
+        var windowIds: [UInt32] = []
+        windowIds.reserveCapacity(groups.order.count)
+        for index in groups.order {
+            let app = groups.apps[index]
+            if let entry = windows.entry(for: app.token),
+               entry.axRef != nil,
+               let windowId = UInt32(exactly: entry.windowId)
+            {
+                windowIds.append(windowId)
+            }
+        }
+        let boundsByWindowId = windowIds.isEmpty
+            ? [:]
+            : controller.layoutRefreshController.windowBoundsProvider(windowIds)
         return groups.order.map { index in
             let app = groups.apps[index]
-            let frame = windows.entry(for: app.token)?.axRef.flatMap(AXWindowService.framePreferFast)
-                ?? controller.shellAppWindowManager.frame(for: app.token) ?? .zero
+            let frame: CGRect
+            if let entry = windows.entry(for: app.token), entry.axRef != nil {
+                if let windowId = UInt32(exactly: entry.windowId), let bounds = boundsByWindowId[windowId] {
+                    frame = ScreenCoordinateSpace.toAppKit(rect: bounds)
+                } else {
+                    frame = .zero
+                }
+            } else {
+                frame = controller.shellAppWindowManager.frame(for: app.token) ?? .zero
+            }
             return RunningAppInfo(
                 id: TrackedAppGroups.key(bundleId: app.bundleId, pid: app.token.pid),
                 pid: app.token.pid,
