@@ -20,7 +20,7 @@ local function skin(look)
     look.size = sizes
 
     look.scale = look.scale or function(ctx)
-        return ctx.select("bar", "style", "height") / look.base
+        return (ctx.select("bar", "style", "height") or look.base) / look.base
     end
     look.px = look.px or function(ctx, role)
         return look.size[role] * look.scale(ctx)
@@ -80,7 +80,7 @@ local function skin(look)
     look.bar = look.bar or function(ctx, props)
         local scale = look.scale(ctx)
         local capsule = capsuled(ctx)
-        local size = ctx.select("bar", "style", "height") - 4
+        local size = (ctx.select("bar", "style", "height") or look.base) - 4
         local vertical = ctx.select("bar", "style", "vertical")
         props.gap = props.gap or 5 * scale
         props.pad = props.pad or 4 * scale
@@ -183,7 +183,7 @@ local function skin(look)
         props.w = props.w or 28
         props.h = props.h or 28
         props.radius = props.radius or look.radius(7)
-        props.hover = look.hover
+        props.hover = props.hover or look.hover
         props.onClick = action
         props[#props + 1] = look.glyph{ name = name, size = 14, weight = "medium", color = color }
         return ui.stack(props)

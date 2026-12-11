@@ -7,8 +7,7 @@ local look = require("../lib/look")
 
 local TERRACOTTA = "#B66545FF"
 
-local function iconColor(settings): string
-    local color = settings.iconColor
+local function iconColor(color): string
     if type(color) == "string" and (#color == 7 or #color == 9) and string.match(color, "^#%x+$") then
         return color
     end
@@ -16,18 +15,21 @@ local function iconColor(settings): string
 end
 
 function render(ctx: Context)
-    local style = ctx.data.bar.style
-    local locked = style.secureInput
-    local item = style.height - 4
+    local locked = ctx.select("bar", "style", "secureInput")
+    local height = ctx.select("bar", "style", "height") or 24
+    local vertical = ctx.select("bar", "style", "vertical") == true
+    local mode = ctx.select("bar", "style", "keyboardMode") or "normal"
+    local style = { keyboardMode = mode, vertical = vertical }
+    local item = height - 4
     local glyph = { size = look.px(ctx, "glyph") }
     local frame, size
     if look.omniwmButton then
         frame, size = look.omniwmButton(ctx, glyph, locked)
     end
     glyph.name = locked and "omniwm.lock" or "omniwm"
-    glyph.color = iconColor(ctx.data.settings or {})
+    glyph.color = iconColor(ctx.select("settings", "iconColor"))
     glyph.w, glyph.h = glyph.size, glyph.size
-    local symbol, name = layoutMark(ctx.data.bar)
+    local symbol, name = layoutMark({ layout = ctx.select("bar", "layout") })
     local mark = symbol
         and look.barGlyph(ctx, { name = symbol, size = look.px(ctx, "symbol"), help = name })
     local behaviour = { onClick = "shell menu", onRightClick = "shell menu",
@@ -38,7 +40,7 @@ function render(ctx: Context)
         frame[1] = ui.symbol(glyph)
         if mark then
             local line = { pad = (size - glyph.size) / 2, gap = 5 * look.scale(ctx), center = true, frame[1], mark }
-            if style.vertical then
+            if vertical then
                 frame.h, frame[1] = nil, ui.column(line)
             else
                 frame.w, frame[1] = nil, ui.row(line)
@@ -48,11 +50,11 @@ function render(ctx: Context)
     else
         local props = table.clone(behaviour)
         glyph = look.barSymbolProps(ctx, glyph)
-        if not style.vertical then
+        if not vertical then
             glyph.w, glyph.h = glyph.size, glyph.size
         end
         props.w, props.h = item, item
-        if mark and style.vertical then
+        if mark and vertical then
             props.h = nil
         elseif mark then
             props.w = nil

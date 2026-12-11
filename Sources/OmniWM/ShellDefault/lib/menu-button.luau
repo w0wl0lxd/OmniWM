@@ -4,7 +4,7 @@
 local button = {}
 
 function button.render(ctx: Context, props)
-    local size = math.max(16, ctx.select("bar", "style", "height") - 4)
+    local size = math.max(16, (ctx.select("bar", "style", "height") or 24) - 4)
     local icon = math.min(24, math.max(14, size - 8))
     local capsule = ctx.select("bar", "style", "transparent") and ctx.select("bar", "style", "backgrounds")
     local image = if props.symbol then ui.symbol{ name = props.symbol, size = icon, w = icon, h = icon, color = "foreground" }
