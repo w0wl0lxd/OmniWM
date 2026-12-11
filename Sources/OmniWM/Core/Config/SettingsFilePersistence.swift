@@ -143,7 +143,7 @@ extension SettingsFilePersistence {
         _ export: SettingsExport, origins: SettingsListOrigins = [:], staged: Bool = false
     ) throws {
         guard !staged || flushNow() else {
-            throw SettingsLuauError(message: String(localized: "Finish the pending edit in Settings, then try again."))
+            throw SettingsLuauError(message: "Finish the pending edit in Settings, then try again.")
         }
         do {
             guard let edit = try prepareEdit(export, origins: origins) else { return }
@@ -380,8 +380,7 @@ extension SettingsFilePersistence {
     private func readDocument(at target: URL, initial: Bool) throws -> SettingsFileLoadOutcome? {
         let contents = try SettingsFileAccess.readContents(at: target, maximumBytes: ConfigScriptLoader.sourceLimit)
         if contents.fingerprint != files[fileURL]?.targetFingerprint || !files.isCurrent { confirmation.discard() }
-        let load = (initial ? Self.takeLaunchLoad(at: fileURL, fingerprint: contents.fingerprint) : nil)
-            ?? SettingsLuauLoad(SettingsLuauDocument.read(contents.data, at: fileURL))
+        let load = SettingsLuauLoad(SettingsLuauDocument.read(contents.data, at: fileURL))
         return accept(load, fingerprint: contents.fingerprint, initial: initial)
     }
 

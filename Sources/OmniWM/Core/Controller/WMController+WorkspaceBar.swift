@@ -276,6 +276,13 @@ extension WMController {
         .workspaceBar, .windowsChanged, .layoutChanged
     ]
 
+    func publishManagedFullscreenChange() {
+        guard let ipcApplicationBridge, ipcApplicationBridge.hasSubscribers(for: .windowsChanged) else { return }
+        Task {
+            await ipcApplicationBridge.publishEvent(.windowsChanged)
+        }
+    }
+
     private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
         if channels.contains(.workspaceBar), statusBarRefreshIsEnabled {
             refreshStatusBar()

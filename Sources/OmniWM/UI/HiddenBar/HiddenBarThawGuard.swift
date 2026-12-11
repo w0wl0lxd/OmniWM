@@ -5,13 +5,11 @@ import Foundation
 
 struct HiddenBarThawConflict: LocalizedError, Equatable {
     var errorDescription: String? {
-        String(localized: "Hidden Bar can’t be enabled while Thaw is running")
+        "Hidden Bar can’t be enabled while Thaw is running"
     }
 
     var recoverySuggestion: String? {
-        String(
-            localized: "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again."
-        )
+        "Hidden Bar hides items through Control Center, which stops Thaw from seeing them. Quit Thaw, then enable Hidden Bar again."
     }
 }
 
