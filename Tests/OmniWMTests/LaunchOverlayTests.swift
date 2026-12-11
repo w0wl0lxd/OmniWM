@@ -137,7 +137,7 @@ final class LaunchOverlayTests: XCTestCase {
     func testLayoutHandlesNonFiniteAndDegenerateBoundsSafely() {
         let degenerateCases = [
             CGRect.zero,
-            CGRect(x: .nan, y: .infinity, width: .nan, height: -10),
+            CGRect(x: CGFloat.nan, y: CGFloat.infinity, width: CGFloat.nan, height: -10),
             CGRect(x: 0, y: 0, width: 1, height: 1)
         ]
         for bounds in degenerateCases {

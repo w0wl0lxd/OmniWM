@@ -213,20 +213,20 @@ final class HiddenBarPanelGeometryTests: XCTestCase {
     func testNonFiniteGeometryInputsProduceFiniteLayout() {
         let nonFiniteBar = HiddenBarPanelPlacement.WorkspaceBar(
             monitorId: .init(displayId: 92_201),
-            frame: CGRect(x: .nan, y: 0, width: .infinity, height: -5),
+            frame: CGRect(x: CGFloat.nan, y: 0, width: CGFloat.infinity, height: -5),
             backgroundStyle: .material,
             backgroundOpacity: 0.6
         )
         let placement = HiddenBarPanelPlacement(
-            attachment: PopupAttachment(anchor: CGPoint(x: .nan, y: .infinity)),
-            visibleFrame: CGRect(x: .nan, y: .nan, width: .infinity, height: .nan),
+            attachment: PopupAttachment(anchor: CGPoint(x: CGFloat.nan, y: CGFloat.infinity)),
+            visibleFrame: CGRect(x: CGFloat.nan, y: CGFloat.nan, width: CGFloat.infinity, height: CGFloat.nan),
             workspaceBar: nonFiniteBar
         )
 
         XCTAssertEqual(placement.cellHeight, 20)
         XCTAssertEqual(placement.maxContentWidth, 1)
         XCTAssertEqual(placement.maxContentHeight, 1)
-        let layout = placement.layout(size: CGSize(width: .nan, height: -10))
+        let layout = placement.layout(size: CGSize(width: CGFloat.nan, height: -10))
         XCTAssertTrue(layout.frame.origin.x.isFinite)
         XCTAssertTrue(layout.frame.origin.y.isFinite)
         XCTAssertTrue(layout.frame.size.hasFinitePositiveDimensions())

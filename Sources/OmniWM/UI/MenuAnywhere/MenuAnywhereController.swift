@@ -137,6 +137,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     ) {
         guard activeMenu == nil else { return }
         cancelNativeSubmenu()
+        cancelDeferredMenuAction()
         let result = menuLoader(
             app.processIdentifier, content, self, #selector(menuAction(_:))
         )
@@ -235,7 +236,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             app.activate(options: [])
             deferredMenuActionTask = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(Self.appActivationDelay))
-                guard !Task.isCancelled, app.isActive, !app.isTerminated else { return }
+                guard !Task.isCancelled, !app.isTerminated else { return }
                 performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
             }
         } else {

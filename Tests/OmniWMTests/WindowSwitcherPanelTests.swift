@@ -178,7 +178,7 @@ final class WindowSwitcherPanelTests: XCTestCase {
         let validFrame = panel.frame
         panel.updateContent(
             .init(items: items, selected: items[0].handle.id, scope: .activeWorkspace, hasCaptureAccess: true),
-            screenFrame: CGRect(x: .nan, y: 0, width: 0, height: -100)
+            screenFrame: CGRect(x: CGFloat.nan, y: 0, width: 0, height: -100)
         )
         XCTAssertEqual(panel.frame, validFrame)
     }

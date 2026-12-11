@@ -32,7 +32,7 @@ final class HiddenBarIconCaptureTests: XCTestCase {
     }
 
     func testCropRectsRejectNonFiniteScaleOrBounds() {
-        let nonFiniteBounds = [CGRect(x: .nan, y: 0, width: 24, height: 24)]
+        let nonFiniteBounds = [CGRect(x: CGFloat.nan, y: 0, width: 24, height: 24)]
         XCTAssertEqual(
             HiddenBarIconCaptureService.cropRects(bounds: nonFiniteBounds, union: hostFrame, scale: 2),
             [.null]
