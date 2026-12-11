@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Carbon
 import Foundation
 @testable import OmniWM
 import XCTest
@@ -148,7 +149,7 @@ final class ShellDataFeedEfficiencyTests: XCTestCase {
             source: { { .capture(aerial: false) } },
             image: { _, _ in nil },
             perform: { $0() },
-            deliver: { $0() },
+            deliver: { MainActor.assumeIsolated($0) },
             onFailure: { _ in }
         )
         defer { writer.stop() }

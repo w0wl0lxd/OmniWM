@@ -275,7 +275,7 @@ final class ShellDataFeed {
         let changed = deps != demand
         demand = deps
         self.cadence = cadence
-        if !paused { refresh() }
+        if started && !paused { refresh() }
         updateProviders()
         if changed { publish() }
     }

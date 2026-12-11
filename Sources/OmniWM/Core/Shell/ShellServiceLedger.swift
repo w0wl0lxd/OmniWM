@@ -98,7 +98,7 @@ final class ShellServiceLedger: Sendable {
                 let timer = DispatchSource.makeTimerSource(queue: queue)
                 let deadline: DispatchTime = seconds < Double(Int.max) / 1_000_000_000 ? .now() + seconds :
                     .distantFuture
-                let leewayMs = min(max(Int(seconds * 50), 10), 500)
+                let leewayMs = Int(min(max(seconds * 50, 10), 500))
                 timer.schedule(deadline: deadline, leeway: .milliseconds(leewayMs))
                 timer.setEventHandler(handler: fire)
                 state.source = timer
