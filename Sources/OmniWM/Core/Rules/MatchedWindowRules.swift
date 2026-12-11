@@ -6,12 +6,20 @@ import Foundation
 
 @MainActor
 struct ComposedUserRules {
+    struct RankedBorderPlacement {
+        let value: BorderPlacement
+        let ruleId: UUID
+        let specificity: Int
+        let order: Int
+    }
+
     private(set) var primary: CompiledWindowRule?
     private(set) var layout: CompiledWindowRule?
     private(set) var destination: CompiledWindowRule?
     private(set) var minWidth: CompiledWindowRule?
     private(set) var minHeight: CompiledWindowRule?
     private(set) var initialContainerPrimarySpan: CompiledWindowRule?
+    private(set) var borderPlacement: RankedBorderPlacement?
 
     var isEmpty: Bool {
         primary == nil
@@ -35,6 +43,9 @@ struct ComposedUserRules {
         if rule.validInitialContainerPrimarySpan != nil {
             Self.keepHigherRanked(&initialContainerPrimarySpan, candidate)
         }
+        if let placement = rule.borderPlacement {
+            Self.keepHigherRanked(&borderPlacement, placement, candidate)
+        }
     }
 
     static func validMinimumDimension(_ value: Double?) -> Double? {
@@ -45,6 +56,17 @@ struct ComposedUserRules {
     private static func keepHigherRanked(_ winner: inout CompiledWindowRule?, _ candidate: CompiledWindowRule) {
         if let current = winner, !candidate.outranks(current) { return }
         winner = candidate
+    }
+
+    private static func keepHigherRanked(
+        _ winner: inout RankedBorderPlacement?,
+        _ placement: BorderPlacement,
+        _ candidate: CompiledWindowRule
+    ) {
+        if let current = winner, !candidate.outranks(specificity: current.specificity, order: current.order) { return }
+        winner = RankedBorderPlacement(
+            value: placement, ruleId: candidate.rule.id, specificity: candidate.specificity, order: candidate.order
+        )
     }
 }
 
@@ -150,7 +172,8 @@ struct MatchedWindowRules {
                 .assignToWorkspaceForAllWindows == true,
             ruleEffects: ManagedWindowRuleEffects(
                 minWidth: minWidth,
-                minHeight: minHeight
+                minHeight: minHeight,
+                borderPlacement: userRules.borderPlacement?.value
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule
@@ -163,7 +186,8 @@ struct MatchedWindowRules {
                 minWidth: minWidth == nil ? nil : userRules.minWidth?.rule.id,
                 minHeight: minHeight == nil ? nil : userRules.minHeight?.rule.id,
                 initialContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule.id,
-                scratchpad: scratchpad == nil ? nil : destinationRule?.id
+                scratchpad: scratchpad == nil ? nil : destinationRule?.id,
+                borderPlacement: userRules.borderPlacement?.ruleId
             ),
             heuristicReasons: heuristicReasons,
             deferredReason: deferredReason

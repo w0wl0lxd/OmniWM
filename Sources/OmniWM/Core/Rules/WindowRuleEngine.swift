@@ -126,6 +126,7 @@ final class WindowRuleEngine {
             || rule.validScratchpad != nil
             || ComposedUserRules.validMinimumDimension(rule.minWidth) != nil
             || ComposedUserRules.validMinimumDimension(rule.minHeight) != nil
+            || rule.borderPlacement != nil
     }
 
     static func applyingManualOverride(
