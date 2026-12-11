@@ -80,7 +80,11 @@ final class QuakeTerminalAnimator {
         let duration = effectiveAnimationDuration
         window.level = .popUpMenu
 
-        let targetScreen = screen()
+        guard let targetScreen = screen() else {
+            completion(.immediate)
+            return
+        }
+
         if shouldFadeOut(on: targetScreen) {
             if duration == 0 {
                 completion(.immediate)
@@ -89,11 +93,6 @@ final class QuakeTerminalAnimator {
             runAnimation(duration: duration, generation: generation, completion: completion) {
                 window.animator().alphaValue = 0
             }
-            return
-        }
-
-        guard let targetScreen else {
-            completion(.immediate)
             return
         }
 
@@ -139,8 +138,7 @@ final class QuakeTerminalAnimator {
         }
     }
 
-    private func shouldFadeOut(on screen: NSScreen?) -> Bool {
-        guard let screen else { return true }
+    private func shouldFadeOut(on screen: NSScreen) -> Bool {
         guard settings.quakeTerminalUseCustomFrame,
               let frame = QuakeTerminalGeometryPolicy.normalizedCustomFrame(settings.quakeTerminalCustomFrame)
         else { return false }

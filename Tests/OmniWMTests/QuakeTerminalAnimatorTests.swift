@@ -76,7 +76,7 @@ final class QuakeTerminalAnimatorTests: XCTestCase {
 
     func testAnimateOutCompletesImmediatelyWhenNoScreenExists() {
         let settings = makeSettings()
-        settings.quakeTerminal.animationDuration = 0
+        settings.quakeTerminal.animationDuration = 0.2
         let animator = QuakeTerminalAnimator(settings: settings, motionPolicy: MotionPolicy())
         let window = QuakeTerminalWindow()
         defer { window.close() }
