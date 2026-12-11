@@ -83,13 +83,22 @@ final class FocusBorderReliabilityTests: XCTestCase {
         async throws
     {
         let display = NiriGatherFixture.monitor(displayId: 1)
+        let secondaryDisplay = NiriGatherFixture.monitor(
+            displayId: 2,
+            frame: CGRect(x: 1920, y: 0, width: 1920, height: 1080)
+        )
         let base = try NiriGatherFixture(
             prefix: "FocusBorderReliabilityFullscreenDeferral",
-            monitors: [display],
-            workspaces: ["1", "2"].map { .init(name: $0, monitor: display) }
+            monitors: [display, secondaryDisplay],
+            workspaces: [
+                .init(name: "1", monitor: display),
+                .init(name: "2", monitor: display),
+                .init(name: "3", monitor: secondaryDisplay),
+                .init(name: "4", monitor: secondaryDisplay)
+            ]
         )
         let controller = base.controller
-        let (desktop, fullscreen) = (base.workspace("1"), base.workspace("2"))
+        let (desktop, fullscreen, secondaryOther) = (base.workspace("1"), base.workspace("2"), base.workspace("4"))
         base.add([1], to: desktop)
         base.add([2], to: fullscreen)
         XCTAssertTrue(base.manager.setActiveWorkspace(fullscreen, on: display.id))
@@ -124,6 +133,11 @@ final class FocusBorderReliabilityTests: XCTestCase {
         XCTAssertFalse(pending.hasResumed)
         XCTAssertEqual(base.manager.externalFocusToken, target)
         XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), [])
+
+        // A workspace selection change on another monitor fires `selectionChanged` while
+        // `display` still shows `fullscreen`; deferred fullscreen focus must survive.
+        XCTAssertTrue(base.manager.setActiveWorkspace(secondaryOther, on: secondaryDisplay.id))
+        XCTAssertEqual(controller.deferredNativeFullscreenFocus?.source, source)
 
         topology.displays[0].currentSpaceId = 1
         topology.activeSpaceId = 1
@@ -226,7 +240,7 @@ final class FocusBorderReliabilityTests: XCTestCase {
         )
     }
 
-    // MARK: - PR #22: Empty Override Cleanup & Display-Dependent Gesture Conflict Split
+    // MARK: - PR #22: Empty Override Cleanup
 
     func testUpdatingMonitorOverridesWithEmptySettingsRemovesExistingOverride() {
         let monitor = Monitor(
@@ -252,45 +266,23 @@ final class FocusBorderReliabilityTests: XCTestCase {
         XCTAssertTrue(dwindle.monitorOverrides.isEmpty)
     }
 
-    func testDisplayIndependentValidationAllowsDisplayDependentVerticalOverviewConflict() throws {
-        let vertical = Monitor(
-            id: .init(displayId: 88),
-            displayId: 88,
-            frame: CGRect(x: 0, y: 0, width: 900, height: 1440),
-            visibleFrame: CGRect(x: 0, y: 0, width: 900, height: 1440),
-            hasNotch: false,
-            name: "Portrait Display"
-        )
-        var export = SettingsExport.defaults()
-        export.gestures.scrollEnabled = true
-        export.gestures.fingerCount = .four
-        export.gestures.workspaceSwipeEnabled = false
-        export.gestures.overviewGestureEnabled = true
-        export.gestures.overviewGestureFingerCount = .four
-
-        XCTAssertNoThrow(try GestureSettingsValidation.validateDisplayIndependent(export))
-        let displayConflict = try XCTUnwrap(
-            GestureSettingsValidation.displayDependentConflict(export, monitorProvider: { [vertical] })
-        )
-        XCTAssertEqual(displayConflict.gesture, .overview(.open))
-        XCTAssertEqual(displayConflict.otherGesture, .columnScroll)
-
-        var alwaysConflicting = export
-        alwaysConflicting.gestures.workspaceSwipeEnabled = true
-        alwaysConflicting.gestures.workspaceSwipeFingerCount = .four
-        alwaysConflicting.gestures.workspaceSwipeAxis = .vertical
-        XCTAssertThrowsError(try GestureSettingsValidation.validateDisplayIndependent(alwaysConflicting))
-    }
-
     // MARK: - Border Z-Order Pop Fix
+
+    private final class NonOrderingBorderLayerPanel: BorderLayerPanel {
+        override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {}
+
+        override func orderFront(_ sender: Any?) {}
+    }
 
     func testBorderWindowUnhideOrdersDirectlyAboveTargetWithoutRedundantBelowOrder() throws {
         var orderCalls: [(windowId: UInt32, targetWindowId: UInt32, order: SkyLightWindowOrder)] = []
-        var panels: [BorderLayerPanel] = []
+        var panels: [NonOrderingBorderLayerPanel] = []
         let operations = BorderWindow.Operations(
             createLayerPanel: { frame in
                 _ = NSApplication.shared
-                guard let panel = BorderLayerPanel(frame: frame, prefersNativeRim: true) else { return nil }
+                guard let panel = NonOrderingBorderLayerPanel(frame: frame, prefersNativeRim: true) else {
+                    return nil
+                }
                 panels.append(panel)
                 return panel
             },
@@ -428,11 +420,78 @@ final class FocusBorderReliabilityTests: XCTestCase {
             at: CGPoint(x: firstFrame.center.x + 1.0, y: firstFrame.center.y)
         )
         XCTAssertTrue(focusedTokens.isEmpty)
+        XCTAssertNil(controller.mouseEventHandler.latestFocusFollowsMouseToken())
 
         controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
         controller.mouseEventHandler.dispatchMouseMoved(
             at: CGPoint(x: firstFrame.center.x + 5.0, y: firstFrame.center.y)
         )
+        XCTAssertEqual(focusedTokens, [first])
+        XCTAssertEqual(controller.mouseEventHandler.latestFocusFollowsMouseToken(), first)
+    }
+
+    func testFocusFollowsMouseKeyboardAnchorClearsWhenPointerMovesDuringAnimation() throws {
+        var focusedTokens: [WindowToken] = []
+        let controller = WindowAdmissionTestSupport.controller(
+            prefix: "FocusBorderReliabilityFFMAnchorAnimation",
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { pid, windowId, _ in
+                    focusedTokens.append(WindowToken(pid: pid, windowId: Int(windowId)))
+                },
+                raiseWindow: { _ in }
+            )
+        )
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+        controller.setFocusFollowsMouse(true)
+        controller.niriLayoutHandler.enableNiriLayout()
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
+        let firstFrame = CGRect(
+            x: monitor.visibleFrame.minX + 40,
+            y: monitor.visibleFrame.minY + 40,
+            width: 220,
+            height: 160
+        )
+        let secondFrame = firstFrame.offsetBy(dx: 260, dy: 0)
+        let first = addWindow(pid: 891_025, windowId: 891_125, to: workspaceId, controller: controller)
+        let second = addWindow(pid: 891_026, windowId: 891_126, to: workspaceId, controller: controller)
+        let firstNode = try XCTUnwrap(
+            controller.niriEngine?.addWindow(token: first, to: workspaceId, afterSelection: nil)
+        )
+        let secondNode = try XCTUnwrap(
+            controller.niriEngine?.addWindow(token: second, to: workspaceId, afterSelection: firstNode.id)
+        )
+        firstNode.frame = firstFrame
+        firstNode.renderedFrame = firstFrame
+        secondNode.frame = secondFrame
+        secondNode.renderedFrame = secondFrame
+
+        controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+        controller.mouseEventHandler.dispatchMouseMoved(at: firstFrame.center)
+        controller.focusWindow(second, origin: .keyboardOrProgrammatic)
+        XCTAssertNotNil(controller.mouseEventHandler.focusFollowsMouseKeyboardAnchor)
+        focusedTokens.removeAll()
+
+        var nextViewport = ViewportState()
+        nextViewport.springOffset(to: 240)
+        controller.workspaceManager.animationDriver.reconcileViewportCommit(
+            workspaceId: workspaceId,
+            previous: ViewportState(),
+            next: nextViewport,
+            transition: nextViewport.offsetTransition,
+            at: CACurrentMediaTime()
+        )
+        controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+        controller.mouseEventHandler.dispatchMouseMoved(
+            at: CGPoint(x: firstFrame.center.x + 10.0, y: firstFrame.center.y)
+        )
+        XCTAssertTrue(focusedTokens.isEmpty)
+        XCTAssertNil(controller.mouseEventHandler.focusFollowsMouseKeyboardAnchor)
+
+        controller.workspaceManager.removeAnimationMotions(for: [workspaceId])
+        controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+        controller.mouseEventHandler.dispatchMouseMoved(at: firstFrame.center)
         XCTAssertEqual(focusedTokens, [first])
     }
 

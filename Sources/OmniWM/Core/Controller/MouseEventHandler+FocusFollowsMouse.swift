@@ -72,10 +72,14 @@ extension MouseEventHandler {
         focusFollowsMouseKeyboardAnchor = state.latestFocusFollowsMouseSample?.location
     }
 
-    private func consumesSubPixelJitterAfterKeyboardFocus(at location: CGPoint) -> Bool {
+    private func isWithinKeyboardFocusPointerAnchor(at location: CGPoint) -> Bool {
         guard let anchor = focusFollowsMouseKeyboardAnchor else { return false }
-        let distance = hypot(location.x - anchor.x, location.y - anchor.y)
-        if distance < Self.focusFollowsMouseKeyboardEscapeDistance {
+        return hypot(location.x - anchor.x, location.y - anchor.y) < Self.focusFollowsMouseKeyboardEscapeDistance
+    }
+
+    private func consumesSubPixelJitterAfterKeyboardFocus(at location: CGPoint) -> Bool {
+        guard focusFollowsMouseKeyboardAnchor != nil else { return false }
+        if isWithinKeyboardFocusPointerAnchor(at: location) {
             return true
         }
         focusFollowsMouseKeyboardAnchor = nil
@@ -124,9 +128,9 @@ extension MouseEventHandler {
     private func shouldHandleFocusFollowsMouse(at location: CGPoint) -> Bool {
         guard !state.isMoving, !state.isResizing, !isTrackpadSwipeSessionActive else { return false }
         guard let controller else { return false }
+        guard !consumesSubPixelJitterAfterKeyboardFocus(at: location) else { return false }
         guard !transientSurfaceBlocksFocusFollowsMouse else { return false }
         guard !isWorkspaceAnimatingForFocusFollowsMouse(at: location, controller: controller) else { return false }
-        guard !consumesSubPixelJitterAfterKeyboardFocus(at: location) else { return false }
         return true
     }
 
@@ -379,6 +383,7 @@ extension MouseEventHandler {
               !isTrackpadSwipeSessionActive,
               controller.focusPolicyEngine.evaluate(.focusFollowsMouse).allowsFocusChange,
               !externalFocusBlocksFocusFollowsMouse,
+              !isWithinKeyboardFocusPointerAnchor(at: sample.location),
               !transientSurfaceBlocksFocusFollowsMouse,
               !isWorkspaceAnimatingForFocusFollowsMouse(at: sample.location, controller: controller),
               !hasPendingNativeFullscreenTransition(at: sample.location),
