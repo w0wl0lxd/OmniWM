@@ -286,12 +286,28 @@ struct WindowAdmissionTraceLifetimes {
         let limit = buffer.capacity + 256
         guard windows.count > limit
             || endpoints.count > limit
+            || processes.count > limit
         else { return }
         let records = buffer.snapshot()
         let pids = Set(records.compactMap(\.pid))
         let windowIds = Set(records.compactMap(\.windowId))
-        windows = windows.filter { windowIds.contains($0.key) }
-        endpoints = endpoints.filter { pids.contains($0.key) }
+        if windows.count > limit {
+            windows = windows.filter { windowIds.contains($0.key) }
+        }
+        if endpoints.count > limit {
+            endpoints = endpoints.filter { pids.contains($0.key) }
+        }
+        if processes.count > limit {
+            let activeTargetPIDs = Set(finalizationTargets.prioritized.map(\.pid))
+            processes = processes.filter { pid, state in
+                pids.contains(pid) || activeTargetPIDs.contains(pid) || !state.isLive
+            }
+            if processes.count > limit * 2 {
+                processes = processes.filter { pid, _ in
+                    pids.contains(pid) || activeTargetPIDs.contains(pid)
+                }
+            }
+        }
     }
 
     private func usesEndpoint(_ event: WindowAdmissionTraceEvent) -> Bool {

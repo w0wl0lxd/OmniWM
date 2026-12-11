@@ -510,6 +510,24 @@ final class WindowAdmissionTraceTests: XCTestCase {
         XCTAssertNil(recorder.finalizationTarget(excludingPID: 99))
     }
 
+    func testAuxiliaryPruningBoundsLiveProcessChurnWhilePreservingActiveTargets() throws {
+        let recorder = WindowAdmissionTrace(capacity: 2)
+        recorder.beginCapture()
+        let activePID: pid_t = 9_001
+        let activeRef = AXWindowRef(element: AXUIElementCreateApplication(activePID), windowId: 9_002)
+        recorder.record(.init(action: .processLaunched, pid: activePID))
+        recorder.record(.init(action: .cgsCreated, windowId: 9_002))
+        recorder.record(.init(action: .admissionPending, pid: activePID, windowId: 9_002, axRef: activeRef))
+
+        for offset in 0 ..< 600 {
+            recorder.record(.init(action: .processLaunched, pid: pid_t(10_000 + offset)))
+        }
+
+        let target = try XCTUnwrap(recorder.finalizationTarget(excludingPID: 99))
+        XCTAssertEqual(target.pid, activePID)
+        XCTAssertEqual(target.windowId, 9_002)
+    }
+
     @MainActor
     func testFullRescanPreferenceReportsDecisiveReason() {
         let windowId = 8_301
