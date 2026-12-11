@@ -150,6 +150,43 @@ final class WindowSwitcherPanelTests: XCTestCase {
         try clickClose(tile)
     }
 
+    func testDegenerateContentRectPreviewFallsBackToClipBoundsWithoutNaN() throws {
+        let item = makeItem(1)
+        let tile = WindowSwitcherTile(
+            item: item, size: CGSize(width: 204, height: 204), selected: true,
+            content: .init(items: [item], selected: item.handle.id, scope: .activeWorkspace, hasCaptureAccess: true)
+        )
+        let clip = try XCTUnwrap(tile.layer?.sublayers?.first)
+        let thumbnail = try XCTUnwrap(clip.sublayers?.first)
+        let preview = try makeOverviewPreviewFrame(
+            width: 400,
+            height: 400,
+            contentRect: CGRect(x: 0, y: 0, width: 1e-306, height: 1e-306)
+        )
+        tile.updatePreview(preview)
+
+        XCTAssertEqual(thumbnail.frame, clip.bounds)
+        XCTAssertTrue(thumbnail.frame.origin.x.isFinite)
+        XCTAssertTrue(thumbnail.frame.origin.y.isFinite)
+        XCTAssertTrue(thumbnail.frame.size.hasFinitePositiveDimensions())
+    }
+
+    func testNonFiniteScreenFrameDoesNotMutatePanelFrame() {
+        let panel = WindowSwitcherPanel(ownedWindowRegistry: OwnedWindowRegistry())
+        defer { panel.close() }
+        let items = [makeItem(1)]
+        panel.updateContent(
+            .init(items: items, selected: items[0].handle.id, scope: .activeWorkspace, hasCaptureAccess: true),
+            screenFrame: CGRect(x: 0, y: 0, width: 1600, height: 900)
+        )
+        let validFrame = panel.frame
+        panel.updateContent(
+            .init(items: items, selected: items[0].handle.id, scope: .activeWorkspace, hasCaptureAccess: true),
+            screenFrame: CGRect(x: CGFloat.nan, y: 0, width: 0, height: -100)
+        )
+        XCTAssertEqual(panel.frame, validFrame)
+    }
+
     private func clickClose(_ tile: WindowSwitcherTile) throws {
         let button = try XCTUnwrap(tile.subviews.compactMap { $0 as? NSButton }.first)
         let center = NSPoint(x: button.frame.midX, y: button.frame.midY)

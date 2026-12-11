@@ -51,19 +51,21 @@ function wifi.fan(level: number, size: number, color: string, dim: string?)
 end
 
 function wifi.state(ctx)
-    local data = ctx.data.wifi
-    local connection = ctx.data.connection
-    local wired = connection ~= nil and connection.kind == "ethernet"
-    if not data then
+    local wired = ctx.select("connection", "kind") == "ethernet"
+    local power = ctx.select("wifi", "power")
+    if power == nil then
         return if wired then { wired = true, available = false, power = false, connected = false, level = -1,
             help = "Ethernet" } else nil
     end
-    return { wired = wired, available = true, power = data.power, connected = data.connected, ssid = data.ssid,
-        rssi = data.rssi, level = if data.connected then bars(data.rssi) else -1,
+    local connected = ctx.select("wifi", "connected") == true
+    local ssid = ctx.select("wifi", "ssid")
+    local rssi = ctx.select("wifi", "rssi")
+    return { wired = wired, available = true, power = power, connected = connected, ssid = ssid,
+        rssi = rssi, level = if connected then bars(rssi) else -1,
         help = if wired then "Ethernet"
-            elseif not data.power then "Wi-Fi: Off"
-            elseif data.ssid then data.ssid
-            elseif data.connected then "Wi-Fi: Connected"
+            elseif not power then "Wi-Fi: Off"
+            elseif ssid then ssid
+            elseif connected then "Wi-Fi: Connected"
             else "Wi-Fi: Not Connected" }
 end
 

@@ -412,6 +412,7 @@ extension HotkeySettingsView {
                 "In Prefix and Window mode, single keys run commands. After you give Begin Prefix or Enter or Leave Window Mode a shortcut, set mode keys beside the commands below. Needs Input Monitoring permission."
             )
         }
+        .id("Keyboard Modes")
     }
 
     private func hyperModifierToggle(_ title: String, flag: UInt32) -> some View {

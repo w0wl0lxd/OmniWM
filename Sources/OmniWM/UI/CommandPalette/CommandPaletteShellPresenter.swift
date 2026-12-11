@@ -151,6 +151,9 @@ final class CommandPaletteShellPresenter {
         retireBitmaps()
         retirePackage()
         surface.onAction = nil
+        surface.onMove = nil
+        surface.onMenu = nil
+        outbox = nil
         chrome.removeFromSuperview()
     }
 
@@ -445,6 +448,7 @@ extension CommandPaletteShellPresenter {
         var index = 0
         surface.layout.core.forEachChild(of: container) { child, key in
             guard key != Self.beforeKey, key != Self.afterKey else { return }
+            guard index < rows.count else { return }
             let height = surface.layout.core.layoutFrame(of: child).height
             changed = rowWindow.record(advance: height + gap, for: rows[index].id) || changed
             index += 1

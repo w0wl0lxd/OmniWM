@@ -88,10 +88,27 @@ final class OverviewDragPreviewTests: XCTestCase {
         ghost.updateFeedback("Can’t drop here", isValid: false)
         XCTAssertEqual(label.string as? String, "Can’t drop here")
         XCTAssertEqual(label.foregroundColor, NSColor.systemRed.cgColor)
+        ghost.updateFeedback("Can’t drop here", isValid: true)
+        XCTAssertEqual(label.foregroundColor, OverviewRenderStyle.Colors.textWhite)
         for screen in NSScreen.screens {
             ghost.moveTo(cursorLocation: CGPoint(x: screen.frame.maxX - 1, y: screen.frame.minY + 1))
             XCTAssertTrue(screen.frame.contains(ghost.frame))
         }
+        let validOrigin = ghost.frame.origin
+        ghost.moveTo(cursorLocation: CGPoint(x: CGFloat.nan, y: 100))
+        ghost.moveTo(cursorLocation: CGPoint(x: 100, y: CGFloat.infinity))
+        XCTAssertEqual(ghost.frame.origin, validOrigin)
+    }
+
+    func testGhostSanitizesNonFiniteOrEmptyOriginalFrame() {
+        let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
+        let ghost = OverviewDragGhost(
+            originalFrame: CGRect(x: 0, y: 0, width: .nan, height: -.infinity),
+            ownedWindowRegistry: registry
+        )
+        defer { ghost.destroy() }
+        XCTAssertTrue(ghost.frame.width.isFinite && ghost.frame.width >= 240)
+        XCTAssertTrue(ghost.frame.height.isFinite && ghost.frame.height > 32)
     }
 
     func testReplacedPreviewRemainsPinnedUntilLayerTransactionCompletes() async throws {

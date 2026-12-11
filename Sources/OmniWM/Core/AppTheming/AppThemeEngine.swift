@@ -67,6 +67,7 @@ struct AppThemeEngine: Sendable {
         do {
             return try store.withLock { try runLocked(job) }
         } catch {
+            Log.config.error("App theming run failed: \(error.localizedDescription)")
             var report = AppThemeRunReport()
             for target in job.targets {
                 report.results[target.id] = AppThemeResult(
@@ -119,17 +120,26 @@ struct AppThemeEngine: Sendable {
                     conflictPaths: paths
                 )
             } catch {
-                report.results[target.id] = AppThemeResult(
-                    date: now(),
-                    outcome: .failed,
-                    message: error.localizedDescription
-                )
+                Log.config.error("App theming failed for \(target.id): \(error.localizedDescription)")
+                report.results[target.id] = failedResult(error)
             }
         }
         reload(job, changed: changed, created: created, state: &state, report: &report)
         state.results.merge(report.results) { $1 }
-        try? store.save(state)
+        saveStateBestEffort(state, context: "app theming state")
         return report
+    }
+
+    private func failedResult(_ error: Error) -> AppThemeResult {
+        AppThemeResult(date: now(), outcome: .failed, message: error.localizedDescription)
+    }
+
+    private func saveStateBestEffort(_ state: AppThemeState, context: String) {
+        do {
+            try store.save(state)
+        } catch {
+            Log.config.error("Failed to save \(context): \(error.localizedDescription)")
+        }
     }
 
     private func wasApproved(_ target: AppThemeTarget, job: AppThemeJob, roots: AppThemeOutputPolicy.Roots) -> Bool {
@@ -175,14 +185,18 @@ struct AppThemeEngine: Sendable {
         for target in needed {
             guard let action = target.reload, job.enabled.contains(target) else { continue }
             state.reloadPending.insert(target.id)
-            try? store.save(state)
+            saveStateBestEffort(state, context: "pending reload for \(target.id)")
             let reloader = AppThemeReloader(environment: environment)
             let outcome = outcomes[action] ?? reloader.reload(
                 action,
                 newFiles: needed.contains { $0.reload == action && created.contains($0.id) }
             )
             outcomes[action] = outcome
-            if outcome.succeeded { state.reloadPending.remove(target.id) }
+            if outcome.succeeded {
+                state.reloadPending.remove(target.id)
+            } else {
+                Log.config.error("App theming reload failed for \(target.id): \(outcome.message)")
+            }
             report.results[target.id]?.reload = outcome.message
             report.results[target.id]?.reloadFailed = !outcome.succeeded
         }
@@ -328,7 +342,12 @@ extension AppThemeEngine {
     }
 
     private func restore(_ item: Rendered, owned: String?, pending: String?, state: inout AppThemeState) {
-        guard (try? restore(item.url, display: item.display, to: item.before, from: item.after)) != nil else { return }
+        do {
+            try restore(item.url, display: item.display, to: item.before, from: item.after)
+        } catch {
+            Log.config.error("Failed to restore \(item.display): \(error.localizedDescription)")
+            return
+        }
         state.owned[item.url.path] = owned
         state.pending[item.url.path] = pending
     }

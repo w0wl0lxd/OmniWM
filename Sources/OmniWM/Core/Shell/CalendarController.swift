@@ -34,6 +34,13 @@ final class CalendarController {
         self.reader = reader
     }
 
+    isolated deinit {
+        remindersTask?.cancel()
+        remindersTask = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+    }
+
     func setListening(_ listening: Bool) {
         guard self.listening != listening else { return }
         self.listening = listening

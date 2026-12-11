@@ -7,7 +7,7 @@ return {
         surface = "#E5DDB0",
         elevatedSurface = "#E7DBA0",
         foreground = "#545464",
-        secondaryForeground = "#6C695C",
+        secondaryForeground = "#615E52",
         mutedForeground = "#7B7A71",
         border = "#CFC49C",
         accent = "#766B90",

@@ -15,6 +15,10 @@ final class OverviewDragAutoScroll: NSObject {
     var onTick: ((Monitor.ID, CGFloat) -> Void)?
     var onStripTick: ((Monitor.ID, WorkspaceDescriptor.ID, CGFloat) -> Void)?
 
+    isolated deinit {
+        stop()
+    }
+
     func update(
         monitorId: Monitor.ID,
         pointer: CGPoint,
@@ -23,7 +27,9 @@ final class OverviewDragAutoScroll: NSObject {
         stripWorkspaceId: WorkspaceDescriptor.ID? = nil
     ) {
         self.pointer = pointer
-        guard velocity != 0 || horizontalVelocity != 0 else {
+        let effectiveVelocity = velocity.isFinite ? velocity : 0
+        let effectiveHorizontal = horizontalVelocity.isFinite ? horizontalVelocity : 0
+        guard effectiveVelocity != 0 || effectiveHorizontal != 0 else {
             stop()
             return
         }
@@ -35,8 +41,8 @@ final class OverviewDragAutoScroll: NSObject {
             self.link = link
             self.monitorId = monitorId
         }
-        self.velocity = velocity
-        self.horizontalVelocity = horizontalVelocity
+        self.velocity = effectiveVelocity
+        self.horizontalVelocity = effectiveHorizontal
         self.stripWorkspaceId = stripWorkspaceId
     }
 
@@ -54,12 +60,14 @@ final class OverviewDragAutoScroll: NSObject {
     }
 
     func advance(by duration: CFTimeInterval) {
+        guard duration.isFinite, duration > 0 else { return }
+        let stepDuration = min(duration, 0.1)
         guard let monitorId, velocity != 0 || horizontalVelocity != 0 else { return }
         if velocity != 0 {
-            onTick?(monitorId, velocity * CGFloat(duration))
+            onTick?(monitorId, velocity * CGFloat(stepDuration))
         }
         if let stripWorkspaceId, horizontalVelocity != 0 {
-            onStripTick?(monitorId, stripWorkspaceId, horizontalVelocity * CGFloat(duration))
+            onStripTick?(monitorId, stripWorkspaceId, horizontalVelocity * CGFloat(stepDuration))
         }
     }
 }

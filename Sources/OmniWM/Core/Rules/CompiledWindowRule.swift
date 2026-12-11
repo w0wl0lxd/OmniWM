@@ -16,6 +16,7 @@ struct CompiledWindowRule {
     let titleRegex: NSRegularExpression?
     let order: Int
     let specificity: Int
+    private let requiredBundleId: String?
 
     init(rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int) {
         self.rule = rule
@@ -23,6 +24,8 @@ struct CompiledWindowRule {
         self.titleRegex = titleRegex
         self.order = order
         specificity = rule.specificity
+        let trimmed = rule.bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
+        requiredBundleId = trimmed.isEmpty ? nil : trimmed
     }
 
     var requiresTitle: Bool {
@@ -34,7 +37,7 @@ struct CompiledWindowRule {
     }
 
     func matchesApp(bundleId: String?, appName: String?) -> Bool {
-        if let requiredBundleId = trimmedBundleId(rule.bundleId),
+        if let requiredBundleId,
            requiredBundleId.caseInsensitiveCompare(bundleId ?? "") != .orderedSame
         {
             return false
@@ -116,11 +119,6 @@ struct CompiledWindowRule {
     private func nonEmpty(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
         return value
-    }
-
-    private func trimmedBundleId(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 
     private static let finderQuickLookSubrole = "Quick Look"

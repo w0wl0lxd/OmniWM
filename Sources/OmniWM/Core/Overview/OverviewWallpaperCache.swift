@@ -24,6 +24,8 @@ final class OverviewWallpaperCache {
     private var images: [Key: CGImage] = [:]
     private var urlsByDisplay: [CGDirectDisplayID: URL] = [:]
     private var capturesByDisplay: [CGDirectDisplayID: Capture] = [:]
+    private static let maxCachedCapturesPerDisplay = 5
+    private static let maxCachedFileImages = 16
     var captureWallpaper: (CGRect) -> CGImage?
     var desktopImageURL: (CGDirectDisplayID) -> URL? = { displayId in
         NSScreen.screens.first { $0.displayId == displayId }
@@ -32,6 +34,7 @@ final class OverviewWallpaperCache {
 
     static func bucketedPixelSize(_ pixelSize: CGFloat) -> Int {
         let sizes = [64, 512, 1024, 2048, 4096]
+        guard pixelSize.isFinite, pixelSize > 0 else { return sizes[0] }
         return sizes.first { CGFloat($0) >= pixelSize } ?? 4096
     }
 
@@ -43,6 +46,7 @@ final class OverviewWallpaperCache {
     }
 
     func image(for displayId: CGDirectDisplayID, maxPixelSize: Int, frame: CGRect? = nil) -> CGImage? {
+        guard maxPixelSize > 0 else { return nil }
         let frame = frame ?? CGDisplayBounds(displayId)
         if let image = capturedImage(for: displayId, frame: frame, maxPixelSize: maxPixelSize) {
             return image
@@ -56,7 +60,7 @@ final class OverviewWallpaperCache {
     }
 
     func capturedImage(for displayId: CGDirectDisplayID, frame: CGRect, maxPixelSize: Int) -> CGImage? {
-        guard !frame.isEmpty else { return nil }
+        guard maxPixelSize > 0, !frame.isEmpty, frame.size.hasFinitePositiveDimensions() else { return nil }
         if capturesByDisplay[displayId]?.frame != frame {
             capturesByDisplay[displayId] = Capture(frame: frame)
         }
@@ -65,7 +69,7 @@ final class OverviewWallpaperCache {
         if let source = capture.thumbnails.filter({ $0.key > maxPixelSize }).min(by: { $0.key < $1.key })?.value,
            let thumbnail = Self.thumbnail(source, maxPixelSize: maxPixelSize)
         {
-            capture.thumbnails[maxPixelSize] = thumbnail
+            storeCaptureThumbnail(thumbnail, maxPixelSize: maxPixelSize, in: capture)
             return thumbnail
         }
         guard !capture.unavailable else { return nil }
@@ -76,8 +80,18 @@ final class OverviewWallpaperCache {
             capture.unavailable = true
             return nil
         }
-        capture.thumbnails[maxPixelSize] = thumbnail
+        storeCaptureThumbnail(thumbnail, maxPixelSize: maxPixelSize, in: capture)
         return thumbnail
+    }
+
+    private func storeCaptureThumbnail(_ thumbnail: CGImage, maxPixelSize: Int, in capture: Capture) {
+        if capture.thumbnails.count >= Self.maxCachedCapturesPerDisplay,
+           let smallest = capture.thumbnails.keys.min(),
+           smallest != maxPixelSize
+        {
+            capture.thumbnails.removeValue(forKey: smallest)
+        }
+        capture.thumbnails[maxPixelSize] = thumbnail
     }
 
     private static func thumbnail(_ image: CGImage, maxPixelSize: Int) -> CGImage? {
@@ -113,6 +127,11 @@ final class OverviewWallpaperCache {
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        if images.count >= Self.maxCachedFileImages,
+           let evicted = images.keys.first(where: { $0.url != url }) ?? images.keys.first
+        {
+            images.removeValue(forKey: evicted)
+        }
         images[key] = image
         return image
     }

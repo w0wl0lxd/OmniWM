@@ -24,7 +24,15 @@ final class InteractionMonitorWriteRecorder: @unchecked Sendable {
     private let buffer = LockedRingBuffer<Entry>(capacity: InteractionMonitorWriteRecorder.limit)
 
     func record(field: Field, oldValue: Monitor.ID?, newValue: Monitor.ID?, reason: String) {
-        buffer.append(Entry(timestamp: Date(), field: field, oldValue: oldValue, newValue: newValue, reason: reason))
+        buffer.append(
+            Entry(
+                timestamp: Date(),
+                field: field,
+                oldValue: oldValue,
+                newValue: newValue,
+                reason: RuntimeTraceLimits.boundedString(reason)
+            )
+        )
     }
 
     func dump() -> String {

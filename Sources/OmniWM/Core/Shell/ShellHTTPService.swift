@@ -331,7 +331,10 @@ extension ShellHTTPService {
                 if let failure = transfer.policy.failure(request.url) { throw failure }
                 let task = session.dataTask(with: request)
                 let deadline = DispatchSource.makeTimerSource(queue: queue)
-                deadline.schedule(deadline: .now() + deadlineDelay(transfer.request.timeout))
+                deadline.schedule(
+                    deadline: .now() + deadlineDelay(transfer.request.timeout),
+                    leeway: .milliseconds(100)
+                )
                 deadline.setEventHandler { [weak self] in self?.finish(id, error: "timeout") }
                 let started = state.withLock { state in
                     guard state.transfers[id] === transfer else { return false }

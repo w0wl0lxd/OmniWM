@@ -86,6 +86,49 @@ struct ShellAudioOutputAccess {
 }
 
 extension ShellDataFeed {
+    func observePowerSources() {
+        guard powerSource == nil else { return }
+        let context = Unmanaged.passRetained(self).toOpaque()
+        guard let source = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            let feed = Unmanaged<ShellDataFeed>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated {
+                feed.powerSourcesChanged()
+            }
+        }, context)?.takeRetainedValue() else {
+            Unmanaged<ShellDataFeed>.fromOpaque(context).release()
+            return
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        powerSource = source
+        lowPowerObserver = NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.powerSourcesChanged()
+            }
+        }
+    }
+
+    func removePowerSource() {
+        guard let powerSource else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes)
+        self.powerSource = nil
+        lowPowerObserver.map(NotificationCenter.default.removeObserver)
+        lowPowerObserver = nil
+        Unmanaged.passUnretained(self).release()
+    }
+
+    private func powerSourcesChanged() {
+        let previous = (data.battery, data.charging, data.power)
+        sampleBattery()
+        if previous != (data.battery, data.charging, data.power) {
+            publish()
+        }
+    }
+
     func sampleBattery() {
         data.battery = nil
         data.charging = false
@@ -126,7 +169,7 @@ extension ShellDataFeed {
     }
 
     func updateAudio() {
-        let wanted = !paused && (demands(.volume) || demands(.muted) || demands(.outputs))
+        let wanted = started && !paused && (demands(.volume) || demands(.muted) || demands(.outputs))
         if wanted == audioListeners.isEmpty {
             if wanted {
                 listenToAudio()

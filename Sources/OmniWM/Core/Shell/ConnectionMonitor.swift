@@ -87,6 +87,11 @@ final class ConnectionMonitor: ShellDeviceSource {
     private var monitor: NWPathMonitor?
     private var generation = 0
 
+    isolated deinit {
+        monitor?.cancel()
+        monitor = nil
+    }
+
     var isListening: Bool {
         monitor != nil
     }

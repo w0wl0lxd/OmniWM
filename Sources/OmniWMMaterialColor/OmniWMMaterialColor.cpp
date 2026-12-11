@@ -85,6 +85,9 @@ std::unique_ptr<mcu::DynamicScheme> scheme(mcu::Hct seed, omni_material_variant 
 }
 
 extern "C" uint32_t omni_material_seed(const uint32_t *argb, size_t count, uint32_t fallback) {
+    if (argb == nullptr || count == 0) {
+        return fallback;
+    }
     std::vector<mcu::Argb> pixels;
     pixels.reserve(count);
     for (size_t index = 0; index < count; index++) {

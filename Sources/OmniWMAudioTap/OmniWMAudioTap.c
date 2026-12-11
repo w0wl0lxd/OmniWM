@@ -4,6 +4,7 @@
 #include "OmniWMAudioTap.h"
 
 #include <stdatomic.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -109,10 +110,11 @@ struct omni_audio_ring {
 };
 
 omni_audio_ring *omni_audio_ring_create(UInt32 source_channels, UInt32 capacity) {
-    if (source_channels == 0 || capacity == 0 || (capacity & (capacity - 1)) != 0) {
+    if (source_channels == 0 || capacity == 0 || (capacity & (capacity - 1)) != 0 ||
+        (size_t)capacity > (SIZE_MAX - sizeof(omni_audio_ring)) / sizeof(_Atomic float)) {
         return NULL;
     }
-    omni_audio_ring *ring = malloc(sizeof *ring + sizeof(_Atomic float) * capacity);
+    omni_audio_ring *ring = malloc(sizeof *ring + sizeof(_Atomic float) * (size_t)capacity);
     if (ring == NULL) {
         return NULL;
     }
@@ -154,14 +156,15 @@ UInt64 omni_audio_ring_position(const omni_audio_ring *ring) {
 bool omni_audio_ring_read(const omni_audio_ring *ring, UInt64 start, float *samples, UInt32 count) {
     UInt64 capacity = (UInt64)ring->mask + 1;
     UInt64 committed = atomic_load_explicit(&ring->committed, memory_order_acquire);
-    if (count > capacity || start + count > committed || committed - start > capacity) {
+    if (count > capacity || start > committed || count > committed - start || committed - start > capacity) {
         return false;
     }
     for (UInt32 index = 0; index < count; index++) {
         samples[index] = atomic_load_explicit(&ring->samples[(start + index) & ring->mask], memory_order_relaxed);
     }
     atomic_thread_fence(memory_order_acquire);
-    return atomic_load_explicit(&ring->claimed, memory_order_relaxed) <= start + capacity;
+    UInt64 claimed = atomic_load_explicit(&ring->claimed, memory_order_relaxed);
+    return claimed >= start && claimed - start <= capacity;
 }
 
 OSStatus omni_audio_ring_capture(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,

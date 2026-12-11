@@ -3,6 +3,7 @@
 
 import Foundation
 @testable import OmniWMCtl
+import OmniWMIPC
 import XCTest
 
 final class CLIWatchChildTests: XCTestCase {
@@ -70,5 +71,45 @@ final class CLIWatchChildTests: XCTestCase {
         ) { error in
             XCTAssertEqual((error as? POSIXError)?.code, .ENOENT)
         }
+    }
+
+    func testWatchChildIgnoresBrokenPipeWhenChildExitsBeforeReadingStdin() async throws {
+        let event = IPCEventEnvelope.success(
+            id: "event-epipe",
+            channel: .displayChanged,
+            result: IPCResult(displays: IPCDisplaysQueryResult(displays: []))
+        )
+        let state = CLIWatchProcessState()
+
+        let result = try await CLIWatchChild.run(
+            event: event,
+            childArguments: ["/usr/bin/true"],
+            processState: state
+        )
+
+        XCTAssertEqual(result.terminationReason, .exit)
+        XCTAssertEqual(result.terminationStatus, 0)
+    }
+
+    func testWatchProcessStateTerminatesProcessRegisteredAfterTerminateSignal() throws {
+        let state = CLIWatchProcessState()
+        XCTAssertFalse(state.isTerminated)
+        state.terminateCurrent()
+        XCTAssertTrue(state.isTerminated)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        defer {
+            if process.isRunning {
+                process.terminate()
+            }
+            process.waitUntilExit()
+        }
+
+        state.set(process)
+        process.waitUntilExit()
+        XCTAssertFalse(process.isRunning)
     }
 }

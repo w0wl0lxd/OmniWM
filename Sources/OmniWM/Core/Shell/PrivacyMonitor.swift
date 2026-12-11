@@ -65,6 +65,10 @@ final class PrivacyMonitor: ShellDeviceSource {
         self.hardware = hardware
     }
 
+    isolated deinit {
+        removeListeners()
+    }
+
     var listenerCount: Int {
         audio.count + video.count
     }

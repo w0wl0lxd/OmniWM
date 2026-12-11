@@ -253,7 +253,7 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
         let surfaceFrame = NSRect(
             x: 0, y: 0,
             width: containerView.bounds.width,
-            height: containerView.bounds.height - barHeight
+            height: max(0, containerView.bounds.height - barHeight)
         )
         tab.splitContainer.frame = surfaceFrame
         tab.splitContainer.autoresizingMask = [.width, .height]
@@ -290,7 +290,7 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
             activeContainer.frame = NSRect(
                 x: 0, y: 0,
                 width: containerView.bounds.width,
-                height: containerView.bounds.height - barHeight
+                height: max(0, containerView.bounds.height - barHeight)
             )
             activeContainer.relayout()
         }

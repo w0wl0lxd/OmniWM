@@ -49,17 +49,14 @@ enum CommandPaletteSearch {
     }
 
     private static func windowSearchRank(_ item: CommandPaletteWindowItem, query: String) -> Int? {
-        let title = item.title.lowercased()
-        if let range = title.range(of: query) {
-            return title.distance(from: title.startIndex, to: range.lowerBound)
+        if let offset = matchOffset(in: item.title, query: query) {
+            return offset
         }
-        let appName = item.appName.lowercased()
-        if let range = appName.range(of: query) {
-            return 1000 + appName.distance(from: appName.startIndex, to: range.lowerBound)
+        if let offset = matchOffset(in: item.appName, query: query) {
+            return 1000 + offset
         }
-        let workspaceName = item.workspaceName.lowercased()
-        if let range = workspaceName.range(of: query) {
-            return 2000 + workspaceName.distance(from: workspaceName.startIndex, to: range.lowerBound)
+        if let offset = matchOffset(in: item.workspaceName, query: query) {
+            return 2000 + offset
         }
         if item.isAppHidden,
            let term = hiddenSearchTerms.first(where: { $0.contains(query) }),
@@ -78,16 +75,11 @@ enum CommandPaletteSearch {
         let query = trimmedQuery.lowercased()
 
         let scored: [(MenuItemModel, Int)] = items.compactMap { item in
-            let titleLower = item.title.lowercased()
-            let pathLower = item.fullPath.lowercased()
-
-            if let range = titleLower.range(of: query) {
-                let pos = titleLower.distance(from: titleLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.title, query: query) {
                 return (item, pos)
             }
 
-            if let range = pathLower.range(of: query) {
-                let pos = pathLower.distance(from: pathLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.fullPath, query: query) {
                 return (item, 1000 + pos)
             }
 
@@ -114,28 +106,19 @@ enum CommandPaletteSearch {
         let query = trimmedQuery.lowercased()
 
         let scored: [(ClipboardPaletteItem, Int)] = items.compactMap { item in
-            let titleLower = item.title.lowercased()
-            let searchLower = item.searchText.lowercased()
-            let subtitleLower = item.subtitle.lowercased()
-            let kindLower = item.kind.rawValue.lowercased()
-
-            if let range = titleLower.range(of: query) {
-                let pos = titleLower.distance(from: titleLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.title, query: query) {
                 return (item, pos)
             }
 
-            if let range = searchLower.range(of: query) {
-                let pos = searchLower.distance(from: searchLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.searchText, query: query) {
                 return (item, 1000 + pos)
             }
 
-            if let range = subtitleLower.range(of: query) {
-                let pos = subtitleLower.distance(from: subtitleLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.subtitle, query: query) {
                 return (item, 2000 + pos)
             }
 
-            if let range = kindLower.range(of: query) {
-                let pos = kindLower.distance(from: kindLower.startIndex, to: range.lowerBound)
+            if let pos = matchOffset(in: item.kind.rawValue, query: query) {
                 return (item, 3000 + pos)
             }
 
@@ -150,6 +133,13 @@ enum CommandPaletteSearch {
                 return lhs.0.title < rhs.0.title
             }
             .map(\.0)
+    }
+
+    private static func matchOffset(in text: String, query: String) -> Int? {
+        guard !text.isEmpty else { return nil }
+        let lowered = text.lowercased()
+        guard let range = lowered.range(of: query) else { return nil }
+        return lowered.distance(from: lowered.startIndex, to: range.lowerBound)
     }
 
     static func filterCommandItems(

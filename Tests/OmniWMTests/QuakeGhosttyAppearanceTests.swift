@@ -47,6 +47,23 @@ final class QuakeGhosttyAppearanceTests: XCTestCase {
         XCTAssertEqual(makeAppearance(opacity: -0.25).opacity, 0)
         XCTAssertEqual(makeAppearance(opacity: 0.42).opacity, 0.42)
         XCTAssertEqual(makeAppearance(opacity: 1.25).opacity, 1)
+        XCTAssertEqual(makeAppearance(opacity: .nan).opacity, 1)
+        XCTAssertEqual(makeAppearance(opacity: .infinity).opacity, 1)
+    }
+
+    func testOverrideContentClampsNonFiniteAndOutOfRangeOpacity() {
+        XCTAssertEqual(
+            QuakeGhosttyConfigBuilder.overrideContent(opacity: .nan, backgroundEffect: .standardBlur),
+            "background-opacity = 1.00\nbackground-blur = false\n"
+        )
+        XCTAssertEqual(
+            QuakeGhosttyConfigBuilder.overrideContent(opacity: -0.5, backgroundEffect: .standardBlur),
+            "background-opacity = 0.00\nbackground-blur = false\n"
+        )
+        XCTAssertEqual(
+            QuakeGhosttyConfigBuilder.overrideContent(opacity: 2.5, backgroundEffect: .standardBlur),
+            "background-opacity = 1.00\nbackground-blur = false\n"
+        )
     }
 
     func testQuakeOverrideOwnsEveryBackgroundEffectMode() {

@@ -62,7 +62,7 @@ extension SurfaceCore {
             let rect = frame[Int(slot)]
             return SurfaceQueryPoint(x: x - rect.x, y: y - rect.y, width: rect.width, height: rect.height)
         }
-        guard placement.visible, placement.scale > 0 else {
+        guard placement.visible, placement.scale.isFinite, placement.scale > 0 else {
             return SurfaceQueryPoint(x: 0, y: 0, width: 0, height: 0, hidden: true)
         }
         let rect = placement.frame
@@ -124,16 +124,20 @@ extension SurfaceCore {
 
     public func elements(matching predicate: (Content) -> Bool) -> [ElementHandle] {
         var found: [ElementHandle] = []
-        var stack: [Int32] = root >= 0 ? [root] : []
-        while let slot = stack.popLast() {
+        guard root >= 0 else { return found }
+        var slot = root
+        while slot >= 0 {
             if predicate(content[Int(slot)]) {
                 found.append(handle(slot))
             }
-            var child = firstChild[Int(slot)]
-            while child >= 0 {
-                stack.append(child)
-                child = nextSibling[Int(child)]
+            if firstChild[Int(slot)] >= 0 {
+                slot = firstChild[Int(slot)]
+                continue
             }
+            while slot >= 0, nextSibling[Int(slot)] < 0 {
+                slot = parent[Int(slot)]
+            }
+            if slot >= 0 { slot = nextSibling[Int(slot)] }
         }
         return found
     }

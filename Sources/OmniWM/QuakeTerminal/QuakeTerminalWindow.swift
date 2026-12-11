@@ -16,7 +16,6 @@ final class QuakeTerminalWindow: NSPanel {
         NSRect(origin: .zero, size: frame.size)
     }
 
-    var initialFrame: NSRect?
     var isAnimating: Bool = false
 
     convenience init() {
@@ -43,14 +42,6 @@ final class QuakeTerminalWindow: NSPanel {
         hasShadow = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isMovableByWindowBackground = false
-    }
-
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        if isAnimating {
-            super.setFrame(initialFrame ?? frameRect, display: flag)
-        } else {
-            super.setFrame(frameRect, display: flag)
-        }
     }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {

@@ -42,6 +42,26 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         XCTAssertNil(autoScroll.monitorId)
     }
 
+    func testAutoScrollIgnoresNonFiniteVelocityAndClampsLargeTickDuration() throws {
+        let monitorId = Monitor.ID(displayId: try XCTUnwrap(NSScreen.screens.first?.displayId))
+        let autoScroll = OverviewDragAutoScroll()
+        defer { autoScroll.stop() }
+        let ticks = TickRecorder()
+        autoScroll.onTick = { ticks.values.append(($0, $1)) }
+
+        autoScroll.update(monitorId: monitorId, pointer: .zero, velocity: .nan)
+        XCTAssertNil(autoScroll.monitorId)
+
+        autoScroll.update(monitorId: monitorId, pointer: .zero, velocity: 1_000)
+        autoScroll.advance(by: .nan)
+        autoScroll.advance(by: -0.01)
+        XCTAssertTrue(ticks.values.isEmpty)
+
+        autoScroll.advance(by: 2.0)
+        XCTAssertEqual(ticks.values.count, 1)
+        XCTAssertEqual(try XCTUnwrap(ticks.values.first?.1), 100)
+    }
+
     func testCrossMonitorBlankAreaClearsPreviousDropHighlight() throws {
         let fixture = try makeFixture()
         defer { fixture.drag.cancelDrag() }

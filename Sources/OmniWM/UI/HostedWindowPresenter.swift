@@ -69,4 +69,15 @@ final class HostedWindowPresenter {
     func close() {
         window?.close()
     }
+
+    isolated deinit {
+        if let closeObserver {
+            NotificationCenter.default.removeObserver(closeObserver)
+        }
+        closeObserver = nil
+        if let window {
+            ownedWindowRegistry.windowWillClose(window)
+        }
+        window = nil
+    }
 }

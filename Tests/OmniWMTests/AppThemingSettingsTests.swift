@@ -666,6 +666,43 @@ final class AppThemeServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testAppearanceChangeSkipsRunWhenEnabledTargetsHaveNoCurrentVariantOutputs() throws {
+        let settings = AppThemingSettings()
+        settings.values.kitty.enabled = true
+        settings.values.ghostty.enabled = true
+        let dark = AppThemeTestFlag(true)
+        let worker = AppThemeHeldWork()
+        let service = sandbox.service(settings, fake, perform: worker.perform) { dark.value }
+        service.paletteDidChange(theme(background: .black))
+        XCTAssertEqual(worker.count, 1)
+        worker.release()
+
+        dark.value = false
+        service.appearanceDidChange()
+        XCTAssertFalse(service.isDark)
+        XCTAssertEqual(worker.count, 0)
+        XCTAssertFalse(service.isRunning)
+
+        try sandbox.write("{{mode}}", to: "templates/mode")
+        settings.values.custom = [.init(
+            name: "Mode",
+            template: sandbox.path("templates/mode").path,
+            output: "~/.config/mode/theme"
+        )]
+        service.settingsDidChange()
+        XCTAssertEqual(worker.count, 1)
+        worker.release()
+        XCTAssertEqual(sandbox.read(".config/mode/theme"), "light")
+
+        dark.value = true
+        service.appearanceDidChange()
+        XCTAssertTrue(service.isDark)
+        XCTAssertEqual(worker.count, 1)
+        worker.release()
+        XCTAssertEqual(sandbox.read(".config/mode/theme"), "dark")
+    }
+
+    @MainActor
     func testDiffShowsOnlyTheChangedLinesWithContext() {
         let before = (1 ... 10).map { "line \($0)" }.joined(separator: "\n") + "\n"
         let after = before.replacingOccurrences(of: "line 6\n", with: "line six\n")

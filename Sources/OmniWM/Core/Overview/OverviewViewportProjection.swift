@@ -52,6 +52,7 @@ final class OverviewViewportProjection {
 
         let previousLayouts = layoutsByMonitor
         let monitors = wmController.workspaceManager.monitors
+        let activeWorkspaceIds = Set(overviewSnapshot.workspaces.map(\.id))
 
         if let selectedWindowHandle,
            overviewSnapshot.windows[selectedWindowHandle] == nil
@@ -61,27 +62,12 @@ final class OverviewViewportProjection {
 
         layoutsByMonitor = [:]
         for monitor in monitors {
-            var stripPans = previousLayouts[monitor.id]?.stripPanByWorkspace ?? [:]
-            for (workspaceId, origin) in stripViewportOrigins {
-                if let strip = overviewSnapshot.niriSnapshotsByWorkspace[workspaceId]?.strip {
-                    stripPans[workspaceId] = strip.viewportPosition - origin
-                }
-            }
-            var layout = projectedLayout(
+            layoutsByMonitor[monitor.id] = buildMonitorLayout(
                 for: monitor,
-                niriSnapshotsByWorkspace: overviewSnapshot.niriSnapshotsByWorkspace,
-                stripPans: stripPans
+                previousLayout: previousLayouts[monitor.id],
+                stripViewportOrigins: stripViewportOrigins,
+                activeWorkspaceIds: activeWorkspaceIds
             )
-            let viewportFrame = OverviewLayoutCalculator.viewportFrame(for: monitor.frame)
-            let previousOffset = previousLayouts[monitor.id]?.scrollOffset ?? 0
-            layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-                previousOffset,
-                layout: layout,
-                screenFrame: viewportFrame
-            )
-            restoreTabPreviews(from: previousLayouts[monitor.id], in: &layout)
-            layout.dragTarget = previousLayouts[monitor.id]?.dragTarget
-            layoutsByMonitor[monitor.id] = layout
         }
 
         reconcileSelectedWindowHandle()
@@ -344,6 +330,38 @@ final class OverviewViewportProjection {
 }
 
 extension OverviewViewportProjection {
+    private func buildMonitorLayout(
+        for monitor: Monitor,
+        previousLayout: OverviewLayout?,
+        stripViewportOrigins: [WorkspaceDescriptor.ID: CGFloat],
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>
+    ) -> OverviewLayout {
+        var stripPans = previousLayout?.stripPanByWorkspace ?? [:]
+        for (workspaceId, origin) in stripViewportOrigins {
+            if let strip = overviewSnapshot.niriSnapshotsByWorkspace[workspaceId]?.strip {
+                stripPans[workspaceId] = strip.viewportPosition - origin
+            }
+        }
+        var layout = projectedLayout(
+            for: monitor,
+            niriSnapshotsByWorkspace: overviewSnapshot.niriSnapshotsByWorkspace,
+            stripPans: stripPans
+        )
+        let viewportFrame = OverviewLayoutCalculator.viewportFrame(for: monitor.frame)
+        let previousOffset = previousLayout?.scrollOffset ?? 0
+        layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
+            previousOffset,
+            layout: layout,
+            screenFrame: viewportFrame
+        )
+        restoreTabPreviews(from: previousLayout, in: &layout)
+        layout.dragTarget = layout.validatedDragTarget(
+            previousLayout?.dragTarget,
+            activeWorkspaceIds: activeWorkspaceIds
+        )
+        return layout
+    }
+
     private func restoreTabPreviews(from previous: OverviewLayout?, in layout: inout OverviewLayout) {
         guard let previous else { return }
         for section in previous.workspaceSections {
@@ -421,6 +439,7 @@ extension OverviewViewportProjection {
 
     @discardableResult
     func adjustScrollOffset(by delta: CGFloat, on monitorId: Monitor.ID) -> Bool {
+        guard delta.isFinite else { return false }
         activeInteractionMonitorId = monitorId
         var changed = false
         mutateLayout(for: monitorId) { layout in
@@ -440,6 +459,7 @@ extension OverviewViewportProjection {
     func handleScroll(_ event: OverviewScrollInput.Event, on monitorId: Monitor.ID) -> Bool {
         activeInteractionMonitorId = monitorId
         let delta = event.dominantDelta
+        guard delta.isFinite else { return false }
 
         if event.modifiers.contains([.option, .shift]) {
             guard abs(delta) > Self.zoomEpsilon else { return false }

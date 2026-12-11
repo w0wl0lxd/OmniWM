@@ -231,7 +231,7 @@ extension ShellWidgetPackage {
         if case let .deadline(expected) = providerInbox.finishBatch(now: DispatchTime.now().uptimeNanoseconds) {
             let source = DispatchSource.makeTimerSource(queue: queue)
             let inbox = providerInbox
-            source.schedule(deadline: DispatchTime(uptimeNanoseconds: expected))
+            source.schedule(deadline: DispatchTime(uptimeNanoseconds: expected), leeway: .milliseconds(50))
             source.setEventHandler { inbox.deadlineFired(expected, now: DispatchTime.now().uptimeNanoseconds) }
             providerDeadline = source
             source.resume()

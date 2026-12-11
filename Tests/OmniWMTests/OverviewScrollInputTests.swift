@@ -48,5 +48,8 @@ final class OverviewScrollInputTests: XCTestCase {
         for (label, x, y, expected) in cases {
             XCTAssertEqual(OverviewScrollInput.dominantDelta(deltaX: x, deltaY: y), expected, label)
         }
+        XCTAssertEqual(OverviewScrollInput.dominantDelta(deltaX: .nan, deltaY: 4), 4)
+        XCTAssertEqual(OverviewScrollInput.dominantDelta(deltaX: -6, deltaY: .infinity), -6)
+        XCTAssertEqual(OverviewScrollInput.dominantDelta(deltaX: .nan, deltaY: .nan), 0)
     }
 }
