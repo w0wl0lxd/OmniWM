@@ -412,6 +412,36 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertTrue(surface.recorder.selected.isEmpty)
     }
 
+    func testActiveDragSurvivesLayoutUpdateWhereDraggedWindowFailsSearchMatch() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let moved = CGPoint(x: cardInterior.x + 20, y: cardInterior.y)
+        let released = CGPoint(x: 520, y: 400)
+
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: moved, in: surface.panel))
+
+        var section = try XCTUnwrap(surface.view.layout.workspaceSections.first)
+        var nonMatching = surface.item
+        nonMatching.matchesSearch = false
+        section.windows = [nonMatching]
+        var filteredLayout = surface.view.layout
+        filteredLayout.replaceWorkspaceSections([section])
+        surface.view.updateLayout(
+            filteredLayout,
+            state: .open,
+            searchQuery: "nomatch",
+            selectedWindowHandle: nil
+        )
+
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: released, in: surface.panel))
+
+        XCTAssertEqual(surface.recorder.dragBegins.count, 1)
+        XCTAssertEqual(surface.recorder.dragUpdates, [moved])
+        XCTAssertEqual(surface.recorder.dragEnds, [released])
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+    }
+
     private struct Surface {
         let view: OverviewView
         let panel: NSPanel

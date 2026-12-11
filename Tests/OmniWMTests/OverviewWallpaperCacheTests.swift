@@ -113,8 +113,10 @@ final class OverviewWallpaperCacheTests: XCTestCase {
     func testUnavailableCaptureFallsBackToFileAndRetriesNextSession() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: url) }
-        try XCTUnwrap(NSBitmapImageRep(cgImage: makeSolidImage(gray: 1))
-            .representation(using: .png, properties: [:])).write(to: url)
+        try XCTUnwrap(
+            NSBitmapImageRep(cgImage: makeSolidImage(gray: 1))
+                .representation(using: .png, properties: [:])
+        ).write(to: url)
         let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
         var desktop: CGImage?
         var captures = 0
@@ -208,36 +210,15 @@ final class OverviewWallpaperCacheTests: XCTestCase {
         XCTAssertFalse(cache.image(for: 2, maxPixelSize: 512) === original)
     }
 
-    func testPruneDisplaysDropsDisconnectedDisplayCachesAndRejectsNonPositivePixelSize() throws {
-        let first = try makeImageFile(width: 400, height: 200)
-        let second = try makeImageFile(width: 300, height: 300)
-        defer {
-            for url in [first, second] { try? FileManager.default.removeItem(at: url) }
-        }
-        let solid = try makeSolidImage(gray: 0.5)
+    func testRejectsNonPositivePixelSizeAndBucketsInvalidSizes() throws {
         let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
-        var captures = 0
-        let cache = OverviewWallpaperCache()
-        cache.captureWallpaper = { _ in
-            captures += 1
-            return solid
-        }
-        cache.desktopImageURL = { $0 == 1 ? first : second }
+        let solid = try makeSolidImage(gray: 0.5)
+        let cache = OverviewWallpaperCache(captureWallpaper: { _ in solid })
 
         XCTAssertEqual(OverviewWallpaperCache.bucketedPixelSize(.nan), 64)
         XCTAssertEqual(OverviewWallpaperCache.bucketedPixelSize(-10), 64)
         XCTAssertNil(cache.image(for: 1, maxPixelSize: 0, frame: frame))
         XCTAssertNil(cache.image(for: 1, maxPixelSize: -64, frame: frame))
-        XCTAssertNotNil(cache.image(for: 1, maxPixelSize: 64, frame: frame))
-        XCTAssertNotNil(cache.image(for: 2, maxPixelSize: 64, frame: frame))
-        XCTAssertTrue(cache.hasCapturedImage(for: 1, maxPixelSize: 64, frame: frame))
-        XCTAssertTrue(cache.hasCapturedImage(for: 2, maxPixelSize: 64, frame: frame))
-
-        cache.pruneDisplays(keeping: [2])
-
-        XCTAssertFalse(cache.hasCapturedImage(for: 1, maxPixelSize: 64, frame: frame))
-        XCTAssertTrue(cache.hasCapturedImage(for: 2, maxPixelSize: 64, frame: frame))
-        XCTAssertEqual(captures, 2)
     }
 
     private func assertGray(

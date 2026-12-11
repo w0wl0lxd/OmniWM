@@ -136,17 +136,6 @@ final class OverviewWallpaperCache {
         return image
     }
 
-    func pruneDisplays(keeping activeDisplayIds: Set<CGDirectDisplayID>) {
-        capturesByDisplay = capturesByDisplay.filter { activeDisplayIds.contains($0.key) }
-        let removedURLs = urlsByDisplay.filter { !activeDisplayIds.contains($0.key) }.values
-        urlsByDisplay = urlsByDisplay.filter { activeDisplayIds.contains($0.key) }
-        let retainedURLs = Set(urlsByDisplay.values)
-        let staleURLs = Set(removedURLs).subtracting(retainedURLs)
-        if !staleURLs.isEmpty {
-            images = images.filter { !staleURLs.contains($0.key.url) }
-        }
-    }
-
     func clear() {
         images.removeAll()
         urlsByDisplay.removeAll()

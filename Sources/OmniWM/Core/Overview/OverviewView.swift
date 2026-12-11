@@ -87,7 +87,8 @@ final class OverviewView: NSView {
         {
             closeTabPicker()
         }
-        if let dragCandidateHandle,
+        if !isDragging,
+           let dragCandidateHandle,
            layout.window(for: dragCandidateHandle)?.matchesSearch != true
         {
             cancelDragState()
