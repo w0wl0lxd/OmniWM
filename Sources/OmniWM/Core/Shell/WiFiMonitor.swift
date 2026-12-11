@@ -133,6 +133,10 @@ final class WiFiMonitor: NSObject, ShellDeviceSource, CLLocationManagerDelegate 
         self.read = read
     }
 
+    isolated deinit {
+        setListening(false)
+    }
+
     var isListening: Bool {
         client != nil
     }

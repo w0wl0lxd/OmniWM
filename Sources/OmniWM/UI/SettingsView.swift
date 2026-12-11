@@ -11,6 +11,7 @@ struct SettingsView: View {
     let updateCoordinator: (any AppUpdateCoordinating)?
     @Bindable var navigation: SettingsNavigationModel
     @State private var refreshError: String?
+    @State private var refreshTask: Task<Void, Never>?
 
     var body: some View {
         NavigationSplitView {
@@ -40,12 +41,18 @@ struct SettingsView: View {
             controller.workspaceBarManager.shellConfiguration.startObserving()
             controller.refreshDiagnosticsIssues()
         }
-        .onDisappear { controller.workspaceBarManager.shellConfiguration.stopObserving() }
+        .onDisappear {
+            refreshTask?.cancel()
+            refreshTask = nil
+            controller.workspaceBarManager.shellConfiguration.stopObserving()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             controller.refreshDiagnosticsIssues()
             guard [.styles, .menuBar, .advanced].contains(navigation.section) else { return }
-            Task {
+            refreshTask?.cancel()
+            refreshTask = Task {
                 do { try await controller.workspaceBarManager.shellConfiguration.refresh() }
+                catch is CancellationError {}
                 catch { refreshError = error.localizedDescription }
             }
         }

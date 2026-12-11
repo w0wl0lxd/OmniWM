@@ -62,6 +62,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchPermissionsWindowController: LaunchPermissionsWindowController?
     private var didFinishBootstrap = false
     private var terminationPending = false
+    var terminationSignalSources: [any DispatchSourceSignal] = []
+    var activeLaunchConflictModalQuit: (@MainActor () -> Void)?
+    var receivedTerminationSignal = false
+    private var workspaceObservers: [NSObjectProtocol] = []
 
     public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         Self.sharedBootstrap?.showSettings()
@@ -70,11 +74,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
+        installTerminationSignalHandlers()
         _ = OmniWMBuildInfo.executableSHA256
         bootstrapApplication()
     }
 
     public func applicationWillTerminate(_: Notification) {
+        stopTerminationSignalHandlers()
         settingsConfigNoticeController = nil
         statusBarController?.cleanup()
         if let controller = AppDelegate.sharedBootstrap?.controller {
@@ -84,6 +90,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         AppDelegate.sharedBootstrap?.settings?.flushNow()
         stopMonitorSetupPresentationObservation()
+        stopSystemPreferenceObservation()
         stopIPCServer()
         runtimeStateStore?.flushNow()
     }
@@ -93,7 +100,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchConflictGate.run(
             scan: checker.scan,
             present: { reason in
-                self.presentLaunchConflictAlert(reason: reason, rescan: checker.scan)
+                if LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(reason: reason) {
+                    Log.lifecycle.notice(
+                        "Another OmniWM instance is already running under a managed launchd agent; exiting without modal alert"
+                    )
+                    return .quit
+                }
+                return self.presentLaunchConflictAlert(reason: reason, rescan: checker.scan)
             },
             onClear: beginPermissionGate,
             onQuit: { NSApplication.shared.terminate(nil) }
@@ -306,47 +319,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func presentLaunchConflictAlert(
-        reason: LaunchConflictBlockReason,
-        rescan: @escaping @MainActor () -> LaunchConflictCheckResult
-    ) -> LaunchConflictGateAction {
-        let previousApplication = NSWorkspace.shared.frontmostApplication.flatMap { application in
-            application.processIdentifier == getpid() ? nil : application
-        }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        switch reason {
-        case let .conflicts(conflicts):
-            alert.messageText = "Conflicting Window Managers Detected"
-            let conflictList = conflicts.map { "• \($0.displayName)" }.joined(separator: "\n")
-            alert.informativeText = "OmniWM has not started. Quit these window managers or stop their background services. OmniWM continues automatically once they are gone, or click Check Again:\n\n\(conflictList)"
-        case let .unidentifiedProcess(pid):
-            alert.messageText = "Couldn’t Identify a Running Process"
-            alert.informativeText = "OmniWM has not started because it could not identify process \(pid) (see `ps -p \(pid)`). It retries every second; click Check Again to retry now, or quit OmniWM."
-        case .scanUnavailable:
-            alert.messageText = "Couldn’t Check Running Processes"
-            alert.informativeText = "OmniWM has not started because it could not safely inspect every running process. It retries every second; click Check Again to retry now, or quit OmniWM."
-        }
-        alert.addButton(withTitle: "Check Again")
-        alert.addButton(withTitle: "Quit OmniWM")
-        alert.buttons.last?.keyEquivalent = "\u{1b}"
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        let autoRecheck = LaunchConflictAutoRecheck(scan: rescan) {
-            NSApplication.shared.abortModal()
-        }
-        autoRecheck.start()
-        let response = alert.runModal()
-        autoRecheck.stop()
-        let action: LaunchConflictGateAction = response == .alertSecondButtonReturn ? .quit : .checkAgain
-        if action == .checkAgain {
-            NSApplication.shared.deactivate()
-            if let previousApplication, !previousApplication.isTerminated {
-                previousApplication.activate(options: [])
-            }
-        }
-        return action
-    }
-
     private func confirmQuitWithoutSavingClipboardHistory(_ error: Error) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -429,28 +401,41 @@ extension AppDelegate {
     }
 
     private func startSystemPreferenceObservation(_ controller: WMController) {
+        stopSystemPreferenceObservation()
         controller.motionPolicy.systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        _ = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak controller] _ in
-            Task { @MainActor [weak controller] in
-                controller?.motionPolicy.systemReducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        workspaceObservers.append(
+            NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+            ) { [weak controller] _ in
+                Task { @MainActor [weak controller] in
+                    controller?.motionPolicy.systemReducesMotion =
+                        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                }
             }
-        }
+        )
         for name in [
             Notification.Name("NSWorkspaceIconAppearanceConfigurationDidChangeNotification"),
             Notification.Name("NSWorkspaceMenuBarAppearanceDidChangeNotification")
         ] {
-            _ = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: name, object: nil, queue: .main
-            ) { [weak controller] _ in
-                Task { @MainActor [weak controller] in
-                    guard let controller else { return }
-                    LauncherIconStore.shared.clear()
-                    controller.workspaceBarManager.refreshShellIcons()
+            workspaceObservers.append(
+                NSWorkspace.shared.notificationCenter.addObserver(
+                    forName: name, object: nil, queue: .main
+                ) { [weak controller] _ in
+                    Task { @MainActor [weak controller] in
+                        guard let controller else { return }
+                        LauncherIconStore.shared.clear()
+                        controller.workspaceBarManager.refreshShellIcons()
+                    }
                 }
-            }
+            )
         }
+    }
+
+    private func stopSystemPreferenceObservation() {
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        workspaceObservers.removeAll()
     }
 
     public func applicationShouldTerminate(_ application: NSApplication) -> NSApplication.TerminateReply {

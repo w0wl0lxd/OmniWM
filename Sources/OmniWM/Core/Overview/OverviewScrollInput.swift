@@ -22,7 +22,9 @@ enum OverviewScrollInput {
         var momentumPhase: NSEvent.Phase = []
 
         var dominantAxis: Axis {
-            abs(deltaY) >= abs(deltaX) ? .vertical : .horizontal
+            let safeX = deltaX.isFinite ? deltaX : 0
+            let safeY = deltaY.isFinite ? deltaY : 0
+            return abs(safeY) >= abs(safeX) ? .vertical : .horizontal
         }
 
         var dominantDelta: CGFloat {
@@ -44,7 +46,9 @@ enum OverviewScrollInput {
     }
 
     static func dominantDelta(deltaX: CGFloat, deltaY: CGFloat) -> CGFloat {
-        let dominant = abs(deltaY) >= abs(deltaX) ? deltaY : deltaX
+        let safeX = deltaX.isFinite ? deltaX : 0
+        let safeY = deltaY.isFinite ? deltaY : 0
+        let dominant = abs(safeY) >= abs(safeX) ? safeY : safeX
         return abs(dominant) <= axisEpsilon ? 0 : dominant
     }
 }

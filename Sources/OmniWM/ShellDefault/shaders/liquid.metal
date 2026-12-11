@@ -13,10 +13,11 @@ float liquidUnion(float a, float b, float k) {
 
 float4 shade(float2 uv, constant OmniShader& shader) {
     float2 p = uv * shader.size;
-    float t = smoothstep(0.0, 1.0, shader.progress);
-    float2 extent = mix(float2(4.0), shader.content.zw * 0.5, t);
-    float2 center = mix(shader.anchor, shader.content.xy + shader.content.zw * 0.5, t);
-    float box = liquidBox(p, center, extent, mix(4.0, 14.0, t));
+    float t = smoothstep(0.0, 1.0, clamp(shader.progress, 0.0, 1.0));
+    float2 extent = mix(float2(4.0), max(shader.content.zw, float2(0.0)) * 0.5, t);
+    float2 center = mix(shader.anchor, shader.content.xy + max(shader.content.zw, float2(0.0)) * 0.5, t);
+    float radius = min(mix(4.0, 14.0, t), min(extent.x, extent.y));
+    float box = liquidBox(p, center, extent, radius);
     float drop = length(p - shader.anchor) - mix(6.0, 3.0, t);
     float shape = liquidUnion(box, drop, 16.0 * t + 1.0);
     float alpha = clamp(0.5 - shape, 0.0, 1.0) * shader.colors[omni_elevatedSurface].a;

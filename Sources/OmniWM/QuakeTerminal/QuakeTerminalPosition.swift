@@ -77,6 +77,13 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     @MainActor
     func centeredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
         let visibleFrame = screen.visibleFrame
+        guard visibleFrame.origin.x.isFinite,
+              visibleFrame.origin.y.isFinite,
+              visibleFrame.width.isFinite,
+              visibleFrame.height.isFinite
+        else {
+            return window.frame.origin
+        }
         switch self {
         case .top,
              .bottom:
@@ -98,6 +105,9 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     @MainActor
     func verticallyCenteredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
         let visibleFrame = screen.visibleFrame
+        guard visibleFrame.origin.y.isFinite, visibleFrame.height.isFinite else {
+            return window.frame.origin
+        }
         switch self {
         case .left,
              .right:

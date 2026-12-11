@@ -223,4 +223,22 @@ final class SettingsNavigationTests: XCTestCase {
         navigation.selectTab("dwindle")
         XCTAssertEqual(navigation.route, SettingsRoute(section: .layouts, tab: "dwindle"))
     }
+
+    func testSearchFindsWindowSwitcherKeyboardModesAndAppThemingAliases() {
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Command-Tab").contains {
+            $0.route.section == .windowSwitcher
+        })
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Window Order").contains {
+            $0.route.section == .windowSwitcher
+        })
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Pause Timeout").contains {
+            $0.route == SettingsRoute(section: .hotkeys, anchor: "Keyboard Modes")
+        })
+        XCTAssertTrue(SettingsSearchIndex.results(for: "nvim").contains {
+            $0.route.section == .appTheming
+        })
+        XCTAssertTrue(SettingsSearchIndex.results(for: "ghostty").contains {
+            $0.route.section == .appTheming
+        })
+    }
 }

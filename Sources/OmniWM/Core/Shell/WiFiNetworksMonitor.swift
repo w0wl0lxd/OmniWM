@@ -238,8 +238,9 @@ final class WiFiNetworksMonitor: NSObject, ShellDeviceSource {
         self.joinInSettings = joinInSettings
     }
 
-    deinit {
+    isolated deinit {
         settingsJoinTask?.cancel()
+        setListening(false)
     }
 
     var isListening: Bool {

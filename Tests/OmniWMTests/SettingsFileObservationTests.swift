@@ -243,7 +243,7 @@ final class SettingsFileObservationTests: XCTestCase {
             guard flags >= 0 else { continue }
             var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
             guard fcntl(fd, F_GETPATH, &pathBuffer) == 0 else { continue }
-            let path = String(cString: pathBuffer)
+            let path = String(decoding: pathBuffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
             if path == targetPath || path == config.path {
                 matched = true
                 XCTAssertNotEqual(flags & FD_CLOEXEC, 0, "Expected FD_CLOEXEC on \(path)")

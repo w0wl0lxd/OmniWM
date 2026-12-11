@@ -123,6 +123,10 @@ struct OverviewSettingsTab: View {
             .disabled(!settings.overview.enabled)
         }
         .formStyle(.grouped)
+        .onDisappear {
+            pendingUpdate?.cancel()
+            pendingUpdate = nil
+        }
     }
 
     private func colorBinding(_ keyPath: ReferenceWritableKeyPath<OverviewSettings, SettingsColor>) -> Binding<Color> {

@@ -210,6 +210,41 @@ final class HiddenBarPanelGeometryTests: XCTestCase {
         XCTAssertEqual(try luauSize([16], detachedPlacement(maxContentWidth: 600)).width, 20 + 8)
     }
 
+    func testNonFiniteGeometryInputsProduceFiniteLayout() {
+        let nonFiniteBar = HiddenBarPanelPlacement.WorkspaceBar(
+            monitorId: .init(displayId: 92_201),
+            frame: CGRect(x: CGFloat.nan, y: 0, width: CGFloat.infinity, height: -5),
+            backgroundStyle: .material,
+            backgroundOpacity: 0.6
+        )
+        let placement = HiddenBarPanelPlacement(
+            attachment: PopupAttachment(anchor: CGPoint(x: CGFloat.nan, y: CGFloat.infinity)),
+            visibleFrame: CGRect(x: CGFloat.nan, y: CGFloat.nan, width: CGFloat.infinity, height: CGFloat.nan),
+            workspaceBar: nonFiniteBar
+        )
+
+        XCTAssertEqual(placement.cellHeight, 20)
+        XCTAssertEqual(placement.maxContentWidth, 1)
+        XCTAssertEqual(placement.maxContentHeight, 1)
+        let layout = placement.layout(size: CGSize(width: CGFloat.nan, height: -10))
+        XCTAssertTrue(layout.frame.origin.x.isFinite)
+        XCTAssertTrue(layout.frame.origin.y.isFinite)
+        XCTAssertTrue(layout.frame.size.hasFinitePositiveDimensions())
+        XCTAssertTrue(layout.body.origin.x.isFinite)
+        XCTAssertTrue(layout.body.origin.y.isFinite)
+        XCTAssertTrue(layout.body.size.hasFinitePositiveDimensions())
+    }
+
+    func testDrawerWiderThanBarOffScreenClampsSeamWithoutCrashing() throws {
+        let visible = CGRect(x: 0, y: 0, width: 300, height: 800)
+        let bar = CGRect(x: 400, y: 760, width: 80, height: 24)
+        let placement = attachedPlacement(bar: bar, edge: .below, screen: visible)
+        let layout = placement.layout(size: CGSize(width: 140, height: 24))
+        let seam = try XCTUnwrap(layout.seam)
+        XCTAssertTrue(layout.frame.origin.x.isFinite)
+        XCTAssertGreaterThanOrEqual(seam.width, 0)
+    }
+
     private func luauSize(_ widths: [CGFloat], _ placement: HiddenBarPanelPlacement) throws -> CGSize {
         let widget = try ShellRenderedWidget("hidden-bar")
         widget.set("hiddenBar") {

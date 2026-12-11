@@ -14,12 +14,26 @@ enum FallbackCategory: String, CaseIterable, Sendable {
 
 final class FallbackFiringRecorder: @unchecked Sendable {
     static let shared = FallbackFiringRecorder()
+    static let defaultMaxDistinctKeys = 256
+    private static let overflowKey = "_overflow"
 
+    private let maxDistinctKeys: Int
     private let counts = OSAllocatedUnfairLock(initialState: [String: Int]())
+
+    init(maxDistinctKeys: Int = FallbackFiringRecorder.defaultMaxDistinctKeys) {
+        self.maxDistinctKeys = max(1, maxDistinctKeys)
+    }
 
     func note(_ category: FallbackCategory, _ key: String, _ amount: Int = 1) {
         guard amount > 0 else { return }
-        counts.withLock { $0["\(category.rawValue)/\(key)", default: 0] += amount }
+        let fullKey = "\(category.rawValue)/\(RuntimeTraceLimits.boundedString(key, maxBytes: 128))"
+        counts.withLock { counts in
+            if counts[fullKey] != nil || counts.count < maxDistinctKeys {
+                counts[fullKey, default: 0] &+= amount
+            } else {
+                counts["\(category.rawValue)/\(Self.overflowKey)", default: 0] &+= amount
+            }
+        }
     }
 
     func dump() -> String {
@@ -37,5 +51,9 @@ final class FallbackFiringRecorder: @unchecked Sendable {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    func reset() {
+        counts.withLock { $0.removeAll() }
     }
 }

@@ -38,14 +38,22 @@
 static _Atomic(void *) OmniWMCapturedWindowCoordinator;
 static Method OmniWMCoordinatorCaptureMethod;
 static IMP OmniWMCoordinatorOriginalImplementation;
+static IMP OmniWMCoordinatorCaptureImplementation;
+static NSUInteger OmniWMCoordinatorCaptureDepth;
 
 static BOOL OmniWMLayerMethodMatches(Method method, const char *returnType,
                                     const char *argumentType) {
     if (method == NULL || method_getNumberOfArguments(method) != (argumentType ? 3 : 2)) {
         return NO;
     }
-    NSMethodSignature *signature =
-        [NSMethodSignature signatureWithObjCTypes:method_getTypeEncoding(method)];
+    const char *encoding = method_getTypeEncoding(method);
+    if (encoding == NULL) {
+        return NO;
+    }
+    NSMethodSignature *signature = [NSMethodSignature signatureWithObjCTypes:encoding];
+    if (signature == nil) {
+        return NO;
+    }
     return strcmp(signature.methodReturnType, returnType) == 0 &&
            (argumentType == NULL ||
             strcmp([signature getArgumentTypeAtIndex:2], argumentType) == 0);
@@ -107,34 +115,52 @@ void omniwm_layer_context_invalidate(NSObject *context) {
 }
 
 void omniwm_window_manager_begin_coordinator_capture(void) {
-    SEL selector = @selector(performTransactionUsingBlock:);
-    Method method = class_getInstanceMethod(NSClassFromString(@"NSWMWindowCoordinator"), selector);
-    if (method == NULL || OmniWMCoordinatorCaptureMethod != NULL ||
-        atomic_load_explicit(&OmniWMCapturedWindowCoordinator, memory_order_acquire) != NULL) {
+    if (OmniWMCoordinatorCaptureMethod != NULL) {
+        OmniWMCoordinatorCaptureDepth++;
         return;
     }
-    IMP original = method_getImplementation(method);
-    OmniWMCoordinatorCaptureMethod = method;
-    OmniWMCoordinatorOriginalImplementation = original;
-    method_setImplementation(method, imp_implementationWithBlock(^(id coordinator, void (^body)(id)) {
-        void *expected = NULL;
-        void *retained = (__bridge_retained void *)coordinator;
-        if (!atomic_compare_exchange_strong_explicit(
-                &OmniWMCapturedWindowCoordinator, &expected, retained,
-                memory_order_acq_rel, memory_order_acquire)) {
-            CFRelease(retained);
+    if (atomic_load_explicit(&OmniWMCapturedWindowCoordinator, memory_order_acquire) != NULL) {
+        return;
+    }
+    SEL selector = @selector(performTransactionUsingBlock:);
+    Method method = class_getInstanceMethod(NSClassFromString(@"NSWMWindowCoordinator"), selector);
+    if (method == NULL) {
+        return;
+    }
+    if (OmniWMCoordinatorCaptureImplementation == NULL) {
+        IMP original = method_getImplementation(method);
+        IMP capture = imp_implementationWithBlock(^(id coordinator, void (^body)(id)) {
+            void *expected = NULL;
+            void *retained = (__bridge_retained void *)coordinator;
+            if (!atomic_compare_exchange_strong_explicit(
+                    &OmniWMCapturedWindowCoordinator, &expected, retained,
+                    memory_order_acq_rel, memory_order_acquire)) {
+                CFRelease(retained);
+            }
+            ((void (*)(id, SEL, void (^)(id)))original)(coordinator, selector, body);
+        });
+        if (capture == NULL) {
+            return;
         }
-        ((void (*)(id, SEL, void (^)(id)))original)(coordinator, selector, body);
-    }));
+        OmniWMCoordinatorOriginalImplementation = original;
+        OmniWMCoordinatorCaptureImplementation = capture;
+    }
+    OmniWMCoordinatorCaptureMethod = method;
+    OmniWMCoordinatorCaptureDepth = 1;
+    method_setImplementation(method, OmniWMCoordinatorCaptureImplementation);
 }
 
 void omniwm_window_manager_end_coordinator_capture(void) {
     if (OmniWMCoordinatorCaptureMethod == NULL) {
         return;
     }
+    if (OmniWMCoordinatorCaptureDepth > 1) {
+        OmniWMCoordinatorCaptureDepth--;
+        return;
+    }
     method_setImplementation(OmniWMCoordinatorCaptureMethod, OmniWMCoordinatorOriginalImplementation);
     OmniWMCoordinatorCaptureMethod = NULL;
-    OmniWMCoordinatorOriginalImplementation = NULL;
+    OmniWMCoordinatorCaptureDepth = 0;
 }
 
 static id OmniWMIvarValue(id object, const char *name) {

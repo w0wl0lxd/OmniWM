@@ -962,4 +962,41 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertTrue(script.message.contains("render function"), script.message)
         XCTAssertLessThan(ContinuousClock.now - start, .seconds(1))
     }
+
+    func testOverlongLoopRecipeFailsCleanlyWithoutBufferOverrun() throws {
+        let script = try Script("""
+        function render(ctx)
+            return ui.box{
+                w = 1, h = 1,
+                loop = {
+                    dx = { -1.23456e-100, -1.23456e-100, 1.23456e-100 },
+                    dy = { -1.23456e-100, -1.23456e-100, 1.23456e-100 },
+                    rotate = { -1.23456e-100, -1.23456e-100, 1.23456e-100 },
+                }
+            }
+        end
+        """)
+        let result = script.render()
+        XCTAssertTrue(
+            result.status == OMNI_OK || (result.status == OMNI_ERR_RUNTIME && script.message.contains("size limit")),
+            script.message
+        )
+    }
+
+    func testOverlongCurveRecipeFailsCleanlyWithoutBufferOverrun() throws {
+        let script = try Script("""
+        local points = {}
+        for i = 1, 48 do
+            points[i] = -1.23456e-100
+        end
+        function render(ctx)
+            return ui.box{ w = 1, h = 1, animate = { curve = points, duration = 1 } }
+        end
+        """)
+        let result = script.render()
+        XCTAssertTrue(
+            result.status == OMNI_OK || (result.status == OMNI_ERR_RUNTIME && script.message.contains("size limit")),
+            script.message
+        )
+    }
 }

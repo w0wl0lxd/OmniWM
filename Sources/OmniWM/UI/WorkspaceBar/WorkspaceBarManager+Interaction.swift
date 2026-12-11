@@ -5,10 +5,22 @@ import AppKit
 import OmniWMIPC
 
 extension WorkspaceBarManager {
+    enum ShellMenuTarget: Equatable {
+        case hit(WorkspaceBarHitTarget)
+        case workspaceWindows(WorkspaceDescriptor.ID)
+
+        var hitTarget: WorkspaceBarHitTarget {
+            switch self {
+            case let .hit(target): target
+            case let .workspaceWindows(workspaceId): .workspace(workspaceId)
+            }
+        }
+    }
+
     func showShellMenu(_ request: ShellMenuRequest) {
         guard let controller,
               let instance = barsByMonitor[request.monitor],
-              let target = Self.shellTarget(
+              let target = Self.shellMenuTarget(
                   request.target,
                   sessionToken: shellSessionToken,
                   snapshot: instance.model.snapshot,
@@ -18,7 +30,7 @@ extension WorkspaceBarManager {
         else {
             return
         }
-        hoverPreview?.dismiss(suppressing: target)
+        hoverPreview?.dismiss(suppressing: target.hitTarget)
         let items = menuItems(
             for: target,
             snapshot: instance.model.snapshot,
@@ -26,8 +38,7 @@ extension WorkspaceBarManager {
             controller: controller
         )
         guard !items.isEmpty else { return }
-        let rect = request.view.convert(window.convertFromScreen(request.anchor.frame), from: nil)
-        let location = CGPoint(x: rect.minX, y: request.view.isFlipped ? rect.maxY : rect.minY)
+        let location = Self.menuAnchorLocation(for: request.anchor.frame, in: request.view, window: window)
         present(
             items,
             at: location,
@@ -35,6 +46,30 @@ extension WorkspaceBarManager {
             monitorId: request.monitor,
             renameAnchor: request.label ?? request.anchor.frame
         )
+    }
+
+    static func menuAnchorLocation(for screenFrame: CGRect, in view: NSView, window: NSWindow) -> CGPoint {
+        let rect = view.convert(window.convertFromScreen(screenFrame), from: nil)
+        return CGPoint(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY)
+    }
+
+    static func shellMenuTarget(
+        _ text: String,
+        sessionToken: String,
+        snapshot: WorkspaceBarSnapshot,
+        workspaceId: (String) -> WorkspaceDescriptor.ID?
+    ) -> ShellMenuTarget? {
+        let words = text.split(separator: " ", maxSplits: 1).map(String.init)
+        guard words.count == 2 else { return nil }
+        if words[0] == "workspace-windows" {
+            return workspaceId(words[1]).map { .workspaceWindows($0) }
+        }
+        return shellTarget(
+            text,
+            sessionToken: sessionToken,
+            snapshot: snapshot,
+            workspaceId: workspaceId
+        ).map { .hit($0) }
     }
 
     static func shellTarget(
@@ -81,28 +116,50 @@ extension WorkspaceBarManager {
         )
         menuMonitorId = monitorId
         refreshAutoHide()
-        defer {
-            menuMonitorId = nil
-            refreshAutoHide()
+        let selection: WorkspaceBarMenuSelection?
+        do {
+            defer {
+                controller.focusPolicyEngine.endLease(owner: .nativeMenu)
+                menuMonitorId = nil
+                refreshAutoHide()
+            }
+            selection = menuPresenter.present(items, at: location, in: view)
         }
-        let action = menuPresenter.present(items, at: location, in: view)
-        controller.focusPolicyEngine.endLease(owner: .nativeMenu)
-        guard let action else { return }
-        perform(action, monitorId: monitorId, renameAnchor: renameAnchor)
+        guard let selection else { return }
+        perform(selection, monitorId: monitorId, renameAnchor: renameAnchor)
     }
 
     private func menuItems(
-        for target: WorkspaceBarHitTarget,
+        for target: ShellMenuTarget,
         snapshot: WorkspaceBarSnapshot,
         monitorId: Monitor.ID,
         controller: WMController
     ) -> [WorkspaceBarMenuItem] {
         let facts = controller.workspaceBarMenuFacts()
         switch target {
-        case let .workspace(workspaceId):
+        case let .workspaceWindows(workspaceId):
             guard let menuTarget = controller.workspaceBarWorkspaceMenuTarget(for: workspaceId) else { return [] }
-            return WorkspaceBarMenuBuilder.workspaceMenu(for: menuTarget, facts: facts)
-        case let .window(workspaceId, token):
+            let workspaceItem = snapshot.items.first { $0.id == workspaceId }
+            let workspaceName = workspaceItem?.name
+                ?? controller.workspaceManager.descriptor(for: workspaceId).map {
+                    controller.settings.workspaces.displayName(for: $0.name)
+                }
+                ?? ""
+            return WorkspaceBarMenuBuilder.workspaceWindowsMenu(
+                workspaceName: workspaceName,
+                target: menuTarget,
+                windows: Self.workspaceWindowEntries(for: workspaceItem),
+                facts: facts
+            )
+        case let .hit(.workspace(workspaceId)):
+            guard let menuTarget = controller.workspaceBarWorkspaceMenuTarget(for: workspaceId) else { return [] }
+            let workspaceItem = snapshot.items.first { $0.id == workspaceId }
+            return WorkspaceBarMenuBuilder.workspaceMenu(
+                for: menuTarget,
+                facts: facts,
+                windows: Self.workspaceWindowEntries(for: workspaceItem)
+            )
+        case let .hit(.window(workspaceId, token)):
             guard let window = snapshot.windowItem(workspaceId: workspaceId, token: token) else { return [] }
             let targets = window.allWindows.compactMap { info in
                 controller.workspaceBarWindowMenuTarget(
@@ -111,7 +168,7 @@ extension WorkspaceBarManager {
                 )
             }
             return WorkspaceBarMenuBuilder.windowMenu(for: targets, facts: facts)
-        case let .scratchpad(index):
+        case let .hit(.scratchpad(index)):
             guard let item = snapshot.scratchpads.first(where: { $0.index == index }),
                   let menuTarget = controller.workspaceBarScratchpadMenuTarget(for: item, barMonitorId: monitorId)
             else {
@@ -121,19 +178,76 @@ extension WorkspaceBarManager {
         }
     }
 
-    private func perform(_ action: WorkspaceBarMenuAction, monitorId: Monitor.ID, renameAnchor: CGRect) {
-        switch action {
-        case let .renameWorkspace(workspaceId):
+    static func workspaceWindowEntries(
+        for workspaceItem: WorkspaceBarItem?
+    ) -> [WorkspaceBarWorkspaceWindowEntry] {
+        guard let workspaceItem else { return [] }
+        let tiled = workspaceItem.tiledWindows.flatMap { window in
+            windowEntries(from: window, isFloating: false)
+        }
+        let floating = workspaceItem.floatingWindows.flatMap { window in
+            windowEntries(from: window, isFloating: true)
+        }
+        return tiled + floating
+    }
+
+    private static func windowEntries(
+        from window: WorkspaceBarWindowItem,
+        isFloating: Bool
+    ) -> [WorkspaceBarWorkspaceWindowEntry] {
+        let icon = window.icon.map(WorkspaceBarMenuIcon.init(image:))
+        if window.allWindows.isEmpty {
+            return [WorkspaceBarWorkspaceWindowEntry(
+                token: window.id,
+                appName: window.appName,
+                title: "",
+                isFocused: window.isFocused,
+                isAppHidden: window.isAppHidden,
+                isFloating: isFloating,
+                icon: icon
+            )]
+        }
+        return window.allWindows.map { info in
+            WorkspaceBarWorkspaceWindowEntry(
+                token: info.id,
+                appName: window.appName,
+                title: info.title,
+                isFocused: info.isFocused,
+                isAppHidden: info.isAppHidden,
+                isFloating: isFloating,
+                icon: icon
+            )
+        }
+    }
+
+    func performMenuSelection(
+        _ selection: WorkspaceBarMenuSelection,
+        monitorId: Monitor.ID,
+        renameAnchor: CGRect
+    ) {
+        perform(selection, monitorId: monitorId, renameAnchor: renameAnchor)
+    }
+
+    private func perform(
+        _ selection: WorkspaceBarMenuSelection,
+        monitorId: Monitor.ID,
+        renameAnchor: CGRect
+    ) {
+        switch selection {
+        case let .focusWindow(token):
+            guard let handle = controller?.workspaceManager.handle(for: token) else { return }
+            controller?.focusWindowFromBar(handle: handle)
+        case let .action(.renameWorkspace(workspaceId)):
             beginRename(workspaceId: workspaceId, monitorId: monitorId, anchor: renameAnchor)
-        case let .editShellWidget(name, edit):
+        case let .action(.editShellWidget(name, edit)):
             editShellWidget(name, edit)
-        case .openBarWidgetSettings:
+        case .action(.openBarWidgetSettings):
             controller?.statusBarController?.openSettings(section: .styles)
-        case let .openNetworkPermissions(name):
+        case let .action(.openNetworkPermissions(name)):
             controller?.statusBarController?.openSettings(
                 section: .network, anchor: NetworkPermissionsPage.anchor(.bar, name)
             )
-        default:
+        case let .action(action):
             controller?.performWorkspaceBarMenuAction(action, barMonitorId: monitorId)
         }
     }

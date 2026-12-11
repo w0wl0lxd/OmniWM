@@ -38,7 +38,8 @@ struct CommandPaletteRowWindow: Equatable {
 
     func slice(ids: [String], selected: Int?, limit: Float) -> Slice {
         guard !ids.isEmpty else { return .empty }
-        let view = viewport > 0 ? viewport : limit
+        let fallbackLimit = limit.isFinite && limit > 0 ? limit : Self.shortestRow
+        let view = viewport > 0 ? viewport : fallbackLimit
         let extent = extent(of: ids, selected: selected)
         var top = min(max(extent.anchorStart.map { $0 - anchorTop } ?? offset, 0), max(extent.total - view, 0))
         if let selection = extent.selection {
@@ -95,14 +96,19 @@ struct CommandPaletteRowWindow: Equatable {
     }
 
     mutating func record(viewport: Float, offset: Float, gap: Float) -> Bool {
-        guard viewport != self.viewport || offset != self.offset || gap != self.gap else { return false }
-        self.viewport = viewport
-        self.offset = offset
-        self.gap = gap
+        guard viewport.isFinite, offset.isFinite, gap.isFinite else { return false }
+        let safeViewport = max(viewport, 0)
+        let safeOffset = max(offset, 0)
+        let safeGap = max(gap, 0)
+        guard safeViewport != self.viewport || safeOffset != self.offset || safeGap != self.gap else { return false }
+        self.viewport = safeViewport
+        self.offset = safeOffset
+        self.gap = safeGap
         return true
     }
 
     mutating func record(anchor id: String?, top: Float) -> Bool {
+        guard top.isFinite else { return false }
         guard id != anchor || top != anchorTop else { return false }
         anchor = id
         anchorTop = top
@@ -110,7 +116,7 @@ struct CommandPaletteRowWindow: Equatable {
     }
 
     mutating func record(advance: Float, for id: String) -> Bool {
-        guard advance > 0 else { return false }
+        guard advance.isFinite, advance > 0 else { return false }
         let assumed = self.advance(of: id)
         let previousTypical = typical
         measured += advance - (advances.updateValue(advance, forKey: id) ?? 0)
