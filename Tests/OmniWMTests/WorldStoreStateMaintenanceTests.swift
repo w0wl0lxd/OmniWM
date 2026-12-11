@@ -157,7 +157,12 @@ final class WorldStoreStateMaintenanceTests: XCTestCase {
             event,
             monitors: [],
             snapshot: { Self.snapshot(world: world) },
-            resolvePlan: { plan, _, _ in plan }
+            resolvePlan: { plan, token, _ in
+                if let token {
+                    world.applyWindowState(plan, to: token)
+                }
+                return plan
+            }
         )
     }
 

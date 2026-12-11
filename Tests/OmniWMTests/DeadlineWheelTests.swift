@@ -67,22 +67,33 @@ final class DeadlineWheelTests: XCTestCase {
         defer { wheel.stop() }
 
         var sleepCount = 0
+        var continuations: [CheckedContinuation<Void, Error>] = []
         wheel.sleepUntil = { _ in
             sleepCount += 1
-            throw CancellationError()
+            try await withCheckedThrowingContinuation { continuation in
+                continuations.append(continuation)
+            }
+        }
+        defer {
+            for continuation in continuations {
+                continuation.resume(throwing: CancellationError())
+            }
         }
 
         _ = wheel.schedule(intentId: 1, deadline: start + .seconds(1))
         await Task.yield()
         XCTAssertEqual(sleepCount, 1)
+        XCTAssertEqual(continuations.count, 1)
 
         _ = wheel.schedule(intentId: 2, deadline: start + .seconds(5))
         await Task.yield()
         XCTAssertEqual(sleepCount, 1)
+        XCTAssertEqual(continuations.count, 1)
 
         wheel.cancel(intentId: 2)
         await Task.yield()
         XCTAssertEqual(sleepCount, 1)
+        XCTAssertEqual(continuations.count, 1)
     }
 
     func testNegativeDurationClampsToCurrentClockInstant() {
