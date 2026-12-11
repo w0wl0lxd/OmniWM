@@ -8,7 +8,50 @@ import XCTest
 
 @MainActor
 final class NiriSeamlessMovementTests: XCTestCase {
-    func testSameWorkspaceNavigationUsesLiveMotionSnapshotWhenNotSettling() async throws {
+    private final class RecordingBorderPanel: BorderLayerPanel {
+        override func orderFront(_: Any?) {}
+
+        override func moveInWindowServer(to _: CGRect) -> Bool {
+            true
+        }
+
+        override func reshapeInWindowServer(to _: CGRect) -> Bool {
+            true
+        }
+    }
+
+    private func installRecordingReconciler(
+        on controller: WMController,
+        screenFrame: CGRect,
+        onPanelCreated: @escaping @MainActor (BorderLayerPanel) -> Void
+    ) -> SurfaceReconciler {
+        let applier = BorderSurfaceApplier(
+            borderWindowOperations: BorderWindow.Operations(
+                createLayerPanel: { frame in
+                    _ = NSApplication.shared
+                    let panel = RecordingBorderPanel(frame: frame, prefersNativeRim: false)
+                    panel.gradientStrokeLayer.superlayer?.speed = .zero
+                    panel.borderLayer.speed = .zero
+                    onPanelCreated(panel)
+                    return panel
+                },
+                excludeFromScreencaptureSelection: { _ in },
+                queryWindowInfoDeferred: { _ in nil },
+                backingScaleForFrame: { _ in BorderWindow.Display(scale: 1, screenFrame: screenFrame) },
+                orderWindow: { _, _, _ in },
+                orderPanel: { _, _, _ in }
+            ),
+            cornerSampleProvider: { _ in nil }
+        )
+        let reconciler = SurfaceReconciler(controller: controller, borderApplier: applier)
+        controller.surfaceReconciler.cleanup()
+        controller.setSurfaceReconcilerForTesting(reconciler)
+        reconciler.frameRegistrationsAvailableForTesting = true
+        controller.hasStartedServices = true
+        return reconciler
+    }
+
+    func testSameWorkspaceNavigationUsesLiveMotionSnapshotWhenNotSettling() throws {
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "NiriSeamlessMovementTests-SameWsGlide",
             windowFocusOperations: WindowFocusOperations(
@@ -65,7 +108,7 @@ final class NiriSeamlessMovementTests: XCTestCase {
         XCTAssertTrue(state.hasPendingOffsetAnimation)
     }
 
-    func testCrossMonitorFocusSyncsNiriSelectedNodeId() throws {
+    func testCrossMonitorFocusSyncsNiriSelectedNodeIdAndArmsBorderFade() async throws {
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "NiriSeamlessMovementTests-CrossMonitor",
             windowFocusOperations: WindowFocusOperations(
@@ -75,7 +118,10 @@ final class NiriSeamlessMovementTests: XCTestCase {
             )
         )
         defer { controller.layoutRefreshController.resetState() }
-        controller.motionPolicy.animationsEnabled = false
+        controller.motionPolicy.animationsEnabled = true
+        controller.motionPolicy.systemReducesMotion = false
+        controller.settings.borders.enabled = true
+        controller.settings.workspaces.focusBorderFadeIn = true
         let leftFrame = CGRect(x: 0, y: 0, width: 1_000, height: 800)
         let rightFrame = CGRect(x: 1_000, y: 0, width: 1_000, height: 800)
         let leftMonitor = Monitor(
@@ -123,15 +169,40 @@ final class NiriSeamlessMovementTests: XCTestCase {
             for: rightWs
         )
         _ = manager.rememberFocus(rightSecond, in: rightWs)
-
-        let blocker = try LayoutRefreshTestSupport.block(controller, in: rightWs, reason: .workspaceTransition)
-        defer { LayoutRefreshTestSupport.unblock(controller, blocker: blocker) }
+        _ = manager.setManagedFocus(leftToken, in: leftWs)
+        let rightWindowFrame = CGRect(x: 1_500, y: 0, width: 500, height: 800)
+        controller.axManager.confirmFrameWrite(for: rightSecond.windowId, frame: rightWindowFrame)
+        controller.borderLiveBoundsProviderForTesting = { windowId in
+            windowId == rightSecond.windowId ? rightWindowFrame : leftFrame
+        }
+        var createdPanel: BorderLayerPanel?
+        let reconciler = installRecordingReconciler(on: controller, screenFrame: rightFrame) { createdPanel = $0 }
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
+        controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
         XCTAssertTrue(controller.workspaceNavigationHandler.focusMonitorCyclic(
             previous: false,
             from: leftMonitor.id
         ))
         XCTAssertEqual(manager.niriViewportState(for: rightWs).selectedNodeId, rightNodes[1].id)
+
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.pendingFocusedToken, rightSecond)
+        let requestId = try XCTUnwrap(controller.intentLedger.newestFocusIntentId())
+        XCTAssertTrue(manager.confirmManagedFocus(
+            rightSecond,
+            in: rightWs,
+            activateWorkspaceOnMonitor: false,
+            requestId: requestId
+        ))
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, rightSecond)
+        XCTAssertNotNil(createdPanel?.gradientStrokeLayer.superlayer?.animationKeys()?.first)
     }
 
     func testMouseWheelVerticalFallbackAdvancesColumnsWithoutShift() throws {
@@ -206,6 +277,7 @@ final class NiriSeamlessMovementTests: XCTestCase {
         )
         defer { controller.layoutRefreshController.resetState() }
         controller.motionPolicy.animationsEnabled = true
+        controller.motionPolicy.systemReducesMotion = false
         controller.settings.borders.enabled = true
         controller.settings.workspaces.focusBorderFadeIn = true
         controller.settings.focus.followsWindowToMonitor = true
@@ -235,6 +307,15 @@ final class NiriSeamlessMovementTests: XCTestCase {
         manager.withEngineMutationScope {
             _ = engine.addWindow(token: token, to: ws1, afterSelection: nil)
         }
+        XCTAssertTrue(manager.setManagedFocus(token, in: ws1))
+        controller.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        controller.borderLiveBoundsProviderForTesting = { _ in frame }
+        var createdPanel: BorderLayerPanel?
+        let reconciler = installRecordingReconciler(on: controller, screenFrame: frame) { createdPanel = $0 }
+        defer {
+            controller.hasStartedServices = false
+            reconciler.cleanup()
+        }
         controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
@@ -250,5 +331,16 @@ final class NiriSeamlessMovementTests: XCTestCase {
 
         XCTAssertEqual(controller.activeWorkspace()?.id, ws2)
         XCTAssertEqual(manager.pendingFocusedToken, token)
+        let requestId = try XCTUnwrap(controller.intentLedger.newestFocusIntentId())
+        XCTAssertTrue(manager.confirmManagedFocus(
+            token,
+            in: ws2,
+            activateWorkspaceOnMonitor: false,
+            requestId: requestId
+        ))
+        reconciler.noteBorderChanged()
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, token)
+        XCTAssertNotNil(createdPanel?.gradientStrokeLayer.superlayer?.animationKeys()?.first)
     }
 }

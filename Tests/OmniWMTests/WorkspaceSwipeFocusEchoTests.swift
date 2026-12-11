@@ -164,7 +164,9 @@ final class WorkspaceSwipeFocusEchoTests: XCTestCase {
         for index in 0 ..< 2 {
             let token = WindowToken(pid: pid_t(986_311 + index), windowId: 986_321 + index)
             _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
-            nodes.append(engine.addWindow(token: token, to: workspaceId, afterSelection: nodes.last?.id))
+            manager.withEngineMutationScope {
+                nodes.append(engine.addWindow(token: token, to: workspaceId, afterSelection: nodes.last?.id))
+            }
         }
         manager.updateNiriViewportState(
             ViewportState(activeColumnIndex: 0, viewOffset: 0, selectedNodeId: nodes[0].id), for: workspaceId
