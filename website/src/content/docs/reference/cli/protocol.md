@@ -11,7 +11,7 @@ sidebar:
 
 ```json
 {
-  "version": 23,
+  "version": 24,
   "id": "<uuid>",
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
   "authorizationToken": "<token>",
@@ -222,7 +222,7 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 
 ```json
 {
-  "version": 23,
+  "version": 24,
   "id": "<request-id>",
   "ok": true,
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
@@ -235,6 +235,11 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 ```
 
 Optional response fields are omitted when unavailable. For example, a successful response has no `code` key; it does not send `"code": null`.
+
+A successful `rule apply` response has `kind: "rule"` and `result.kind: "rules"`. When an override wins over a
+conflicting rule layout, `result.payload.suppressedLayouts` contains one entry for each affected window with
+its session-scoped opaque `windowId` and `manualOverride` (`force-tile` or `force-float`). Other rule effects
+still apply. The field is omitted when there are no layout suppressions.
 
 A `window mark list` response has `kind: "window-mark"` and `result.kind: "window-marks"`. Its `result.payload.marks` array contains each mark's `name`, `id` (session-scoped opaque window id), `workspace` (`id`, `rawName`, `displayName`, optional `number`), `app` (`name`, optional `bundleId`), and optional window `title`. Other mark actions return `status: "executed"` without a result payload.
 
@@ -253,7 +258,7 @@ Authorization, protocol, validation, and routing failures keep the originating r
 
 ```json
 {
-  "version": 23,
+  "version": 24,
   "id": "<request-id>",
   "ok": false,
   "kind": "query",
@@ -270,7 +275,7 @@ Events are sent on subscription connections after the initial response.
 
 ```json
 {
-  "version": 23,
+  "version": 24,
   "id": "<event-id>",
   "kind": "event",
   "channel": "focus",

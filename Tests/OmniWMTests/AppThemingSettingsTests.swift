@@ -680,7 +680,7 @@ final class AppThemeServiceTests: XCTestCase {
         dark.value = false
         service.appearanceDidChange()
         XCTAssertFalse(service.isDark)
-        XCTAssertEqual(worker.count, 1)
+        XCTAssertEqual(worker.count, 0)
         XCTAssertFalse(service.isRunning)
 
         try sandbox.write("{{mode}}", to: "templates/mode")
@@ -689,10 +689,15 @@ final class AppThemeServiceTests: XCTestCase {
             template: sandbox.path("templates/mode").path,
             output: "~/.config/mode/theme"
         )]
+        service.settingsDidChange()
+        XCTAssertEqual(worker.count, 1)
+        worker.release()
+        XCTAssertEqual(sandbox.read(".config/mode/theme"), "light")
+
         dark.value = true
         service.appearanceDidChange()
         XCTAssertTrue(service.isDark)
-        XCTAssertEqual(worker.count, 2)
+        XCTAssertEqual(worker.count, 1)
         worker.release()
         XCTAssertEqual(sandbox.read(".config/mode/theme"), "dark")
     }

@@ -20,10 +20,10 @@ enum StatusMenuPage: CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .root: String(localized: "OmniWM")
-        case .advanced: String(localized: "Advanced")
-        case .diagnostics: String(localized: "Diagnostics")
-        case .help: String(localized: "Help & Links")
+        case .root: "OmniWM"
+        case .advanced: "Advanced"
+        case .diagnostics: "Diagnostics"
+        case .help: "Help & Links"
         }
     }
 
@@ -53,14 +53,18 @@ final class StatusMenuPresentation {
     var highlightedBranch: StatusMenuPage?
     var rootFocusRequest: StatusMenuPage?
     var rootFocusGeneration = 0
-    var showsFocusRing = false
+    private(set) var showsFocusRing = false
 
     func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
         highlightedBranch == page
     }
 
     func noteKeyboardUse() {
-        if !showsFocusRing { showsFocusRing = true }
+        if !_showsFocusRing { showsFocusRing = true }
+    }
+
+    func notePointerUse() {
+        if _showsFocusRing { showsFocusRing = false }
     }
 }
 
@@ -146,7 +150,7 @@ struct StatusMenuPanelView: View {
     let onHoverSubmenu: (StatusMenuPage?, Bool) -> Void
     let onSubmenuRowFrame: (StatusMenuPage, CGRect) -> Void
     let onSubmenuEnter: () -> Void
-    let onFocusPanel: () -> Void
+    let onFocusHoveredPanel: () -> Void
     let onCloseSubmenu: () -> Void
     let onContentSizeChange: (CGSize) -> Void
 
@@ -203,7 +207,7 @@ struct StatusMenuPanelView: View {
             if reduceTransparency {
                 shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
-                Color.clear.glassEffect(.regular, in: shape)
+                Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
             }
             if reduceTransparency || colorSchemeContrast == .increased {
                 shape.strokeBorder(
@@ -214,7 +218,7 @@ struct StatusMenuPanelView: View {
         }
         .environment(\.statusMenuFocus, $focusedItem)
         .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item in
-            onFocusPanel()
+            onFocusHoveredPanel()
             focusedItem = item
         })
         .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)

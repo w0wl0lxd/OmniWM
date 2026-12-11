@@ -151,7 +151,7 @@ final class FocusedAppStatusItemTests: XCTestCase {
             menu.items.compactMap { $0.representedObject as? HotkeyCommand },
             FocusedAppStatusItem.menuCommands
         )
-        XCTAssertEqual(menu.items.map(\.title), FocusedAppStatusItem.menuCommands.map(\.localizedDisplayName))
+        XCTAssertEqual(menu.items.map(\.title), FocusedAppStatusItem.menuCommands.map(\.displayName))
         let first = try XCTUnwrap(menu.items.first)
         let action = try XCTUnwrap(first.action)
         XCTAssertTrue(NSApplication.shared.sendAction(action, to: first.target, from: first))
@@ -201,10 +201,13 @@ final class FocusedAppStatusItemTests: XCTestCase {
         statusBar.refreshWorkspaces()
         XCTAssertEqual(item.title, "Ghostty")
 
+        let key = try XCTUnwrap(StatusItemPersistence.visibilityKeys(for: name).first)
+        defaults.set(false, forKey: key)
         controller.settings.statusBar.focusedAppItem = false
         statusBar.applyStatusItemVisibility()
         XCTAssertNil(statusBar.focusedAppItem)
         XCTAssertNil(item.statusItem)
+        XCTAssertNil(defaults.object(forKey: key))
         XCTAssertNotNil(statusBar.statusButton)
     }
 }
