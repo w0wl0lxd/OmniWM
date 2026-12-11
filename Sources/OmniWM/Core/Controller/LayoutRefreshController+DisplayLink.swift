@@ -24,6 +24,29 @@ extension LayoutRefreshController {
                 self?.handleScreenParametersChanged()
             }
         }
+        startWallpaperStoreObservation()
+    }
+
+    func startWallpaperStoreObservation(
+        store: URL = ShellWallpaperPaletteWriter.store,
+        makeObservation: (@escaping @MainActor () -> Void) -> ShellDirectoryObservation = {
+            ShellDirectoryObservation(onChange: $0)
+        }
+    ) {
+        guard layoutState.wallpaperStoreObservation == nil else { return }
+        let observation = makeObservation { [weak self] in
+            self?.syncWallpaperStoreObservation(store: store)
+            self?.workspaceSwipe.invalidateBackdrops()
+        }
+        layoutState.wallpaperStoreObservation = observation
+        syncWallpaperStoreObservation(store: store)
+    }
+
+    private func syncWallpaperStoreObservation(store: URL) {
+        layoutState.wallpaperStoreObservation?.sync(
+            paths: [store, store.appendingPathComponent("Index.plist")],
+            recursivePaths: [store]
+        )
     }
 
     func getOrCreateDisplayLink(for displayId: CGDirectDisplayID) -> CADisplayLink? {
@@ -53,6 +76,7 @@ extension LayoutRefreshController {
 
     private func handleScreenParametersChanged() {
         workspaceSwipe.cancelAll(reason: "display-change")
+        workspaceSwipe.invalidateBackdrops()
         detectRefreshRates()
         controller?.syncMonitorsToNiriEngine()
         controller?.surfaceReconciler.noteWorldChanged()
