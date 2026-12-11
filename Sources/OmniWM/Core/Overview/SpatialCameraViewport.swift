@@ -65,6 +65,7 @@ struct SpatialCameraViewport: Sendable {
     }
 
     mutating func beginGesture(anchor: CGPoint) {
+        guard anchor.x.isFinite, anchor.y.isFinite else { return }
         isTracking = true
         rebaseAnchor(to: anchor)
         gestureScale = current.scale
@@ -73,36 +74,42 @@ struct SpatialCameraViewport: Sendable {
 
     mutating func updateMagnify(delta: CGFloat, anchor: CGPoint? = nil) {
         guard isTracking else { return }
-        if let anchor { rebaseAnchor(to: anchor) }
+        if let anchor {
+            guard anchor.x.isFinite, anchor.y.isFinite else { return }
+            rebaseAnchor(to: anchor)
+        }
         guard delta.isFinite else { return }
         setGestureScale(gestureScale * (1.0 + delta))
     }
 
     mutating func updatePan(delta: CGPoint) {
-        guard isTracking else { return }
+        guard isTracking, delta.x.isFinite, delta.y.isFinite else { return }
         current.translation.x += delta.x
         current.translation.y += delta.y
     }
 
     mutating func updateTouchSpan(distance: CGFloat, center: CGPoint) {
-        guard isTracking else { return }
+        guard isTracking, center.x.isFinite, center.y.isFinite else { return }
         rebaseAnchor(to: center)
+        guard distance.isFinite else { return }
         guard let baseline = initialTouchSpan, baseline > 0 else {
-            initialTouchSpan = distance
-            initialScale = gestureScale
+            if distance > 0 {
+                initialTouchSpan = distance
+                initialScale = gestureScale
+            }
             return
         }
-        guard distance.isFinite else { return }
         setGestureScale(initialScale * distance / baseline)
     }
 
     mutating func endGesture(velocity: CGFloat = 0) -> SpatialCameraSettlement {
         isTracking = false
         initialTouchSpan = nil
+        let effectiveVelocity = velocity.isFinite ? velocity : 0
         let target: SpatialCameraSettlement
-        if velocity > config.velocityThreshold {
+        if effectiveVelocity > config.velocityThreshold {
             target = .focusedWindow
-        } else if velocity < -config.velocityThreshold {
+        } else if effectiveVelocity < -config.velocityThreshold {
             target = .overviewGrid
         } else if current.scale >= config.snapToFocusThreshold {
             target = .focusedWindow

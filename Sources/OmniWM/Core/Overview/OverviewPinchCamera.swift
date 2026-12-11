@@ -147,7 +147,10 @@ final class OverviewPinchCamera {
             self.returnStart = nil
             return .identity
         }
-        guard let transform = layer.presentation()?.affineTransform() else { return returnStart }
+        guard let transform = layer.presentation()?.affineTransform(),
+              transform.a.isFinite, transform.a > 0,
+              transform.tx.isFinite, transform.ty.isFinite
+        else { return returnStart }
         return SpatialCameraTransform(scale: transform.a, translation: CGPoint(x: transform.tx, y: transform.ty))
     }
 }

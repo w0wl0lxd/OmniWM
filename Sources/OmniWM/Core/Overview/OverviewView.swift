@@ -87,6 +87,12 @@ final class OverviewView: NSView {
         {
             closeTabPicker()
         }
+        if !isDragging,
+           let dragCandidateHandle,
+           layout.window(for: dragCandidateHandle)?.matchesSearch != true
+        {
+            cancelDragState()
+        }
         if let hoveredWindowHandle,
            layout.window(for: hoveredWindowHandle)?.matchesSearch != true
         {
@@ -95,6 +101,8 @@ final class OverviewView: NSView {
         }
         switch state {
         case .closed:
+            cancelDragState()
+            rightDragPoint = nil
             cancelAnimation()
             presentationProgress = 0
         case .open:
@@ -102,7 +110,8 @@ final class OverviewView: NSView {
             presentationProgress = 1
         case .opening,
              .closing:
-            break
+            cancelDragState()
+            rightDragPoint = nil
         }
         if let palette {
             self.palette = palette
