@@ -82,6 +82,9 @@ enum CLIWatchChild {
 
         let payload = try IPCWire.encodeEventLine(event)
         try Task.checkCancellation()
+        if processState.isTerminated {
+            throw CancellationError()
+        }
         try process.run()
         processState.set(process)
         defer {

@@ -218,7 +218,10 @@ enum CLIRuntime {
                 childArguments: watchConfiguration.childArguments,
                 processState: processState
             )
-            if result.terminationReason != .exit || result.terminationStatus != 0 {
+            if result.terminationReason != .exit || result.terminationStatus != 0,
+               !processState.isTerminated,
+               !Task.isCancelled
+            {
                 CLIWatchChild.reportFailure(result: result, command: watchConfiguration.childArguments)
             }
         } catch {

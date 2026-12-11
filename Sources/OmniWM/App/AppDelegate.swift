@@ -196,7 +196,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSettings(settings, controller: controller)
         statusBarController?.setup()
         startIPC(settings: settings, controller: controller)
-        updateCoordinator.startAutomaticChecks()
+        updateCoordinator.startAutomaticChecks(alongside: controller.checkCommunityUpdates(runtimeState:))
 
         beginLaunchPresentation(runtimeState: runtimeState, controller: controller)
     }
@@ -322,12 +322,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func confirmQuitWithoutSavingClipboardHistory(_ error: Error) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = String(localized: "Clipboard History Could Not Be Saved")
-        alert.informativeText = String(localized:
-            "\(error.localizedDescription)\n\nQuit anyway? Unsaved clipboard history will be lost."
-        )
-        alert.addButton(withTitle: String(localized: "Keep OmniWM Open"))
-        alert.addButton(withTitle: String(localized: "Quit Without Saving"))
+        alert.messageText = "Clipboard History Could Not Be Saved"
+        alert.informativeText = "\(error.localizedDescription)\n\nQuit anyway? Unsaved clipboard history will be lost."
+        alert.addButton(withTitle: "Keep OmniWM Open")
+        alert.addButton(withTitle: "Quit Without Saving")
         NSApplication.shared.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertSecondButtonReturn
     }
@@ -337,7 +335,7 @@ extension AppDelegate {
     private func presentIPCStartFailure(_ error: Error, context: String) {
         Log.ipc.error("Failed to start IPC server \(context): \(error.localizedDescription)")
         presentInfoAlert(
-            title: String(localized: "IPC Failed to Start"),
+            title: "IPC Failed to Start",
             message: error.localizedDescription
         )
     }
@@ -347,7 +345,7 @@ extension AppDelegate {
         alert.alertStyle = .informational
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: "OK")
         NSApplication.shared.activate(ignoringOtherApps: true)
         _ = alert.runModal()
     }
@@ -453,6 +451,7 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
+                    CommunityWindowController.shared.cancelRecipeConfirmation()
                     await controller.stopConfigScriptForQuit()
                     controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
                 }

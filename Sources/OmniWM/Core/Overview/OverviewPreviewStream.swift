@@ -88,7 +88,6 @@ protocol OverviewPreviewStreamControl: AnyObject {
 @MainActor
 final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
     private let stream: SCStream
-    private var hasStopped = false
 
     convenience init(window: SCWindow, request: OverviewPreviewRequest, output: OverviewPreviewStream) throws {
         try self.init(window: window, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output)
@@ -129,11 +128,11 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
     }
 
     func stop() {
-        guard !hasStopped else { return }
-        hasStopped = true
         stream.stopCapture { [self] error in
             withExtendedLifetime(self) {}
-            if error != nil { FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException") }
+            if let error, (error as? SCStreamError)?.code != .attemptToStopStreamState {
+                FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
+            }
         }
     }
 }
