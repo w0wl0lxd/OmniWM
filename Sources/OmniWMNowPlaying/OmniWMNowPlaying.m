@@ -8,6 +8,7 @@
 #import <math.h>
 #import <stdio.h>
 #import <stdlib.h>
+#import <string.h>
 #import <unistd.h>
 
 typedef void (*OmniRegister)(dispatch_queue_t);
@@ -126,16 +127,32 @@ static void perform(NSString *line) {
 static const NSUInteger OmniNowPlayingMaxInputBytes = 4096;
 
 static void read_input(void) {
+    static BOOL discardingInputLine = NO;
     uint8_t buffer[512];
     ssize_t count = read(STDIN_FILENO, buffer, sizeof buffer);
     if (count <= 0) {
         exit(0);
     }
-    if (input.length > OmniNowPlayingMaxInputBytes - (NSUInteger)count) {
+    const uint8_t *bytes = buffer;
+    NSUInteger remaining = (NSUInteger)count;
+    if (!discardingInputLine && input.length > OmniNowPlayingMaxInputBytes - remaining) {
         [input setLength:0];
-        return;
+        discardingInputLine = YES;
     }
-    [input appendBytes:buffer length:(NSUInteger)count];
+    if (discardingInputLine) {
+        const uint8_t *newline = memchr(bytes, '\n', remaining);
+        if (newline == NULL) {
+            return;
+        }
+        discardingInputLine = NO;
+        NSUInteger consumed = (NSUInteger)(newline - bytes) + 1;
+        bytes += consumed;
+        remaining -= consumed;
+        if (remaining == 0) {
+            return;
+        }
+    }
+    [input appendBytes:bytes length:remaining];
     NSData *delimiter = [NSData dataWithBytes:"\n" length:1];
     while (true) {
         NSRange newline = [input rangeOfData:delimiter options:0 range:NSMakeRange(0, input.length)];
