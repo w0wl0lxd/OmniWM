@@ -18,6 +18,7 @@ struct LayoutHistoryHotkeyRow: View {
                 binding: binding,
                 recordingTarget: $recordingTarget,
                 failureReason: controller.hotkeyRegistrationFailures[binding.command],
+                sharesChordWithDisabledCommand: controller.hotkeyClashWinners.contains(binding.command),
                 modeKeyFailure: nil,
                 showsModeKey: false,
                 pausedDuringSecureInput: SecureInputShortcutRisk.isPaused(
