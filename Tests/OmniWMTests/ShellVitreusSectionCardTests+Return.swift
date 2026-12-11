@@ -55,12 +55,17 @@ extension ShellVitreusSectionCardTests {
         windows.show(fixture)
         let shelf = try windows.frame(fixture, "window-shelf")
         try dropCard(fixture, "calendar-month", on: CGPoint(x: shelf.minX + 15, y: 25))
-        let lower = try ["window-shelf", "drawer-content-page-pad", "drawer-content-calendar-month"].map {
-            try VitreusFixture.element(fixture.widget, key: $0)
+        let root = fixture.widget.surface.layout.core.rootHandle
+        let rootElement: (String) throws -> ElementHandle = { name in
+            let targetKey = VitreusFixture.key(name)
+            var found: ElementHandle?
+            fixture.widget.surface.layout.core.forEachChild(of: root) { handle, key in
+                if found == nil, key == targetKey { found = handle }
+            }
+            return try XCTUnwrap(found, name)
         }
-        let upper = try ["desk-opener", "desk", "drawer-content-calendar"].map {
-            try VitreusFixture.element(fixture.widget, key: $0)
-        }
+        let lower = try ["window-shelf", "drawer-content-page-pad", "drawer-content-calendar-month"].map(rootElement)
+        let upper = try ["desk-opener", "desk", "drawer-content-calendar"].map(rootElement)
         try ShellLayerScene.engineQueue.sync {
             for below in lower {
                 let layer = try XCTUnwrap(fixture.scene.displayedLayer(below.slot))

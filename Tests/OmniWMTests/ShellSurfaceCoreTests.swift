@@ -324,4 +324,172 @@ final class ShellSurfaceCoreTests: XCTestCase {
         apply(row(keys: [1], text: 4), to: &core, patches: &patches)
         XCTAssertEqual(core.rootFrame.width, 40)
     }
+
+    func testContainsRejectsFreedSlotsEvenWithIncrementedGeneration() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply(row(keys: [1, 2]), to: &core, patches: &patches)
+        let removed = try? XCTUnwrap(core.firstHandle(withKey: 2))
+        XCTAssertNotNil(removed)
+        guard let removed else { return }
+        apply(row(keys: [1]), to: &core, patches: &patches)
+        XCTAssertFalse(core.contains(removed))
+        let forged = ElementHandle(slot: removed.slot, generation: removed.generation &+ 1)
+        XCTAssertFalse(core.contains(forged))
+    }
+
+    func testScrollIgnoresNonFiniteDeltas() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(
+                kind: .group,
+                subtreeEnd: 3,
+                layout: LayoutStyle(axis: .column, height: 30),
+                content: Content(scrolls: true)
+            ),
+            TreeNode(kind: .box, subtreeEnd: 2, layout: LayoutStyle(width: 20, height: 40)),
+            TreeNode(kind: .box, subtreeEnd: 3, layout: LayoutStyle(width: 20, height: 40))
+        ], to: &core, patches: &patches)
+        let container = core.rootHandle
+        XCTAssertNil(core.scroll(container, by: .nan))
+        XCTAssertNil(core.scroll(container, by: .infinity))
+        XCTAssertNil(core.scroll(container, by: -.infinity))
+        XCTAssertEqual(core.scrollOffset(of: container), 0)
+        XCTAssertEqual(core.scroll(container, by: 20), 20)
+        XCTAssertNil(core.scroll(container, by: .nan))
+        XCTAssertEqual(core.scrollOffset(of: container), 20)
+    }
+
+    func testLayoutSanitizesNonFiniteAndNegativeInputsWithoutNaNFrames() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(
+                kind: .group,
+                subtreeEnd: 5,
+                layout: LayoutStyle(
+                    axis: .row,
+                    width: 120,
+                    height: 40,
+                    gap: .nan,
+                    padding: -.infinity
+                )
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 2,
+                layout: LayoutStyle(width: 20, height: 20, grow: .infinity)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 3,
+                layout: LayoutStyle(width: 20, height: 20, grow: .nan)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 4,
+                layout: LayoutStyle(width: 20, height: 20, grow: -5)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 5,
+                layout: LayoutStyle(width: 20, height: 20, grow: 1)
+            )
+        ], to: &core, patches: &patches)
+        for handle in core.elements(matching: { _ in true }) {
+            let rect = core.layoutFrame(of: handle)
+            XCTAssertTrue(rect.x.isFinite && rect.y.isFinite && rect.width.isFinite && rect.height.isFinite)
+            XCTAssertGreaterThanOrEqual(rect.width, 0)
+            XCTAssertGreaterThanOrEqual(rect.height, 0)
+        }
+        let children = core.elements(matching: { _ in true }).filter { core.parent(of: $0) == core.rootHandle }
+        XCTAssertEqual(children.count, 4)
+        XCTAssertEqual(core.layoutFrame(of: children[3]).width, 60)
+
+        core.setRootLimit(Size2(width: .nan, height: -10), into: &patches)
+        XCTAssertTrue(core.rootFrame.width.isFinite && core.rootFrame.height.isFinite)
+        XCTAssertEqual(core.rootFrame.height, 0)
+    }
+
+    func testOverlaySanitizesNonFiniteOffsetsAndBleed() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(kind: .group, subtreeEnd: 3, layout: LayoutStyle(axis: .overlay, width: 40, height: 20)),
+            TreeNode(kind: .shader, subtreeEnd: 2, layout: LayoutStyle(dx: .nan, dy: .infinity)),
+            TreeNode(kind: .box, subtreeEnd: 3, layout: LayoutStyle(width: 10, height: 10, dx: -.infinity, dy: .nan))
+        ], to: &core, patches: &patches)
+        core.setRootBleed(Insets(left: .nan, top: .infinity, right: -100, bottom: -100), into: &patches)
+        for handle in core.elements(matching: { _ in true }) {
+            let rect = core.layoutFrame(of: handle)
+            XCTAssertTrue(rect.x.isFinite && rect.y.isFinite && rect.width.isFinite && rect.height.isFinite)
+            XCTAssertGreaterThanOrEqual(rect.width, 0)
+            XCTAssertGreaterThanOrEqual(rect.height, 0)
+        }
+    }
+
+    func testPresentationWithNonFiniteScaleIsTreatedAsHidden() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(kind: .group, subtreeEnd: 2, layout: LayoutStyle(width: 40, height: 40)),
+            TreeNode(kind: .box, subtreeEnd: 2, layout: LayoutStyle(width: 40, height: 40), content: Content(action: 7))
+        ], to: &core, patches: &patches)
+        let box = core.elements(matching: { $0.action == 7 }).first
+        XCTAssertNotNil(box)
+        guard let box else { return }
+        let presentation = SurfacePresentation(groups: [
+            box: SurfacePresentation.Group(
+                frame: Rect(x: 0, y: 0, width: 40, height: 40),
+                scale: .infinity,
+                visible: true
+            )
+        ])
+        XCTAssertEqual(core.hitTest(x: 10, y: 10, presentation: presentation) { $0.action == 7 }, .none)
+    }
+
+    func testElementsTraversesInDocumentPreorderWithoutAllocatingScratchStack() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(kind: .group, subtreeEnd: 6, key: 1, content: Content(target: 1)),
+            TreeNode(kind: .group, subtreeEnd: 4, key: 2, content: Content(target: 2)),
+            TreeNode(kind: .box, subtreeEnd: 3, key: 3, content: Content(target: 3)),
+            TreeNode(kind: .box, subtreeEnd: 4, key: 4, content: Content(target: 4)),
+            TreeNode(kind: .box, subtreeEnd: 5, key: 5, content: Content(target: 5)),
+            TreeNode(kind: .box, subtreeEnd: 6, key: 6, content: Content(target: 6))
+        ], to: &core, patches: &patches)
+        let targets = core.elements { $0.target != 0 }.map { core.content(of: $0).target }
+        XCTAssertEqual(targets, [1, 2, 3, 4, 5, 6])
+    }
+
+    func testPaintClampsInvalidOpacityRadiiAndNonFiniteValues() {
+        let invalid = Paint(
+            strokeWidth: -3,
+            cornerRadius: .nan,
+            opacity: 2.5,
+            scale: .infinity,
+            shadowRadius: -.infinity,
+            blurRadius: .nan,
+            saturation: -1,
+            rotate: .nan,
+            speed: 0,
+            shadowOffsetX: .infinity,
+            shadowOffsetY: .nan
+        )
+        XCTAssertEqual(invalid.strokeWidth, 0)
+        XCTAssertEqual(invalid.cornerRadius, 0)
+        XCTAssertEqual(invalid.opacity, 1)
+        XCTAssertEqual(invalid.scale, 1)
+        XCTAssertEqual(invalid.shadowRadius, 0)
+        XCTAssertEqual(invalid.blurRadius, -1)
+        XCTAssertEqual(invalid.saturation, 1.8)
+        XCTAssertEqual(invalid.rotate, 0)
+        XCTAssertEqual(invalid.speed, 1)
+        XCTAssertEqual(invalid.shadowOffsetX, 0)
+        XCTAssertEqual(invalid.shadowOffsetY, 0)
+        XCTAssertEqual(Paint(opacity: -0.5).opacity, 0)
+        XCTAssertEqual(Paint(opacity: .nan).opacity, 1)
+    }
 }
