@@ -112,7 +112,17 @@ final class SurfaceReconciler {
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
         passCounters.record(scope)
-        runReconcile(scope: scope, forceOrdering: forceOrdering)
+        switch scope {
+        case .barsOnly:
+            runBarsReconcile()
+        case .borderOnly:
+            runBorderReconcile(forceOrdering: forceOrdering)
+        case .bordersAndBars:
+            runBorderReconcile(forceOrdering: forceOrdering)
+            runBarsAndIslandsReconcile()
+        case .fullScene:
+            runFullReconcile(forceOrdering: forceOrdering)
+        }
     }
 
     func reconcileAnimationTick() {
@@ -207,7 +217,7 @@ final class SurfaceReconciler {
         reconcileNow()
     }
 
-    func runFullReconcile(forceOrdering: Bool) {
+    private func runFullReconcile(forceOrdering: Bool) {
         BorderOpMetricsRecorder.shared.noteFullScenePass()
         guard let controller else { return }
         let world = makeBorderWorldView(controller)
@@ -247,7 +257,7 @@ final class SurfaceReconciler {
         }
     }
 
-    func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
+    private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
         BorderOpMetricsRecorder.shared.noteBorderOnlyPass()
         guard let controller else { return }
         let world = makeBorderWorldView(controller)
@@ -320,20 +330,12 @@ final class SurfaceReconciler {
 }
 
 extension SurfaceReconciler {
-    func noteWorldChanged() {
-        scheduleReconcile(.fullScene)
-    }
-
-    func noteBordersAndBarsChanged() {
-        scheduleReconcile(.bordersAndBars)
-    }
-
     func updateAppliedBarsAndIslands(bars: [DesiredBarSurface], islands: [DesiredIslandSurface]) {
         appliedScene.bars = bars
         appliedScene.islands = islands
     }
 
-    func runBarsReconcile() {
+    fileprivate func runBarsReconcile() {
         guard let controller else { return }
         let world = WorldView(controller: controller)
         let bars = world.hasStartedServices ? world.barSurfaces() : []

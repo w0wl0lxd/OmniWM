@@ -39,14 +39,6 @@ extension WorkspaceBarManager {
         )
     }
 
-    func syncMenuTitleWatcher(for bars: [DesiredBarSurface]) {
-        guard let settings = controller?.settings else { return }
-        menuTitles?.setActive(bars.contains {
-            let mode = settings.workspaceBar.resolved(for: $0.monitor).notchMode
-            return mode.isSplit || mode == .rightOfNotch
-        })
-    }
-
     static func isDark(_ appearance: NSAppearance) -> Bool {
         appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark]).map {
             $0 == .darkAqua || $0 == .vibrantDark

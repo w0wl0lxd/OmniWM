@@ -174,7 +174,10 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
-        syncMenuTitleWatcher(for: bars)
+        menuTitles?.setActive(bars.contains {
+            let mode = settings.workspaceBar.resolved(for: $0.monitor).notchMode
+            return mode.isSplit || mode == .rightOfNotch
+        })
         menuBarHold?.update(hiding: menuBarHiddenByShellBars)
         bannerWatcher?.setActive(!barsByMonitor.isEmpty)
     }

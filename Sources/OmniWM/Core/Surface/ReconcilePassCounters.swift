@@ -48,6 +48,14 @@ extension SurfaceReconciler {
         hasTabRails || hasPlaceholders || hasEventSubscribers ? .fullScene : .bordersAndBars
     }
 
+    func noteWorldChanged() {
+        scheduleReconcile(.fullScene)
+    }
+
+    func noteBordersAndBarsChanged() {
+        scheduleReconcile(.bordersAndBars)
+    }
+
     func noteTitleChanged() {
         scheduleReconcile(
             Self.titleChangeScope(
@@ -67,20 +75,6 @@ extension SurfaceReconciler {
         case .full,
              .layoutEdge:
             noteInvalidation(scope)
-        }
-    }
-
-    func runReconcile(scope: ReconcileScope, forceOrdering: Bool) {
-        switch scope {
-        case .barsOnly:
-            runBarsReconcile()
-        case .borderOnly:
-            runBorderReconcile(forceOrdering: forceOrdering)
-        case .bordersAndBars:
-            runBorderReconcile(forceOrdering: forceOrdering)
-            runBarsAndIslandsReconcile()
-        case .fullScene:
-            runFullReconcile(forceOrdering: forceOrdering)
         }
     }
 
