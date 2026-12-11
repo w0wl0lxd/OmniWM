@@ -116,7 +116,7 @@ final class LoggingAndErrorsTests: XCTestCase {
         try Data("not-valid-json-secret-token".utf8).write(to: fileURL)
 
         LogErrorTap.shared.reset()
-        let persistence = ClipboardHistoryPersistence(fileURL: fileURL)
+        var persistence = ClipboardHistoryPersistence(fileURL: fileURL)
         let loaded = persistence.load()
 
         XCTAssertTrue(loaded.isEmpty)

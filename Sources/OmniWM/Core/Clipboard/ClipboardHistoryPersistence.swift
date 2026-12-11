@@ -159,7 +159,7 @@ struct ClipboardHistoryPersistence: Sendable {
         let stamp = Int(Date().timeIntervalSince1970)
         let aside = fileURL.appendingPathExtension("unreadable-\(stamp)")
         Log.clipboard.errorPrivate(
-            "Clipboard history file is unrecognized; moving it aside",
+            "Failed to load clipboard history; moving unrecognized file aside",
             detail: aside.lastPathComponent
         )
         knownBlobs = []
