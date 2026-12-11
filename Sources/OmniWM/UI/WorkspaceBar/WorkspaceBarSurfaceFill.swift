@@ -4,7 +4,9 @@
 import SwiftUI
 
 struct WorkspaceBarSurfaceFill<Surface: Shape>: View {
-    static let maxGlassTintOpacity = 0.28
+    static var maxGlassTintOpacity: Double {
+        0.28
+    }
 
     let shape: Surface
     let backgroundStyle: WorkspaceBarSnapshot.BackgroundStyle

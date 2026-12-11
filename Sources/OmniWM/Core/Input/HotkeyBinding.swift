@@ -352,7 +352,7 @@ extension HotkeyBinding {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let id = try container.decode(String.self, forKey: .id)
+        let id = try HotkeyBindingRegistry.canonicalizeSavedID(container.decode(String.self, forKey: .id))
         let trigger = try container.decodeIfPresent(HotkeyTrigger.self, forKey: .binding) ?? .unassigned
         guard let command = HotkeyBindingRegistry.command(for: id) else {
             throw DecodingError.dataCorruptedError(
@@ -395,7 +395,7 @@ struct PersistedHotkeyBinding: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
+        id = try HotkeyBindingRegistry.canonicalizeSavedID(container.decode(String.self, forKey: .id))
         binding = try container.decodeIfPresent(HotkeyTrigger.self, forKey: .binding) ?? .unassigned
         modeKey = try HotkeyBindingRegistry.canonicalizeModeKey(
             container.decodeIfPresent(KeyBinding.self, forKey: .modeKey)
@@ -446,32 +446,15 @@ enum HotkeyCategory: String, CaseIterable {
     }
 
     private static let localizedNames: [HotkeyCategory: String] = [
-        .workspace: String(localized: LocalizedStringResource(
-            "command.category.workspace", defaultValue: "Workspace", table: "Commands",
-            bundle: .omniWM
-        )),
-        .focus: String(localized: LocalizedStringResource(
-            "command.category.focus", defaultValue: "Focus", table: "Commands", bundle: .omniWM
-        )),
-        .move: String(localized: LocalizedStringResource(
-            "command.category.move", defaultValue: "Move Window", table: "Commands",
-            bundle: .omniWM
-        )),
-        .monitor: String(localized: LocalizedStringResource(
-            "command.category.monitor", defaultValue: "Monitor", table: "Commands",
-            bundle: .omniWM
-        )),
-        .layout: String(localized: LocalizedStringResource(
-            "command.category.layout", defaultValue: "Layout", table: "Commands",
-            bundle: .omniWM
-        )),
-        .column: String(localized: LocalizedStringResource(
-            "command.category.column", defaultValue: "Container and Column", table: "Commands",
-            bundle: .omniWM
-        )),
-        .script: String(localized: "Script Commands"),
-        .commandPalette: String(localized: "Command Palette"),
-        .overview: String(localized: "Overview")
+        .workspace: "Workspace",
+        .focus: "Focus",
+        .move: "Move Window",
+        .monitor: "Monitor",
+        .layout: "Layout",
+        .column: "Container and Column",
+        .script: "Script Commands",
+        .commandPalette: "Command Palette",
+        .overview: "Overview"
     ]
 }
 

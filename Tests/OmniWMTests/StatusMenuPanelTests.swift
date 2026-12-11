@@ -4,6 +4,8 @@
 import AppKit
 import Carbon
 @testable import OmniWM
+import QuartzCore
+import ScreenCaptureKit
 import XCTest
 
 @MainActor
@@ -395,15 +397,7 @@ final class StatusMenuPanelTests: XCTestCase {
         let root = try XCTUnwrap(fixture.host.panel)
         XCTAssertTrue(root.isKeyWindow)
         XCTAssertFalse(fixture.host.presentation.showsFocusRing)
-        let downArrow = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
-        let event = try XCTUnwrap(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: root.windowNumber, context: nil,
-            characters: downArrow, charactersIgnoringModifiers: downArrow, isARepeat: false,
-            keyCode: UInt16(kVK_DownArrow)
-        ))
-
-        root.sendEvent(event)
+        try fixture.pressDownArrow(in: root)
 
         XCTAssertTrue(fixture.host.presentation.showsFocusRing)
     }
@@ -419,16 +413,37 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertTrue(root.isKeyWindow)
         XCTAssertFalse(submenu.isKeyWindow)
 
-        fixture.host.focusPanel(.help)
+        let presentation = fixture.host.presentation
+        try fixture.pressDownArrow(in: root)
+        XCTAssertTrue(presentation.showsFocusRing)
+        fixture.host.focusHoveredPanel(.help)
         XCTAssertTrue(root.isKeyWindow)
         XCTAssertFalse(submenu.isKeyWindow)
+        XCTAssertTrue(presentation.showsFocusRing)
 
-        fixture.host.focusPanel(.advanced)
-        XCTAssertTrue(submenu.isKeyWindow)
-        XCTAssertFalse(root.isKeyWindow)
-        XCTAssertFalse(fixture.host.presentation.showsFocusRing)
+        for (page, window) in [(StatusMenuPage.root, root), (.advanced, submenu)] {
+            fixture.host.focusHoveredPanel(page)
+            XCTAssertTrue(window.isKeyWindow)
+            XCTAssertEqual(StatusMenuRowCue(
+                showsFocusRing: presentation.showsFocusRing,
+                isFocused: false,
+                isHovered: true
+            ), .highlight)
 
-        fixture.host.focusPanel(.root)
+            try fixture.pressDownArrow(in: window)
+            XCTAssertEqual(StatusMenuRowCue(
+                showsFocusRing: presentation.showsFocusRing,
+                isFocused: true,
+                isHovered: true
+            ), .focusRing)
+            XCTAssertEqual(StatusMenuRowCue(
+                showsFocusRing: presentation.showsFocusRing,
+                isFocused: false,
+                isHovered: true
+            ), .none)
+        }
+
+        fixture.host.focusHoveredPanel(.root)
         XCTAssertTrue(root.isKeyWindow)
         XCTAssertFalse(submenu.isKeyWindow)
         XCTAssertTrue(submenu.isVisible)
@@ -437,6 +452,50 @@ final class StatusMenuPanelTests: XCTestCase {
         let rootRank = try XCTUnwrap(frontToBack.firstIndex(of: NSNumber(value: root.windowNumber)))
         XCTAssertLessThan(submenuRank, rootRank)
         XCTAssertEqual(fixture.host.presentation.expandedPage, .advanced)
+    }
+
+    func testAnExpandedBranchDrawsOnlyOneCue() {
+        let presentation = StatusMenuPresentation()
+        let expandedPage = StatusMenuPage.advanced
+        presentation.highlightedBranch = expandedPage
+        presentation.noteKeyboardUse()
+
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: true,
+            isHovered: false,
+            isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
+        ), .focusRing)
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: false,
+            isHovered: false,
+            isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
+        ), .highlight)
+    }
+
+    func testReturnActivatesTheSubmenuAfterPointerUse() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let activated = expectation(description: "Return performs the focused settings file action")
+        fixture.model.settingsFileActionPerformer = { [weak host = fixture.host] action, _ in
+            XCTAssertFalse(host?.isVisible ?? true)
+            activated.fulfill()
+            return action == .open ? .opened : .revealed
+        }
+        fixture.show()
+        fixture.seedSubmenuRows()
+        fixture.host.openSubmenu(.advanced, enterKeyboard: true)
+        let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+        try fixture.pressDownArrow(in: submenu)
+        fixture.host.focusHoveredPanel(.advanced)
+        XCTAssertFalse(fixture.host.presentation.showsFocusRing)
+        try fixture.pressDownArrow(in: submenu)
+        XCTAssertTrue(fixture.host.presentation.showsFocusRing)
+
+        try fixture.pressKey(UInt16(kVK_Return), characters: "\r", in: submenu)
+
+        await fulfillment(of: [activated], timeout: failureBound)
     }
 
     func testEscapeFromAClickedSubmenuShowsTheFocusRing() throws {
@@ -546,6 +605,26 @@ private final class StatusMenuPanelFixture {
         host.show(attachment: PopupAttachment(anchor: CGPoint(x: frame.maxX - 160, y: frame.maxY)), visibleFrame: frame)
     }
 
+    func pressDownArrow(in panel: NSPanel) throws {
+        let downArrow = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
+        try pressKey(UInt16(kVK_DownArrow), characters: downArrow, modifiers: [.function, .numericPad], in: panel)
+    }
+
+    func pressKey(
+        _ keyCode: UInt16,
+        characters: String,
+        modifiers: NSEvent.ModifierFlags = [],
+        in panel: NSPanel
+    ) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+            keyCode: keyCode
+        ))
+        panel.sendEvent(event)
+    }
+
     func elapseHoverDwell() async throws {
         let dwell = try XCTUnwrap(host.hoverTask)
         await sleeper.waitForPendingSleeps(1)
@@ -574,3 +653,82 @@ private final class StatusMenuPanelFixture {
         try? FileManager.default.removeItem(at: root)
     }
 }
+
+#if OMNIWM_LIVE_CHECKS
+    extension StatusMenuPanelTests {
+        func testKeyStatusMenuPanelsHaveTransparentGlassCorners() async throws {
+            guard CGPreflightScreenCaptureAccess() else {
+                throw MissingTestPrerequisite("Screen Recording permission is required")
+            }
+            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+                throw MissingTestPrerequisite("The status menu needs to use its glass background")
+            }
+
+            let app = NSApplication.shared
+            let previousActivationPolicy = app.activationPolicy()
+            let previousAppearance = app.appearance
+            XCTAssertTrue(app.setActivationPolicy(.accessory))
+            if !app.isRunning { app.finishLaunching() }
+            let fixture = makeFixture()
+            defer {
+                fixture.cleanup()
+                app.appearance = previousAppearance
+                _ = app.setActivationPolicy(previousActivationPolicy)
+            }
+
+            for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                app.appearance = NSAppearance(named: appearance)
+                fixture.show()
+                let root = try XCTUnwrap(fixture.host.panel)
+                try await assertTransparentGlassCorners(root, label: "\(appearance.rawValue)-root")
+
+                fixture.seedSubmenuRows()
+                fixture.host.openSubmenu(.advanced, enterKeyboard: true)
+                let submenu = try XCTUnwrap(fixture.host.submenuPanel)
+                try await assertTransparentGlassCorners(submenu, label: "\(appearance.rawValue)-submenu")
+                fixture.host.dismiss()
+            }
+        }
+
+        private func assertTransparentGlassCorners(_ panel: NSPanel, label: String) async throws {
+            XCTAssertTrue(panel.isKeyWindow, label)
+            await withCheckedContinuation { continuation in
+                CATransaction.begin()
+                CATransaction.setCompletionBlock { continuation.resume() }
+                panel.contentView?.layoutSubtreeIfNeeded()
+                panel.display()
+                CATransaction.commit()
+                CATransaction.flush()
+            }
+
+            let content = try await SCShareableContent.currentProcess
+            let window = try XCTUnwrap(content.windows.first { Int($0.windowID) == panel.windowNumber })
+            let capture = SCStreamConfiguration()
+            let scale = panel.backingScaleFactor
+            capture.width = Int((panel.frame.width * scale).rounded())
+            capture.height = Int((panel.frame.height * scale).rounded())
+            capture.showsCursor = false
+            capture.ignoreShadowsSingleWindow = true
+            capture.shouldBeOpaque = false
+            let image = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: capture
+            )
+            XCTAssertTrue(panel.isKeyWindow, label)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            if let path = ProcessInfo.processInfo.environment["OMNIWM_STATUS_MENU_SNAPSHOTS"] {
+                let url = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("\(label).png")
+                let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                try data.write(to: url)
+            }
+            let inset = Int(scale.rounded(.up))
+            let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+            XCTAssertGreaterThan(center.alphaComponent, 0, label)
+            for x in [inset, bitmap.pixelsWide - inset - 1] {
+                for y in [inset, bitmap.pixelsHigh - inset - 1] {
+                    let corner = try XCTUnwrap(bitmap.colorAt(x: x, y: y))
+                    XCTAssertEqual(corner.alphaComponent, 0, "\(label) at \(x),\(y)")
+                }
+            }
+        }
+    }
+#endif

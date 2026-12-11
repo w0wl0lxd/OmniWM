@@ -105,6 +105,9 @@ actor ShellWidgetSourceLoader {
     }
 
     static func build(_ input: Input) throws -> ShellWidgetSource {
+        var preparation = ShellConsentIdentity.Preparation(shellDirectory: input.shellDirectory)
+        let principal = input.principal
+        let identities = try preparation.identities(for: input.sourceURL, principal: principal)
         let main = if input.isBarComponent {
             "function render() return ui.component{ id = \(SettingsLuauValue.quoted(input.name)), view = \"bar\" } end"
         } else {
@@ -112,15 +115,12 @@ actor ShellWidgetSourceLoader {
         }
         guard input.contained else {
             var source = ShellWidgetSource(chunk: "=\(input.name)", main: main, modules: [])
-            source.isIslandRoot = input.isIslandRoot
-            source.profile = input.profile
-            source.principal = input.principal
-            source.fontFolders = ShellFontLibrary.folders(input.directories)
-            source.strings = try ShellStrings.load(input.directories)
+            setRootMetadata(input, principal: principal, identities: identities, on: &source)
+            try preparation.validate()
             return source
         }
         let resolution = try input.resolveComponents()
-        let descriptors = resolution?.descriptors ?? []
+        let descriptors = try bindConsent(to: resolution?.descriptors ?? [], using: &preparation)
         let files = packageFiles(input, components: descriptors)
         let limit = resolution == nil ? moduleLimit : ShellComponentCatalog.rootModuleLimit
         guard files.count <= limit else {
@@ -133,22 +133,42 @@ actor ShellWidgetSourceLoader {
             .filter { input.isBarComponent || $0.url.standardizedFileURL != input.sourceURL.standardizedFileURL }
             .map { ShellWidgetSource.Module(path: $0.path, source: try read($0.url)) }
         var source = ShellWidgetSource(chunk: "@" + input.relativePath(input.sourceURL), main: main, modules: modules)
-        source.isIslandRoot = input.isIslandRoot
+        setRootMetadata(input, principal: principal, identities: identities, on: &source)
         source.moduleLimit = limit
         source.components = resolution?.instances ?? []
         source.componentDescriptors = descriptors
         source.assetPackages = Dictionary(uniqueKeysWithValues: descriptors.map { ($0.widget, $0.folder) })
         source.assetPackages[input.name] = input.sourceURL.deletingLastPathComponent()
-        source.profile = input.profile
-        source.principal = input.principal
-        source.fontFolders = ShellFontLibrary.folders(input.directories)
-        source.strings = try ShellStrings.load(input.directories)
         if !input.isBarComponent {
             let settings = try? ShellRootSettings.load(input.name, folder: input.sourceURL.deletingLastPathComponent())
             source.network = settings?.network ?? []
             source.purpose = settings?.purpose
         }
+        try preparation.validate()
         return source
+    }
+
+    private static func setRootMetadata(
+        _ input: Input, principal: ShellWidgetPrincipal,
+        identities: (consent: ShellConsentIdentity, network: ShellNetworkSubject),
+        on source: inout ShellWidgetSource
+    ) {
+        source.isIslandRoot = input.isIslandRoot
+        source.profile = input.profile
+        source.principal = principal
+        source.consent = identities.consent
+        source.networkSubject = identities.network
+        source.fontFolders = ShellFontLibrary.folders(input.directories)
+    }
+
+    private static func bindConsent(
+        to descriptors: consuming [ShellComponentDescriptor], using preparation: inout ShellConsentIdentity.Preparation
+    ) throws -> [ShellComponentDescriptor] {
+        var descriptors = descriptors
+        for index in descriptors.indices {
+            descriptors[index] = try preparation.bind(descriptors[index])
+        }
+        return descriptors
     }
 
     static func packageFiles(_ input: Input, components: [ShellComponentDescriptor] = []) -> [(
@@ -170,8 +190,10 @@ actor ShellWidgetSourceLoader {
         let componentFiles = components.flatMap { component in
             let prefix = (layer.isEmpty ? "" : layer + "/") + "widgets/" + component.widget + "/"
             return entries(in: component.folder, directories: false).map { file in
-                let name = String(file.standardizedFileURL.path
-                    .dropFirst(component.folder.standardizedFileURL.path.count + 1))
+                let name = String(
+                    file.standardizedFileURL.path
+                        .dropFirst(component.folder.standardizedFileURL.path.count + 1)
+                )
                 return (file, prefix + name)
             }
         }
@@ -198,9 +220,7 @@ actor ShellWidgetSourceLoader {
             let url = input.sourceURL.deletingLastPathComponent().appendingPathComponent(ShellRootSettings.fileName)
             result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
         }
-        for url in ShellFontLibrary.folders(input.directories).flatMap(ShellFontLibrary.files(in:))
-            + ShellStrings.files(input.directories)
-        {
+        for url in ShellFontLibrary.folders(input.directories).flatMap(ShellFontLibrary.files(in:)) {
             result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
         }
         if let instances = input.componentInstances {
@@ -212,7 +232,22 @@ actor ShellWidgetSourceLoader {
                 }
             }
         }
+        for url in receiptFiles(input, components: components) {
+            result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
+        }
         return result
+    }
+
+    private static func receiptFiles(_ input: Input, components: [ShellComponentDescriptor]) -> Set<URL> {
+        let shell = input.shellDirectory.resolvingSymlinksInPath().standardizedFileURL
+        var receipts: Set<URL> = []
+        if let url = ShellConsentIdentity.receiptURL(for: input.sourceURL, in: shell) { receipts.insert(url) }
+        for descriptor in components {
+            let source = descriptor.folder.appendingPathComponent(ShellComponentCatalog.sourceName)
+            if let url = ShellConsentIdentity.receiptURL(for: source, in: shell) { receipts.insert(url) }
+            if let url = ShellConsentIdentity.providerReceiptURL(for: descriptor, in: shell) { receipts.insert(url) }
+        }
+        return receipts
     }
 
     static func entries(in folder: URL, directories: Bool, sharedLibrary: Bool = false) -> [URL] {
@@ -237,7 +272,6 @@ actor ShellWidgetSourceLoader {
     private static func isMetadata(_ relative: Substring) -> Bool {
         let components = relative.split(separator: "/")
         let path = components.first == "widgets" && components.count > 2 ? components.dropFirst(2) : components[...]
-        if path.count == 2 { return path[path.startIndex] == ShellStrings.folder }
         guard path.count == 1, let name = path.first else { return false }
         return name == ShellComponentCatalog.manifestName || name == ShellRootSettings.fileName ||
             name == ShellStyleManifest.fileName
