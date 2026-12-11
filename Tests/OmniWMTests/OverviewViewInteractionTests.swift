@@ -422,8 +422,17 @@ final class OverviewViewInteractionTests: XCTestCase {
         surface.view.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: moved, in: surface.panel))
 
         var section = try XCTUnwrap(surface.view.layout.workspaceSections.first)
-        var nonMatching = surface.item
-        nonMatching.matchesSearch = false
+        let nonMatching = OverviewWindowItem(
+            handle: surface.item.handle,
+            windowId: surface.item.windowId,
+            workspaceId: surface.item.workspaceId,
+            title: surface.item.title,
+            appName: surface.item.appName,
+            appIcon: surface.item.appIcon,
+            originalFrame: surface.item.originalFrame,
+            overviewFrame: surface.item.overviewFrame,
+            matchesSearch: false
+        )
         section.windows = [nonMatching]
         var filteredLayout = surface.view.layout
         filteredLayout.replaceWorkspaceSections([section])
