@@ -9,6 +9,8 @@ extension WorkspaceSwipePresentation {
     }
 
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
+        if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
+        if preparation?.monitor.displayId == displayId { preparation = nil }
         for flight in Array(flights.values) where flight.preparation.monitor.displayId == displayId {
             cancel(flight, reason: reason, settlingFocus: false)
         }
