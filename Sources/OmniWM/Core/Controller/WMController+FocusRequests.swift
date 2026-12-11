@@ -130,7 +130,7 @@ extension WMController {
         }
         if isManagedWindowSuspendedForNativeFullscreen(token) {
             if workspaceManager.showsNativeFullscreenPlaceholder(for: token) {
-                selectNativeFullscreenPlaceholder(entry)
+                selectOrDeferNativeFullscreenPlaceholder(entry)
             }
             return nil
         }
@@ -200,6 +200,9 @@ extension WMController {
                 workspaceId: request.workspaceId
             )
         )
+        if origin.allowsMouseToFocusedWarp {
+            mouseEventHandler.recordKeyboardFocusPointerAnchor()
+        }
 
         return request
     }

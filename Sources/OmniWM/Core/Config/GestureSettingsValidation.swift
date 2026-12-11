@@ -41,6 +41,30 @@ enum GestureSettingsValidation {
         }
     }
 
+    static func validateDisplayIndependent(_ export: SettingsExport) throws {
+        guard export.gestures.overviewGestureEnabled == true || export.gestures.windowMoveEnabled == true
+            || export.gestures.windowResizeEnabled == true else { return }
+        if let conflict = conflict(
+            gestures: export.gestures,
+            orientationOverrides: export.monitorOrientationSettings,
+            monitors: []
+        ) {
+            throw conflict
+        }
+    }
+
+    static func displayDependentConflict(
+        _ export: SettingsExport,
+        monitorProvider: () -> [Monitor]
+    ) -> TrackpadGestureConflict? {
+        guard export.gestures.overviewGestureEnabled == true else { return nil }
+        return conflict(
+            gestures: export.gestures,
+            orientationOverrides: export.monitorOrientationSettings,
+            monitors: monitorProvider()
+        )
+    }
+
     static func conflict(
         gestures: SettingsExport.Gestures,
         orientationOverrides: [MonitorOrientationSettings],

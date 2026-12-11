@@ -74,6 +74,7 @@ extension MouseEventHandler {
 
     func handleInputSuppressionBegan() {
         state.latestFocusFollowsMouseSample = nil
+        focusFollowsMouseKeyboardAnchor = nil
         clearNativeTitleBarDrag()
         cancelActiveMouseInteraction()
         dropPendingTapEvents()
@@ -85,6 +86,7 @@ extension MouseEventHandler {
 
     func handleAppVisibilityChanged() {
         state.latestFocusFollowsMouseSample = nil
+        focusFollowsMouseKeyboardAnchor = nil
         clearNativeTitleBarDrag()
         cancelActiveMouseInteraction()
         dropPendingTapEvents()
