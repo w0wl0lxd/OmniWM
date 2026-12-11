@@ -355,7 +355,46 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(preview.isVisible)
     }
 
-    func testIdleStopsReuseWallpaperButVisiblePreviewStopRefreshesIt() throws {
+    func testPreviewLayersUseAppKitLayerContentsRectForCroppedFrames() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: try makeBackdrop(), hasCaptureAccess: { true }
+        )
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let item = item()
+        let request = item.captureRequest(backingScale: monitor.backingScale)
+        let initial = try makeOverviewPreviewFrame(
+            width: request.pixelWidth, height: request.pixelHeight * 2,
+            contentRect: CGRect(x: 0, y: 0, width: request.pixelWidth, height: request.pixelHeight)
+        )
+        let updated = try makeOverviewPreviewFrame(
+            width: request.pixelWidth, height: request.pixelHeight * 4,
+            contentRect: CGRect(x: 0, y: 0, width: request.pixelWidth, height: request.pixelHeight)
+        )
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture, frame: initial)
+        try await driver.waitForStops(1)
+
+        XCTAssertTrue(preview.begin(source: [item], destination: [], monitor: monitor))
+        let content = try XCTUnwrap(preview.contents[item.handle]?.first)
+        XCTAssertEqual(content.layer.contentsRect, initial.layerContentsRect)
+        XCTAssertNotEqual(initial.contentsRect, initial.layerContentsRect)
+
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture, frame: updated)
+        XCTAssertEqual(content.layer.contentsRect, updated.layerContentsRect)
+    }
+
+    func testIdleAndVisibleStopsReuseWallpaperUntilInvalidated() throws {
         let image = try makeWallpaperImage()
         var captures = 0
         let cache = OverviewWallpaperCache()
@@ -378,7 +417,11 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(preview.begin(source: [], destination: [], monitor: monitor))
         preview.stop()
         preview.prepare(source: [], destination: [], monitor: monitor)
-        XCTAssertEqual(captures, 2, "A new visible swipe must refresh the wallpaper")
+        XCTAssertEqual(captures, 1, "Consecutive visible swipes should reuse the cached wallpaper")
+
+        preview.invalidateBackdrop()
+        preview.prepare(source: [], destination: [], monitor: monitor)
+        XCTAssertEqual(captures, 2, "Explicit backdrop invalidation must trigger a fresh wallpaper capture")
     }
 
     func testFailedWallpaperCaptureRecoversOnNextSwipeWithoutRecapturingIdleTouches() throws {
@@ -443,6 +486,11 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertEqual(accessChecks, 2)
         preview.stop()
         preview.warm(source: [], destination: [], monitor: monitor)
+        XCTAssertEqual(accessChecks, 2)
+        XCTAssertEqual(captures, 1)
+
+        preview.invalidateBackdrop()
+        preview.warm(source: [], destination: [], monitor: monitor)
         XCTAssertEqual(accessChecks, 3)
         XCTAssertEqual(captures, 2)
     }
@@ -489,6 +537,63 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor))
         XCTAssertFalse(preview.isVisible)
         XCTAssertEqual(access.checks, 2)
+    }
+
+    func testDisplaySnapshotGuardsNonFiniteAndDegenerateGeometry() throws {
+        XCTAssertEqual(WorkspaceSwipeDisplaySnapshot.captureScale(.nan), 1)
+        XCTAssertEqual(WorkspaceSwipeDisplaySnapshot.captureScale(.infinity), 1)
+        XCTAssertEqual(WorkspaceSwipeDisplaySnapshot.captureScale(0), 1)
+        XCTAssertEqual(WorkspaceSwipeDisplaySnapshot.captureScale(-2), 1)
+
+        let zeroSize = WorkspaceSwipeDisplaySnapshot.pixelSize(
+            of: CGRect(x: 0, y: 0, width: CGFloat.nan, height: 100), scale: 2
+        )
+        XCTAssertEqual(zeroSize.width, 0)
+        XCTAssertEqual(zeroSize.height, 0)
+
+        let negativeSize = WorkspaceSwipeDisplaySnapshot.pixelSize(
+            of: CGRect(x: 0, y: 0, width: -100, height: 100), scale: 2
+        )
+        XCTAssertEqual(negativeSize.width, 0)
+        XCTAssertEqual(negativeSize.height, 0)
+
+        let unrepresentableSize = WorkspaceSwipeDisplaySnapshot.pixelSize(
+            of: CGRect(x: 0, y: 0, width: CGFloat(Int.max), height: CGFloat(Int.max)), scale: 1
+        )
+        XCTAssertEqual(unrepresentableSize.width, 0)
+        XCTAssertEqual(unrepresentableSize.height, 0)
+
+        let overflowBytes = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+            of: CGRect(x: 0, y: 0, width: CGFloat(1 << 40), height: CGFloat(1 << 40)), scale: 1
+        )
+        XCTAssertEqual(overflowBytes, .max)
+
+        let degenerateKey = WorkspaceSwipeDisplaySnapshot.Key(
+            monitor: monitor, frame: .zero, workspace: nil
+        )
+        XCTAssertFalse(degenerateKey.covers(try makeWallpaperImage()))
+    }
+
+    func testBeginRejectsNonFiniteOrZeroWorkingFrame() throws {
+        let preview = try WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            backdrop: makeBackdrop(),
+            hasCaptureAccess: { true }
+        )
+        defer { preview.stop() }
+
+        XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .zero))
+        XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .null))
+        XCTAssertFalse(preview.begin(source: [], destination: [], monitor: monitor, workingFrame: .infinite))
+        XCTAssertFalse(preview.begin(
+            source: [], destination: [], monitor: monitor,
+            workingFrame: CGRect(x: CGFloat.nan, y: 0, width: 400, height: 300)
+        ))
+        XCTAssertFalse(preview.begin(
+            source: [], destination: [], monitor: monitor,
+            workingFrame: CGRect(x: 0, y: 0, width: -400, height: 300)
+        ))
+        XCTAssertFalse(preview.isVisible)
     }
 
     private func makeBudgetedPreview() throws

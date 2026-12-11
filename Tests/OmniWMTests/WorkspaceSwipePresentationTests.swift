@@ -149,8 +149,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, source)
             XCTAssertTrue(swipe.release(timestamp: 1.04, allowFlick: true))
             XCTAssertEqual(flight.motion.target, 1)
-            swipe.tick(displayId: monitor.displayId, timestamp: 3)
             XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, flight.destination.id)
+            swipe.tick(displayId: monitor.displayId, timestamp: 3)
             swipe.didSubmitPlacement()
             XCTAssertFalse(swipe.hasPresentation)
         }
@@ -294,7 +294,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         }
     }
 
-    func testPreviewTrackingKeepsWorkspaceUntilReleaseSettles() throws {
+    func testPreviewTrackingKeepsWorkspaceUntilForwardReleaseCommits() throws {
         let (controller, swipe, monitor, source) = try fixture()
         let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
             on: monitor.id,
@@ -306,31 +306,36 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(swipe.update(cumulative: 260, timestamp: 1.11))
         XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, source)
         XCTAssertTrue(swipe.release(timestamp: 1.4, allowFlick: true))
-        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, source)
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
         XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, next.id)
         XCTAssertEqual(swipe.flight?.phase, .waitingForPlacement)
+        XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
         swipe.didSubmitPlacement()
+        XCTAssertTrue(swipe.hasPresentation)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
         XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertFalse(swipe.hasDisplayWork(monitor.displayId))
     }
 
     func testDisplayTickUsesMediaClockWithoutCompletingReleaseImmediately() throws {
         let mediaTime = 288343.0
-        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+        let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { mediaTime })
         _ = swipe.prepare(monitorId: monitor.id, timestamp: 1673)
         swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1673.01)
         swipe.update(cumulative: 260, timestamp: 1673.11)
         XCTAssertTrue(swipe.release(timestamp: 1673.4, allowFlick: true))
         let destination = try XCTUnwrap(swipe.flight).destination.id
+        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, destination)
+        XCTAssertEqual(swipe.flight?.phase, .waitingForPlacement)
 
         swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + 0.01)
 
-        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, source)
-        XCTAssertEqual(swipe.flight?.phase, .settling)
+        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, destination)
+        XCTAssertEqual(swipe.flight?.phase, .waitingForPlacement)
+        XCTAssertFalse(try XCTUnwrap(swipe.flight).motionFinished)
         XCTAssertGreaterThan(try XCTUnwrap(swipe.flight).progress, 0.8)
         XCTAssertLessThan(try XCTUnwrap(swipe.flight).progress, 1)
         swipe.tick(displayId: monitor.displayId, timestamp: mediaTime + 1)
-        XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, destination)
+        XCTAssertTrue(try XCTUnwrap(swipe.flight).motionFinished)
         XCTAssertEqual(swipe.flight?.phase, .waitingForPlacement)
         swipe.didSubmitPlacement()
         XCTAssertFalse(swipe.hasPresentation)
@@ -356,6 +361,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         ))
         let settlement = AXFrameSettlement(tokens: [token])
         flight.phase = .waitingForPlacement
+        flight.motionFinished = true
         flight.settlement = settlement
         controller.axManager.workspaceFrameSettlements = [settlement]
         settlement.reject(.init(pid: token.pid, window: axRef, frame: targetFrame))
@@ -506,6 +512,44 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertFalse(swipe.hasPresentation)
     }
 
+    func testSwipeCommitsAtReleaseAndHoldsOverlayUntilBothMotionAndHandoffFinish() throws {
+        var mediaTime = 1.0
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+        let duration = slideDuration(controller)
+        let manager = controller.workspaceManager
+        let destination = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+        swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
+        XCTAssertTrue(swipe.update(cumulative: 260, timestamp: 1.05))
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+
+        mediaTime = 1.06
+        XCTAssertTrue(swipe.release(timestamp: 1.06, allowFlick: true))
+
+        let flight = try XCTUnwrap(swipe.flight)
+        XCTAssertEqual(flight.motion.target, 1)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, destination.id)
+        XCTAssertFalse(flight.motionFinished)
+        XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
+
+        swipe.didSubmitPlacement(flight)
+        XCTAssertTrue(swipe.hasPresentation)
+
+        mediaTime = 1.06 + duration / 2
+        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime)
+        XCTAssertFalse(flight.motionFinished)
+        XCTAssertGreaterThan(flight.progress, 0.8)
+        XCTAssertTrue(WorkspaceSwipeMotion.progressBounds.contains(flight.progress))
+        XCTAssertTrue(swipe.hasPresentation)
+
+        mediaTime = 1.06 + duration + 1
+        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime)
+        XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertFalse(swipe.hasDisplayWork(monitor.displayId))
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, destination.id)
+    }
+
     func testKeyboardSwitchCommitsAtOnceAndSlidesUntilBothFinish() throws {
         var mediaTime = 0.0
         let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
@@ -562,7 +606,6 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
                 XCTAssertTrue(swipe.animateSwitch(to: destination.id, on: monitor.id, isNext: true))
             } else {
                 _ = try settleForwardSwipe(swipe, on: monitor)
-                swipe.tick(displayId: monitor.displayId, timestamp: duration)
             }
             let flight = try XCTUnwrap(swipe.flights[monitor.id])
             XCTAssertEqual(flight.destination.id, destination.id)
@@ -578,12 +621,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertNil(root.animationKeys())
 
             swipe.didSubmitPlacement(flight)
-            if keyboard {
-                XCTAssertTrue(swipe.hasPresentation)
-                XCTAssertNil(root.animationKeys())
-                swipe.finishHandoff(flight, confirmed: false)
-                swipe.tick(displayId: monitor.displayId, timestamp: duration)
-            }
+            XCTAssertTrue(swipe.hasPresentation)
+            XCTAssertNil(root.animationKeys())
+            swipe.finishHandoff(flight, confirmed: false)
+            swipe.tick(displayId: monitor.displayId, timestamp: duration)
             XCTAssertFalse(swipe.hasPresentation)
             XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, token)
             XCTAssertEqual(root.animationKeys()?.count, 1)
@@ -692,10 +733,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             let third = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
             manager.assignWorkspaceToMonitor(third, monitorId: monitor.id)
             XCTAssertEqual(try settleForwardSwipe(swipe, on: monitor).destination.id, second.id)
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, second.id)
 
             controller.workspaceNavigationHandler.switchWorkspaceRelative(isNext: true)
 
-            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, slides ? third : second.id)
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, third)
             XCTAssertEqual(swipe.flights[monitor.id]?.isKeyboard ?? false, slides)
             swipe.cancelAll(reason: "test-complete")
         }
@@ -736,7 +778,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     func testSwipeOnAnotherMonitorRunsAlongsideTheSettlingSwitch() throws {
         var mediaTime = 1.06
-        let (controller, swipe, monitor, other, source, otherSource) = try twoMonitorFixture { mediaTime }
+        let (controller, swipe, monitor, other, _, otherSource) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
         let first = try settleForwardSwipe(swipe, on: monitor)
         mediaTime = 1.1
@@ -750,12 +792,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertTrue(swipe.flights[other.id] === second)
         XCTAssertEqual(second.preparation.source.id, otherSource)
         XCTAssertEqual(second.carried, .zero)
-        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
 
         swipe.tick(displayId: monitor.displayId, timestamp: 3)
 
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(first.phase, .waitingForPlacement)
+        XCTAssertTrue(first.motionFinished)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, otherSource)
         XCTAssertNil(second.motion.target)
@@ -774,11 +817,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, otherSource) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
-        let first = try settleForwardSwipe(swipe, on: monitor)
+        let first = try beginForwardSwipeOnMonitor(swipe, on: monitor)
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.1))
         swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12)
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        swipe.commit(first)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(manager.interactionMonitorId, monitor.id)
 
@@ -815,13 +858,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
+        XCTAssertTrue(manager.setInteractionMonitor(other.id))
         let first = try settleForwardSwipe(swipe, on: monitor)
         mediaTime = 1.1
-        XCTAssertTrue(manager.setInteractionMonitor(other.id))
-
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
 
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        XCTAssertEqual(manager.interactionMonitorId, monitor.id)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
         XCTAssertEqual(manager.interactionMonitorId, monitor.id)
         swipe.cancelAll(reason: "test-complete")
     }
@@ -830,7 +873,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, otherSource) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
-        let first = try settleForwardSwipe(swipe, on: monitor)
+        let first = try beginForwardSwipeOnMonitor(swipe, on: monitor)
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.1))
         XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
@@ -845,7 +888,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, otherSource)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         XCTAssertTrue(swipe.flights[monitor.id] === first)
-        swipe.tick(displayId: monitor.displayId, timestamp: 4)
+        swipe.commit(first)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         swipe.cancelAll(reason: "test-complete")
@@ -867,6 +910,21 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertNotNil(swipe.flights[monitor.id])
         XCTAssertNotNil(swipe.previews[monitor.id])
         withExtendedLifetime(controller) { swipe.cancelAll(reason: "test-complete") }
+    }
+
+    func testOtherGestureOnAnotherDisplayDoesNotCancelCommittedSettlingSwitch() throws {
+        let mediaTime = 1.06
+        let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
+        let manager = controller.workspaceManager
+        let first = try settleForwardSwipe(swipe, on: monitor)
+        XCTAssertEqual(first.phase, .waitingForPlacement)
+
+        swipe.otherGestureRecognized(on: other.id)
+
+        XCTAssertTrue(swipe.flights[monitor.id] === first)
+        XCTAssertTrue(swipe.hasPresentation)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
+        swipe.cancelAll(reason: "test-complete")
     }
 
     func testOtherGestureOnAnotherDisplayKeepsFocusFromTheSettlingSwitch() throws {
@@ -895,14 +953,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         _ = WindowAdmissionTestSupport.track(token, in: source, controller: controller)
         XCTAssertTrue(manager.confirmManagedFocus(token, in: source, activateWorkspaceOnMonitor: false))
         XCTAssertEqual(manager.nativeManagedFocusToken, token)
-        let first = try settleForwardSwipe(swipe, on: monitor)
+        let first = try beginForwardSwipeOnMonitor(swipe, on: monitor)
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.1))
 
         swipe.otherGestureRecognized(on: other.id)
+        swipe.commit(first)
 
-        XCTAssertEqual(manager.interactionMonitorId, monitor.id)
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         swipe.cancelAll(reason: "test-complete")
@@ -912,7 +969,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, otherSource) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
-        let first = try settleForwardSwipe(swipe, on: monitor)
+        let first = try beginForwardSwipeOnMonitor(swipe, on: monitor)
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.1))
         XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
@@ -925,7 +982,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: other.id)?.id, otherSource)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         XCTAssertTrue(swipe.flights[monitor.id] === first)
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        swipe.commit(first)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(manager.interactionMonitorId, other.id)
         swipe.cancelAll(reason: "test-complete")
@@ -1031,7 +1088,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         var mediaTime = 1.06
         let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
-        let first = try settleForwardSwipe(swipe, on: monitor)
+        let first = try beginForwardSwipeOnMonitor(swipe, on: monitor)
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.1))
         XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
@@ -1041,7 +1098,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertNil(swipe.flights[other.id])
         XCTAssertEqual(manager.interactionMonitorId, monitor.id)
         XCTAssertTrue(manager.setInteractionMonitor(other.id))
-        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        swipe.commit(first)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id)
         XCTAssertEqual(manager.interactionMonitorId, monitor.id)
         swipe.cancelAll(reason: "test-complete")
@@ -1106,6 +1163,15 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(queriedBatches.count, 1)
         XCTAssertEqual(Set(queriedBatches[0]), Set(tokens.map { UInt32($0.windowId) }))
         XCTAssertEqual(workspace.items.count, 3)
+    }
+
+    private func beginForwardSwipeOnMonitor(
+        _ swipe: WorkspaceSwipePresentation, on monitor: Monitor
+    ) throws -> WorkspaceSwipePresentation.Flight {
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+        swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.01)
+        swipe.update(cumulative: -80, timestamp: 1.05)
+        return try XCTUnwrap(swipe.flight)
     }
 
     private func settleForwardSwipe(
@@ -1777,6 +1843,168 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertFalse(fixture.swipe.hasPresentation)
     }
 
+    func testFastFlickWhileAwaitingSourceSnapshotRevealsBeforeCommitting() async throws {
+        var mediaTime = 1.0
+        var pendingCapture: CheckedContinuation<CGImage?, Never>?
+        let captureEntered = expectation(description: "Source snapshot capture entered")
+        let fixture = try previewFixture(mediaTimeProvider: { mediaTime }, captureDisplay: { _, _ in
+            await withCheckedContinuation { continuation in
+                pendingCapture = continuation
+                captureEntered.fulfill()
+            }
+        })
+        defer { pendingCapture?.resume(returning: nil) }
+
+        fixture.preview.warm(source: [fixture.sourceItem], destination: [], monitor: fixture.monitor)
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: fixture.driver.streams[0], into: fixture.capture)
+        try await fixture.driver.waitForStops(1)
+
+        XCTAssertFalse(fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 1))
+        let snapshotTask = try XCTUnwrap(fixture.preview.sourceSnapshotTask)
+        await fulfillment(of: [captureEntered], timeout: failureBound)
+        XCTAssertTrue(fixture.swipe.begin(
+            axis: .vertical, cumulative: 180, timestamp: 1.01,
+            recognitionMovement: SwipeEvent(delta: 180, timestamp: 1)
+        ))
+        let flight = try XCTUnwrap(fixture.swipe.flight)
+        XCTAssertFalse(fixture.preview.isVisible)
+
+        mediaTime = 1.02
+        XCTAssertTrue(fixture.swipe.release(timestamp: 1.02, allowFlick: true))
+        XCTAssertEqual(flight.phase, .settling)
+        XCTAssertEqual(
+            fixture.controller.workspaceManager.activeWorkspace(on: fixture.monitor.id)?.id,
+            flight.preparation.source.id
+        )
+        XCTAssertNotNil(fixture.preview.sourceSnapshotTask)
+
+        let snapshotImage = try makeSnapshotImage(for: fixture.monitor)
+        try XCTUnwrap(pendingCapture).resume(returning: snapshotImage)
+        pendingCapture = nil
+        await snapshotTask.value
+        XCTAssertTrue(fixture.preview.isVisible)
+
+        let sleeper = ManualSleeper()
+        fixture.swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        fixture.swipe.handoffWindowInfo = { _ in nil }
+
+        fixture.swipe.tick(displayId: fixture.monitor.displayId, timestamp: 1.03)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertFalse(flight.motionFinished)
+        XCTAssertEqual(
+            fixture.controller.workspaceManager.activeWorkspace(on: fixture.monitor.id)?.id,
+            flight.destination.id
+        )
+        fixture.swipe.didSubmitPlacement(flight)
+        let readback = try XCTUnwrap(flight.handoff?.readback)
+        await readback.value
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        fixture.swipe.tick(displayId: fixture.monitor.displayId, timestamp: 3)
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+    }
+
+    private func makeSnapshotImage(for monitor: Monitor) throws -> CGImage {
+        let frame = monitor.visibleFrame
+        let scale = monitor.backingScale
+        let context = try XCTUnwrap(CGContext(
+            data: nil,
+            width: Int(ceil(frame.width * scale)),
+            height: Int(ceil(frame.height * scale)),
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    func testInvalidateBackdropsRefreshesWallpaperAcrossActiveAndUnclaimedPreviews() throws {
+        var captures = 0
+        let image = try makeWallpaperImage()
+        let cache = OverviewWallpaperCache()
+        cache.desktopImageURL = { _ in nil }
+        cache.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            backdrop: WorkspaceSwipeBackdrop(wallpaperCache: cache),
+            hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
+        )
+        let (controller, swipe, monitor, _) = try fixture(previewSurface: preview)
+        defer { withExtendedLifetime(controller) { swipe.cancelAll(reason: "test-complete") } }
+
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+        swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
+        swipe.cancel(reason: "test-first")
+        XCTAssertEqual(captures, 1)
+
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 2)
+        swipe.begin(axis: .vertical, cumulative: 20, timestamp: 2.01)
+        swipe.cancel(reason: "test-second")
+        XCTAssertEqual(captures, 1)
+
+        swipe.invalidateBackdrops()
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 3)
+        swipe.begin(axis: .vertical, cumulative: 20, timestamp: 3.01)
+        swipe.cancel(reason: "test-third")
+        XCTAssertEqual(captures, 2)
+    }
+
+    func testWakeUnlockAndWallpaperStoreChangeInvalidateSwipeBackdrops() throws {
+        var captures = 0
+        let image = try makeWallpaperImage()
+        let cache = OverviewWallpaperCache()
+        cache.desktopImageURL = { _ in nil }
+        cache.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            backdrop: WorkspaceSwipeBackdrop(wallpaperCache: cache),
+            hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
+        )
+        let (controller, swipe, monitor, _) = try fixture(previewSurface: preview)
+        let storeDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swipe-wallpaper-store-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: storeDir, withIntermediateDirectories: true)
+        defer {
+            controller.layoutRefreshController.resetState()
+            swipe.cancelAll(reason: "test-complete")
+            try? FileManager.default.removeItem(at: storeDir)
+        }
+
+        func captureOnce(timestamp: TimeInterval) {
+            _ = swipe.prepare(monitorId: monitor.id, timestamp: timestamp)
+            swipe.begin(axis: .vertical, cumulative: 20, timestamp: timestamp + 0.01)
+            swipe.cancel(reason: "test")
+        }
+
+        captureOnce(timestamp: 1)
+        XCTAssertEqual(captures, 1)
+
+        controller.serviceLifecycleManager.handleSystemWake()
+        captureOnce(timestamp: 2)
+        XCTAssertEqual(captures, 2)
+
+        controller.serviceLifecycleManager.handleUnlockDetected()
+        captureOnce(timestamp: 3)
+        XCTAssertEqual(captures, 3)
+
+        var triggerStoreChange: (@MainActor () -> Void)?
+        controller.layoutRefreshController.startWallpaperStoreObservation(store: storeDir) { onChange in
+            triggerStoreChange = onChange
+            return ShellDirectoryObservation(startStream: { _ in false }, onChange: onChange)
+        }
+        try XCTUnwrap(triggerStoreChange)()
+        captureOnce(timestamp: 4)
+        XCTAssertEqual(captures, 4)
+    }
+
     func testWarmingPreviewsUsesSettledFramesWithoutCommittingWorldEvents() async throws {
         let fixture = try previewFixture()
         fixture.controller.hasStartedServices = true
@@ -1968,16 +2196,20 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     private func previewFixture(
         bootRestoreCatalog: PersistedWindowRestoreCatalog? = nil,
-        managedReplacementMetadata: ManagedReplacementMetadata? = nil
+        managedReplacementMetadata: ManagedReplacementMetadata? = nil,
+        mediaTimeProvider: @escaping () -> TimeInterval = { 0 },
+        captureDisplay: @escaping @MainActor (Monitor, CGRect) async -> CGImage? = { _, _ in nil }
     ) throws -> PreviewFixture {
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: captureDisplay
         )
         let (controller, swipe, monitor, source) = try fixture(
-            previewSurface: preview, bootRestoreCatalog: bootRestoreCatalog
+            previewSurface: preview,
+            bootRestoreCatalog: bootRestoreCatalog,
+            mediaTimeProvider: mediaTimeProvider
         )
         addTeardownBlock { @MainActor in
             swipe.cancel(reason: "test")

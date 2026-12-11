@@ -49,8 +49,12 @@ enum SurfaceDerivation {
             let frame = monitor.visibleFrame
             guard !frame.isNull,
                   !frame.isInfinite,
-                  frame.width >= width * 2,
-                  frame.height > 0
+                  frame.origin.x.isFinite,
+                  frame.origin.y.isFinite,
+                  frame.size.width.isFinite,
+                  frame.size.height.isFinite,
+                  frame.size.width >= width * 2,
+                  frame.size.height > 0
             else { continue }
 
             masks.append(

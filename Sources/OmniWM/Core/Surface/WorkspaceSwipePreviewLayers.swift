@@ -24,7 +24,7 @@ extension WorkspaceSwipePreview {
             layer.contentsScale = scale
             layer.contentsGravity = .resize
             layer.contents = preview.surface
-            layer.contentsRect = preview.contentsRect
+            layer.contentsRect = preview.layerContentsRect
         }
 
         func update(_ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation) {
@@ -32,7 +32,7 @@ extension WorkspaceSwipePreview {
             self.preview = preview
             CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
             layer.contents = preview.surface
-            layer.contentsRect = preview.contentsRect
+            layer.contentsRect = preview.layerContentsRect
         }
     }
 
@@ -132,6 +132,10 @@ extension WorkspaceSwipePreview {
         layer.contentsGravity = .resize
         layer.contents = snapshot.image
         return layer
+    }
+
+    func invalidateBackdrop() {
+        backdrop.clear()
     }
 
     func makeWallpaperLayer(_ image: CGImage, monitorFrame: CGRect, frame: CGRect) -> CALayer {

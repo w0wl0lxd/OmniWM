@@ -80,7 +80,7 @@ final class WorkspaceSwipePreview {
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let capture: OverviewThumbnailCapture
     let hasCaptureAccess: @MainActor () -> Bool
-    private let backdrop: WorkspaceSwipeBackdrop
+    let backdrop: WorkspaceSwipeBackdrop
     private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
     private var sourceSnapshot: SourceSnapshot?
     private var snapshotKey: WorkspaceSwipeDisplaySnapshot.Key?
@@ -118,14 +118,10 @@ final class WorkspaceSwipePreview {
             await WorkspaceSwipeDisplaySnapshot.capture(monitor: monitor, frame: frame, registry: ownedWindowRegistry)
         }
         capture = previewCapture ?? OverviewThumbnailCapture(
-            consumer: .workspaceSwipe,
-            hasCaptureAccess: hasCaptureAccess,
-            adoptsProvisionalPreviews: false,
-            maximumRetainedBytes: PreviewCaptureCoordinator.workspaceSwipeBudget
+            consumer: .workspaceSwipe, hasCaptureAccess: hasCaptureAccess,
+            adoptsProvisionalPreviews: false, maximumRetainedBytes: PreviewCaptureCoordinator.workspaceSwipeBudget
         )
-        capture.onPreview = { [weak self] handle, frame in
-            self?.updatePreview(frame, for: handle)
-        }
+        capture.onPreview = { [weak self] handle, frame in self?.updatePreview(frame, for: handle) }
         capture.onReadinessChange = { [weak self] in self?.finishWarmupIfReady() }
     }
 
@@ -154,7 +150,8 @@ final class WorkspaceSwipePreview {
         let snapshot = sourceSnapshot
         let sourceWindows = snapshot == nil ? scene.source : []
         let visible = sourceWindows + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
+        guard scene.key.hasValidFrame,
+              let frames = readyFrames(for: visible, scale: scene.windowScale),
               let presentation = pinFrames(visible, frames)
         else { return false }
 
@@ -200,7 +197,8 @@ final class WorkspaceSwipePreview {
             sourceWorkspace: nil
         ), raising: false)
         let visible = scene.source + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
+        guard scene.key.hasValidFrame,
+              let frames = readyFrames(for: visible, scale: scene.windowScale),
               let presentation = pinFrames(visible, frames)
         else { return false }
 
@@ -285,14 +283,15 @@ final class WorkspaceSwipePreview {
     }
 
     func update(sourceOffset: CGVector, destinationOffset: CGVector) {
-        guard panel != nil else { return }
+        guard panel != nil,
+              sourceOffset.dx.isFinite, sourceOffset.dy.isFinite,
+              destinationOffset.dx.isFinite, destinationOffset.dy.isFinite
+        else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         sourceLayer?.setAffineTransform(CGAffineTransform(translationX: sourceOffset.dx, y: sourceOffset.dy))
-        destinationLayer?.setAffineTransform(CGAffineTransform(
-            translationX: destinationOffset.dx,
-            y: destinationOffset.dy
-        ))
+        let dest = CGAffineTransform(translationX: destinationOffset.dx, y: destinationOffset.dy)
+        destinationLayer?.setAffineTransform(dest)
         destinationLayer?.isHidden = false
         CATransaction.commit()
     }
@@ -309,7 +308,6 @@ final class WorkspaceSwipePreview {
             ownedWindowRegistry.unregister(panel)
             panel.orderOut(nil)
             panel.close()
-            backdrop.clear()
         }
         panel = nil
         scene = nil

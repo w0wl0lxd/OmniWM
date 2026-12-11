@@ -247,6 +247,24 @@ final class RuntimeStateStoreTests: XCTestCase {
         XCTAssertEqual(try persistedState(store).updaterSkippedReleaseTag, "latest")
     }
 
+    func testWriteStateRestrictsDirectoryAndFilePermissionsToOwner() throws {
+        let directory = makeDirectory()
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o755]
+        )
+        let store = RuntimeStateStore(directory: directory, deferSaves: false)
+        store.welcomePresented = true
+
+        let dirMode = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? NSNumber
+        let fileMode = try FileManager.default.attributesOfItem(
+            atPath: store.fileURL.path
+        )[.posixPermissions] as? NSNumber
+        XCTAssertEqual(dirMode?.intValue, 0o700)
+        XCTAssertEqual(fileMode?.intValue, 0o600)
+    }
+
     private func makeDirectory() -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RuntimeStateStoreTests-\(UUID().uuidString)")
