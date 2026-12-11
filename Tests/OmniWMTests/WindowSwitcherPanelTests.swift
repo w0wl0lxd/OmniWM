@@ -150,7 +150,7 @@ final class WindowSwitcherPanelTests: XCTestCase {
         try clickClose(tile)
     }
 
-    func testZeroContentRectPreviewFallsBackToClipBoundsWithoutNaN() throws {
+    func testDegenerateContentRectPreviewFallsBackToClipBoundsWithoutNaN() throws {
         let item = makeItem(1)
         let tile = WindowSwitcherTile(
             item: item, size: CGSize(width: 204, height: 204), selected: true,
@@ -158,7 +158,11 @@ final class WindowSwitcherPanelTests: XCTestCase {
         )
         let clip = try XCTUnwrap(tile.layer?.sublayers?.first)
         let thumbnail = try XCTUnwrap(clip.sublayers?.first)
-        let preview = try makeOverviewPreviewFrame(width: 400, height: 400, contentRect: .zero)
+        let preview = try makeOverviewPreviewFrame(
+            width: 400,
+            height: 400,
+            contentRect: CGRect(x: 0, y: 0, width: 1e-306, height: 1e-306)
+        )
         tile.updatePreview(preview)
 
         XCTAssertEqual(thumbnail.frame, clip.bounds)
