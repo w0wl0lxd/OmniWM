@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import AppKit
 import CoreGraphics
 import Foundation
 
@@ -133,7 +132,7 @@ final class RuntimeStateStore {
         guard saveTask == nil else { return }
         saveTask = Task { [weak self] in
             guard let self else { return }
-            defer { saveTask = nil }
+            defer { if !Task.isCancelled { saveTask = nil } }
             // Wait first so that setter calls inside the delay share one write.
             while pendingSave != nil, !Task.isCancelled {
                 do {
@@ -163,6 +162,10 @@ final class RuntimeStateStore {
     }
 
     func flushNow() {
+        if !writeInFlight {
+            saveTask?.cancel()
+            saveTask = nil
+        }
         guard let pendingSave else { return }
         if !writeInFlight, pendingSave.state == lastWrittenState {
             discardUnchanged(pendingSave)
@@ -413,16 +416,6 @@ extension RuntimeStateStore {
     nonisolated static func writeState(_ state: RuntimeState, to fileURL: URL) throws {
         let data = try JSONEncoder().encode(state)
         try SettingsFileAccess.replacePrivately(data, at: fileURL)
-    }
-
-    // The 2 s save delay must not hold state back across a sleep, so write it when the Mac goes to sleep.
-    @discardableResult
-    func flushOnSystemSleep(
-        center: NotificationCenter = NSWorkspace.shared.notificationCenter
-    ) -> any NSObjectProtocol {
-        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.flushNow() }
-        }
     }
 
     var screenRecordingPromptDeclined: Bool {

@@ -68,8 +68,10 @@ extension HotkeyCenter {
         var kept: [HotkeyBinding] = []
         for candidate in candidates {
             if let winner = kept.first(where: { candidate.binding.conflicts(with: $0.binding) }) {
-                failures[candidate.command] = .duplicateBinding
-                clashWinners.insert(winner.command)
+                if winner.command != candidate.command {
+                    failures[candidate.command] = .duplicateBinding
+                    clashWinners.insert(winner.command)
+                }
             } else {
                 kept.append(candidate)
             }
@@ -78,7 +80,7 @@ extension HotkeyCenter {
         var registrations: [HotkeyPlannedRegistration] = []
         var sideSpecific: [HotkeyPlannedRegistration] = []
         var mouseButtons: [MouseButtonBinding: HotkeyCommand] = [:]
-        for candidate in kept where failures[candidate.command] == nil {
+        for candidate in kept {
             switch candidate.binding {
             case let .chord(binding):
                 let registration = HotkeyPlannedRegistration(

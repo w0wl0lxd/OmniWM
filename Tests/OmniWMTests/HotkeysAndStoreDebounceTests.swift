@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import AppKit
 import Carbon
 import Foundation
 @testable import OmniWM
@@ -177,6 +176,20 @@ final class HotkeysAndStoreDebounceTests: XCTestCase {
         ])
     }
 
+    func testRegistrationPlanKeepsFirstEntryWhenSameCommandRepeatsOnSharedChord() {
+        let shared = KeyBinding(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey))
+        let bindings = [
+            HotkeyBinding(id: "focus.left.primary", command: .focus(.left), binding: shared),
+            HotkeyBinding(id: "focus.left.duplicate", command: .focus(.left), binding: shared)
+        ]
+
+        let plan = HotkeyCenter.registrationPlan(for: bindings)
+
+        XCTAssertEqual(plan.registrations.map(\.command), [.focus(.left)])
+        XCTAssertEqual(plan.failures, [:])
+        XCTAssertEqual(plan.clashWinners, [])
+    }
+
     func testRuntimeStateStoreCoalescesSetterCallsInsideTwoSecondDebounce() async throws {
         let gate = SleepGate()
         let delays = Mutex<[Duration]>([])
@@ -234,36 +247,94 @@ final class HotkeysAndStoreDebounceTests: XCTestCase {
         XCTAssertEqual(store.writeCounter.totalWrites, 1)
     }
 
-    func testRuntimeStateStoreFlushNowAndSleepNotificationWriteImmediately() async throws {
-        let gate = SleepGate()
+    func testRuntimeStateStoreFlushNowCancelsPendingSleepAndResetsDebounceForNextEdit() async throws {
+        let firstGate = SleepGate()
+        let secondGate = SleepGate()
+        let sleepCount = Mutex<Int>(0)
         let calls = Mutex<[String?]>([])
         let store = RuntimeStateStore(
             directory: makeDirectory("runtime-flush"),
-            debounce: SaveDebounce(delay: .seconds(2)) { _ in await gate.wait() }
+            debounce: SaveDebounce(delay: .seconds(2)) { _ in
+                let index = sleepCount.withLock { count -> Int in
+                    count += 1
+                    return count
+                }
+                if index == 1 {
+                    await firstGate.wait()
+                } else {
+                    await secondGate.wait()
+                }
+            }
         ) { state, url in
             calls.withLock { $0.append(state.updaterSkippedReleaseTag) }
             try RuntimeStateStore.writeState(state, to: url)
         }
 
-        store.updaterSkippedReleaseTag = "quit"
+        store.updaterSkippedReleaseTag = "first"
         XCTAssertEqual(calls.withLock { $0 }, [])
 
         store.flushNow()
-        XCTAssertEqual(calls.withLock { $0 }, ["quit"])
-        XCTAssertEqual(try persistedState(store).updaterSkippedReleaseTag, "quit")
+        XCTAssertEqual(calls.withLock { $0 }, ["first"])
+        XCTAssertEqual(try persistedState(store).updaterSkippedReleaseTag, "first")
 
-        let center = NotificationCenter()
-        let observer = store.flushOnSystemSleep(center: center)
-        defer { center.removeObserver(observer) }
+        // The next edit must start a fresh debounce window; releasing the old gate must not write it.
+        store.updaterSkippedReleaseTag = "second"
+        await firstGate.open()
+        await Task.yield()
+        XCTAssertEqual(calls.withLock { $0 }, ["first"])
 
-        store.updaterSkippedReleaseTag = "sleep"
-        center.post(name: NSWorkspace.willSleepNotification, object: nil)
-        XCTAssertEqual(calls.withLock { $0 }, ["quit", "sleep"])
-        XCTAssertEqual(try persistedState(store).updaterSkippedReleaseTag, "sleep")
-
-        await gate.open()
+        await secondGate.open()
         await store.waitForPendingSave()
-        XCTAssertEqual(calls.withLock { $0 }, ["quit", "sleep"])
+        XCTAssertEqual(calls.withLock { $0 }, ["first", "second"])
+        XCTAssertEqual(try persistedState(store).updaterSkippedReleaseTag, "second")
+    }
+
+    func testEventInterpreterSystemSleepFlushesSettingsAndRuntimeStateImmediately() async throws {
+        let root = makeDirectory("sleep-flush")
+        let settingsGate = SleepGate()
+        let runtimeGate = SleepGate()
+        let persistence = SettingsFilePersistence(
+            directory: root.appendingPathComponent("config", isDirectory: true),
+            startWatching: false,
+            deferSaves: true,
+            debounce: SaveDebounce(delay: .milliseconds(150)) { _ in await settingsGate.wait() }
+        )
+        let runtimeState = RuntimeStateStore(
+            directory: root.appendingPathComponent("state", isDirectory: true),
+            deferSaves: true,
+            debounce: SaveDebounce(delay: .seconds(2)) { _ in await runtimeGate.wait() }
+        )
+        let settings = SettingsStore(
+            persistence: persistence,
+            runtimeState: runtimeState,
+            autosaveEnabled: true
+        )
+        let controller = WMController(settings: settings)
+        defer {
+            controller.hotkeys.stop()
+            controller.mouseEventHandler.cleanup()
+            controller.layoutRefreshController.resetState()
+        }
+        let baselineSettingsWrites = persistence.writeCounter.totalWrites
+        let baselineRuntimeWrites = runtimeState.writeCounter.totalWrites
+
+        settings.gaps.size = 41
+        runtimeState.updaterSkippedReleaseTag = "sleep-tag"
+        XCTAssertEqual(persistence.writeCounter.totalWrites, baselineSettingsWrites)
+        XCTAssertEqual(runtimeState.writeCounter.totalWrites, baselineRuntimeWrites)
+
+        controller.eventInterpreter.handleIntakeEvent(StampedIntakeEvent(seq: 1, event: .systemSleep))
+
+        XCTAssertEqual(persistence.writeCounter.totalWrites, baselineSettingsWrites + 1)
+        XCTAssertEqual(runtimeState.writeCounter.totalWrites, baselineRuntimeWrites + 1)
+        let persistedSettings = try SettingsLuauDocument(Data(contentsOf: persistence.fileURL)).export
+        XCTAssertEqual(persistedSettings.gaps.size, 41)
+        XCTAssertEqual(try persistedState(runtimeState).updaterSkippedReleaseTag, "sleep-tag")
+
+        await settingsGate.open()
+        await runtimeGate.open()
+        await persistence.waitForPendingSave()
+        await runtimeState.waitForPendingSave()
     }
 
     func testSettingsFilePersistenceCoalescesBurstDuring150msDebounce() async throws {
