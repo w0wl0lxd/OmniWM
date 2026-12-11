@@ -29,7 +29,9 @@ final class NiriSeamlessMovementTests: XCTestCase {
             borderWindowOperations: BorderWindow.Operations(
                 createLayerPanel: { frame in
                     _ = NSApplication.shared
-                    let panel = RecordingBorderPanel(frame: frame, prefersNativeRim: false)
+                    guard let panel = RecordingBorderPanel(frame: frame, prefersNativeRim: false) else {
+                        return nil
+                    }
                     panel.gradientStrokeLayer.superlayer?.speed = .zero
                     panel.borderLayer.speed = .zero
                     onPanelCreated(panel)
