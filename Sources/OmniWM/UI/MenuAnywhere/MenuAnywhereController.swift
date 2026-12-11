@@ -28,6 +28,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private var activeMenu: NSMenu?
     private var selectedNativeSubmenu: AXUIElement?
     private var nativeSubmenuTask: Task<Void, Never>?
+    private var deferredMenuActionTask: Task<Void, Never>?
     var onMenuTrackingChanged: ((Bool) -> Void)?
 
     private static let kAXPressAction = "AXPress" as CFString
@@ -98,6 +99,11 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         }
     }
 
+    isolated deinit {
+        cancelNativeSubmenu()
+        cancelDeferredMenuAction()
+    }
+
     func showNativeMenu() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         showNativeMenu(for: app, content: .all) { _ in NSEvent.mouseLocation }
@@ -120,6 +126,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     func cancelTracking() {
         selectedNativeSubmenu = nil
         cancelNativeSubmenu()
+        cancelDeferredMenuAction()
         activeMenu?.cancelTracking()
     }
 
@@ -130,6 +137,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     ) {
         guard activeMenu == nil else { return }
         cancelNativeSubmenu()
+        cancelDeferredMenuAction()
         let result = menuLoader(
             app.processIdentifier, content, self, #selector(menuAction(_:))
         )
@@ -186,11 +194,18 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         nativeSubmenuTask = nil
     }
 
+    private func cancelDeferredMenuAction() {
+        deferredMenuActionTask?.cancel()
+        deferredMenuActionTask = nil
+    }
+
     private func cleanupActiveMenu() {
         guard let menu = activeMenu else { return }
 
         cleanupMenuItems(menu.items)
         menu.removeAllItems()
+        menu.delegate = nil
+        menu.axRootElement = nil
         activeMenu = nil
         currentApp = nil
         onMenuTrackingChanged?(false)
@@ -201,6 +216,8 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             if let submenu = item.submenu {
                 cleanupMenuItems(submenu.items)
                 submenu.removeAllItems()
+                submenu.delegate = nil
+                submenu.axRootElement = nil
             }
             item.representedObject = nil
             item.target = nil
@@ -214,9 +231,12 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
               let app = currentApp, !app.isTerminated
         else { return }
 
+        cancelDeferredMenuAction()
         if !app.isActive {
             app.activate(options: [])
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
+            deferredMenuActionTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(Self.appActivationDelay))
+                guard !Task.isCancelled, !app.isTerminated else { return }
                 performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
             }
         } else {

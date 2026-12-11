@@ -26,16 +26,18 @@ final class MenuExtractor {
     }
 
     func getMenuBar(for pid: pid_t) -> AXUIElement? {
-        let app = AXUIElementCreateApplication(pid)
-        var menuBarValue: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &menuBarValue)
-        guard result == .success else { return nil }
-        return AXUIElement.from(menuBarValue)
+        reader.readMenuBar(for: pid)
     }
 
     func buildMenu(from element: AXUIElement, target: AnyObject?, action: Selector?) -> [NSMenuItem] {
         autoreleasepool {
-            buildMenuItems(from: element, target: target, action: action, isSubmenu: false)
+            let snapshots = reader.readAllMenuBarSnapshots(from: element)
+            return buildMenuItems(
+                from: snapshots,
+                target: target,
+                action: action,
+                isSubmenu: false
+            )
         }
     }
 
@@ -78,76 +80,105 @@ final class MenuExtractor {
         }
     }
 
+    private struct FlattenContext {
+        let excludeAppleMenu: Bool
+        let maxDepth: Int
+        let maxItems: Int
+        let deadline: MenuAXDeadline
+        var visited: [AXUIElement] = []
+        var items: [MenuItemModel] = []
+
+        mutating func markVisited(_ element: AXUIElement) -> Bool {
+            if visited.contains(where: { CFEqual($0, element) }) { return false }
+            visited.append(element)
+            return true
+        }
+    }
+
     func flattenMenuItems(
         from menuBar: AXUIElement,
         appName _: String? = nil,
-        excludeAppleMenu: Bool = false
+        excludeAppleMenu: Bool = false,
+        maxDepth: Int = MenuAXReader.flattenMaxDepth,
+        maxItems: Int = MenuAXReader.flattenMaxItems,
+        timeout: TimeInterval = MenuAXReader.flattenDefaultTimeout
     ) -> [MenuItemModel] {
-        var items: [MenuItemModel] = []
+        guard maxDepth >= 0, maxItems > 0 else { return [] }
+        var context = FlattenContext(
+            excludeAppleMenu: excludeAppleMenu,
+            maxDepth: maxDepth,
+            maxItems: maxItems,
+            deadline: reader.makeDeadline(timeout: timeout)
+        )
         flattenMenuItemsRecursive(
             from: menuBar,
             parentPath: [],
             depth: 0,
-            excludeAppleMenu: excludeAppleMenu,
-            into: &items
+            context: &context
         )
-        return items
+        return context.items
     }
 
     private func flattenMenuItemsRecursive(
         from element: AXUIElement,
         parentPath: [String],
         depth: Int,
-        excludeAppleMenu: Bool,
-        into items: inout [MenuItemModel]
+        context: inout FlattenContext
     ) {
-        guard let children = element.getChildren() else { return }
+        guard depth <= context.maxDepth,
+              context.items.count < context.maxItems,
+              !reader.isExpired(context.deadline),
+              context.markVisited(element),
+              let children = try? reader.readChildren(from: element, deadline: context.deadline)
+        else { return }
 
         for child in children {
-            autoreleasepool {
-                guard let itemData = child.getMultipleAttributes(MenuAXReader.itemAttributeKeys) else { return }
+            guard context.items.count < context.maxItems,
+                  !reader.isExpired(context.deadline)
+            else { return }
+            flattenMenuItemChild(child, parentPath: parentPath, depth: depth, context: &context)
+        }
+    }
 
-                let title = itemData["AXTitle"] as? String ?? ""
-                let role = itemData["AXRole"] as? String ?? ""
+    private func flattenMenuItemChild(
+        _ child: AXUIElement,
+        parentPath: [String],
+        depth: Int,
+        context: inout FlattenContext
+    ) {
+        autoreleasepool {
+            guard let itemData = try? reader.readItemAttributes(from: child, deadline: context.deadline) else {
+                return
+            }
+            let title = itemData["AXTitle"] as? String ?? ""
+            let role = itemData["AXRole"] as? String ?? ""
+            if title.isEmpty || role == "AXSeparator" { return }
 
-                if title.isEmpty || role == "AXSeparator" { return }
-
-                let isEnabled = itemData["AXEnabled"] as? Bool ?? true
-
+            if let firstSub = reader.readSubmenuRootLenient(from: itemData, deadline: context.deadline) {
+                if context.excludeAppleMenu, depth == 0, MenuAXReader.isAppleMenuItem(itemData) {
+                    return
+                }
+                guard depth < context.maxDepth else { return }
+                flattenMenuItemsRecursive(
+                    from: firstSub,
+                    parentPath: parentPath + [title],
+                    depth: depth + 1,
+                    context: &context
+                )
+            } else if itemData["AXEnabled"] as? Bool ?? true {
                 var shortcut: String?
                 if let cmd = itemData["AXMenuItemCmdChar"] as? String, !cmd.isEmpty {
                     let flags = NSEvent.ModifierFlags.fromAXModifiers(itemData["AXMenuItemCmdModifiers"] as? Int)
                     shortcut = formatKeyboardShortcut(cmd, modifiers: flags)
                 }
-
-                if let subChildren = itemData["AXChildren"] as? [AXUIElement],
-                   !subChildren.isEmpty,
-                   let firstSub = subChildren.first,
-                   let subRole = firstSub.getAttribute("AXRole") as? String,
-                   subRole == "AXMenu"
-                {
-                    if excludeAppleMenu, depth == 0, MenuAXReader.isAppleMenuItem(itemData) {
-                        return
-                    }
-                    let newPath = parentPath + [title]
-                    flattenMenuItemsRecursive(
-                        from: firstSub,
-                        parentPath: newPath,
-                        depth: depth + 1,
-                        excludeAppleMenu: excludeAppleMenu,
-                        into: &items
-                    )
-                } else if isEnabled {
-                    let fullPath = (parentPath + [title]).joined(separator: " > ")
-                    let item = MenuItemModel(
-                        title: title,
-                        fullPath: fullPath,
-                        keyboardShortcut: shortcut,
-                        axElement: child,
-                        parentTitles: parentPath
-                    )
-                    items.append(item)
-                }
+                let fullPath = (parentPath + [title]).joined(separator: " > ")
+                context.items.append(MenuItemModel(
+                    title: title,
+                    fullPath: fullPath,
+                    keyboardShortcut: shortcut,
+                    axElement: child,
+                    parentTitles: parentPath
+                ))
             }
         }
     }
@@ -160,38 +191,6 @@ final class MenuExtractor {
         if modifiers.contains(.command) { parts.append("⌘") }
         parts.append(key.uppercased())
         return parts.joined()
-    }
-
-    private func buildMenuItems(
-        from element: AXUIElement, target: AnyObject?, action: Selector?, isSubmenu: Bool
-    ) -> [NSMenuItem] {
-        guard let children = element.getChildren() else { return [] }
-
-        let snapshots = autoreleasepool {
-            var results: [MenuItemSnapshot] = []
-            results.reserveCapacity(children.count)
-
-            for child in children {
-                let attributes = child.getMultipleAttributes(MenuAXReader.itemAttributeKeys) ?? [:]
-                let submenuRoot = legacySubmenuRoot(from: attributes)
-                results.append(
-                    MenuItemSnapshot(
-                        element: child,
-                        attributes: attributes,
-                        submenuRoot: submenuRoot
-                    )
-                )
-            }
-
-            return results
-        }
-
-        return buildMenuItems(
-            from: snapshots,
-            target: target,
-            action: action,
-            isSubmenu: isSubmenu
-        )
     }
 
     func buildMenuItems(
@@ -331,17 +330,6 @@ final class MenuExtractor {
         item.keyEquivalent = cmd.lowercased()
         let flags = NSEvent.ModifierFlags.fromAXModifiers(values["AXMenuItemCmdModifiers"] as? Int)
         item.keyEquivalentModifierMask = flags
-    }
-
-    private func legacySubmenuRoot(from attributes: [String: Any]) -> AXUIElement? {
-        guard let children = attributes[kAXChildrenAttribute as String] as? [AXUIElement],
-              let root = children.first,
-              let role = root.getAttribute(kAXRoleAttribute as String) as? String,
-              role == (kAXMenuRole as String)
-        else {
-            return nil
-        }
-        return root
     }
 }
 

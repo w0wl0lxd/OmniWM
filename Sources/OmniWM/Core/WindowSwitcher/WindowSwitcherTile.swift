@@ -169,9 +169,13 @@ final class WindowSwitcherTile: NSView {
             let rect = frame.contentsRect
             let contentWidth = CGFloat(frame.surface.width) * rect.width
             let contentHeight = CGFloat(frame.surface.height) * rect.height
+            guard contentWidth.isFinite, contentHeight.isFinite, contentWidth > 0, contentHeight > 0,
+                  rect.minX.isFinite, rect.minY.isFinite
+            else { return thumbnailClip.bounds }
             let scale = max(thumbnailBounds.width / contentWidth, thumbnailBounds.height / contentHeight)
             let width = CGFloat(frame.surface.width) * scale
             let height = CGFloat(frame.surface.height) * scale
+            guard scale.isFinite, width.isFinite, height.isFinite else { return thumbnailClip.bounds }
             return CGRect(
                 x: (thumbnailBounds.width - contentWidth * scale) / 2 - rect.minX * width,
                 y: (thumbnailBounds.height - contentHeight * scale) / 2 - rect.minY * height,
