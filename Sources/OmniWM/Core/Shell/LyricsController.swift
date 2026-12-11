@@ -165,6 +165,11 @@ final class LyricsController {
         self.permissions = permissions
     }
 
+    isolated deinit {
+        task?.cancel()
+        task = nil
+    }
+
     func setPermissions(_ permissions: ShellNetworkPermissions) {
         self.permissions = permissions
     }

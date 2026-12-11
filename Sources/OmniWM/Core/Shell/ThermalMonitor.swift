@@ -140,6 +140,11 @@ final class ThermalMonitor: ShellDeviceSource {
     var onChange: ((ShellThermal?) -> Void)?
     private var timer: DispatchSourceTimer?
 
+    isolated deinit {
+        timer?.cancel()
+        timer = nil
+    }
+
     func setListening(_ listening: Bool) {
         guard listening != (timer != nil) else { return }
         timer?.cancel()
@@ -183,7 +188,7 @@ final class ThermalMonitor: ShellDeviceSource {
         let average = { (sensor: ShellSMC.Sensor) -> Double? in
             let values = sensors?.keys.filter { $0.sensor == sensor }.compactMap { sensors?.smc?.temperature($0.key) }
                 ?? []
-            return values.isEmpty ? nil : values.reduce(0, +) / Double(values.count)
+            return values.isEmpty ? nil : (values.reduce(0, +) / Double(values.count) * 10).rounded() / 10
         }
         return ShellThermal(cpu: average(.cpu), gpu: average(.gpu), gpuName: sensors?.gpuName)
     }

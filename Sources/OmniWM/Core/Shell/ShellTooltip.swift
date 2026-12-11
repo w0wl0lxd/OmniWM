@@ -49,6 +49,11 @@ final class ShellTooltip {
         panel.contentView = background
     }
 
+    isolated deinit {
+        dismissalTimer?.invalidate()
+        dismissalTimer = nil
+    }
+
     var text: String? {
         panel.isVisible ? label.stringValue : nil
     }
@@ -75,10 +80,16 @@ final class ShellTooltip {
     }
 
     func hide() {
+        dismissalTimer?.invalidate()
+        dismissalTimer = nil
         panel.orderOut(nil)
     }
 
     func showTransient(_ text: String, at location: CGPoint) {
+        guard !text.isEmpty else {
+            hide()
+            return
+        }
         show(text, at: location)
         if let dismissalTimer {
             dismissalTimer.fireDate = Date(timeIntervalSinceNow: Self.noticeDuration)
@@ -88,6 +99,7 @@ final class ShellTooltip {
             timeInterval: Self.noticeDuration, target: self, selector: #selector(dismiss(_:)),
             userInfo: nil, repeats: false
         )
+        timer.tolerance = 0.2
         dismissalTimer = timer
         RunLoop.main.add(timer, forMode: .common)
     }

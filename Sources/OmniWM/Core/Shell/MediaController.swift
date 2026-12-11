@@ -225,6 +225,10 @@ final class MediaController {
         self.adapter = adapter
     }
 
+    isolated deinit {
+        terminate()
+    }
+
     static func bundledAdapter() -> Adapter? {
         guard let script = Bundle.module.url(forResource: "now-playing", withExtension: "pl") else { return nil }
         let library = [Bundle.main.privateFrameworksURL, Bundle.main.executableURL?.deletingLastPathComponent()]
