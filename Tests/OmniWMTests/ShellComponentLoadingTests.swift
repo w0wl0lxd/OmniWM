@@ -338,8 +338,10 @@ final class ShellComponentLoadingTests: XCTestCase {
             try ShellProfiles.eject("component", config: config, shellDirectory: shell),
             shell.appendingPathComponent("widgets/component", isDirectory: true)
         )
-        XCTAssertTrue(FileManager.default
-            .fileExists(atPath: shell.appendingPathComponent("widgets/component/component.manifest.luau").path))
+        XCTAssertTrue(
+            FileManager.default
+                .fileExists(atPath: shell.appendingPathComponent("widgets/component/component.manifest.luau").path)
+        )
         XCTAssertEqual(
             try ShellProfiles.eject("lib/lake/policy.luau", config: config, shellDirectory: shell),
             shell.appendingPathComponent("lib/lake/policy.luau")
@@ -442,7 +444,8 @@ final class ShellComponentLoadingTests: XCTestCase {
             delivered.fulfill()
         }
         outbox.request(name: "lake", generation: 7, requests: [ShellWidgetScriptRequest(
-            bar: ShellBarKey(monitor: Monitor.ID(displayId: 93401)), text: "switch-workspace 2"
+            source: .init(instance: .bar(ShellBarKey(monitor: Monitor.ID(displayId: 93401)))),
+            text: "switch-workspace 2"
         )])
         outbox.reload(name: "lake", generation: 7)
         await fulfillment(of: [delivered], timeout: failureBound)

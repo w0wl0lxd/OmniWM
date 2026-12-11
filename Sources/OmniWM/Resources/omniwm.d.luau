@@ -1211,7 +1211,6 @@ declare omniwm: {
     invokeFlexCommand: (name: string) -> (),
     run: (command: string) -> (),
     log: (...any) -> (),
-    l10n: (key: string, ...any) -> string,
 }
 
 declare ui: {
