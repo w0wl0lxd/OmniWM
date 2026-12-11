@@ -102,7 +102,7 @@ final class ParkingEdgeFinWindow: NSPanel {
     }
 
     func destroy() {
-        SurfaceCoordinator.shared.unregister(id: surfaceId)
+        SurfaceCoordinator.shared.unregister(window: self)
         hide()
         close()
     }

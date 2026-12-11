@@ -221,7 +221,7 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
             object: self
         )
         activate = nil
-        SurfaceCoordinator.shared.unregister(id: surfaceID)
+        SurfaceCoordinator.shared.unregister(window: self)
         orderOut(nil)
         close()
     }

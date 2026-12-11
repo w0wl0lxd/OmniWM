@@ -302,7 +302,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
         endHover()
         fin?.destroy()
         fin = nil
-        SurfaceCoordinator.shared.unregister(id: surfaceId)
+        SurfaceCoordinator.shared.unregister(window: self)
         orderOut(nil)
         close()
     }
