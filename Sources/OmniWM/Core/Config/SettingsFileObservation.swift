@@ -120,7 +120,7 @@ final class SettingsFileObservation {
     }
 
     private func makeWatch(at url: URL) -> Watch? {
-        let descriptor = open(url.path, O_EVTONLY)
+        let descriptor = open(url.path, O_EVTONLY | O_CLOEXEC)
         guard descriptor >= 0 else {
             Log.config.error("Failed to watch settings path \(url.path).")
             return nil

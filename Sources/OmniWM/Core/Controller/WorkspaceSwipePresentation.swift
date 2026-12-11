@@ -54,7 +54,7 @@ final class WorkspaceSwipePresentation {
 
     private func hasDisplayWork(_ flight: Flight, _ displayId: CGDirectDisplayID) -> Bool {
         flight.preparation.monitor.displayId == displayId
-            && (!flight.committing || flight.isKeyboard && !flight.motionFinished)
+            && (!flight.committing || !flight.motionFinished)
             && (flight.motion.target != nil || flight.carry != nil)
     }
 
@@ -181,6 +181,12 @@ final class WorkspaceSwipePresentation {
             cancel(flight, reason: "display-link-unavailable")
             return true
         }
+        if flight.motion.target == 1,
+           previews[flight.preparation.monitor.id]?.isVisible == true
+        {
+            commit(flight)
+            guard isCurrent(flight), flight.committing else { return true }
+        }
         prefetchChainTargets(after: flight)
         return true
     }
@@ -199,6 +205,11 @@ final class WorkspaceSwipePresentation {
         noteNewestGesture(on: monitorId)
         guard chainMonitorId == nil else {
             chainMonitorId = nil
+            return
+        }
+        if let flight, flight.committing || flight.motion.target != nil {
+            gestureFlight = nil
+            stopPreparing()
             return
         }
         cancel(reason: "other-gesture")
@@ -227,10 +238,17 @@ final class WorkspaceSwipePresentation {
                 continue
             }
             present(flight, at: timestamp)
+            if !flight.committing, flight.motion.target == 1,
+               previews[flight.preparation.monitor.id]?.isVisible == true
+            {
+                commit(flight)
+                guard isCurrent(flight), flight.committing else { continue }
+            }
             if flight.motion.isComplete(at: timestamp) {
                 if flight.committing {
-                    finishKeyboardMotion(flight)
+                    finishSettlingMotion(flight)
                 } else if flight.motion.target == 1 {
+                    flight.motionFinished = true
                     commit(flight)
                 } else {
                     cancel(flight, reason: "cancelled")

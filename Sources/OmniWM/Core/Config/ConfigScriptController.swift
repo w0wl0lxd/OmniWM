@@ -109,6 +109,7 @@ final class ConfigScriptController {
     }
 
     isolated deinit {
+        job?.cancel()
         recipeRuntime.startup?.cancel()
         for recipe in recipeRuntime.accepted.values {
             recipe.observer?.stop()
