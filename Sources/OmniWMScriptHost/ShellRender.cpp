@@ -644,7 +644,10 @@ uint8_t readCurve(lua_State *L, uint32_t &ref, omni_instance *instance) {
             luaL_error(L, "curve points must be numbers");
         }
         lua_pop(L, 1);
-        if (i > 1) buffer[length++] = ',';
+        if (i > 1) {
+            if (length >= sizeof buffer) { luaL_error(L, "curve exceeds its encoded size limit"); }
+            buffer[length++] = ',';
+        }
         if (value == 0) value = 0;
         auto encoded = std::to_chars(buffer + length, buffer + sizeof buffer, value, std::chars_format::general, 6);
         if (encoded.ec != std::errc{}) { luaL_error(L, "curve exceeds its encoded size limit"); }
@@ -676,10 +679,14 @@ void readLoop(lua_State *L, omni_wire_node &node, omni_instance *instance) {
                 luaL_error(L, "loop.rotate turns at most 3600 degrees");
             }
             if (values[2] > 0) {
-                length += static_cast<size_t>(std::snprintf(
+                int written = std::snprintf(
                     buffer + length, sizeof buffer - length, "%s%s %.6g %.6g %.6g",
                     length > 0 ? ";" : "", channel, values[0], values[1], values[2]
-                ));
+                );
+                if (written < 0 || static_cast<size_t>(written) >= sizeof buffer - length) {
+                    luaL_error(L, "loop exceeds its encoded size limit");
+                }
+                length += static_cast<size_t>(written);
             }
         }
         lua_pop(L, 1);
@@ -757,7 +764,6 @@ void readEnter(lua_State *L, omni_wire_node &node, omni_instance *instance) {
 }
 
 uint32_t internValue(lua_State *L, int index, omni_instance *instance) {
-    ShellPackage &package = instance->vm->package;
     const char *s = nullptr;
     size_t length = 0;
     char buffer[32];
@@ -3317,6 +3323,7 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
         mergeFailureDependencies(unit.cache, scratch, instance->deps);
         clearCache(L, scratch);
         if (!root && status != OMNI_ERR_MEMORY && status != OMNI_ERR_INTERNAL) {
+            lua_settop(L, 0);
             lua_getref(L, unit.contextRef);
             lua_pushstring(L, error != nullptr && capacity > 0 ? error : "component unit failed");
             reportComponentFailure(L, vm->package, 1, 2);
@@ -3699,6 +3706,7 @@ const char *validateGlassBindings(const std::vector<omni_wire_node> &nodes, cons
                 }
             }
         }
+        if (depth >= ancestors.size()) { return "retained component composition exceeds the surface tree bounds"; }
         ancestors[depth++] = index;
     }
     std::unordered_map<uint64_t, size_t> targets;
@@ -4279,10 +4287,17 @@ uint32_t InternTable::intern(const char *s, size_t length, bool &added) {
         }
         probe = (probe + 1) & mask;
     }
-    uint32_t id = ++count;
-    offsets.push_back(static_cast<uint32_t>(arena.size()));
-    lengths.push_back(static_cast<uint32_t>(length));
+    if (count == UINT32_MAX || length > UINT32_MAX || arena.size() > UINT32_MAX - length) {
+        throw std::bad_alloc();
+    }
+    uint32_t id = count + 1;
+    uint32_t offset = static_cast<uint32_t>(arena.size());
+    offsets.reserve(offsets.size() + 1);
+    lengths.reserve(lengths.size() + 1);
     arena.insert(arena.end(), s, s + length);
+    offsets.push_back(offset);
+    lengths.push_back(static_cast<uint32_t>(length));
+    count = id;
     slotIds[probe] = id;
     slotHashes[probe] = hash;
     if (static_cast<size_t>(count) * 2 > slotIds.size()) {
@@ -4385,7 +4400,7 @@ int runRequest(lua_State *L) {
 int invokeFlexCommand(lua_State *L) {
     auto *instance = scriptInstance(L);
     if (!instance || !instance->handling || !instance->flexCommandSink || isServiceCall(instance->vm)) {
-        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on a bar, popout or drawer");
+        luaL_error(L, "omniwm.invokeFlexCommand requires a mouse click on an OmniShell surface that allows Flex commands");
     }
     if (lua_gettop(L) != 1 || lua_type(L, 1) != LUA_TSTRING) {
         luaL_error(L, "omniwm.invokeFlexCommand expects one command name");
@@ -4521,6 +4536,8 @@ int requirePath(lua_State *L, const std::string &path, const char *spec, const s
     const std::string &source = vm->package.modules[found];
     std::shared_ptr<const std::string> bytecode = compiledBytecode(vm, source.data(), source.size());
     if (!bytecode) {
+        lua_pushnil(L);
+        lua_setfield(L, 2, found.c_str());
         luaL_error(L, "require \"%s\": compiler allocation failed", spec);
     }
     lua_State *module = lua_newthread(L);
@@ -4606,35 +4623,6 @@ int assetReference(lua_State *L) {
     }
     std::string qualified = "@omni-asset:" + requester.substr(start, end - start) + "/" + path.substr(prefix.size());
     lua_pushlstring(L, qualified.data(), qualified.size());
-    return 1;
-}
-
-int localizeMessage(lua_State *L) {
-    auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
-    size_t keyLength = 0;
-    const char *key = luaL_checklstring(L, 1, &keyLength);
-    if (vm->localizer == nullptr) {
-        lua_settop(L, 1);
-        return 1;
-    }
-    constexpr int maximumArguments = 8;
-    omni_l10n_arg arguments[maximumArguments];
-    int count = std::min(lua_gettop(L) - 1, maximumArguments);
-    luaL_checkstack(L, count, "l10n");
-    for (int i = 0; i < count; i++) {
-        int index = i + 2;
-        omni_l10n_arg &argument = arguments[i];
-        argument = omni_l10n_arg{};
-        if (lua_type(L, index) == LUA_TNUMBER) {
-            argument.number = lua_tonumber(L, index);
-        } else {
-            argument.kind = 1;
-            argument.text = luaL_tolstring(L, index, &argument.length);
-        }
-    }
-    char buffer[1024];
-    size_t length = vm->localizer(vm->localizerContext, key, keyLength, arguments, static_cast<size_t>(count), buffer, sizeof buffer);
-    lua_pushlstring(L, buffer, std::min(length, sizeof buffer));
     return 1;
 }
 
@@ -4772,8 +4760,9 @@ void markTimeReads(lua_State *L) {
 
 omni_instance *omni_instance_create(omni_vm *vm) noexcept {
     lua_State *P = vm->thread;
+    std::unique_ptr<omni_instance> instance;
     try {
-        auto instance = std::make_unique<omni_instance>();
+        instance = std::make_unique<omni_instance>();
         instance->vm = vm;
         instance->views[OMNI_VIEW_BAR].nodes.reserve(256);
         instance->views[OMNI_VIEW_BAR].output.reserve(16 * 1024);
@@ -4799,6 +4788,11 @@ omni_instance *omni_instance_create(omni_vm *vm) noexcept {
         package.instances[slot] = instance.get();
         return instance.release();
     } catch (...) {
+        if (instance) {
+            for (int ref : {instance->threadRef, instance->ctxRef, instance->dataRef, instance->stateRef}) {
+                lua_unref(vm->main, ref);
+            }
+        }
         lua_settop(P, 0);
         return nullptr;
     }
@@ -5331,7 +5325,7 @@ omni_status omni_instance_resolve_anchor(omni_instance *instance, omni_view view
 
 static omni_status invokeInstance(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) noexcept {
+    const omni_flex_command_sink *sink, bool clicked) noexcept {
     omni_vm *vm = instance->vm;
     if (vm->inCall) {
         return OMNI_ERR_REENTRANT;
@@ -5367,7 +5361,10 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
             omni_owner_token token = scriptOwner(L);
             captureCount(vm, &omni_capture_stats::input_handlers);
             instance->flexCommandSink = sink;
+            const bool grantClick = clicked && source != 0;
+            if (grantClick) { vm->clickGrant = token; }
             int result = lua_pcall(L, arguments, 0, 0);
+            if (grantClick) { vm->clickGrant.generation = 0; }
             instance->flexCommandSink = nullptr;
             status = finish(vm, L, result, error, error_capacity);
             instance->handling = false;
@@ -5382,6 +5379,7 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
         lua_settop(L, 0);
         return enforceBudget(vm, status, error, error_capacity);
     } catch (...) {
+        vm->clickGrant.generation = 0;
         instance->flexCommandSink = nullptr;
         instance->handling = false;
         lua_settop(L, 0);
@@ -5391,20 +5389,24 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
 }
 
 omni_status omni_instance_invoke(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
-    const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) noexcept {
-    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, nullptr);
+    const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity, bool clicked) noexcept {
+    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, nullptr, clicked);
 }
 
 omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
-    const omni_flex_command_sink *sink) noexcept {
-    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT) || !sink || !sink->stage) {
+    const omni_flex_command_sink *sink, bool clicked) noexcept {
+    if (source == 0 || (view != OMNI_VIEW_BAR && view != OMNI_VIEW_POPOUT && view != OMNI_VIEW_WINDOW)
+        || !sink || !sink->stage) {
         return OMNI_ERR_INTERNAL;
     }
-    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, sink);
+    return invokeInstance(instance, view, action, source, event, event_length, budget_ns, error, error_capacity, sink, clicked);
 }
 
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) noexcept {
+    if (instance == nullptr || !instance->vm) {
+        return OMNI_ERR_INTERNAL;
+    }
     omni_vm *vm = instance->vm;
     if (vm->inCall) {
         return OMNI_ERR_REENTRANT;
@@ -5438,6 +5440,7 @@ omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event,
         lua_settop(L, 0);
         return enforceBudget(vm, status, error, error_capacity);
     } catch (...) {
+        instance->handling = false;
         lua_settop(L, 0);
         copyMessage("unexpected exception", error, error_capacity);
         return OMNI_ERR_INTERNAL;

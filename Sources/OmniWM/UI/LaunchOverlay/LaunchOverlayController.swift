@@ -8,7 +8,13 @@ import QuartzCore
 final class LaunchOverlayController {
     private var panels: [LaunchOverlayPanel] = []
     private var completion: (() -> Void)?
+    private var finishTask: Task<Void, Never>?
+    private var screenObserver: NSObjectProtocol?
     private var didFinish = false
+
+    isolated deinit {
+        teardownPanels()
+    }
 
     static func shouldPlay(playedVersion: String?, currentVersion: String, animationsEnabled: Bool) -> Bool {
         animationsEnabled && playedVersion != currentVersion
@@ -29,13 +35,18 @@ final class LaunchOverlayController {
     }
 
     func play(screens: [NSScreen], completion: @escaping () -> Void) {
+        guard !didFinish else { return }
         self.completion = completion
-        guard !screens.isEmpty else {
+        let validScreens = screens.filter { screen in
+            screen.frame.origin.x.isFinite && screen.frame.origin.y.isFinite
+                && screen.frame.size.hasFinitePositiveDimensions()
+        }
+        guard !validScreens.isEmpty else {
             finish()
             return
         }
 
-        for (index, screen) in screens.enumerated() {
+        for (index, screen) in validScreens.enumerated() {
             let panel = LaunchOverlayPanel(screen: screen)
             OwnedWindowRegistry.shared.register(
                 panel,
@@ -50,26 +61,51 @@ final class LaunchOverlayController {
             panel.orderFrontRegardless()
             panels.append(panel)
         }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.finish()
+            }
+        }
         let startTime = CACurrentMediaTime()
         for panel in panels {
             panel.startAnimation(at: startTime)
         }
 
-        Task { @MainActor [weak self] in
+        finishTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(LaunchOverlayView.totalDuration))
+            guard !Task.isCancelled else { return }
             self?.finish()
         }
+    }
+
+    func cancel() {
+        finish()
+    }
+
+    private func teardownPanels() {
+        finishTask?.cancel()
+        finishTask = nil
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+            self.screenObserver = nil
+        }
+        for panel in panels {
+            panel.teardown()
+            OwnedWindowRegistry.shared.unregister(panel)
+            panel.orderOut(nil)
+            panel.close()
+        }
+        panels.removeAll()
     }
 
     private func finish() {
         guard !didFinish else { return }
         didFinish = true
-        for panel in panels {
-            panel.teardown()
-            OwnedWindowRegistry.shared.unregister(panel)
-            panel.orderOut(nil)
-        }
-        panels.removeAll()
+        teardownPanels()
         let completion = completion
         self.completion = nil
         completion?()

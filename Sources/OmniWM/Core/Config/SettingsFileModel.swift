@@ -54,7 +54,6 @@ struct SettingsFileModel: Codable, Equatable {
         var focusBorderFadeInDuration: Double?
         var pausePalettePasteDuringSecureInput: Bool?
         var showSecureInputExplanation: Bool?
-        var language: String?
         var workspaceAutoBackAndForth: Bool?
         var workspaceSwitchWrapAround: Bool?
         var restoreReopenedAppWindows: Bool?
@@ -66,6 +65,7 @@ struct SettingsFileModel: Codable, Equatable {
 
     struct Appearance: Codable, Equatable {
         var tabRailAppIcons: Bool
+        var tabRailMode: TabRailMode
     }
 }
 
@@ -86,7 +86,6 @@ extension SettingsFileModel.General {
             focusBorderFadeInDuration: FocusBorderFadeDuration.normalized(export.focusBorderFadeInDuration),
             pausePalettePasteDuringSecureInput: export.pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: export.showSecureInputExplanation,
-            language: export.language,
             workspaceAutoBackAndForth: export.workspaceAutoBackAndForth,
             workspaceSwitchWrapAround: export.workspaceSwitchWrapAround,
             restoreReopenedAppWindows: export.restoreReopenedAppWindows
@@ -108,6 +107,12 @@ extension SettingsFileModel.Appearance {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         tabRailAppIcons = try container.decodeIfPresent(Bool.self, forKey: .tabRailAppIcons) ?? false
+        tabRailMode = try container.decodeIfPresent(TabRailMode.self, forKey: .tabRailMode) ?? .reserved
+    }
+
+    func apply(to export: inout SettingsExport) {
+        export.tabRailAppIcons = tabRailAppIcons
+        export.tabRailMode = tabRailMode
     }
 }
 
@@ -192,7 +197,10 @@ extension SettingsFileModel {
         clipboard = export.clipboard
         quakeTerminal = export.quakeTerminal
         scratchpads = export.scratchpads
-        appearance = Appearance(tabRailAppIcons: export.tabRailAppIcons)
+        appearance = Appearance(
+            tabRailAppIcons: export.tabRailAppIcons,
+            tabRailMode: export.tabRailMode
+        )
         hotkeys = export.hotkeyBindings
         workspaces = export.workspaceConfigurations
         appRules = export.appRules
@@ -245,16 +253,15 @@ extension SettingsFileModel {
             slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             showSecureInputExplanation: general.showSecureInputExplanation ?? true,
-            language: general.language,
             launcher: launcher,
             commandPalette: commandPalette,
             clipboard: clipboard,
             quakeTerminal: quakeTerminal,
             appTheming: appTheming,
-            tabRailAppIcons: appearance.tabRailAppIcons,
             shellPermissions: shellPermissions
         )
         general.applyWorkspaceBehavior(to: &export)
+        appearance.apply(to: &export)
         return export
     }
 

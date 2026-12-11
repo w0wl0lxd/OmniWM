@@ -54,12 +54,23 @@ final class WindowSwitcherController {
             self?.presentWhenReady()
         }
         panel.onSelect = { [weak self] token in
-            self?.selection.select(token)
-            self?.commit(focusOrigin: .pointerSelection)
+            guard let self else { return }
+            reconcileItems()
+            guard selection.tokens.contains(token) else {
+                render()
+                return
+            }
+            selection.select(token)
+            commit(focusOrigin: .pointerSelection)
         }
         panel.onCycleScope = { [weak self] in self?.handle(.cycleScope) }
         panel.onClose = { [weak self] token in self?.close(token) }
         panel.onVisibleItemsChanged = { [weak self] displayed in self?.captureVisibleItems(displayed) }
+    }
+
+    isolated deinit {
+        dismiss()
+        panel.close()
     }
 
     func handle(_ action: WindowSwitcherAction, generation: UInt64? = nil) {
@@ -176,8 +187,8 @@ extension WindowSwitcherController {
             let title = presentation.title ?? ""
             return WindowSwitcherItem(
                 handle: handle,
-                title: title.isEmpty ? (presentation.name ?? String(localized: "Window")) : title,
-                appName: presentation.name ?? String(localized: "Unknown"),
+                title: title.isEmpty ? (presentation.name ?? "Window") : title,
+                appName: presentation.name ?? "Unknown",
                 icon: presentation.icon,
                 workspaceName: controller.settings.workspaces.displayName(for: workspace.name),
                 isMinimized: entry.observedState.isMinimized
@@ -209,7 +220,7 @@ extension WindowSwitcherController {
                     if metadata.role == .main,
                        controller.shellAppWindowManager.activeSheet(for: entry.token) != nil
                     {
-                        item.title += " — " + String(localized: "Dialog open")
+                        item.title += " — " + "Dialog open"
                     }
                 }
                 return item
@@ -326,9 +337,12 @@ extension WindowSwitcherController {
     }
 
     private func close(_ token: WindowToken) {
-        guard isVisible, let controller,
-              let target = scopedItems().first(where: { $0.handle.id == token })
-        else { return }
+        guard isVisible, let controller else { return }
+        reconcileItems()
+        guard let target = scopedItems().first(where: { $0.handle.id == token }) else {
+            render()
+            return
+        }
         selection.select(token)
         render()
         if !controller.windowActionHandler.closeWindow(handle: target.handle) { NSSound.beep() }

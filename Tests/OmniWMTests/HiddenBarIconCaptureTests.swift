@@ -27,6 +27,24 @@ final class HiddenBarIconCaptureTests: XCTestCase {
     func testAcceptsHostOnDisplayAbovePrimary() {
         XCTAssertTrue(matches())
         XCTAssertTrue(matches(bounds: hostFrame))
+        let notchedHost = CGRect(x: 2560, y: -1080, width: 1920, height: 44)
+        XCTAssertTrue(matches(frame: notchedHost, bounds: CGRect(x: 4000, y: -1077, width: 100, height: 37)))
+    }
+
+    func testCropRectsRejectNonFiniteScaleOrBounds() {
+        let nonFiniteBounds = [CGRect(x: CGFloat.nan, y: 0, width: 24, height: 24)]
+        XCTAssertEqual(
+            HiddenBarIconCaptureService.cropRects(bounds: nonFiniteBounds, union: hostFrame, scale: 2),
+            [.null]
+        )
+        XCTAssertEqual(
+            HiddenBarIconCaptureService.cropRects(bounds: [itemBounds], union: hostFrame, scale: .nan),
+            [.null]
+        )
+        XCTAssertEqual(
+            HiddenBarIconCaptureService.cropRects(bounds: [itemBounds], union: hostFrame, scale: 0),
+            [.null]
+        )
     }
 
     func testRejectsOtherOwnersAndWindowLayers() {

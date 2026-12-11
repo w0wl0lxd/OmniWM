@@ -61,21 +61,21 @@ public struct Paint: Equatable, Sendable, BitwiseCopyable {
     ) {
         self.fill = fill
         self.stroke = stroke
-        self.strokeWidth = strokeWidth
-        self.cornerRadius = cornerRadius
-        self.opacity = opacity
-        self.scale = scale
+        self.strokeWidth = strokeWidth.isFinite && strokeWidth > 0 ? strokeWidth : 0
+        self.cornerRadius = cornerRadius.isFinite && cornerRadius > 0 ? cornerRadius : 0
+        self.opacity = opacity.isFinite ? Swift.min(Swift.max(opacity, 0), 1) : 1
+        self.scale = scale.isFinite ? scale : 1
         self.shadow = shadow
-        self.shadowRadius = shadowRadius
+        self.shadowRadius = shadowRadius.isFinite && shadowRadius > 0 ? shadowRadius : 0
         self.material = material
-        self.blurRadius = blurRadius
-        self.saturation = saturation
+        self.blurRadius = blurRadius.isFinite ? blurRadius : -1
+        self.saturation = saturation.isFinite && saturation >= 0 ? saturation : 1.8
         self.enter = enter
         self.masks = masks
-        self.rotate = rotate
+        self.rotate = rotate.isFinite ? rotate : 0
         self.loop = loop
         self.loopPaused = loopPaused
-        self.speed = speed
+        self.speed = speed.isFinite && speed > 0 ? speed : 1
         self.appear = appear
         self.exit = exit
         self.reveal = reveal
@@ -84,8 +84,8 @@ public struct Paint: Equatable, Sendable, BitwiseCopyable {
         self.gradientFrom = gradientFrom
         self.gradientTo = gradientTo
         self.gradientSpecified = gradientSpecified
-        self.shadowOffsetX = shadowOffsetX
-        self.shadowOffsetY = shadowOffsetY
+        self.shadowOffsetX = shadowOffsetX.isFinite ? shadowOffsetX : 0
+        self.shadowOffsetY = shadowOffsetY.isFinite ? shadowOffsetY : 0
     }
 
     public static let none = Paint()

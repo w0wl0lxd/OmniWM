@@ -13,7 +13,7 @@ struct OverviewDropResolution: Equatable {
     let label: String
 
     static var invalid: OverviewDropResolution {
-        OverviewDropResolution(target: nil, label: String(localized: "Can’t drop here"))
+        OverviewDropResolution(target: nil, label: "Can’t drop here")
     }
 }
 
@@ -33,25 +33,58 @@ extension OverviewLayout {
         let label: String
         switch target {
         case .newWorkspace:
-            label = String(localized: "Create workspace on \(monitor.name)")
+            label = "Create workspace on \(monitor.name)"
         case .niriColumnInsert:
-            label = String(localized: "New column")
+            label = "New column"
         case let .niriWindowInsert(workspaceId, _, position):
             let vertical = workspaceSections.first { $0.workspaceId == workspaceId }?.orientation == .vertical
             if vertical {
-                label = position == .before ? String(localized: "Stack right") : String(localized: "Stack left")
+                label = position == .before ? "Stack right" : "Stack left"
             } else {
-                label = position == .before ? String(localized: "Stack above") : String(localized: "Stack below")
+                label = position == .before ? "Stack above" : "Stack below"
             }
         case let .workspaceMove(workspaceId):
             guard workspaceId != sourceWorkspaceId,
                   let section = workspaceSections.first(where: { $0.workspaceId == workspaceId })
             else { return .invalid }
-            label = String(localized: "Move to workspace \(section.name)")
+            label = "Move to workspace \(section.name)"
         case .floatingPlacement:
             return .invalid
         }
         return OverviewDropResolution(target: target, label: label)
+    }
+
+    func validatedDragTarget(
+        _ target: OverviewDragTarget?,
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>
+    ) -> OverviewDragTarget? {
+        guard let target else { return nil }
+        switch target {
+        case let .floatingPlacement(destination, _, _):
+            switch destination {
+            case let .workspace(workspaceId):
+                return activeWorkspaceIds.contains(workspaceId) ? target : nil
+            case let .newWorkspace(monitorId):
+                return newWorkspaceTarget?.monitorId == monitorId ? target : nil
+            }
+        case let .newWorkspace(monitorId):
+            return newWorkspaceTarget?.monitorId == monitorId ? target : nil
+        case let .workspaceMove(workspaceId):
+            return activeWorkspaceIds.contains(workspaceId) ? target : nil
+        case let .niriWindowInsert(workspaceId, targetHandle, _):
+            guard activeWorkspaceIds.contains(workspaceId),
+                  let window = window(for: targetHandle),
+                  window.workspaceId == workspaceId,
+                  window.isDisplayed
+            else { return nil }
+            return target
+        case let .niriColumnInsert(workspaceId, insertIndex):
+            guard activeWorkspaceIds.contains(workspaceId),
+                  niriColumnDropZonesByWorkspace[workspaceId]?
+                      .contains(where: { $0.insertIndex == insertIndex }) == true
+            else { return nil }
+            return target
+        }
     }
 
     private func resolveFloatingDrop(at point: CGPoint, size: CGSize, monitor: Monitor) -> OverviewDropResolution {
@@ -69,11 +102,11 @@ extension OverviewLayout {
                 width: monitor.frame.width * scale,
                 height: newWorkspaceTarget.frame.height
             )
-            label = String(localized: "Create workspace on \(monitor.name)")
+            label = "Create workspace on \(monitor.name)"
         } else if let section = workspaceSection(at: point), section.visibleFrame.contains(adjustedPoint) {
             destination = .workspace(section.workspaceId)
             visibleFrame = section.visibleFrame
-            label = String(localized: "Place floating window")
+            label = "Place floating window"
         } else {
             return .invalid
         }

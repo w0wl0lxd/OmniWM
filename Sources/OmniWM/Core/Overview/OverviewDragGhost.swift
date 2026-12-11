@@ -13,11 +13,15 @@ final class OverviewDragGhost: NSPanel {
     private let thumbnailFrame: CGRect
     private let ownedWindowRegistry: OwnedWindowRegistry
     private var surfaceId: String?
+    private var feedbackText: String?
+    private var feedbackIsValid: Bool?
     private(set) var preview: OverviewPreviewFrame?
 
     init(originalFrame: CGRect, ownedWindowRegistry: OwnedWindowRegistry) {
         self.ownedWindowRegistry = ownedWindowRegistry
-        let size = CGSize(width: max(240, originalFrame.width * 0.5), height: originalFrame.height * 0.5 + 32)
+        let safeWidth = originalFrame.width.isFinite && originalFrame.width > 0 ? originalFrame.width : 480
+        let safeHeight = originalFrame.height.isFinite && originalFrame.height > 0 ? originalFrame.height : 320
+        let size = CGSize(width: max(240, safeWidth * 0.5), height: safeHeight * 0.5 + 32)
         thumbnailFrame = CGRect(x: 0, y: 32, width: size.width, height: size.height - 32)
         super.init(
             contentRect: CGRect(origin: .zero, size: size),
@@ -110,7 +114,9 @@ final class OverviewDragGhost: NSPanel {
     }
 
     func updateFeedback(_ text: String, isValid: Bool) {
-        guard feedback.string as? String != text else { return }
+        guard feedbackText != text || feedbackIsValid != isValid else { return }
+        feedbackText = text
+        feedbackIsValid = isValid
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         feedback.string = text
@@ -121,7 +127,7 @@ final class OverviewDragGhost: NSPanel {
     }
 
     func moveTo(cursorLocation: CGPoint) {
-        guard surfaceId != nil else { return }
+        guard surfaceId != nil, cursorLocation.x.isFinite, cursorLocation.y.isFinite else { return }
         var target = CGRect(origin: CGPoint(
             x: cursorLocation.x + 10,
             y: cursorLocation.y - frame.height - 10

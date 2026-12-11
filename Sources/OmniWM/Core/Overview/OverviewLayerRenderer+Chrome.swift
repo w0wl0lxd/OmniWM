@@ -211,24 +211,21 @@ extension OverviewLayerRenderer {
 
     func updateSearch(_ layout: OverviewLayout, state: OverviewRenderState, caretAnimated: Bool) {
         search.frame = layout.searchBarFrame
-        let text = state.searchQuery.isEmpty ? Self.searchPlaceholder : state.searchQuery
+        let isEmpty = state.searchQuery.isEmpty
+        let text = isEmpty ? Self.searchPlaceholder : state.searchQuery
         if searchText.string as? String != text { searchText.string = text }
-        searchText.foregroundColor = state.searchQuery.isEmpty ? Colors.textDimmed : Colors.textWhite
+        searchText.foregroundColor = isEmpty ? Colors.textDimmed : Colors.textWhite
         let textWidth = max(0, search.bounds.width - 124)
         let rowHeight = search.bounds.height / 2
         searchText.fontSize = min(16, max(11, rowHeight - 3))
-        searchText.frame = CGRect(
-            x: 62,
-            y: rowHeight - 1,
-            width: textWidth,
-            height: rowHeight
-        )
+        searchText.frame = CGRect(x: 62, y: rowHeight - 1, width: textWidth, height: rowHeight)
         searchText.contentsScale = contentsScale
-        searchStatus.string = layout.searchFeedback(query: state.searchQuery)
+        let feedback = layout.searchFeedback(query: state.searchQuery)
+        if searchStatus.string as? String != feedback { searchStatus.string = feedback }
         searchStatus.fontSize = min(11, max(9, rowHeight - 5))
         searchStatus.frame = CGRect(x: 62, y: 1, width: textWidth, height: rowHeight - 1)
         searchStatus.contentsScale = contentsScale
-        searchClear.isHidden = state.searchQuery.isEmpty
+        searchClear.isHidden = isEmpty
         searchClear.frame = CGRect(
             x: search.bounds.width - 62,
             y: (search.bounds.height - 16) / 2,
@@ -236,16 +233,22 @@ extension OverviewLayerRenderer {
             height: 16
         )
         searchClear.contentsScale = contentsScale
-        let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: searchText.fontSize)])
-            .width
-        caret.frame = CGRect(
-            x: min(search.bounds.midX + width / 2 + 2, search.bounds.maxX - 64),
-            y: rowHeight + 1,
-            width: 2,
-            height: max(8, rowHeight - 5)
-        )
-        caret.isHidden = state.searchQuery.isEmpty
-        if !caret.isHidden, caretAnimated {
+        updateSearchCaret(text: text, isHidden: isEmpty, rowHeight: rowHeight, animated: caretAnimated)
+    }
+
+    private func updateSearchCaret(text: String, isHidden: Bool, rowHeight: CGFloat, animated: Bool) {
+        caret.isHidden = isHidden
+        if !isHidden {
+            let width = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: searchText.fontSize)])
+                .width
+            caret.frame = CGRect(
+                x: min(search.bounds.midX + width / 2 + 2, search.bounds.maxX - 64),
+                y: rowHeight + 1,
+                width: 2,
+                height: max(8, rowHeight - 5)
+            )
+        }
+        if !isHidden, animated {
             if caret.animation(forKey: "blink") == nil {
                 let animation = CABasicAnimation(keyPath: "opacity")
                 animation.fromValue = 1

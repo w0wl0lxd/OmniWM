@@ -340,4 +340,29 @@ final class OverviewNativeAnimationTests: XCTestCase {
         XCTAssertEqual((bounds.fromValue as? NSValue)?.rectValue, initialBounds)
         XCTAssertEqual((opacity.fromValue as? NSNumber)?.doubleValue, 0)
     }
+
+    func testNonFiniteAndNearDeadlineMotionGuardsStayFinite() {
+        let layer = CALayer()
+        layer.position = CGPoint(x: 100, y: 100)
+        let captured = OverviewLayerMotion(layer)
+        let transition = OverviewNativeTransition(generation: 1, startTime: 100, from: 0, to: 1)
+        layer.position = CGPoint(x: 300, y: 300)
+
+        captured.apply(transition, at: 100 + transition.duration - 1e-300, replacing: false)
+        XCTAssertNil(layer.animation(forKey: "overview.position"))
+
+        var viewport = SpatialCameraViewport()
+        viewport.beginGesture(anchor: CGPoint(x: CGFloat.nan, y: 0))
+        XCTAssertFalse(viewport.isTracking)
+        viewport.beginGesture(anchor: CGPoint(x: 100, y: 100))
+        viewport.updatePan(delta: CGPoint(x: CGFloat.nan, y: CGFloat.infinity))
+        XCTAssertEqual(viewport.current.translation, .zero)
+        viewport.updateMagnify(delta: 0.2, anchor: CGPoint(x: CGFloat.infinity, y: 0))
+        XCTAssertEqual(viewport.current.scale, 1.0)
+        viewport.updateTouchSpan(distance: .nan, center: CGPoint(x: 100, y: 100))
+        viewport.updateTouchSpan(distance: 100, center: CGPoint(x: 100, y: 100))
+        viewport.updateTouchSpan(distance: 50, center: CGPoint(x: 100, y: 100))
+        XCTAssertEqual(viewport.current.scale, 0.5)
+        XCTAssertEqual(viewport.endGesture(velocity: .nan), .overviewGrid)
+    }
 }

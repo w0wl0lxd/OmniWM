@@ -110,7 +110,9 @@ final class OverviewAnimator {
     }
 
     func settle(at progress: Double) {
-        lastProgress = progress
+        if progress.isFinite {
+            lastProgress = progress
+        }
         gesture = nil
         discardAnimation()
     }
@@ -124,7 +126,9 @@ final class OverviewAnimator {
     }
 
     func track(cumulativeProgress: Double, timestamp: TimeInterval, recognitionMovement: SwipeEvent? = nil) {
-        guard var gesture, !gesture.released else { return }
+        guard var gesture, !gesture.released,
+              cumulativeProgress.isFinite, timestamp.isFinite
+        else { return }
         let origin: Double
         if let latched = gesture.origin {
             origin = latched
@@ -146,7 +150,7 @@ final class OverviewAnimator {
 
     func endTracking(timestamp: TimeInterval?) -> Double? {
         guard var gesture, !gesture.released else { return nil }
-        if let timestamp, gesture.origin != nil {
+        if let timestamp, timestamp.isFinite, gesture.origin != nil {
             gesture.tracker.push(delta: 0, timestamp: timestamp)
             gesture.velocity = gesture.tracker.velocity()
         } else {

@@ -169,6 +169,8 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertEqual(rootLoads, 1)
         XCTAssertEqual(tracking, [true, false])
         XCTAssertTrue(presented?.items.isEmpty == true)
+        XCTAssertNil(presented?.delegate)
+        XCTAssertNil(presented?.axRootElement)
         XCTAssertNil(item.representedObject)
         XCTAssertNil(item.target)
         XCTAssertNil(item.action)

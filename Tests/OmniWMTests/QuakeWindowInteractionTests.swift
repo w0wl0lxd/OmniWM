@@ -165,6 +165,25 @@ final class QuakeWindowInteractionTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
+    func testLeftAndBottomResizeClampToMinimumSizeInsteadOfSnappingBack() {
+        let interaction = QuakeWindowInteraction()
+        let start = CGRect(x: 200, y: 150, width: 400, height: 300)
+
+        let leftClamped = interaction.calculateResizedFrame(
+            startFrame: start,
+            edges: .left,
+            delta: CGPoint(x: 350, y: 0)
+        )
+        XCTAssertEqual(leftClamped, CGRect(x: 400, y: 150, width: 200, height: 300))
+
+        let bottomClamped = interaction.calculateResizedFrame(
+            startFrame: start,
+            edges: .bottom,
+            delta: CGPoint(x: 0, y: 280)
+        )
+        XCTAssertEqual(bottomClamped, CGRect(x: 200, y: 350, width: 400, height: 100))
+    }
+
     private func makeSurface() -> (NSWindow, GhosttySurfaceView) {
         let window = QuakeTerminalWindow()
         window.setFrame(CGRect(x: 100, y: 100, width: 400, height: 200), display: false)

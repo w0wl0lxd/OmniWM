@@ -43,14 +43,14 @@ final class WindowSwitcherTile: NSView {
         layoutCaption(size: size)
         closeButton.image = NSImage(
             systemSymbolName: "xmark.circle.fill",
-            accessibilityDescription: String(localized: "Close Window")
+            accessibilityDescription: "Close Window"
         )
         closeButton.isBordered = false
         closeButton.contentTintColor = .systemRed
         closeButton.frame = CGRect(x: 6, y: size.height - 28, width: 24, height: 24)
         closeButton.target = self
         closeButton.action = #selector(closeWindow)
-        closeButton.toolTip = String(localized: "Close Window")
+        closeButton.toolTip = "Close Window"
         closeButton.isHidden = true
         addSubview(closeButton)
         unavailable.alignment = .center
@@ -62,7 +62,7 @@ final class WindowSwitcherTile: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel("\(item.appName), \(item.title), \(item.workspaceName)")
-        if item.isMinimized { setAccessibilityHelp(String(localized: "Minimized")) }
+        if item.isMinimized { setAccessibilityHelp("Minimized") }
         toolTip = item.title
     }
 
@@ -82,7 +82,7 @@ final class WindowSwitcherTile: NSView {
         layer?.borderWidth = selected ? Self.selectedBorderWidth : 1
         layer?.borderColor = (selected ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
         layer?.backgroundColor = NSColor.black.withAlphaComponent(selected ? 0.2 : 0.1).cgColor
-        setAccessibilityValue(selected ? String(localized: "Selected") : "")
+        setAccessibilityValue(selected ? "Selected" : "")
     }
 
     private func layoutCaption(size: CGSize) {
@@ -149,12 +149,12 @@ final class WindowSwitcherTile: NSView {
 
     func setCapturePending(_ pending: Bool) {
         if item.isMinimized {
-            unavailable.stringValue = String(localized: "Minimized")
+            unavailable.stringValue = "Minimized"
             return
         }
         unavailable.stringValue = !hasCaptureAccess
-            ? String(localized: "Screen Recording permission required")
-            : (pending ? String(localized: "Loading preview…") : String(localized: "Preview unavailable"))
+            ? "Screen Recording permission required"
+            : (pending ? "Loading preview…" : "Preview unavailable")
     }
 
     func updatePreview(_ frame: OverviewPreviewFrame?) {
@@ -169,9 +169,13 @@ final class WindowSwitcherTile: NSView {
             let rect = frame.contentsRect
             let contentWidth = CGFloat(frame.surface.width) * rect.width
             let contentHeight = CGFloat(frame.surface.height) * rect.height
+            guard contentWidth.isFinite, contentHeight.isFinite, contentWidth > 0, contentHeight > 0,
+                  rect.minX.isFinite, rect.minY.isFinite
+            else { return thumbnailClip.bounds }
             let scale = max(thumbnailBounds.width / contentWidth, thumbnailBounds.height / contentHeight)
             let width = CGFloat(frame.surface.width) * scale
             let height = CGFloat(frame.surface.height) * scale
+            guard scale.isFinite, width.isFinite, height.isFinite else { return thumbnailClip.bounds }
             return CGRect(
                 x: (thumbnailBounds.width - contentWidth * scale) / 2 - rect.minX * width,
                 y: (thumbnailBounds.height - contentHeight * scale) / 2 - rect.minY * height,

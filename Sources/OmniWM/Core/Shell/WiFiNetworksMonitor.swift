@@ -238,8 +238,9 @@ final class WiFiNetworksMonitor: NSObject, ShellDeviceSource {
         self.joinInSettings = joinInSettings
     }
 
-    deinit {
+    isolated deinit {
         settingsJoinTask?.cancel()
+        setListening(false)
     }
 
     var isListening: Bool {
@@ -427,7 +428,7 @@ final class WiFiNetworksMonitor: NSObject, ShellDeviceSource {
     }
 
     private nonisolated static var outOfRange: String {
-        String(localized: "Network is no longer in range")
+        "Network is no longer in range"
     }
 
     private nonisolated static func associate(_ network: ShellWiFiNetwork) -> ShellWiFiJoinOutcome {

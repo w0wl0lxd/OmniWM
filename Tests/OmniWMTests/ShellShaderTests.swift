@@ -577,4 +577,86 @@ final class ShellShaderTests: XCTestCase {
         XCTAssertNotNil(library.program(source: "../escape.metal", directories: [directory]).failure)
         XCTAssertNotNil(library.program(source: "missing.metal", directories: [directory]).failure)
     }
+
+    func testEffectShadersClampZeroScale() async throws {
+        executionTimeAllowance = failureBound
+        var colors = ShellShaderInput.Colors(repeating: .zero)
+        colors[ShellRole.accent.rawValue] = SIMD4(1, 0.2, 0.1, 1)
+        colors[ShellRole.purple.rawValue] = SIMD4(0.2, 0.1, 1, 1)
+
+        let ring = try await effectPipeline("ring")
+        let ringZeroScale = try Self.pixels(
+            ring,
+            ShellShaderInput(values: SIMD4(10, 3, 0, 1), rate: 0, colors: colors).uniforms(
+                size: CGSize(width: 40, height: 20),
+                scale: 0,
+                elapsed: 0,
+                now: 0,
+                transition: .settled
+            ),
+            width: 40,
+            height: 20
+        )
+        XCTAssertEqual(ringZeroScale[(10 * 40 + 20) * 4 + 3], 0)
+        XCTAssertEqual(ringZeroScale[(10 * 40 + 1) * 4 + 3], 255)
+
+        let glow = try await effectPipeline("glow")
+        let glowZeroScale = try Self.pixels(
+            glow,
+            ShellShaderInput(values: SIMD4(10, 8, 1, 2), rate: 0, colors: colors).uniforms(
+                size: CGSize(width: 40, height: 20),
+                scale: 0,
+                elapsed: 0,
+                now: 0,
+                transition: .settled
+            ),
+            width: 40,
+            height: 20
+        )
+        XCTAssertEqual(glowZeroScale[3], 0)
+        XCTAssertGreaterThan(glowZeroScale[(10 * 40 + 1) * 4 + 3], 0)
+    }
+
+    func testGenieAndLiquidShadersHandleTinyProgressAndSmallContent() async throws {
+        executionTimeAllowance = failureBound
+        var colors = ShellShaderInput.Colors(repeating: .zero)
+        colors[ShellRole.elevatedSurface.rawValue] = SIMD4(1, 1, 1, 1)
+
+        let genie = try await effectPipeline("genie")
+        let genieTiny = try Self.pixels(
+            genie,
+            ShellShaderInput(values: SIMD4(0.5, 0, 0, 1e-7), rate: 0, colors: colors).uniforms(
+                size: CGSize(width: 16, height: 16),
+                scale: 1,
+                elapsed: 0,
+                now: 0,
+                transition: .settled
+            ),
+            width: 16,
+            height: 16
+        )
+        XCTAssertTrue(genieTiny.allSatisfy { $0 == 0 })
+
+        let bundled = try XCTUnwrap(ShellDefaults.bundledFile("shaders/liquid.metal"))
+        let liquidProgram = try await compiled("liquid-small.metal", String(contentsOf: bundled, encoding: .utf8))
+        let liquid = try XCTUnwrap(liquidProgram.pipeline, liquidProgram.failure ?? "")
+        let liquidSmall = try Self.pixels(
+            liquid,
+            ShellShaderInput(values: .zero, rate: 0, colors: colors).uniforms(
+                size: CGSize(width: 20, height: 10),
+                scale: 1,
+                elapsed: 0,
+                now: 0,
+                transition: ShellShaderTransition(from: 0, to: 1, start: 0, duration: 0),
+                stage: ShellShaderStage(
+                    anchor: CGPoint(x: 10, y: 0),
+                    content: CGRect(x: 0, y: 0, width: 10, height: 10)
+                )
+            ),
+            width: 20,
+            height: 10
+        )
+        XCTAssertEqual(liquidSmall[(5 * 20 + 5) * 4 + 3], 255)
+        XCTAssertEqual(liquidSmall[(5 * 20 + 18) * 4 + 3], 0)
+    }
 }

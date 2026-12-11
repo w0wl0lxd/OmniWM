@@ -44,6 +44,7 @@ final class ShellWallpaperPaletteWriter {
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var scheme: ShellWallpaperScheme
     private var recheck: DispatchSourceTimer?
+    private var paused = false
     private let record = Record()
     private var refreshLifetime: OSAllocatedUnfairLock<Bool>?
     var onWrite: (@MainActor () -> Void)?
@@ -105,7 +106,34 @@ final class ShellWallpaperPaletteWriter {
             (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refresh() }
             })
+        } + [
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidSleepNotification, true),
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.screensDidWakeNotification, false)
+        ].map { center, name, asleep in
+            (center, center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.setPaused(asleep) }
+            })
         }
+        startRecheckTimer()
+        refreshLifetime = OSAllocatedUnfairLock(initialState: true)
+        refresh()
+    }
+
+    func setPaused(_ isPaused: Bool) {
+        guard paused != isPaused else { return }
+        paused = isPaused
+        guard observation != nil else { return }
+        if paused {
+            recheck?.cancel()
+            recheck = nil
+        } else {
+            startRecheckTimer()
+            refreshIfChanged()
+        }
+    }
+
+    private func startRecheckTimer() {
+        guard !paused, recheck == nil else { return }
         let recheck = DispatchSource.makeTimerSource(queue: .main)
         recheck.schedule(
             deadline: .now() + Self.recheckInterval,
@@ -117,8 +145,6 @@ final class ShellWallpaperPaletteWriter {
         }
         recheck.resume()
         self.recheck = recheck
-        refreshLifetime = OSAllocatedUnfairLock(initialState: true)
-        refresh()
     }
 
     func setScheme(_ next: ShellWallpaperScheme) {
@@ -130,6 +156,7 @@ final class ShellWallpaperPaletteWriter {
     func stop() {
         refreshLifetime?.withLock { $0 = false }
         refreshLifetime = nil
+        paused = false
         observation?.cancel()
         observation = nil
         for observer in observers {

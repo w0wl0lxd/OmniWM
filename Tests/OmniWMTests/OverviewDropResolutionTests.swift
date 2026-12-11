@@ -163,6 +163,52 @@ final class OverviewDropResolutionTests: XCTestCase {
         ).label, "Move to workspace Design")
     }
 
+    func testValidatedDragTargetDropsRemovedWorkspacesAndWindows() {
+        var layout = makeLayout()
+        var sections = layout.workspaceSections
+        let frame = sections[0].visibleFrame
+        sections[0].windows = [makeWindow(frame: frame)]
+        layout.replaceWorkspaceSections(sections)
+        layout.niriColumnDropZonesByWorkspace[workspaceId] = [
+            OverviewColumnDropZone(workspaceId: workspaceId, insertIndex: 0, frame: frame)
+        ]
+
+        let missingWorkspaceId = WorkspaceDescriptor.ID()
+        let missingHandle = WindowHandle(id: WindowToken(pid: 492_102, windowId: 73))
+        let active: Set<WorkspaceDescriptor.ID> = [workspaceId]
+
+        XCTAssertNil(layout.validatedDragTarget(
+            .workspaceMove(workspaceId: missingWorkspaceId),
+            activeWorkspaceIds: active
+        ))
+        XCTAssertEqual(
+            layout.validatedDragTarget(.workspaceMove(workspaceId: workspaceId), activeWorkspaceIds: active),
+            .workspaceMove(workspaceId: workspaceId)
+        )
+        XCTAssertNil(layout.validatedDragTarget(
+            .niriWindowInsert(workspaceId: workspaceId, targetHandle: missingHandle, position: .before),
+            activeWorkspaceIds: active
+        ))
+        XCTAssertEqual(
+            layout.validatedDragTarget(
+                .niriWindowInsert(workspaceId: workspaceId, targetHandle: handle, position: .before),
+                activeWorkspaceIds: active
+            ),
+            .niriWindowInsert(workspaceId: workspaceId, targetHandle: handle, position: .before)
+        )
+        XCTAssertNil(layout.validatedDragTarget(
+            .niriColumnInsert(workspaceId: workspaceId, insertIndex: 9),
+            activeWorkspaceIds: active
+        ))
+        XCTAssertEqual(
+            layout.validatedDragTarget(
+                .niriColumnInsert(workspaceId: workspaceId, insertIndex: 0),
+                activeWorkspaceIds: active
+            ),
+            .niriColumnInsert(workspaceId: workspaceId, insertIndex: 0)
+        )
+    }
+
     private func makeLayout(scale: CGFloat = 1) -> OverviewLayout {
         OverviewLayoutCalculator(screenFrame: CGRect(origin: .zero, size: monitor.frame.size), scale: scale)
             .calculateLayout(

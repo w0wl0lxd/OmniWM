@@ -8,6 +8,7 @@ export type OmniWMSettings = {
         assignToWorkspaceForAllWindows: boolean?,
         axRole: string?,
         axSubrole: string?,
+        borderPlacement: ("above" | "below")?,
         bundleId: string,
         id: string?,
         initialContainerPrimarySpan: number?,
@@ -42,8 +43,10 @@ export type OmniWMSettings = {
     }?,
     appearance: {
         tabRailAppIcons: boolean?,
+        tabRailMode: ("reserved" | "overlay" | "hidden")?,
     }?,
     borders: {
+        aboveWindows: boolean?,
         color: {
             alpha: number?,
             blue: number?,
@@ -172,7 +175,6 @@ export type OmniWMSettings = {
         hotkeysEnabled: boolean?,
         hyperKeyModifiers: string?,
         ipcEnabled: boolean?,
-        language: string?,
         pausePalettePasteDuringSecureInput: boolean?,
         preventSleepEnabled: boolean?,
         restoreReopenedAppWindows: boolean?,
@@ -361,6 +363,7 @@ export type OmniWMSettings = {
         moveWindowStacksIntoColumn: boolean?,
         overscrollVisibleStripPercent: number?,
         resizeStepPercent: number?,
+        showSharedEdgePreviews: boolean?,
         shrinkToFit: boolean?,
         singleWindowFit: string?,
         visibleContainerCount: number?,
@@ -448,12 +451,20 @@ export type OmniWMSettings = {
         labels: { [string]: string }?,
     }?,
     shellPermissions: {
+        links: { {
+            allowed: boolean,
+            name: string,
+            role: "root" | "bar" | "component",
+            source: string,
+        } }?,
         programs: { {
             command: { string },
             denied: boolean?,
             name: string,
+            payload: string?,
             sha256: string?,
             source: string,
+            version: string?,
         } }?,
         services: {
             lyrics: boolean?,
@@ -580,6 +591,7 @@ export type ConfigRule = {
     initialContainerPrimarySpan: number?,
     minWidth: number?,
     minHeight: number?,
+    borderPlacement: ("above" | "below")?,
     scratchpad: number?,
     passThrough: { string }?,
 }
@@ -642,6 +654,7 @@ export type ConfigRuleRow = {
     read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
+    read borderPlacement: ("above" | "below")?,
     read passThrough: { read [number]: string }?,
     read specificity: number, read isValid: boolean, read invalidRegexMessage: string?,
     read validationMessages: { read [number]: string },
@@ -776,11 +789,13 @@ export type ConfigEvents =
     & { read on: (name: "window.resized", callback: (event: ConfigWindowGeometry) -> (), options: ConfigEventOptions<{ read bundleId: ConfigFilterValues? }>?) -> () }
 
 export type ConfigCommands = {
+    read alignColumn: ((word2: "center") -> ConfigAction)
+        & ((word2: "left") -> ConfigAction)
+        & ((word2: "right") -> ConfigAction),
     read appNewWindow: (app_id: string) -> ConfigAction,
     read appOpen: (app_id: string) -> ConfigAction,
     read balanceSizes: () -> ConfigAction,
     read beginPrefix: () -> ConfigAction,
-    read centerColumn: () -> ConfigAction,
     read centerVisibleColumns: () -> ConfigAction,
     read closeFocusedWindow: () -> ConfigAction,
     read consumeOrExpelWindowLeft: () -> ConfigAction,

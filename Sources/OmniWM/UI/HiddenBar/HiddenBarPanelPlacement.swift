@@ -39,23 +39,47 @@ struct HiddenBarPanelPlacement: Equatable {
     }
 
     var cellHeight: CGFloat {
-        guard let bar = workspaceBar?.frame else { return 20 }
+        guard let bar = workspaceBar?.frame,
+              bar.size.hasFinitePositiveDimensions()
+        else { return 20 }
         return max(20, (isVertical ? bar.width : bar.height) - 4)
     }
 
     var maxContentHeight: CGFloat {
-        max(1, visibleFrame.height - 16 - Self.alongPadding * 2)
+        guard visibleFrame.height.isFinite else { return 1 }
+        return max(1, visibleFrame.height - 16 - Self.alongPadding * 2)
     }
 
     var maxContentWidth: CGFloat {
-        max(1, visibleFrame.width - 16 - Self.alongPadding * 2)
+        guard visibleFrame.width.isFinite else { return 1 }
+        return max(1, visibleFrame.width - 16 - Self.alongPadding * 2)
     }
 
     func layout(size: CGSize) -> HiddenBarPanelLayout {
-        let anchored = attachment.frame(size: size, visibleFrame: visibleFrame)
-        guard let workspaceBar else {
+        let safeSize = size.hasFinitePositiveDimensions() ? size : CGSize(width: 1, height: 1)
+        let safeVisibleFrame = Self.sanitizedVisibleFrame(visibleFrame, fallbackSize: safeSize)
+        let anchored = Self.finiteFrame(
+            attachment.frame(size: safeSize, visibleFrame: safeVisibleFrame),
+            fallbackOrigin: safeVisibleFrame.origin,
+            fallbackSize: safeSize
+        )
+        guard let workspaceBar, Self.isFinitePositiveRect(workspaceBar.frame) else {
             return HiddenBarPanelLayout(frame: anchored, body: anchored, seam: nil, hasEars: false)
         }
+        return joinedLayout(
+            anchored: anchored,
+            size: safeSize,
+            workspaceBar: workspaceBar,
+            visibleFrame: safeVisibleFrame
+        )
+    }
+
+    private func joinedLayout(
+        anchored: CGRect,
+        size: CGSize,
+        workspaceBar: WorkspaceBar,
+        visibleFrame: CGRect
+    ) -> HiddenBarPanelLayout {
         let bar = workspaceBar.frame
         let reach = workspaceBar.backgroundStyle == .solidBlack ? 0 : WorkspaceBarGeometry.cornerRadius * Self
             .continuousCornerReach
@@ -63,7 +87,8 @@ struct HiddenBarPanelPlacement: Equatable {
             start: isVertical ? anchored.minY : anchored.minX,
             length: isVertical ? size.height : size.width,
             bar: isVertical ? bar.minY ... bar.maxY : bar.minX ... bar.maxX,
-            reach: reach
+            reach: reach,
+            visibleFrame: visibleFrame
         )
         let depth = isVertical ? size.width : size.height
         let margin = Self.liftMargin
@@ -96,7 +121,7 @@ struct HiddenBarPanelPlacement: Equatable {
     }
 
     private func joinSpans(
-        start: CGFloat, length: CGFloat, bar: ClosedRange<CGFloat>, reach: CGFloat
+        start: CGFloat, length: CGFloat, bar: ClosedRange<CGFloat>, reach: CGFloat, visibleFrame: CGRect
     ) -> Spans {
         let radius = WorkspaceBarGeometry.cornerRadius
         if start - radius >= bar.lowerBound + reach, start + length + radius <= bar.upperBound - reach {
@@ -114,8 +139,25 @@ struct HiddenBarPanelPlacement: Equatable {
         let upper = (isVertical ? visibleFrame.maxY : visibleFrame.maxX) - 8 - width
         let centered = (bar.lowerBound + bar.upperBound - width) / 2
         let origin = upper >= lower ? min(max(centered, lower), upper) : lower
-        let seam = max(bar.lowerBound, origin) ... min(bar.upperBound, origin + width)
-        return Spans(span: origin ... origin + width, seam: seam, hasEars: false)
+        let seamLower = max(bar.lowerBound, origin)
+        let seamUpper = max(seamLower, min(bar.upperBound, origin + width))
+        return Spans(span: origin ... origin + width, seam: seamLower ... seamUpper, hasEars: false)
+    }
+
+    private static func isFinitePositiveRect(_ rect: CGRect) -> Bool {
+        rect.origin.x.isFinite && rect.origin.y.isFinite && rect.size.hasFinitePositiveDimensions()
+    }
+
+    private static func sanitizedVisibleFrame(_ rect: CGRect, fallbackSize: CGSize) -> CGRect {
+        isFinitePositiveRect(rect) ? rect : CGRect(origin: .zero, size: fallbackSize)
+    }
+
+    private static func finiteFrame(
+        _ rect: CGRect,
+        fallbackOrigin: CGPoint,
+        fallbackSize: CGSize
+    ) -> CGRect {
+        isFinitePositiveRect(rect) ? rect : CGRect(origin: fallbackOrigin, size: fallbackSize)
     }
 }
 

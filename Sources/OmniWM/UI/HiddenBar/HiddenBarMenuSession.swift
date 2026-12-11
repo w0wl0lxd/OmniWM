@@ -63,6 +63,10 @@ final class HiddenBarMenuSession {
         owner?.bundleID
     }
 
+    isolated deinit {
+        close()
+    }
+
     init(
         environment: MenuExtractorEnvironment = .live,
         ownerIsCurrent: @escaping (MenuBarAppCandidate) -> Bool = { owner in
