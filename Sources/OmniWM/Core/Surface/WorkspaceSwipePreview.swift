@@ -80,7 +80,7 @@ final class WorkspaceSwipePreview {
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let capture: OverviewThumbnailCapture
     let hasCaptureAccess: @MainActor () -> Bool
-    private let backdrop: WorkspaceSwipeBackdrop
+    let backdrop: WorkspaceSwipeBackdrop
     private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
     private var sourceSnapshot: SourceSnapshot?
     private var snapshotKey: WorkspaceSwipeDisplaySnapshot.Key?
@@ -309,7 +309,6 @@ final class WorkspaceSwipePreview {
             ownedWindowRegistry.unregister(panel)
             panel.orderOut(nil)
             panel.close()
-            backdrop.clear()
         }
         panel = nil
         scene = nil

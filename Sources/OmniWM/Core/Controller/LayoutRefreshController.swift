@@ -158,6 +158,8 @@ import QuartzCore
             NotificationCenter.default.removeObserver(observer)
             layoutState.screenChangeObserver = nil
         }
+        layoutState.wallpaperStoreObservation?.cancel()
+        layoutState.wallpaperStoreObservation = nil
     }
 
     func displayTickMetricsSnapshot() -> DisplayTickMetrics {

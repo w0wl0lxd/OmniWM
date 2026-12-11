@@ -237,6 +237,7 @@ final class ServiceLifecycleManager {
     func handleUnlockDetected() {
         guard let controller else { return }
         controller.axEventHandler.reconcileHiddenApplications()
+        controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         topologyInventory.schedule(reason: .unlock)
         controller.mouseEventHandler.requestMultitouchRevalidation(.unlock)
     }
@@ -246,6 +247,7 @@ final class ServiceLifecycleManager {
         _ = controller.workspaceManager.recordReconcileEvent(.systemWake(source: .service))
         controller.axEventHandler.reconcileHiddenApplications()
         controller.workspaceBarManager.cleanup(keepingShell: true)
+        controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         topologyInventory.schedule(reason: .unlock)
         controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
     }
@@ -260,6 +262,7 @@ final class ServiceLifecycleManager {
         guard let controller else { return }
         controller.workspaceManager.borderBoundsObservation.invalidate()
         controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+        controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         topologyInventory.schedule(
             reason: .activeSpaceChanged,
             baseline: controller.workspaceManager.spaceTopology

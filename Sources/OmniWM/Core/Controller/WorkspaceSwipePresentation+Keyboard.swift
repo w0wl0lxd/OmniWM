@@ -102,7 +102,7 @@ extension WorkspaceSwipePresentation {
         return true
     }
 
-    func finishKeyboardMotion(_ flight: Flight) {
+    func finishSettlingMotion(_ flight: Flight) {
         flight.motionFinished = true
         if let confirmed = flight.deferredHandoffConfirmation {
             finishHandoff(flight, confirmed: confirmed)
