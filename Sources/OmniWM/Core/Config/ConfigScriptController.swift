@@ -120,6 +120,7 @@ final class ConfigScriptController {
     }
 
     isolated deinit {
+        job?.cancel()
         launchJobs.retire()
         eventObservers?.stop()
         callbackQueue?.retire()

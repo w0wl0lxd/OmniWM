@@ -315,6 +315,36 @@ final class SettingsFilePersistenceTests: XCTestCase {
             [SettingsFilePersistence.fileName]
         )
     }
+}
+
+extension SettingsFilePersistenceTests {
+    @MainActor
+    func testReloadFailureBlocksSubsequentWritesUntilRecovered() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        let target = fixture.dotfilesDirectory.appendingPathComponent("custom.luau")
+        try SettingsLuauDocument.initialSource(.defaults()).write(to: target)
+        let link = settingsURL(in: fixture)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        let persistence = makePersistence(in: fixture)
+        XCTAssertEqual(persistence.load(), SettingsExport.defaults())
+        XCTAssertFalse(persistence.settingsWritesBlocked)
+
+        try FileManager.default.removeItem(at: target)
+        let outcome = try XCTUnwrap(persistence.reloadOutcomeIfChanged())
+        XCTAssertNil(outcome.export)
+        XCTAssertNotNil(outcome.notice)
+        XCTAssertTrue(persistence.settingsWritesBlocked)
+
+        XCTAssertThrowsError(try persistence.saveImmediately(.defaults())) { error in
+            guard let persistenceError = error as? SettingsFilePersistenceError,
+                  case .writesBlocked = persistenceError
+            else {
+                return XCTFail("Expected writesBlocked, got \(error)")
+            }
+        }
+    }
 
     private func makeFixture() throws -> Fixture {
         let root = FileManager.default.temporaryDirectory
