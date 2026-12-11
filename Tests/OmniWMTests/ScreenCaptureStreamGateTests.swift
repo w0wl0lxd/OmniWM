@@ -45,14 +45,35 @@ final class ScreenCaptureStreamGateTests: XCTestCase {
         let queued = Task { try await gate.start { probe.sent.append(2) } }
         await settle { false }
         queued.cancel()
-        probe.release?.resume()
-        try await first.value
         do {
             try await queued.value
             XCTFail("A cancelled start reached replayd")
         } catch {
             XCTAssertTrue(error is CancellationError)
         }
+        probe.release?.resume()
+        try await first.value
+        XCTAssertTrue(probe.sent.isEmpty)
+    }
+
+    func testCloseWakesQueuedStartsImmediately() async throws {
+        let gate = ScreenCaptureStreamGate(maximumStartsInFlight: 1)
+        let probe = Probe()
+        let first = Task {
+            try await gate.start { await withCheckedContinuation { probe.release = $0 } }
+        }
+        await settle { probe.release != nil }
+        let queued = Task { try await gate.start { probe.sent.append(2) } }
+        await settle { false }
+        gate.close()
+        do {
+            try await queued.value
+            XCTFail("A queued start reached replayd after close")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        probe.release?.resume()
+        try await first.value
         XCTAssertTrue(probe.sent.isEmpty)
     }
 

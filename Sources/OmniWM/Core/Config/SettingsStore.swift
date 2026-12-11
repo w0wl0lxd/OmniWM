@@ -119,7 +119,11 @@ final class SettingsStore {
 
     // Runtime-only: true while the IPC server failed to start for the enabled setting.
     // Never exported, so a transient start failure cannot rewrite `general.ipcEnabled` in settings.luau.
-    var ipcStartFailed = false
+    private(set) var ipcStartFailed = false
+
+    func recordIPCStartResult(failed: Bool) {
+        ipcStartFailed = failed
+    }
 
     let statusBar = StatusBarSettings()
     let statusMenu = StatusMenuSettings()

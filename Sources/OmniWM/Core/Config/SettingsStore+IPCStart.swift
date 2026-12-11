@@ -4,10 +4,6 @@
 import Foundation
 
 extension SettingsStore {
-    func recordIPCStartResult(failed: Bool) {
-        ipcStartFailed = failed
-    }
-
     func recordFailedIPCStart() {
         recordIPCStartResult(failed: true)
     }

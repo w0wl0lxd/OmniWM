@@ -69,11 +69,17 @@ final class PersistedRestoreCatalogStoreThrottleTests: XCTestCase {
     }
 
     func testOnlyMetadataNotePlanIsClassifiedAsMetadataOnly() {
+        let workspaceId = UUID()
         var metadataOnly = ActionPlan()
         metadataOnly.notes = ["managed_replacement_metadata_changed"]
         XCTAssertTrue(metadataOnly.isManagedReplacementMetadataOnly)
 
-        var withLifecycle = metadataOnly
+        var reducedMetadata = metadataOnly
+        reducedMetadata.observedState = .initial(workspaceId: workspaceId, monitorId: nil)
+        reducedMetadata.desiredState = .initial(workspaceId: workspaceId, monitorId: nil, disposition: .tiling)
+        XCTAssertTrue(reducedMetadata.isManagedReplacementMetadataOnly)
+
+        var withLifecycle = reducedMetadata
         withLifecycle.lifecyclePhase = .tiled
         XCTAssertFalse(withLifecycle.isManagedReplacementMetadataOnly)
 
@@ -81,7 +87,7 @@ final class PersistedRestoreCatalogStoreThrottleTests: XCTestCase {
         otherNote.notes = ["layout_op=move"]
         XCTAssertFalse(otherNote.isManagedReplacementMetadataOnly)
 
-        var extraNote = metadataOnly
+        var extraNote = reducedMetadata
         extraNote.notes.append("layout_op=move")
         XCTAssertFalse(extraNote.isManagedReplacementMetadataOnly)
 

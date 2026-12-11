@@ -13,7 +13,7 @@ final class ScreenCaptureStreamGate {
     private(set) var isClosed = false
     private(set) var pendingCalls = 0
     private var startsInFlight = 0
-    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var startWaiters: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)] = []
     private var idleWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var running: [ObjectIdentifier: Registration] = [:]
 
@@ -31,11 +31,10 @@ final class ScreenCaptureStreamGate {
     }
 
     func start(_ start: @MainActor () async throws -> Void) async throws {
-        if startsInFlight >= maximumStartsInFlight {
-            await withCheckedContinuation { startWaiters.append($0) }
-        } else {
-            startsInFlight += 1
-        }
+        guard !isClosed else { throw CancellationError() }
+        try Task.checkCancellation()
+        let acquired = await acquireStartSlot()
+        guard acquired else { throw CancellationError() }
         defer { releaseStartSlot() }
         guard !isClosed else { throw CancellationError() }
         try Task.checkCancellation()
@@ -68,6 +67,9 @@ final class ScreenCaptureStreamGate {
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        let queued = startWaiters
+        startWaiters.removeAll()
+        for waiter in queued { waiter.continuation.resume(returning: false) }
         let stops = running.values.filter { $0.stream != nil }.map(\.stop)
         running.removeAll()
         for stop in stops { stop() }
@@ -88,11 +90,42 @@ final class ScreenCaptureStreamGate {
         }
     }
 
+    private func acquireStartSlot() async -> Bool {
+        if startsInFlight < maximumStartsInFlight {
+            startsInFlight += 1
+            return true
+        }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if isClosed || Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else if startsInFlight < maximumStartsInFlight {
+                    startsInFlight += 1
+                    continuation.resume(returning: true)
+                } else {
+                    startWaiters.append((id: id, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.cancelStartWaiter(id: id)
+            }
+        }
+    }
+
+    private func cancelStartWaiter(id: UUID) {
+        guard let index = startWaiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = startWaiters.remove(at: index)
+        waiter.continuation.resume(returning: false)
+    }
+
     private func releaseStartSlot() {
         if startWaiters.isEmpty {
-            startsInFlight -= 1
+            startsInFlight = max(0, startsInFlight - 1)
         } else {
-            startWaiters.removeFirst().resume()
+            let waiter = startWaiters.removeFirst()
+            waiter.continuation.resume(returning: true)
         }
     }
 }

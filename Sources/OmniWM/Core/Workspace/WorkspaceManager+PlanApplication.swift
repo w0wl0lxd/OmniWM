@@ -80,6 +80,12 @@ extension ActionPlan {
     // second, so these saves take the long trailing delay instead of rewriting runtime state.
     var isManagedReplacementMetadataOnly: Bool {
         notes == ["managed_replacement_metadata_changed"]
-            && !mutatesRuntimeState
+            && lifecyclePhase == nil
+            && restoreIntent == nil
+            && focusSession == nil
+            && viewport == nil
+            && restoreRefresh == nil
+            && topologyTransition == nil
+            && persistedHydration == nil
     }
 }
