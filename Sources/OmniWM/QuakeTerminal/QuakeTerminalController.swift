@@ -29,6 +29,7 @@ final class QuakeTerminalController: NSObject {
     private var restoreTarget: QuakeTerminalRestoreTarget?
     private var pendingRestoreTarget: QuakeTerminalRestoreTarget?
     private var isHandlingResize: Bool = false
+    private var visibilityGeneration: UInt64 = 0
     private let animator: QuakeTerminalAnimator
 
     private let settings: SettingsStore
@@ -86,6 +87,7 @@ final class QuakeTerminalController: NSObject {
 
         ghosttyRuntime.releaseAppAndConfiguration()
         surfaceCoordinator.unregister(id: surfaceID)
+        window?.delegate = nil
         window?.close()
         window = nil
         background.reset()
@@ -93,6 +95,7 @@ final class QuakeTerminalController: NSObject {
         restoreTarget = nil
         pendingRestoreTarget = nil
         visible = false
+        visibilityGeneration &+= 1
         animator.invalidate()
     }
 
@@ -129,8 +132,7 @@ final class QuakeTerminalController: NSObject {
     }
 
     func applyGeometryToVisibleWindow() {
-        guard let window, visible else { return }
-        let screen = targetScreen()
+        guard let window, visible, let screen = targetScreen() else { return }
 
         if let customFrame = customFrameForShow(on: screen) {
             window.setFrame(customFrame, display: true)
@@ -185,12 +187,11 @@ final class QuakeTerminalController: NSObject {
         return view
     }
 
-    private func createInitialSurface() {
+    private func createInitialSurface(on screen: NSScreen) {
         guard tabs.isEmpty else { return }
         tabs.createTab()
 
         if let window {
-            let screen = targetScreen()
             QuakeTerminalPlacement(
                 position: settings.quakeTerminal.position,
                 on: screen,
@@ -209,26 +210,28 @@ final class QuakeTerminalController: NSObject {
     }
 
     func animateIn() {
-        guard let window else { return }
-        guard !visible else { return }
+        guard let window, !visible, let screen = targetScreen() else { return }
 
         restoreTarget = captureRestoreTarget()
         pendingRestoreTarget = nil
         visible = true
+        visibilityGeneration &+= 1
+        let generation = visibilityGeneration
 
         if tabs.isEmpty {
-            createInitialSurface()
+            createInitialSurface(on: screen)
         }
 
-        let screen = targetScreen()
         animator.animateIn(
             window: window,
             screen: screen,
             customFrame: { customFrameForShow(on: screen) },
             orderFront: orderFront,
             completion: { [weak self] phase in
-                guard let self, phase == .immediate || self.visible else { return }
-                self.finishWindowIn(window)
+                guard let self, self.visibilityGeneration == generation, phase == .immediate || self.visible else {
+                    return
+                }
+                self.finishWindowIn(window, generation: generation)
             }
         )
     }
@@ -243,6 +246,7 @@ final class QuakeTerminalController: NSObject {
         restoreTarget = nil
         pendingRestoreTarget = nil
         visible = false
+        visibilityGeneration &+= 1
         window?.isAnimating = false
         window?.orderOut(nil)
         window?.alphaValue = 1
@@ -265,11 +269,15 @@ final class QuakeTerminalController: NSObject {
         }
         restoreTarget = nil
         visible = false
+        visibilityGeneration &+= 1
+        let generation = visibilityGeneration
         animator.animateOut(
             window: window,
             screen: { window.screen ?? targetScreen() },
             completion: { [weak self] phase in
-                guard let self, phase == .immediate || !self.visible else { return }
+                guard let self, self.visibilityGeneration == generation, phase == .immediate || !self.visible else {
+                    return
+                }
                 self.finishWindowOut(window)
             }
         )
@@ -285,19 +293,21 @@ final class QuakeTerminalController: NSObject {
         settings.quakeTerminalCustomFrame = customFrame
     }
 
-    private func finishWindowIn(_ window: NSWindow) {
+    private func finishWindowIn(_ window: NSWindow, generation: UInt64) {
         let quakeWindow = window as? QuakeTerminalWindow
         quakeWindow?.isAnimating = false
         window.alphaValue = 1
         window.level = .floating
-        makeWindowKey(window)
+        makeWindowKey(window, generation: generation)
         tabs.refreshSurfacesForCurrentScreen()
 
         if !NSApp.isActive {
             NSApp.activate(ignoringOtherApps: true)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.visible, !window.isKeyWindow else { return }
-                self.makeWindowKey(window, retries: 10)
+                guard let self, self.visible, self.visibilityGeneration == generation, !window.isKeyWindow else {
+                    return
+                }
+                self.makeWindowKey(window, generation: generation, retries: 10)
             }
         }
     }
@@ -314,8 +324,8 @@ final class QuakeTerminalController: NSObject {
         }
     }
 
-    private func makeWindowKey(_ window: NSWindow, retries: UInt8 = 0) {
-        guard visible else { return }
+    private func makeWindowKey(_ window: NSWindow, generation: UInt64, retries: UInt8 = 0) {
+        guard visible, visibilityGeneration == generation else { return }
         orderFront(window)
 
         if let surfaceView {
@@ -325,7 +335,7 @@ final class QuakeTerminalController: NSObject {
         guard !window.isKeyWindow, retries > 0 else { return }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(25)) { [weak self] in
-            self?.makeWindowKey(window, retries: retries - 1)
+            self?.makeWindowKey(window, generation: generation, retries: retries - 1)
         }
     }
 
@@ -333,7 +343,9 @@ final class QuakeTerminalController: NSObject {
         window.makeKeyAndOrderFront(nil)
         reconcileBackgroundEffect()
     }
+}
 
+extension QuakeTerminalController {
     private func customFrameForShow(on screen: NSScreen) -> NSRect? {
         guard settings.quakeTerminalUseCustomFrame else { return nil }
         guard let customFrame = QuakeTerminalGeometryPolicy.normalizedCustomFrame(settings.quakeTerminalCustomFrame)
@@ -349,7 +361,7 @@ final class QuakeTerminalController: NSObject {
         screens: [NSScreen] = NSScreen.screens,
         mainScreen: NSScreen? = NSScreen.main,
         monitors: @autoclosure () -> [Monitor] = Monitor.current()
-    ) -> NSScreen {
+    ) -> NSScreen? {
         QuakeTerminalPlacement.targetScreen(
             settings: settings,
             screens: screens,
@@ -368,9 +380,10 @@ extension QuakeTerminalController: NSWindowDelegate {
             background.updateKeyStatus(notificationWindow.isKeyWindow)
             guard visible else { return }
             guard window?.attachedSheet == nil else { return }
+            let generation = visibilityGeneration
 
             await Task.yield()
-            guard visible else { return }
+            guard visible, visibilityGeneration == generation, window?.isKeyWindow != true else { return }
             restoreTarget = captureRestoreTarget()
 
             if settings.quakeTerminal.autoHide {
@@ -394,6 +407,7 @@ extension QuakeTerminalController: NSWindowDelegate {
                   visible,
                   !isHandlingResize else { return }
             guard let window = self.window,
+                  !window.isAnimating,
                   let screen = window.screen ?? NSScreen.main else { return }
 
             isHandlingResize = true

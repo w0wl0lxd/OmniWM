@@ -58,6 +58,21 @@ final class QuakeTerminalPlacementTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
+    func testPlacementSkipsSetFrameForNonFiniteVisibleFrame() {
+        let effects = Effects()
+        let screen = Screen(frames: [.null], effects: effects)
+        let window = makeWindow(effects: effects)
+        let placement = QuakeTerminalPlacement(position: .top, on: screen, widthPercent: 50, heightPercent: 40)
+
+        placement.setInitial(in: window)
+        placement.setFinal(in: window)
+
+        XCTAssertEqual(
+            effects.events,
+            [.alpha(0), .visibleFrame, .visibleFrame, .alpha(1), .visibleFrame, .visibleFrame]
+        )
+    }
+
     private func makeWindow(effects: Effects) -> RecordingWindow {
         let window = RecordingWindow(
             contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),

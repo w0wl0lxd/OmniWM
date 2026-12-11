@@ -81,7 +81,7 @@ final class QuakeTerminalTabBar: NSView {
         ]
 
         let closeSpace: CGFloat = closeButtonSize + tabPadding
-        let maxTextWidth = rect.width - tabPadding * 2 - closeSpace
+        let maxTextWidth = max(0, rect.width - tabPadding * 2 - closeSpace)
         let attrStr = NSAttributedString(string: title, attributes: attrs)
         let textSize = attrStr.size()
         let textRect = NSRect(
@@ -90,36 +90,42 @@ final class QuakeTerminalTabBar: NSView {
             width: min(textSize.width, maxTextWidth),
             height: textSize.height
         )
-        attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+        if textRect.width > 0 {
+            attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+        }
 
         if isHovered || isSelected {
-            let closeRect = self.closeButtonRect(for: index, tabRect: rect)
-            let isCloseHovered = index == hoveredCloseIndex
-
-            if isCloseHovered {
-                NSColor(white: 0.35, alpha: 1).setFill()
-                let bg = NSBezierPath(roundedRect: closeRect.insetBy(dx: -2, dy: -2), xRadius: 3, yRadius: 3)
-                bg.fill()
-            }
-
-            let closeColor = isCloseHovered ? NSColor.white : NSColor(white: 0.5, alpha: 1)
-            let closeAttrs: [NSAttributedString.Key: Any] = [
-                .foregroundColor: closeColor,
-                .font: NSFont.systemFont(ofSize: 10, weight: .medium)
-            ]
-            let closeStr = NSAttributedString(string: "×", attributes: closeAttrs)
-            let closeSize = closeStr.size()
-            let drawRect = NSRect(
-                x: closeRect.midX - closeSize.width / 2,
-                y: closeRect.midY - closeSize.height / 2,
-                width: closeSize.width,
-                height: closeSize.height
-            )
-            closeStr.draw(in: drawRect)
+            drawCloseButton(at: index, in: rect)
         }
 
         NSColor(white: 0.25, alpha: 1).setFill()
         NSRect(x: rect.maxX - 0.5, y: 4, width: 0.5, height: rect.height - 8).fill()
+    }
+
+    private func drawCloseButton(at index: Int, in rect: NSRect) {
+        let closeRect = closeButtonRect(for: index, tabRect: rect)
+        let isCloseHovered = index == hoveredCloseIndex
+
+        if isCloseHovered {
+            NSColor(white: 0.35, alpha: 1).setFill()
+            let bg = NSBezierPath(roundedRect: closeRect.insetBy(dx: -2, dy: -2), xRadius: 3, yRadius: 3)
+            bg.fill()
+        }
+
+        let closeColor = isCloseHovered ? NSColor.white : NSColor(white: 0.5, alpha: 1)
+        let closeAttrs: [NSAttributedString.Key: Any] = [
+            .foregroundColor: closeColor,
+            .font: NSFont.systemFont(ofSize: 10, weight: .medium)
+        ]
+        let closeStr = NSAttributedString(string: "×", attributes: closeAttrs)
+        let closeSize = closeStr.size()
+        let drawRect = NSRect(
+            x: closeRect.midX - closeSize.width / 2,
+            y: closeRect.midY - closeSize.height / 2,
+            width: closeSize.width,
+            height: closeSize.height
+        )
+        closeStr.draw(in: drawRect)
     }
 
     private func drawNewTabButton(in rect: NSRect) {
@@ -155,8 +161,10 @@ final class QuakeTerminalTabBar: NSView {
     }
 
     private func tabIndex(at point: NSPoint) -> Int? {
+        guard point.x >= 0, point.x.isFinite else { return nil }
         let tabWidth = calculateTabWidth()
-        let index = Int(point.x / tabWidth)
+        guard tabWidth > 0 else { return nil }
+        let index = Int(floor(point.x / tabWidth))
         guard index >= 0, index < tabTitles.count else { return nil }
         return index
     }

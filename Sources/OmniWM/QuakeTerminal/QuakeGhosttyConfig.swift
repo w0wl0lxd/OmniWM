@@ -40,7 +40,7 @@ struct QuakeGhosttyAppearance: Sendable, Equatable {
         } else {
             backgroundColor = nil
         }
-        self.opacity = min(max(opacity, 0), 1)
+        self.opacity = opacity.isFinite ? min(max(opacity, 0), 1) : 1.0
     }
 
     init(config: ghostty_config_t) {
@@ -155,7 +155,8 @@ struct QuakeGhosttyConfigBuilder: Sendable {
         opacity: Double,
         backgroundEffect: QuakeTerminalBackgroundEffect
     ) -> String {
-        let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), opacity)
+        let clamped = opacity.isFinite ? min(max(opacity, 0), 1) : 1.0
+        let value = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), clamped)
         return """
         background-opacity = \(value)
         background-blur = \(backgroundEffect.ghosttyBackgroundBlurValue)
@@ -187,7 +188,13 @@ struct QuakeGhosttyConfigBuilder: Sendable {
             .appendingPathComponent("quake-\(UUID().uuidString)", isDirectory: false)
             .appendingPathExtension("ghostty")
         try content.write(to: url, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer {
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                Log.terminal.error("Failed to remove temporary ghostty config: \(error.localizedDescription)")
+            }
+        }
         return try body(url)
     }
 }

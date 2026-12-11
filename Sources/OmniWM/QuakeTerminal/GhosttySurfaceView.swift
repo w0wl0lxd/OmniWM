@@ -77,13 +77,14 @@ final class GhosttySurfaceView: NSView {
         let retainedContext = Unmanaged.passRetained(callbackContext)
 
         let initialScale = NSScreen.main?.backingScaleFactor ?? 1.0
+        let safeScale = initialScale.isFinite && initialScale > 0 ? initialScale : 1.0
 
         var config = ghostty_surface_config_new()
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
         config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(
             nsview: Unmanaged.passUnretained(self).toOpaque()
         ))
-        config.scale_factor = Double(initialScale)
+        config.scale_factor = Double(safeScale)
         config.userdata = retainedContext.toOpaque()
 
         let surface = if let launch {
@@ -98,7 +99,7 @@ final class GhosttySurfaceView: NSView {
         }
         self.ghosttySurface = surface
         self.retainedCallbackContext = retainedContext
-        lastAppliedContentScale = initialScale
+        lastAppliedContentScale = safeScale
         updateSurfaceOcclusion()
 
         let trackingArea = NSTrackingArea(
@@ -367,6 +368,7 @@ extension GhosttySurfaceView {
     private func updateDisplayState() {
         guard ghosttySurface != nil || displayHooksForTests != nil, let window else { return }
         let scale = window.backingScaleFactor
+        guard scale.isFinite, scale > 0 else { return }
 
         if let layer, layer.contentsScale != scale {
             CATransaction.begin()
