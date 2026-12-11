@@ -93,6 +93,17 @@ struct ParkingEdgeNavigation: Equatable {
     let hoverEnabled: Bool
 }
 
+// The per-window facts that the windows query reports and that the workspace bar projection and the Niri column
+// summary do not carry. Derived only while a windows-changed or layout-changed subscriber exists.
+struct DesiredWindowFlags: Equatable {
+    var workspaceId: WorkspaceDescriptor.ID
+    var mode: TrackedWindowMode
+    var layoutReason: LayoutReason
+    var isFullscreen: Bool
+    var isHidden: Bool
+    var scratchpadIndex: Int?
+}
+
 struct DesiredSurfaceScene: Equatable {
     var border: DesiredBorderSurface?
     var tabRails: [TabRailInfo] = []
@@ -103,6 +114,7 @@ struct DesiredSurfaceScene: Equatable {
     var parkingEdgeMasks: [DesiredParkingEdgeMask] = []
     var niriColumns: [WorkspaceDescriptor.ID: NiriColumnSummary] = [:]
     var niriColumnsAreFlexOnly = false
+    var windowFlags: [WindowToken: DesiredWindowFlags] = [:]
 
     static let empty = DesiredSurfaceScene()
 }

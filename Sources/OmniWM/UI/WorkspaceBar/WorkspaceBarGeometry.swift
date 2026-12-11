@@ -36,12 +36,14 @@ struct WorkspaceBarGeometry: Equatable {
     let menuBarHeight: CGFloat
     let barHeight: CGFloat
     let reservedInsets: Struts
+    var menuTitleExtent: CGFloat?
 
     static func resolve(
         monitor: Monitor,
         resolved: ResolvedBarSettings,
         isVisible: Bool,
-        menuBarHeight: CGFloat? = nil
+        menuBarHeight: CGFloat? = nil,
+        menuTitleExtent: CGFloat? = nil
     ) -> WorkspaceBarGeometry {
         let resolvedMenuBarHeight = menuBarHeight ?? self.menuBarHeight(for: monitor)
         let isFill = resolved.notchMode == .fillLeftOfNotch
@@ -74,7 +76,8 @@ struct WorkspaceBarGeometry: Equatable {
             effectivePosition: effectivePosition,
             menuBarHeight: resolvedMenuBarHeight,
             barHeight: barHeight,
-            reservedInsets: insets
+            reservedInsets: insets,
+            menuTitleExtent: menuTitleExtent
         )
     }
 
@@ -204,7 +207,8 @@ struct WorkspaceBarGeometry: Equatable {
         guard resolved.notchMode == .rightOfNotch, monitor.hasNotch,
               let notch = monitor.notchRange
         else { return nil }
-        return notch.upperBound + Self.notchGap
+        let anchor = notch.upperBound + Self.notchGap
+        return max(anchor, titleClearance(on: monitor) ?? anchor)
     }
 
     func splitFrame(
@@ -321,12 +325,19 @@ struct WorkspaceBarGeometry: Equatable {
         else {
             return nil
         }
+        let clamped = clampedToMenuTitles(
+            active: availableActive,
+            secondary: availableSecondary,
+            anchors: (activeAnchor, secondaryAnchor),
+            frame: frame,
+            inverted: inverted
+        )
         return WorkspaceBarSplitMetrics(
             frame: frame,
             activeAnchor: activeAnchor,
             secondaryAnchor: secondaryAnchor,
-            availableActive: availableActive,
-            availableSecondary: availableSecondary,
+            availableActive: clamped.active,
+            availableSecondary: clamped.secondary,
             inverted: inverted
         )
     }
@@ -362,5 +373,27 @@ extension WorkspaceBarGeometry {
             width: width,
             height: menuBarHeight
         )
+    }
+}
+
+extension WorkspaceBarGeometry {
+    fileprivate func titleClearance(on monitor: Monitor) -> CGFloat? {
+        menuTitleExtent.map { monitor.frame.minX + $0 + Self.notchGap }
+    }
+
+    fileprivate func clampedToMenuTitles(
+        active: CGFloat,
+        secondary: CGFloat,
+        anchors: (active: CGFloat, secondary: CGFloat),
+        frame: CGRect,
+        inverted: Bool
+    ) -> (active: CGFloat, secondary: CGFloat) {
+        guard let extent = menuTitleExtent else { return (active, secondary) }
+        let clearance = frame.minX + extent + Self.notchGap
+        if inverted {
+            let limit = Self.mirroredX(clearance, in: frame) - anchors.secondary
+            return (active, max(Self.minimumIslandWidth, min(secondary, limit)))
+        }
+        return (max(Self.minimumIslandWidth, min(active, anchors.active - clearance)), secondary)
     }
 }

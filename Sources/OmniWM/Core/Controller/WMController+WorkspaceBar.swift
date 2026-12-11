@@ -134,6 +134,10 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
+    func requestWorkspaceBarTitleRefresh() {
+        surfaceReconciler.noteTitleChanged()
+    }
+
     func updateWorkspaceBarNotificationBadgeSettings() {
         workspaceBarManager.syncNotificationBadges()
     }
@@ -261,6 +265,25 @@ extension WMController {
         return toggleScratchpad(index, on: monitorId, focusOrigin: .pointerSelection)
     }
 
+    func windowFlagSummaries() -> [WindowToken: DesiredWindowFlags] {
+        guard hasWindowOrLayoutEventSubscribers else { return [:] }
+        var flags: [WindowToken: DesiredWindowFlags] = [:]
+        for workspace in workspaceManager.workspaces {
+            let topology = workspaceManager.layoutTopology(for: workspace.id)
+            for entry in workspaceManager.entries(in: workspace.id) {
+                flags[entry.token] = DesiredWindowFlags(
+                    workspaceId: workspace.id,
+                    mode: entry.mode,
+                    layoutReason: entry.layoutReason,
+                    isFullscreen: topology.isFullscreen(entry.token),
+                    isHidden: workspaceManager.hiddenState(for: entry.token) != nil,
+                    scratchpadIndex: workspaceManager.scratchpadIndex(for: entry.token)?.rawValue
+                )
+            }
+        }
+        return flags
+    }
+
     func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
         publishWorkspaceDataChanges(Self.workspaceDataChannels(from: previous, to: desired))
     }
@@ -277,10 +300,7 @@ extension WMController {
     ]
 
     func publishManagedFullscreenChange() {
-        guard let ipcApplicationBridge, ipcApplicationBridge.hasSubscribers(for: .windowsChanged) else { return }
-        Task {
-            await ipcApplicationBridge.publishEvent(.windowsChanged)
-        }
+        ipcApplicationBridge?.enqueueEvent(.windowsChanged)
     }
 
     private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
@@ -288,10 +308,8 @@ extension WMController {
             refreshStatusBar()
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }
-        Task { [channels = consume channels] in
-            for channel in channels {
-                await ipcApplicationBridge.publishEvent(channel)
-            }
+        for channel in channels {
+            ipcApplicationBridge.enqueueEvent(channel)
         }
     }
 
@@ -304,14 +322,22 @@ extension WMController {
         }
         let hasPreviousColumns = !previous.niriColumnsAreFlexOnly && !previous.niriColumns.isEmpty
         let hasDesiredColumns = !desired.niriColumnsAreFlexOnly && !desired.niriColumns.isEmpty
-        guard hasPreviousColumns || hasDesiredColumns else { return [] }
-        if previous.niriColumnsAreFlexOnly {
-            return niriColumnDataChannels(from: [:], to: desired.niriColumns)
+        let columnChannels: [IPCSubscriptionChannel] = if hasPreviousColumns || hasDesiredColumns {
+            if previous.niriColumnsAreFlexOnly {
+                niriColumnDataChannels(from: [:], to: desired.niriColumns)
+            } else if desired.niriColumnsAreFlexOnly {
+                niriColumnDataChannels(from: previous.niriColumns, to: [:])
+            } else {
+                niriColumnDataChannels(from: previous.niriColumns, to: desired.niriColumns)
+            }
+        } else {
+            []
         }
-        if desired.niriColumnsAreFlexOnly {
-            return niriColumnDataChannels(from: previous.niriColumns, to: [:])
+        guard desired.windowFlags != previous.windowFlags else { return columnChannels }
+        if columnChannels.contains(.windowsChanged) {
+            return columnChannels
         }
-        return niriColumnDataChannels(from: previous.niriColumns, to: desired.niriColumns)
+        return [.windowsChanged] + columnChannels
     }
 
     private static func niriColumnDataChannels(

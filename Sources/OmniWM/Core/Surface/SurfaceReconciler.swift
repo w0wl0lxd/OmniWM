@@ -18,6 +18,7 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     private(set) var pendingReconcileScope: ReconcileScope?
+    private(set) var passCounters = ReconcilePassCounters()
     private(set) var borderOrderCheckTask: Task<Void, Never>?
     private var pendingWorkspaceBorderFadeToken: WindowToken?
     private var pendingWorkspaceBorderFadeWorkspaceId: WorkspaceDescriptor.ID?
@@ -80,7 +81,7 @@ final class SurfaceReconciler {
         scheduleReconcile(.borderOnly)
     }
 
-    fileprivate func scheduleReconcile(_ scope: ReconcileScope) {
+    func scheduleReconcile(_ scope: ReconcileScope) {
         let pending = pendingReconcileScope ?? scope
         pendingReconcileScope = pending.coalesced(with: scope)
         guard !reconcileScheduled else { return }
@@ -110,17 +111,8 @@ final class SurfaceReconciler {
         reconcileScheduled = false
         forceOrderingOnNextReconcile = false
         pendingReconcileScope = nil
-        switch scope {
-        case .barsOnly:
-            runBarsReconcile()
-        case .borderOnly:
-            runBorderReconcile(forceOrdering: forceOrdering)
-        case .bordersAndBars:
-            runBorderReconcile(forceOrdering: forceOrdering)
-            runBarsReconcile()
-        case .fullScene:
-            runFullReconcile(forceOrdering: forceOrdering)
-        }
+        passCounters.record(scope)
+        runReconcile(scope: scope, forceOrdering: forceOrdering)
     }
 
     func reconcileAnimationTick() {
@@ -215,7 +207,7 @@ final class SurfaceReconciler {
         reconcileNow()
     }
 
-    private func runFullReconcile(forceOrdering: Bool) {
+    func runFullReconcile(forceOrdering: Bool) {
         BorderOpMetricsRecorder.shared.noteFullScenePass()
         guard let controller else { return }
         let world = makeBorderWorldView(controller)
@@ -224,6 +216,7 @@ final class SurfaceReconciler {
             workspaceManager: controller.workspaceManager
         )
         var desired = SurfaceDerivation.derive(world: world, retainedBounds: &settledBorderBounds)
+        desired.windowFlags = world.hasStartedServices ? controller.windowFlagSummaries() : [:]
         nativeFullscreenState.replaceDescriptors(desired.placeholders)
         desired.placeholders = desired.placeholders.map { descriptor in
             let previous = appliedScene.placeholders.first {
@@ -255,7 +248,7 @@ final class SurfaceReconciler {
         }
     }
 
-    private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
+    func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
         BorderOpMetricsRecorder.shared.noteBorderOnlyPass()
         guard let controller else { return }
         let world = makeBorderWorldView(controller)
@@ -281,9 +274,9 @@ final class SurfaceReconciler {
         for border: DesiredBorderSurface?,
         controller: WMController
     ) -> Bool {
-        guard let border,
-              let workspaceId = controller.workspaceManager.workspace(for: border.token)
-        else { return false }
+        guard let border, let workspaceId = controller.workspaceManager.workspace(for: border.token) else {
+            return false
+        }
         return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
             && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
     }
@@ -336,7 +329,12 @@ extension SurfaceReconciler {
         scheduleReconcile(.bordersAndBars)
     }
 
-    fileprivate func runBarsReconcile() {
+    func updateAppliedBarsAndIslands(bars: [DesiredBarSurface], islands: [DesiredIslandSurface]) {
+        appliedScene.bars = bars
+        appliedScene.islands = islands
+    }
+
+    func runBarsReconcile() {
         guard let controller else { return }
         let world = WorldView(controller: controller)
         let bars = world.hasStartedServices ? world.barSurfaces() : []

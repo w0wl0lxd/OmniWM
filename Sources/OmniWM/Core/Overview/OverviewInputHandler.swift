@@ -94,21 +94,7 @@ final class OverviewInputHandler {
         case .closing:
             return true
         case .opening:
-            switch result.action {
-            case .dismissSelection:
-                dismissToSelection(animated: true)
-            case .activateSelection:
-                dismissToSelection(animated: true)
-            case .closeSelection,
-                 .navigate,
-                 .cycleSelection,
-                 .cycleMonitor,
-                 .deleteBackward,
-                 .appendToSearch,
-                 .consume:
-                break
-            }
-            return true
+            guard result.action != .closeSelection else { return true }
         case .open:
             break
         }
@@ -227,11 +213,7 @@ extension OverviewInputHandler {
             case .dismissSelection:
                 dismissToSelection(animated: true)
             case .activateSelection:
-                if case .opening = state {
-                    dismissToSelection(animated: true)
-                } else {
-                    activateSelectedWindow()
-                }
+                activateSelectedWindow()
             }
             return .handled
         }
@@ -261,7 +243,7 @@ extension OverviewInputHandler {
             controller?.toggle()
             return .handled
         case let .focus(direction):
-            guard case .open = state, controller?.hasActiveDragSession == false else { return .handled }
+            guard state.allowsSelectionInput, controller?.hasActiveDragSession == false else { return .handled }
             navigateSelection(direction)
             return .handled
         default:
@@ -297,7 +279,7 @@ extension OverviewInputHandler {
     }
 
     func selectAndActivateWindow(_ handle: WindowHandle) {
-        guard case .open = state else { return }
+        guard state.allowsSelectionInput else { return }
         projection.setSelectedWindowHandle(handle)
         controller?.dismiss(reason: .selection, targetWindow: handle, animated: true)
     }
@@ -309,7 +291,7 @@ extension OverviewInputHandler {
     }
 
     func navigateSelection(_ direction: Direction, on monitorId: Monitor.ID? = nil) {
-        guard case .open = state else { return }
+        guard state.allowsSelectionInput else { return }
         let result = projection.performSelectionNavigation(on: monitorId) { layout, selection in
             OverviewNavigation.nextSelection(
                 in: layout,
@@ -327,7 +309,7 @@ extension OverviewInputHandler {
     }
 
     func cycleSelection(forward: Bool, on monitorId: Monitor.ID? = nil) {
-        guard case .open = state else { return }
+        guard state.allowsSelectionInput else { return }
         let result = projection.performSelectionNavigation(on: monitorId) { layout, selection in
             OverviewNavigation.cycledSelection(
                 in: layout,
@@ -357,7 +339,7 @@ extension OverviewInputHandler {
     }
 
     func activateSelectedWindow() {
-        guard case .open = state, let selection = projection.selection else { return }
+        guard state.allowsSelectionInput, let selection = projection.selection else { return }
         switch selection {
         case let .window(handle): selectAndActivateWindow(handle)
         case let .workspace(id): controller?.activateWorkspace(id)
@@ -413,6 +395,17 @@ extension OverviewInputHandler {
         guard case .open = state else { return }
         if projection.pageStrip(pill, on: monitorId) {
             updateWindowDisplays(update: .viewport, on: monitorId)
+        }
+    }
+}
+
+extension OverviewState {
+    fileprivate var allowsSelectionInput: Bool {
+        switch self {
+        case .opening,
+             .open: true
+        case .closed,
+             .closing: false
         }
     }
 }

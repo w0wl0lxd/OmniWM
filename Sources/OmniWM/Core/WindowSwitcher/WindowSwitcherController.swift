@@ -51,7 +51,7 @@ final class WindowSwitcherController {
             panel.updatePreview(previews.preview(for: handle, candidate: frame), for: handle)
         }
         capture.onReadinessChange = { [weak self] in
-            self?.presentWhenReady()
+            self?.updateCapturePendingState()
         }
         panel.onSelect = { [weak self] token in
             guard let self else { return }
@@ -296,7 +296,8 @@ extension WindowSwitcherController {
         isReconcilingPreviews = true
         defer {
             isReconcilingPreviews = false
-            presentWhenReady()
+            updateCapturePendingState()
+            panel.present()
         }
         guard ScreenCapturePermissionMonitor.shared.isGranted else {
             previews.removeAll()
@@ -322,12 +323,10 @@ extension WindowSwitcherController {
         )
     }
 
-    private func presentWhenReady() {
+    private func updateCapturePendingState() {
         guard isVisible, !isReconcilingPreviews else { return }
-        let pending = capture.hasPendingFirstFrames
+        let pending = capture.hasPendingFirstFrames && !previews.isReady(for: previewHandles)
         panel.setCapturePending(pending)
-        guard previews.isReady(for: previewHandles) || !pending else { return }
-        panel.present()
     }
 
     func refreshWindows() {

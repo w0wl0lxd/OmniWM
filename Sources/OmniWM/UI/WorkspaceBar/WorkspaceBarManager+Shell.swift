@@ -247,10 +247,7 @@ extension WorkspaceBarManager {
         }
         host.onWidgetsChange = { [weak self] in
             NotificationCenter.default.post(name: .shellWidgetsDidChange, object: nil)
-            guard let bridge = self?.controller?.ipcApplicationBridge else { return }
-            Task {
-                await bridge.publishEvent(.shellWidgets)
-            }
+            self?.controller?.ipcApplicationBridge?.enqueueEvent(.shellWidgets)
         }
         host.onWidgetMenu = { [weak self] request in
             self?.showWidgetMenu(request)
@@ -337,7 +334,7 @@ extension WorkspaceBarManager {
             if controller.visibleContainersDemanded {
                 data.visibleContainers = controller.settings.niri.visibleContainerCountUntracked(for: bar.monitor)
             }
-            let geometry = WorkspaceBarGeometry.resolve(monitor: bar.monitor, resolved: resolved, isVisible: true)
+            let geometry = barGeometry(for: bar.monitor, resolved: resolved)
             let islands: [WorkspaceBarIslandSlice] = WorkspaceBarInstance.splits(
                 bar.snapshot,
                 geometry: geometry,
