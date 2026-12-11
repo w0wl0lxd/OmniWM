@@ -82,14 +82,14 @@ extension IPCCommandArgumentValue {
     }
 
     private static func strictDecimalInt(_ token: String) -> Int? {
-        guard !token.isEmpty,
-              token.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
-              let value = Int(token),
-              String(value) == token
+        let utf8 = token.utf8
+        guard let first = utf8.first,
+              utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
+              first != UInt8(ascii: "0") || utf8.count == 1
         else {
             return nil
         }
-        return value
+        return Int(token)
     }
 
     private static func windowSwitcherValue(token: String, kind: IPCCommandArgumentKind) -> Self? {
