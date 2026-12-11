@@ -27,7 +27,7 @@ return {
 
 ## general
 
-Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animations, interface language, workspace back-and-forth.
+Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animations, workspace back-and-forth.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -43,9 +43,8 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `slideWorkspaceSwitches` *(optional)* | boolean | `false` | Workspace switches from shortcuts, the command palette and `omniwmctl` slide between workspaces like a workspace swipe, in the same direction as a workspace swipe, whether or not `workspaceSwipeEnabled` is on. Needs `animationsEnabled` and Screen Recording; without them, or while the destination workspace has no captured preview yet, the switch is instant. While on, OmniWM keeps previews of the neighboring workspaces captured in the background. Settings > Appearance > App & Motion. |
 | `focusBorderFadeIn` *(optional)* | boolean | `false` | **Unreleased** (available when building from `main`). Briefly fades in the destination window's focus border after an animated workspace switch or swipe. Enable Animations must be on and macOS Reduce Motion must be off. Settings > Appearance > Window Borders. |
 | `focusBorderFadeInDuration` *(optional)* | float | `0.12` | **Unreleased** (available when building from `main`). Seconds the `focusBorderFadeIn` fade takes. Values are clamped to `0.1`–`1.0`; nonfinite values use the default. Settings > Appearance > Window Borders. |
-| `pausePalettePasteDuringSecureInput` *(optional)* | boolean | `true` | While macOS Secure Input is on, command palette clipboard entries don't paste. Set to `false` when an app holds Secure Input in the background and you still want to paste from the palette. Keyboard modes don't start during Secure Input either way, and macOS still pauses Hyper and left/right-specific shortcuts, and those on letter, number or symbol keys without Control or Command. Settings > Hotkeys > Controls. |
-| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is indicated, you can also open the explanation from the OmniWM status menu. Settings > Hotkeys > Controls. |
-| `language` *(optional)* | string | unset | Interface language as a packaged localization code, such as `"ja"` or `"sr-Latn"`. Leave it unset to follow macOS. Takes effect the next time OmniWM starts. |
+| `pausePalettePasteDuringSecureInput` *(optional)* | boolean | `true` | While macOS Secure Input is on, command palette clipboard entries don't paste. Set to `false` when an app holds Secure Input in the background and you still want to paste from the palette. Keyboard modes don't start during Secure Input either way, and macOS still pauses Hyper and left/right-specific shortcuts, and those on letter, number or symbol keys without Control or Command. Settings > Keyboard Shortcuts > Controls. |
+| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is indicated, you can also open the explanation from the OmniWM status menu. See [Secure Input](/guides/keyboard-shortcuts/#secure-input). Settings > Keyboard Shortcuts > Controls. |
 | `workspaceAutoBackAndForth` *(optional)* | boolean | `false` | When a workspace shortcut or command palette entry targets the workspace you are already on, switch to the previously active workspace instead, like i3's `workspace_auto_back_and_forth`. `omniwmctl` workspace commands are unaffected. Settings > Workspaces > Workspace Switching. |
 | `restoreReopenedAppWindows` *(optional)* | boolean | `false` | When an app quits and opens again, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. While OmniWM keeps running, this works for two minutes after the app quits; a departure saved during that time can still restore after OmniWM or your Mac restarts. After a restart, an app's only window also comes back when its title changed. Settings > Workspaces > Reopened Apps. |
 | `workspaceSwitchWrapAround` *(optional)* | boolean | `true` | Set to `false` to stop Next and Previous Workspace commands at the ends of the current monitor's workspace order. Applies to shortcuts, the command palette, and `omniwmctl`. Settings > Workspaces > Workspace Switching. |
@@ -160,7 +159,7 @@ Gaps between tiled windows and screen edges (points).
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `size` | float | `16.0` | Stored inner gap between tiled windows. An enabled focus border may raise the runtime-effective gap without rewriting this value. |
-| `fullscreenUsesOuterGaps` | boolean | `false` | Fullscreen layout frames keep the outer gaps. |
+| `fullscreenUsesOuterGaps` | boolean | `false` | Keep outer gaps in fullscreen layouts and outside animated workspace slides. Slides always exclude reserved workspace-bar and room space. |
 | `outer.left` | float | `0.0` | Outer gap at the left screen edge. |
 | `outer.right` | float | `0.0` | Outer gap at the right screen edge. |
 | `outer.top` | float | `0.0` | Outer gap measured from the physical top edge of each display. The menu bar height is subtracted first and the result is clamped at 0, so a display without a menu bar needs a smaller value than the main display for the same visual gap below the menu bar. |
@@ -179,11 +178,12 @@ Options for the scrolling (Niri) layout.
 | `infiniteLoop` | boolean | `false` | Treats the column strip as a loop instead of a bounded row. |
 | `centerFocusedColumn` | string | `"never"` | When to center the focused column: `never`, `always`, `onOverflow`. |
 | `alwaysCenterSingleColumn` | boolean | `false` | Centers the column when a workspace holds only one, and centers the whole strip when all its columns fit on the display. |
+| `showSharedEdgePreviews` *(optional)* | boolean | `false` | **Unreleased** (available when building from `main`). Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. |
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
 | `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), `container_primary_span`, or `WIDTHxHEIGHT`. |
-| `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. |
+| `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. See [cycling widths](/features/macos-fusion/#resizing). |
 | `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible Containers, or use Preset 1 when Visible Containers is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
 | `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Keep Existing Window Sizes**. |
 | `keepSizeOnUnstack` *(optional)* | boolean | `false` | A window moved out of a stack into a column of its own, or gathered into a new column, takes the size of the column it came from instead of the default span. |
@@ -217,6 +217,7 @@ Border drawn around the focused window.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Draws the focused-window border. |
+| `aboveWindows` | boolean | `false` | Draws the settled border above the focused window instead of just under it. When off (default), the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. When on, the settled border draws above the focused window's shadow; Webex may switch to its floating mini window while the meeting is focused. Settings > Appearance > Window Borders > Draw Border Above Windows. |
 | `width` | float | `5.0` | Exterior border width in points; configured values are clamped to 1–12 points when applied. Managed layout frames use its physical-pixel ceiling as the minimum runtime inner and outer clearance while borders are enabled; stored gap values are unchanged. |
 | `color` | color table | red ≈ `0.0846`, green `1.0`, blue ≈ `0.9793`, alpha `1.0` | Border color (default is a cyan accent) used in light appearance. |
 | `darkColor` | optional color table | absent | Border color used when macOS is in dark appearance. Falls back to `color` when absent. The glow also inherits it unless `glow.color` or `glow.darkColor` is set. |
@@ -289,12 +290,12 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `notificationBadgeRefreshIntervalSeconds` *(optional)* | float | `5.0` | Badge refresh interval, rounded to whole seconds and clamped to `1`–`60`. |
 | `showLabels` | boolean | `true` | Shows workspace names next to their numbers. |
 | `showFloatingWindows` | boolean | `false` | Includes floating windows' icons in workspace pills. |
-| `windowLevel` | string | `"popup"` | Bar window level: `normal`, `floating`, `status`, `popup`, `screensaver`. |
+| `windowLevel` | string | `"popup"` | Bar window level: `normal`, `floating`, `status`, `popup`, `screensaver`. Over the menu bar (`position = "overlappingMenuBar"`), `normal` or `floating` puts the bar under the macOS menu bar, so the revealed menu bar takes clicks while it shows; `status` and higher keep the bar on top, so it takes the clicks at the top edge. Fill Left of Notch (`notchMode = "fillLeftOfNotch"`) keeps the bar above the menu bar at every window level. |
 | `position` | string | `"overlappingMenuBar"` | `overlappingMenuBar`, `belowMenuBar`, `bottom`, `left`, or `right`. Bottom and side placements follow the usable display edge, avoiding a visible Dock. |
 | `notchMode` | string | `"moveBelowMenuBar"` | Notch handling: `off`, `moveBelowMenuBar`, `rightOfNotch`, `splitActiveLeft`, `splitActiveRight`, or `fillLeftOfNotch`. `rightOfNotch` centers the bar without a notch, or places it 8 points to the right of the notch; offsets still apply. `fillLeftOfNotch` fills the menu-bar area left of the notch and covers app menus; without a notch it uses the left half of the menu bar. At Overlapping Menu Bar, this mode overrides `xOffset`, `yOffset`, and `height`: the bar uses the menu-bar height. Below Menu Bar turns it off without changing the saved setting. With `reserveLayoutSpace` on, the bar visible, and `autoHide` off, it reserves any space the bar occupies in the usable frame. For a notched display or visible menu bar (not automatically hidden in System Settings), macOS already reserves the top of the screen and shrinks the usable frame accordingly, so this is only non-zero for a notch-less display with a hidden menu bar. Bottom/left/right ignore notch modes without changing the saved preference. |
 | `notchActiveZoneWidth` | float | `180.0` | Width in points of the active zone around the notch. |
-| `fillLeftOfNotchWidth` *(optional)* | `"auto"` or float | `"auto"` | Width in points of a **Fill Left of Notch** bar. `"auto"` fills up to the notch, or the left half of the menu bar without one. A number is raised to at least 40 points, then capped at that width, so the cap wins when less room is left. In a style or display override, leaving it out inherits the width, while `"auto"` overrides an inherited number. App menus wider than a narrow bar stay visible to its right. |
-| `fullWidth` *(optional)* | boolean | `false` | Spans the whole screen edge, with the shell's `leading`, `center` and `trailing` widgets at its start, middle and end (top, middle and bottom on a side bar). `notchMode`, `notchActiveZoneWidth` and the offset along the bar don't apply. With `position = "overlappingMenuBar"`, an enabled full-width bar sets macOS's **Automatically hide and show the menu bar** to Always on every display, including while automatic hiding or native fullscreen hides the bar. With `position = "belowMenuBar"`, it leaves that preference unchanged. At the bottom or on a side (`left` or `right`), it leaves the preference unchanged too. Overlapping the menu bar also places the bar at the screen top, above native menus. Your previous choice returns when the last full-width bar requesting automatic hiding moves to another position, is disabled or hidden with Toggle Workspace Bar, or OmniWM quits normally. A crash can leave automatic hiding active; relaunch OmniWM and move its full-width bars to another position, disable them, or quit normally to restore the saved preference. |
+| `fillLeftOfNotchWidth` *(optional)* | `"auto"` or float | `"auto"` | **Unreleased** (available when building from `main`). Width in points of a **Fill Left of Notch** bar. `"auto"` fills up to the notch, or the left half of the menu bar without one. A number is raised to at least 40 points, then capped at that width, so the cap wins when less room is left. In a style or display override, leaving it out inherits the width, while `"auto"` overrides an inherited number. App menus wider than a narrow bar stay visible to its right. |
+| `fullWidth` *(optional)* | boolean | `false` | Spans the whole screen edge, with the shell's `leading`, `center` and `trailing` widgets at its start, middle and end (top, middle and bottom on a side bar). `notchMode`, `notchActiveZoneWidth` and the offset along the bar don't apply. With `position = "overlappingMenuBar"`, an enabled full-width bar sets macOS's **Automatically hide and show the menu bar** to Always on every display, including while automatic hiding or native fullscreen hides the bar. With `position = "belowMenuBar"`, it leaves that preference unchanged. At the bottom or on a side (`left` or `right`), it leaves the preference unchanged too. Overlapping the menu bar also places the bar at the screen top, above native menus unless `windowLevel` is `normal` or `floating`. Your previous choice returns when the last full-width bar requesting automatic hiding moves to another position, is disabled or hidden with Toggle Workspace Bar, or OmniWM quits normally. A crash can leave automatic hiding active; relaunch OmniWM and move its full-width bars to another position, disable them, or quit normally to restore the saved preference. |
 | `fullWidthIgnoresDock` *(optional)* | boolean | `false` | When a full-width bar sits below the menu bar (set there, or moved there by `fullWidthNotchMode`) or at the bottom, it spans the whole display width instead of stopping at a visible side Dock. The bar keeps its height, position and window level, so an auto-hidden macOS menu bar still slides over a bar below it. Other positions ignore it. |
 | `fullWidthNotchMode` *(optional)* | string | `"rightOfNotch"` | Where a full-width bar's `center` widgets go on a display with a notch: `off` (centered under the notch), `moveBelowMenuBar` (the whole bar moves below the menu bar), `rightOfNotch`, `leftOfNotch`, or `splitAroundNotch` (the first half left of the notch, the rest right of it). Bottom/left/right ignore it. |
 | `systemStatsButton` | boolean | `false` | Adds a system stats button to the bar. The button needs the shell's `system-stats` widget in one of the bar's groups. |
@@ -620,14 +621,16 @@ Appearance of OmniWM's own UI.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. Each tab group reserves a 28-point rail instead of 10 points; crowded rails scroll vertically. |
+| `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailMode` *(optional)* | string | `"reserved"` | **Unreleased** (available when building from `main`). How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points and up to 12 points to the left of the window, which can cover a neighbouring window when gaps are zero (with `tabRailAppIcons`, 28 points over the window and none beside it). Clicking the grouped window can briefly raise it above the rail until OmniWM puts the rail back on top. `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
-The **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** controls the same option. Changes apply live without restarting.
+The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
 
 ```lua
 return {
     appearance = {
         tabRailAppIcons = true,
+        tabRailMode = "overlay",
     },
 }
 ```
@@ -717,6 +720,7 @@ Array of per-app window rules, editable in the **App Rules** window. Matchers se
 | `initialContainerPrimarySpan` *(optional)* | float | Initial Niri span for the window's container (`0.05`–`1.0`). |
 | `minWidth` *(optional)* | float | Minimum layout width in points. |
 | `minHeight` *(optional)* | float | Minimum layout height in points. |
+| `borderPlacement` *(optional)* | string | `above` or `below`: draws the focus border above or just under matching windows. The most specific matching rule that sets it wins, ties follow list order, and `borders.aboveWindows` applies when none does. Below: the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused. |
 | `passThrough` *(optional)* | string array | Shortcuts that go to the app instead of OmniWM while a matching window has focus, such as `{ "Option+H", "Option+L" }`. Up to 64, with the same names as [`keymap.set`](/config/init-luau/#functions). When several rules match, the app gets all of their shortcuts. Global keyboard shortcuts only. Set them in App Rules or `settings.luau`. |
 | `scratchpad` *(optional)* | integer | [Scratchpad](/features/scratchpads/#joining-by-app-rule) slot (`1`–`10`) that matching windows join when OmniWM starts managing them. Forms one [destination](/features/app-rules/#rule-destination) with `assignToWorkspace`, so a rule can't set both; it also can't be combined with `layout = "tile"`. Such a rule, or a slot outside `1`–`10`, loads with a validation message and its `scratchpad` is ignored. |
 
@@ -739,15 +743,18 @@ return {
 
 **Settings > Network & Permissions** writes these decisions to the app’s `settings.luau`. They are separate from widget `settings.luau` declarations and `shell.luau` layout/options. External edits are live-reloaded. The section is optional: missing widget/program lists are empty, and missing service switches default to on.
 
+Saved Allows for third-party packages from Community or GitHub need confirmation on each Mac. Copying an Allow makes it visible in Settings, where you can choose **Allow on This Mac** or wait for the package to ask again. OmniWM keeps these confirmations in `shell-approvals.json` in its state folder. Denies still apply on another Mac, and your own packages and official styles keep their existing behavior.
+
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `widgets` *(optional)* | array of tables | `{}` | Remembered per-host Allow and Deny for widget principals |
-| `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, command and executable digest |
+| `programs` *(optional)* | array of tables | `{}` | Native program trust or denial, bound to the source, installed version, command and executable digest |
+| `links` *(optional)* | array of tables | `{}` | Whether a widget from Community or GitHub may open links without a click |
 | `services` *(optional)* | table | both on | Global `weather` and `lyrics` switches |
 
 ### shellPermissions.widgets
 
-Each row requires `role` (`root`, `bar` or `component`), `name` and `source` (the canonical resolved widget folder). `allowed` and `denied` are host arrays, both empty by default. A host absent from both is **Not asked**. Reset removes its user decision. One principal’s choices apply across its instances, displays and profiles; an override or symlink retarget to another source folder has separate decisions.
+Each row requires `role` (`root`, `bar` or `component`), `name` and `source`: the package's origin (`origin:<repository id>/<kind>/<path>`) for a widget or style installed from Community or GitHub, otherwise the canonical resolved widget folder. `allowed` and `denied` are host arrays, both empty by default. A host absent from both is **Not asked**. Reset removes its user decision. A saved host that its widget no longer declares stays listed as **Not currently declared**, with its own Reset. One principal’s choices apply across its instances, displays and profiles; an override or symlink retarget to another source folder has separate decisions.
 
 ```lua
 return {
@@ -769,7 +776,7 @@ Hosts are exact names or IP literals, not URLs, with no wildcard or subdomain gr
 
 ### shellPermissions.programs
 
-Each row requires `name`, `source` and a `command` string array. `sha256` is optional; when present it is the approved executable digest. `denied` defaults to `false` and overrides approval for that source/command until Reset. The UI writes the observed digest for both Allow and Deny. Use the trust prompt to record the actual digest; this illustrative row denies a program without inventing an approval hash:
+Each row requires `name`, `source` and a `command` string array. `source` is the package's origin for a program installed from Community or GitHub, otherwise its resolved component folder. `version` and `payload` record the installed package version and its files' identity; a program from a newer version, or from different files, needs its own row. `sha256` is optional; when present it is the approved executable digest. `denied` defaults to `false` and overrides approval for that row until Reset. A program installed from GitHub before OmniWM recorded package origins keeps its answer only until OmniWM quits. The UI writes the observed digest for both Allow and Deny. Use the trust prompt to record the actual digest; this illustrative row denies a program without inventing an approval hash:
 
 ```lua
 return {
@@ -787,6 +794,10 @@ return {
 ```
 
 Program rows have no `role` field. Revoke stores a denial; Reset removes the row. A matching source and full command still need the current executable’s SHA-256. The digest covers executable bytes, not its interpreter, environment or dependencies. This file is not protected from native programs already running as your user. See [Providers](/omnishell/reference/providers/).
+
+### shellPermissions.links
+
+A widget or style installed from Community or GitHub opens web pages and other apps' links from a mouse click on its own surface. To open one any other way, such as from a timer or the keyboard, it needs an Allow, which OmniWM asks for the first time. Each row requires `role`, `name`, `source` (the package's origin, as OmniWM records it) and `allowed`. Revoke stores a denial; Reset removes the row, so OmniWM asks again. When rows for one widget disagree, the denial wins. A package installed from GitHub before OmniWM recorded package origins opens links only from a click, with no prompt, until an update records its origin. Official styles and your own widgets aren't limited.
 
 ### shellPermissions.services
 
@@ -819,11 +830,13 @@ When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitor
 
 | Array | Overridable keys |
 | --- | --- |
-| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fillLeftOfNotchWidth`, `fullWidth`, `fullWidthIgnoresDock`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset` — see [`workspaceBar`](#workspacebar). |
+| `monitorBarOverrides` | `enabled`, `showLabels`, `showFloatingWindows`, `deduplicateAppIcons`, `hideEmptyWorkspaces`, `reserveLayoutSpace`, `autoHide`, `notchMode`, `notchActiveZoneWidth`, `fullWidth`, `fullWidthIgnoresDock`, `fullWidthNotchMode`, `position`, `windowLevel`, `height`, `backgroundOpacity`, `inactiveIconOpacity`, `transparentBackground`, `solidBlackBackground`, `showItemBackgrounds`, `showAccentHighlights`, `xOffset`, `yOffset` — see [`workspaceBar`](#workspacebar). |
 | `monitorOrientationOverrides` | `orientation`: `horizontal` or `vertical` layout orientation for that monitor |
 | `monitorNiriOverrides` | `visibleContainerCount`, `fitToVisibleContainerCount`, `defaultContainerPrimarySpan`, `centerFocusedColumn`, `alwaysCenterSingleColumn`, `singleWindowFit`, `infiniteLoop`, `allowOverscroll`, `overscrollVisibleStripPercent`, `edgePeekPercent` — see [`niri`](#niri) |
 | `monitorDwindleOverrides` | `smartSplit`, `defaultSplitRatio`, `splitWidthMultiplier`, `singleWindowFit`, `useGlobalGaps`, `innerGap` — see [`dwindle`](#dwindle) |
 | `monitorGapOverrides` | `innerGap`, `outerGapLeft`, `outerGapRight`, `outerGapTop`, `outerGapBottom`, `fullscreenUsesOuterGaps` — see [`gaps`](#gaps) |
+
+**Unreleased** (available when building from `main`). `monitorBarOverrides` can also set [`fillLeftOfNotchWidth`](#workspacebar).
 
 For Niri's **Default New Container Primary Span**, choose a monitor under **Settings > Layouts > Niri > Configure**. **Use Global** is the default and follows **All Displays**. **Auto** divides by that monitor's Visible Containers count, or uses the first preset while Visible Containers is Off there, even when All Displays uses Custom. **App’s Own Size** keeps the app’s width on a horizontal strip or height on a vertical strip. **Custom** sets a separate percentage for that monitor. In `monitorNiriOverrides`, omit `defaultContainerPrimarySpan` for Use Global, set it to `"auto"` for Auto or `"app"` for App’s Own Size, or use a number from `0.05` to `1.0` for Custom (for example, `0.6` means 60%).
 

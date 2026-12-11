@@ -34,6 +34,9 @@ extension WorldStore {
             if entry.observedState.monitorId != currentMonitorId {
                 var observedState = entry.observedState
                 observedState.monitorId = currentMonitorId
+                if entry.mode == .floating, case .external = entry.target {
+                    observedState.frame = nil
+                }
                 setObservedState(observedState, for: entry.token)
             }
             if entry.desiredState.monitorId != currentMonitorId {
