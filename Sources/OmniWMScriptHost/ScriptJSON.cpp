@@ -6,6 +6,7 @@
 
 #include <array>
 #include <charconv>
+#include <climits>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -119,7 +120,10 @@ struct Encoder {
     bool count(uint32_t value) { return append(&value, sizeof value); }
 
     bool string(const char *value, size_t length) {
-        if (wire) { return count(static_cast<uint32_t>(length)) && append(value, length); }
+        if (wire) {
+            if (length > UINT32_MAX) { return fail("encoded value exceeds byte limit"); }
+            return count(static_cast<uint32_t>(length)) && append(value, length);
+        }
         if (!byte('"')) { return false; }
         for (size_t index = 0; index < length;) {
             unsigned char character = static_cast<unsigned char>(value[index]);
@@ -388,8 +392,10 @@ struct Parser {
                 if (cursor == end || *cursor++ != ':') { return fail("expected JSON object colon"); }
             }
             if (!value(depth + 1)) { return false; }
-            if (array) { lua_rawseti(L, table, ++index); }
-            else { lua_rawset(L, table); }
+            if (array) {
+                if (index == INT_MAX) { return fail("JSON array exceeds index limit"); }
+                lua_rawseti(L, table, ++index);
+            } else { lua_rawset(L, table); }
             whitespace();
             if (cursor == end) { return fail("unterminated JSON container"); }
             if (*cursor == close) { cursor++; if (readonly) { lua_setreadonly(L, table, true); } return true; }

@@ -4,6 +4,7 @@
 #import "OmniWMLauncherSPI.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <dlfcn.h>
+#import <math.h>
 
 @interface OmniWMLSApplicationRecord : NSObject
 + (NSEnumerator *)enumeratorWithOptions:(NSUInteger)options;
@@ -418,7 +419,11 @@ NSString *_Nullable omniwm_launcher_category_name(NSString *categoryIdentifier) 
             if (![categoryClass respondsToSelector:@selector(localizedStringForCategoryID:)]) {
                 return nil;
             }
-            NSUInteger category = categoryIdentifier.integerValue;
+            NSInteger parsed = categoryIdentifier.integerValue;
+            if (parsed <= 0) {
+                return nil;
+            }
+            NSUInteger category = (NSUInteger)parsed;
             NSString *name = [(id)categoryClass localizedStringForCategoryID:category];
             result = [name isKindOfClass:NSString.class] && name.length > 0 ? name : nil;
         } @catch (NSException *exception) {
@@ -431,10 +436,13 @@ NSString *_Nullable omniwm_launcher_category_name(NSString *categoryIdentifier) 
 CGImageRef _Nullable omniwm_launcher_create_icon(CFURLRef url, CGFloat points, CGFloat scale) {
     @autoreleasepool {
         @try {
-            if (!url || points <= 0 || scale <= 0) {
+            if (!url || !isfinite(points) || !isfinite(scale) || points <= 0 || scale <= 0) {
                 return NULL;
             }
             NSURL *fileURL = [(__bridge NSURL *)url URLByResolvingSymlinksInPath];
+            if (!fileURL || !fileURL.isFileURL || fileURL.path.length == 0) {
+                return NULL;
+            }
             if (OmniWMEnsureIcons()) {
                 Class factoryClass = NSClassFromString(@"ISIconFactory");
                 Class descriptorClass = NSClassFromString(@"ISImageDescriptor");

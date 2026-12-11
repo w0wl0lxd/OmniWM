@@ -898,8 +898,14 @@ int after(lua_State *L) {
     auto *handle = new (lua_newuserdata(L, sizeof(ServiceHandle))) ServiceHandle{identity(L)->owner, 0};
     luaL_getmetatable(L, handleMetatable);
     lua_setmetatable(L, -2);
-    int callback = lua_ref(L, 2);
     ServiceRequest &request = reserve(L, state, handle->owner, OMNI_SERVICE_TIMER);
+    int callback = LUA_NOREF;
+    try {
+        callback = lua_ref(L, 2);
+    } catch (...) {
+        release(L, state, request);
+        throw;
+    }
     request.seconds = seconds;
     request.callbackRef = callback;
     request.source = callbackSource(L);
@@ -916,8 +922,14 @@ int admitStructured(lua_State *L, omni_service_kind kind, std::vector<uint8_t> b
     auto *handle = new (lua_newuserdata(L, sizeof(ServiceHandle))) ServiceHandle{identity(L)->owner, 0};
     luaL_getmetatable(L, handleMetatable);
     lua_setmetatable(L, -2);
-    int callbackRef = lua_isfunction(L, callback) ? lua_ref(L, callback) : LUA_NOREF;
     ServiceRequest &request = reserve(L, state, handle->owner, kind);
+    int callbackRef = LUA_NOREF;
+    try {
+        callbackRef = lua_isfunction(L, callback) ? lua_ref(L, callback) : LUA_NOREF;
+    } catch (...) {
+        release(L, state, request);
+        throw;
+    }
     request.callbackRef = callbackRef;
     request.source = identity(L)->source;
     request.bytes = std::move(bytes);
@@ -990,8 +1002,14 @@ int resourceRequest(lua_State *L) {
     bool encoded = encodeValue(L, -1, bytes, 256, failure);
     lua_pop(L, 1);
     if (!encoded) { return returnedError(L, failure.c_str()); }
-    int callback = persist && lua_isfunction(L, 2) ? lua_ref(L, 2) : LUA_NOREF;
     ServiceRequest &request = reserve(L, state, scriptOwner(L), OMNI_SERVICE_RESOURCE);
+    int callback = LUA_NOREF;
+    try {
+        callback = persist && lua_isfunction(L, 2) ? lua_ref(L, 2) : LUA_NOREF;
+    } catch (...) {
+        release(L, state, request);
+        throw;
+    }
     request.callbackRef = callback;
     request.source = identity(L)->source;
     request.bytes = std::move(bytes);
@@ -1119,6 +1137,7 @@ const char *readResourceIDs(lua_State *L, int index, bool filesOnly,
     while ((iterator = lua_rawiter(L, index, iterator)) >= 0) {
         double key = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
         if (++entries > count || !(key >= 1 && key <= static_cast<double>(count) && std::floor(key) == key)) {
+            lua_pop(L, 2);
             return "invalid_resources";
         }
         lua_pop(L, 2);
@@ -1126,21 +1145,22 @@ const char *readResourceIDs(lua_State *L, int index, bool filesOnly,
     if (entries != count) { return "invalid_resources"; }
     for (size_t offset = 0; offset < count; offset++) {
         lua_rawgeti(L, index, static_cast<int>(offset + 1));
-        if (lua_type(L, -1) != LUA_TUSERDATA || !lua_getmetatable(L, -1)) { return "invalid_resource"; }
+        if (lua_type(L, -1) != LUA_TUSERDATA || !lua_getmetatable(L, -1)) { lua_pop(L, 1); return "invalid_resource"; }
         luaL_getmetatable(L, resourceMetatable);
         bool valid = lua_rawequal(L, -1, -2);
         lua_pop(L, 2);
-        if (!valid) { return "invalid_resource"; }
+        if (!valid) { lua_pop(L, 1); return "invalid_resource"; }
         auto &proxy = *static_cast<ResourceProxy *>(lua_touserdata(L, -1));
-        if (!sameOwner(proxy.owner, scriptOwner(L))) { return "resource_denied"; }
+        if (!sameOwner(proxy.owner, scriptOwner(L))) { lua_pop(L, 1); return "resource_denied"; }
         ResourceRecord *record = resourceFor(services(L), proxy.owner, proxy.id);
-        if (record == nullptr) { return "resource_unavailable"; }
-        if (record->state != OMNI_RESOURCE_READY && !(allowPending && record->state == OMNI_RESOURCE_PENDING)) { return "resource_not_ready"; }
+        if (record == nullptr) { lua_pop(L, 1); return "resource_unavailable"; }
+        if (record->state != OMNI_RESOURCE_READY && !(allowPending && record->state == OMNI_RESOURCE_PENDING)) { lua_pop(L, 1); return "resource_not_ready"; }
         if (record->kind != "file" && record->kind != "image" && (filesOnly || (record->kind != "url" && record->kind != "text"))) {
+            lua_pop(L, 1);
             return "unsupported_resource";
         }
         for (size_t previous = 0; previous < offset; previous++) {
-            if (std::memcmp(ids[previous].bytes, proxy.id.bytes, 16) == 0) { return "duplicate_resource"; }
+            if (std::memcmp(ids[previous].bytes, proxy.id.bytes, 16) == 0) { lua_pop(L, 1); return "duplicate_resource"; }
         }
         ids[offset] = proxy.id;
         lua_pop(L, 1);
@@ -1499,34 +1519,35 @@ const char *providerFiles(lua_State *L, std::array<omni_resource_id, maximumReso
     lua_rawgetfield(L, 3, "files");
     if (lua_isnil(L, -1)) { lua_pop(L, 1); return nullptr; }
     fileMode = true;
-    if (!lua_istable(L, -1)) { return "invalid provider files"; }
+    if (!lua_istable(L, -1)) { lua_pop(L, 1); return "invalid provider files"; }
     int list = lua_gettop(L);
     count = lua_objlen(L, list);
-    if (count > maximumResourceBatch) { return "invalid provider files"; }
+    if (count > maximumResourceBatch) { lua_pop(L, 1); return "invalid provider files"; }
     int iterator = 0;
     size_t entries = 0;
     while ((iterator = lua_rawiter(L, list, iterator)) >= 0) {
         double index = lua_type(L, -2) == LUA_TNUMBER ? lua_tonumber(L, -2) : 0;
         if (++entries > count || !(index >= 1 && index <= static_cast<double>(count) && std::floor(index) == index)) {
+            lua_pop(L, 3);
             return "invalid provider files";
         }
         lua_pop(L, 2);
     }
-    if (entries != count) { return "invalid provider files"; }
+    if (entries != count) { lua_pop(L, 1); return "invalid provider files"; }
     for (size_t index = 0; index < count; index++) {
         lua_rawgeti(L, list, static_cast<int>(index + 1));
-        if (lua_type(L, -1) != LUA_TUSERDATA || !lua_getmetatable(L, -1)) { return "invalid_resource"; }
+        if (lua_type(L, -1) != LUA_TUSERDATA || !lua_getmetatable(L, -1)) { lua_pop(L, 2); return "invalid_resource"; }
         luaL_getmetatable(L, resourceMetatable);
         bool resource = lua_rawequal(L, -1, -2);
         lua_pop(L, 2);
-        if (!resource) { return "invalid_resource"; }
+        if (!resource) { lua_pop(L, 2); return "invalid_resource"; }
         auto &proxy = *static_cast<ResourceProxy *>(lua_touserdata(L, -1));
-        if (!sameOwner(proxy.owner, scriptOwner(L))) { return "resource_denied"; }
+        if (!sameOwner(proxy.owner, scriptOwner(L))) { lua_pop(L, 2); return "resource_denied"; }
         ResourceRecord *record = resourceFor(services(L), proxy.owner, proxy.id);
-        if (record == nullptr) { return "resource_unavailable"; }
-        if (record->state == OMNI_RESOURCE_FAILED) { return "resource_failed"; }
+        if (record == nullptr) { lua_pop(L, 2); return "resource_unavailable"; }
+        if (record->state == OMNI_RESOURCE_FAILED) { lua_pop(L, 2); return "resource_failed"; }
         for (size_t previous = 0; previous < index; previous++) {
-            if (std::memcmp(files[previous].bytes, proxy.id.bytes, 16) == 0) { return "duplicate_resource"; }
+            if (std::memcmp(files[previous].bytes, proxy.id.bytes, 16) == 0) { lua_pop(L, 2); return "duplicate_resource"; }
         }
         files[index] = proxy.id;
         lua_pop(L, 1);
@@ -2160,6 +2181,7 @@ omni_status omni_vm_seed_store(omni_vm *vm, const char *owner_name, size_t owner
                 return OMNI_ERR_RUNTIME;
             }
             initializeStore(L, state.owners[0], &seed);
+            lua_settop(L, 0);
         } else {
             std::string name(owner_name, owner_name_length);
             if (state.seeds.size() >= maximumOwners - 1 && state.seeds.find(name) == state.seeds.end()) {
