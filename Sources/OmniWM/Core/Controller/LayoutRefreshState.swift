@@ -49,6 +49,7 @@ struct LayoutRefreshState {
     var backingScaleByDisplay: [CGDirectDisplayID: CGFloat]?
     var closingAnimationsByDisplay: [CGDirectDisplayID: [Int: ClosingAnimation]] = [:]
     var screenChangeObserver: NSObjectProtocol?
+    var wallpaperStoreObservation: ShellDirectoryObservation?
     var hasCompletedInitialRefresh: Bool = false
     var didExecuteEffectPlan: Bool = false
     var refreshGeneration: UInt64 = 0
