@@ -5,6 +5,7 @@
 import ScreenCaptureKit
 import XCTest
 
+@MainActor
 final class OverviewPreviewStopErrorTests: XCTestCase {
     private struct SampleError: Error {}
 

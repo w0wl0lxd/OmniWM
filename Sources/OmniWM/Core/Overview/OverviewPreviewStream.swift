@@ -200,7 +200,7 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
 
     // Wraps a ScreenCaptureKit-style start callback in a one-shot box whose deinit resumes with
     // CancellationError if the framework drops the completion block without invoking it.
-    nonisolated static func awaitStart(
+    static func awaitStart(
         _ begin: (@escaping @Sendable ((any Error)?) -> Void) -> Void
     ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
