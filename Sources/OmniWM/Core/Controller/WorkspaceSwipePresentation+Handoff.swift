@@ -116,7 +116,7 @@ extension WorkspaceSwipePresentation {
 
     func finishHandoff(_ flight: Flight, confirmed: Bool) {
         guard isCurrent(flight) else { return }
-        if flight.isKeyboard, !flight.motionFinished {
+        if !flight.motionFinished {
             if confirmed || flight.deferredHandoffConfirmation == nil {
                 flight.deferredHandoffConfirmation = confirmed
             }

@@ -289,6 +289,136 @@ final class ParkingEdgeMaskTests: XCTestCase {
         XCTAssertEqual(orderOuts, 1)
     }
 
+    func testDerivesSkipsNonFiniteAndNegativeVisibleFrames() {
+        let invalidFrames: [CGRect] = [
+            .null,
+            .infinite,
+            CGRect(x: CGFloat.nan, y: 0, width: 1440, height: 900),
+            CGRect(x: 0, y: CGFloat.infinity, width: 1440, height: 900),
+            CGRect(x: 0, y: 0, width: CGFloat.nan, height: 900),
+            CGRect(x: 0, y: 0, width: -1440, height: 900),
+            CGRect(x: 0, y: 0, width: 1440, height: -900)
+        ]
+        for (offset, visibleFrame) in invalidFrames.enumerated() {
+            let monitor = makeMonitor(
+                displayId: 95_100 + CGDirectDisplayID(offset),
+                frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+                visibleFrame: visibleFrame
+            )
+            XCTAssertTrue(
+                SurfaceDerivation.deriveParkingEdgeMasks(monitors: [monitor], spaceTopology: .init()).isEmpty
+            )
+        }
+    }
+
+    @MainActor
+    func testFinFrameRejectsNonFinitePointsAndNonPositiveMasks() {
+        let validMask = CGRect(x: 0, y: 0, width: 1, height: 800)
+        let validPoint = CGPoint(x: 0.5, y: 400)
+        let invalidPoints: [CGPoint] = [
+            CGPoint(x: CGFloat.nan, y: 400),
+            CGPoint(x: 0.5, y: CGFloat.infinity),
+            CGPoint(x: -CGFloat.infinity, y: 400)
+        ]
+        for point in invalidPoints {
+            XCTAssertEqual(ParkingEdgeFinWindow.frame(at: point, maskFrame: validMask, side: .left), .zero)
+        }
+
+        let invalidMasks: [CGRect] = [
+            .zero,
+            .null,
+            .infinite,
+            CGRect(x: CGFloat.nan, y: 0, width: 1, height: 800),
+            CGRect(x: 0, y: 0, width: -1, height: 800),
+            CGRect(x: 0, y: 0, width: 1, height: -800)
+        ]
+        for mask in invalidMasks {
+            XCTAssertEqual(ParkingEdgeFinWindow.frame(at: validPoint, maskFrame: mask, side: .left), .zero)
+        }
+    }
+
+    @MainActor
+    func testFinSetProgressIgnoresNonFiniteDurationAndDeinitUnregisters() {
+        let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_120), side: .left)
+        let surfaceId = "parking-edge-fin-\(key.monitorId.displayId)-\(key.side.rawValue)"
+        let baselineDead = SurfaceCoordinator.shared.runtimeSnapshot().dead
+        weak var weakFin: ParkingEdgeFinWindow?
+        autoreleasepool {
+            let fin = ParkingEdgeFinWindow(key: key, onHoverChange: {}, onActivate: {})
+            weakFin = fin
+            fin.show(
+                at: CGPoint(x: 91_000.5, y: 92_400),
+                maskFrame: CGRect(x: 91_000, y: 92_000, width: 1, height: 800),
+                animated: false
+            )
+            fin.setProgress(duration: .nan)
+            let hasAnimation = fin.contentView?.layer?.sublayers?.contains {
+                $0.animation(forKey: "parkingEdge.dwell") != nil
+            } == true
+            XCTAssertFalse(hasAnimation)
+            XCTAssertTrue(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(surfaceId))
+            XCTAssertTrue(SurfaceCoordinator.shared.contains(window: fin))
+            // Ordering out releases AppKit's on-screen window list retain so deinit can fire without destroy().
+            fin.hide()
+            XCTAssertTrue(SurfaceCoordinator.shared.contains(window: fin))
+        }
+        XCTAssertNil(weakFin)
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(surfaceId))
+        XCTAssertEqual(SurfaceCoordinator.shared.runtimeSnapshot().dead, baselineDead)
+    }
+
+    @MainActor
+    func testMaskDeinitUnregistersAndRejectsNonFiniteFrame() {
+        let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_121), side: .right)
+        let surfaceId = "parking-edge-mask-\(key.monitorId.displayId)-\(key.side.rawValue)"
+        let baselineDead = SurfaceCoordinator.shared.runtimeSnapshot().dead
+        weak var weakMask: ParkingEdgeMaskWindow?
+        autoreleasepool {
+            let maskWindow = ParkingEdgeMaskWindow(
+                key: key,
+                pointerLocation: { .zero },
+                sleep: { _ in },
+                canInteract: { _ in true },
+                animationsEnabled: { false },
+                onActivate: { _ in true }
+            )
+            weakMask = maskWindow
+            let validFrame = CGRect(x: 91_000, y: 92_000, width: 1, height: 700)
+            maskWindow.apply(DesiredParkingEdgeMask(key: key, frame: validFrame))
+            XCTAssertTrue(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(surfaceId))
+            XCTAssertTrue(SurfaceCoordinator.shared.contains(window: maskWindow))
+
+            maskWindow.apply(
+                DesiredParkingEdgeMask(key: key, frame: CGRect(x: CGFloat.nan, y: 0, width: 1, height: 700))
+            )
+            XCTAssertFalse(maskWindow.isVisible)
+            maskWindow.apply(DesiredParkingEdgeMask(key: key, frame: .infinite))
+            XCTAssertFalse(maskWindow.isVisible)
+            // Still registered in SurfaceCoordinator while hidden; deinit must unregister without destroy().
+            XCTAssertTrue(SurfaceCoordinator.shared.contains(window: maskWindow))
+        }
+        XCTAssertNil(weakMask)
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(surfaceId))
+        XCTAssertEqual(SurfaceCoordinator.shared.runtimeSnapshot().dead, baselineDead)
+    }
+
+    func testSurfacePanelGeometryBackingFrameGuardsNonFiniteAndNegativeFrames() {
+        XCTAssertEqual(
+            SurfacePanelGeometry.backingFrame(for: CGRect(x: 10.7, y: 20.3, width: 100.2, height: 50.8)),
+            CGRect(x: 10, y: 20, width: 101, height: 51)
+        )
+        XCTAssertEqual(SurfacePanelGeometry.backingFrame(for: .null), .zero)
+        XCTAssertEqual(SurfacePanelGeometry.backingFrame(for: .infinite), .zero)
+        XCTAssertEqual(
+            SurfacePanelGeometry.backingFrame(for: CGRect(x: CGFloat.nan, y: 0, width: 10, height: 10)),
+            .zero
+        )
+        XCTAssertEqual(
+            SurfacePanelGeometry.backingFrame(for: CGRect(x: 0, y: 0, width: -10, height: 10)),
+            .zero
+        )
+    }
+
     private func makeTopology(first: Monitor, second: Monitor, firstIsFullscreen: Bool) -> SpaceTopology {
         SpaceTopology(
             displays: [

@@ -42,6 +42,32 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(captures, 1)
     }
 
+    func testBackdropExpiresCachedWallpaperAfterMaxCacheAge() throws {
+        var now: TimeInterval = 10
+        let wallpaper = OverviewWallpaperCache()
+        wallpaper.desktopImageURL = { _ in nil }
+        let image = try makeImage()
+        var captures = 0
+        wallpaper.captureWallpaper = { _ in
+            captures += 1
+            return image
+        }
+        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { now })
+
+        XCTAssertTrue(backdrop.image(for: monitor) === image)
+        XCTAssertEqual(captures, 1)
+
+        now += WorkspaceSwipeBackdrop.maxCacheAge - 1
+        XCTAssertTrue(backdrop.hasImage(for: monitor))
+        XCTAssertTrue(backdrop.image(for: monitor) === image)
+        XCTAssertEqual(captures, 1)
+
+        now += 1
+        XCTAssertFalse(backdrop.hasImage(for: monitor))
+        XCTAssertTrue(backdrop.image(for: monitor) === image)
+        XCTAssertEqual(captures, 2)
+    }
+
     func testMissingOrCroppedDesktopImageCannotBecomeBackdrop() throws {
         let missingCache = OverviewWallpaperCache()
         missingCache.desktopImageURL = { _ in nil }

@@ -61,9 +61,12 @@ final class SettingsFilePersistence {
         observation = SettingsFileObservation(directoryURL: directoryURL, fileURL: fileURL)
         observation.onPossibleChange = { [weak self] url in self?.observeChange(affectedBy: url) }
 
-        if startWatching {
-            observation.start()
-        }
+        if startWatching { observation.start() }
+    }
+
+    isolated deinit {
+        saveTask?.cancel()
+        observeTask?.cancel()
     }
 
     var settingsWritesBlocked: Bool {
@@ -99,11 +102,8 @@ final class SettingsFilePersistence {
         do {
             try SettingsFileAccess.ensureDirectoryExists(at: directoryURL)
             let targetURL = try SettingsFileAccess.settingsTarget(for: fileURL)
-            guard FileManager.default.fileExists(atPath: targetURL.path) else {
-                return try createDefaults(at: targetURL)
-            }
-
-            return try readDocument(at: targetURL, initial: true)
+            if !FileManager.default.fileExists(atPath: targetURL.path) { return try createDefaults(at: targetURL) }
+            return try readDocument(at: targetURL, initial: true) ?? SettingsFileLoadOutcome(export: nil, notice: nil)
         } catch {
             let reason = error.localizedDescription
             let notice = writeBlockNotice?.tomlImportFailure.map { SettingsConfigNotice.tomlImportFailed(reason: $0) }
@@ -367,12 +367,17 @@ extension SettingsFilePersistence {
             return try readDocument(at: targetURL, initial: false)
         } catch {
             let reason = error.localizedDescription
+            blockWritesIfUnblocked(reason: reason)
             Log.config.error("Failed to reload settings at \(fileURL.path): \(reason)")
             return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
         }
     }
 
-    private func readDocument(at target: URL, initial: Bool) throws -> SettingsFileLoadOutcome {
+    private func blockWritesIfUnblocked(reason: String) {
+        if writeBlockNotice?.tomlImportFailure == nil { writeBlockNotice = .persistenceWriteBlocked(reason: reason) }
+    }
+
+    private func readDocument(at target: URL, initial: Bool) throws -> SettingsFileLoadOutcome? {
         let contents = try SettingsFileAccess.readContents(at: target, maximumBytes: ConfigScriptLoader.sourceLimit)
         if contents.fingerprint != files[fileURL]?.targetFingerprint || !files.isCurrent { confirmation.discard() }
         let load = SettingsLuauLoad(SettingsLuauDocument.read(contents.data, at: fileURL))
@@ -381,7 +386,7 @@ extension SettingsFilePersistence {
 
     private func accept(
         _ load: SettingsLuauLoad, fingerprint: SettingsFileAccess.Fingerprint, initial: Bool = false
-    ) -> SettingsFileLoadOutcome {
+    ) -> SettingsFileLoadOutcome? {
         let result = load.result.flatMap { candidate in
             Result {
                 try Self.validate(candidate.export, monitorProvider: monitorProvider)
@@ -397,7 +402,7 @@ extension SettingsFilePersistence {
         observation.refresh(files: inputs.mapValues(\.targetFingerprint))
         guard inputs.isCurrent else {
             observeChange()
-            return SettingsFileLoadOutcome(export: nil, notice: nil)
+            return nil
         }
         switch result {
         case let .success(candidate):
@@ -408,8 +413,7 @@ extension SettingsFilePersistence {
             return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: nil)
         case let .failure(error):
             let reason = error.localizedDescription
-            if writeBlockNotice?
-                .tomlImportFailure == nil { writeBlockNotice = .persistenceWriteBlocked(reason: reason) }
+            blockWritesIfUnblocked(reason: reason)
             Log.config.error("Rejected settings at \(fileURL.path): \(reason)")
             return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
         }
@@ -431,7 +435,7 @@ extension SettingsFilePersistence {
                 observeChange()
                 return
             }
-            publish(accept(SettingsLuauLoad(result), fingerprint: fingerprint))
+            if let outcome = accept(SettingsLuauLoad(result), fingerprint: fingerprint) { publish(outcome) }
         }
     }
 

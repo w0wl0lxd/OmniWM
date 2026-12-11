@@ -16,7 +16,7 @@ final class WorkspaceSwipeMotion {
         velocityEpsilon: 0.01
     )
 
-    private let tracker = SwipeTracker(historyLimit: 0.150)
+    private let tracker = SwipeTracker()
     private var originUnits: Double
     private var baselineProgress = 0.0
     private var trackedProgress = 0.0

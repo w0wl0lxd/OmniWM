@@ -109,6 +109,7 @@ final class ConfigScriptController {
     }
 
     isolated deinit {
+        job?.cancel()
         recipeRuntime.startup?.cancel()
         for recipe in recipeRuntime.accepted.values {
             recipe.observer?.stop()
@@ -393,7 +394,7 @@ extension ConfigScriptController {
         }
         if rulesChanged { onRulesChanged?() }
         if previous.scriptBindings != resolved.scriptBindings || previous.namedModes != resolved.namedModes
-            || previous.overrides != resolved.overrides
+            || previous.overrides != resolved.overrides || previous.commandLabels != resolved.commandLabels
         {
             didChangeBindings(resolved)
         }
