@@ -178,7 +178,7 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         )
         XCTAssertNil(CommandPaletteNativeMenu.location(for: anchor, in: NSView()))
         let nonFiniteAnchor = ShellAnchor(
-            frame: CGRect(x: .nan, y: 10, width: 50, height: 24),
+            frame: CGRect(x: CGFloat.nan, y: 10, width: 50, height: 24),
             level: .normal
         )
         XCTAssertNil(CommandPaletteNativeMenu.location(for: nonFiniteAnchor, in: view))
