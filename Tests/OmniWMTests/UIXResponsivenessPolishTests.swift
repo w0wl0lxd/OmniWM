@@ -115,7 +115,7 @@ final class UIXResponsivenessPolishTests: XCTestCase {
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
         controller.workspaceManager.assignWorkspaceToMonitor(workspaceId, monitorId: monitor.id)
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(workspaceId, on: monitor.id))
-        let handles = (0 ..< 2).map { index -> WindowHandle in
+        let handles = try (0 ..< 2).map { index -> WindowHandle in
             let pid = pid_t(96_100 + index)
             let windowId = 96_200 + index
             let token = controller.workspaceManager.addWindow(
@@ -124,10 +124,10 @@ final class UIXResponsivenessPolishTests: XCTestCase {
                 windowId: windowId,
                 to: workspaceId
             )
-            return WindowHandle(id: token)
+            return try XCTUnwrap(controller.workspaceManager.handle(for: token))
         }
         var environment = OverviewEnvironment()
-        environment.windowTitle = { handle in handle == handles[0] ? "Alpha" : "Beta" }
+        environment.windowTitle = { entry in entry.token == handles[0].id ? "Alpha" : "Beta" }
         environment.windowFrame = { _ in CGRect(x: 10, y: 10, width: 500, height: 400) }
         let overview = OverviewController(
             wmController: controller,
@@ -217,7 +217,11 @@ final class UIXResponsivenessPolishTests: XCTestCase {
         _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { true })
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(
+            controller: controller,
+            previewCapture: capture,
+            hasCaptureAccess: { true }
+        )
         defer {
             switcher.shutdown()
             driver.finish()
@@ -227,6 +231,9 @@ final class UIXResponsivenessPolishTests: XCTestCase {
 
         XCTAssertTrue(switcher.isVisible)
         let panel = try XCTUnwrap(registry.visibleWindows().first as? WindowSwitcherPanel)
+        XCTAssertTrue(panel.isVisible)
+        try await driver.waitForStarts(1)
+        XCTAssertTrue(capture.hasPendingFirstFrames)
         XCTAssertTrue(panel.isVisible)
     }
 

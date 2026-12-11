@@ -29,6 +29,7 @@ final class WindowSwitcherController {
     private var scale: CGFloat = 2
     private let dismissalMonitor = PanelDismissalMonitor()
     private var generation: UInt64 = 0
+    private let hasCaptureAccess: () -> Bool
     private let modifierFlags: () -> CGEventFlags
     private let armExternalSession: @MainActor (HotkeyCenter, CGEventFlags) -> UInt64?
     private(set) var isVisible = false
@@ -36,12 +37,14 @@ final class WindowSwitcherController {
     init(
         controller: WMController,
         previewCapture: OverviewThumbnailCapture? = nil,
+        hasCaptureAccess: @escaping () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
         modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) },
         armExternalSession: @escaping @MainActor (HotkeyCenter, CGEventFlags) -> UInt64? = {
             $0.beginExternalWindowSwitcherSession(holding: $1)
         }
     ) {
         self.controller = controller
+        self.hasCaptureAccess = hasCaptureAccess
         self.modifierFlags = modifierFlags
         self.armExternalSession = armExternalSession
         panel = WindowSwitcherPanel(ownedWindowRegistry: controller.ownedWindowRegistry)
@@ -277,13 +280,13 @@ extension WindowSwitcherController {
     private func render() {
         guard let controller else { return }
         let visibleItems = scopedItems()
-        let hasCaptureAccess = ScreenCapturePermissionMonitor.shared.isGranted
+        let captureAccessGranted = hasCaptureAccess()
         panel.prepare(
             content: WindowSwitcherPanel.Content(
                 items: visibleItems,
                 selected: selection.selected,
                 scope: scope,
-                hasCaptureAccess: hasCaptureAccess,
+                hasCaptureAccess: captureAccessGranted,
                 showsFooter: controller.settings.windowSwitcher.showFooter
             ),
             screenFrame: screenFrame
@@ -299,7 +302,7 @@ extension WindowSwitcherController {
             updateCapturePendingState()
             panel.present()
         }
-        guard ScreenCapturePermissionMonitor.shared.isGranted else {
+        guard hasCaptureAccess() else {
             previews.removeAll()
             capture.clear()
             capture.releaseCache()

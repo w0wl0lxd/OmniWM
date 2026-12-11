@@ -400,7 +400,7 @@ extension OverviewInputHandler {
 }
 
 extension OverviewState {
-    fileprivate var allowsSelectionInput: Bool {
+    var allowsSelectionInput: Bool {
         switch self {
         case .opening,
              .open: true

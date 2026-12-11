@@ -10,7 +10,7 @@ extension OverviewController {
     }
 
     func activateWorkspace(_ workspaceId: WorkspaceDescriptor.ID) {
-        guard case .open = state, let wmController else { return }
+        guard state.allowsSelectionInput, let wmController else { return }
         guard !hasActiveDragSession else { return }
         commitOverviewPans()
         let workspaceManager = wmController.workspaceManager
@@ -29,7 +29,7 @@ extension OverviewController {
     }
 
     func createWorkspace(on monitorId: Monitor.ID) {
-        guard case .open = state, !hasActiveDragSession,
+        guard state.allowsSelectionInput, !hasActiveDragSession,
               let workspace = wmController?.workspaceNavigationHandler.createOverviewWorkspace(on: monitorId)
         else { return }
         activateWorkspace(workspace.id)
