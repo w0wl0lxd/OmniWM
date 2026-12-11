@@ -796,7 +796,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     }
 
     func testOtherGestureOnAnotherDisplayDoesNotCancelCommittedSettlingSwitch() throws {
-        var mediaTime = 1.06
+        let mediaTime = 1.06
         let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
         let manager = controller.workspaceManager
         let first = try settleForwardSwipe(swipe, on: monitor)
