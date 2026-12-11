@@ -16,16 +16,15 @@ struct CompiledWindowRule {
     let titleRegex: NSRegularExpression?
     let order: Int
     let specificity: Int
-    private let requiredBundleId: String?
 
     init(rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int) {
-        self.rule = rule
+        var normalizedRule = rule
+        normalizedRule.bundleId = rule.bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.rule = normalizedRule
         self.source = source
         self.titleRegex = titleRegex
         self.order = order
         specificity = rule.specificity
-        let trimmed = rule.bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
-        requiredBundleId = trimmed.isEmpty ? nil : trimmed
     }
 
     var requiresTitle: Bool {
@@ -37,7 +36,7 @@ struct CompiledWindowRule {
     }
 
     func matchesApp(bundleId: String?, appName: String?) -> Bool {
-        if let requiredBundleId,
+        if let requiredBundleId = nonEmpty(rule.bundleId),
            requiredBundleId.caseInsensitiveCompare(bundleId ?? "") != .orderedSame
         {
             return false
