@@ -22,7 +22,7 @@ final class SettingsStore {
     let workspaces = WorkspaceSettings()
 
     private let persistence: SettingsFilePersistence
-    private let runtimeState: RuntimeStateStore
+    let runtimeState: RuntimeStateStore
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     @ObservationIgnored private var restoringFormulaDraft = false
@@ -116,6 +116,10 @@ final class SettingsStore {
     var ipcEnabled = SettingsStore.defaultExport.ipcEnabled {
         didSet { saveChange(\.ipcEnabled, from: oldValue) { onIPCEnabledChanged?($0) } }
     }
+
+    // Runtime-only: true while the IPC server failed to start for the enabled setting.
+    // Never exported, so a transient start failure cannot rewrite `general.ipcEnabled` in settings.luau.
+    var ipcStartFailed = false
 
     let statusBar = StatusBarSettings()
     let statusMenu = StatusMenuSettings()
@@ -288,11 +292,6 @@ final class SettingsStore {
         persistence.permitsWorkspaceLayoutEdit(for: id)
     }
 
-    func recordFailedIPCStart() {
-        persistence.retainFailedIPCState()
-        ipcEnabled = false
-    }
-
     func ensureSettingsFileAvailable() throws {
         if let outcome = try persistence.createSettingsFileIfMissing() {
             handleExternalReload(outcome)
@@ -411,14 +410,6 @@ extension SettingsStore {
     var launcherHiddenSuggestions: Set<String> {
         get { runtimeState.launcherHiddenSuggestions }
         set { runtimeState.launcherHiddenSuggestions = newValue }
-    }
-
-    func loadPersistedWindowRestoreCatalog() -> PersistedWindowRestoreCatalog {
-        runtimeState.windowRestoreCatalog ?? .empty
-    }
-
-    func savePersistedWindowRestoreCatalog(_ catalog: PersistedWindowRestoreCatalog) {
-        runtimeState.windowRestoreCatalog = catalog.entries.isEmpty ? nil : catalog
     }
 
     var appVolumes: [String: AppVolumeSetting] {
