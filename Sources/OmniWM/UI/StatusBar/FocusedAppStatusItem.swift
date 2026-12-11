@@ -18,7 +18,7 @@ final class FocusedAppStatusItem: NSObject {
 
     private static let placeholderImage = NSImage(
         systemSymbolName: "macwindow",
-        accessibilityDescription: String(localized: "Focused app")
+        accessibilityDescription: "Focused app"
     )
 
     private(set) var statusItem: NSStatusItem?
@@ -79,9 +79,9 @@ final class FocusedAppStatusItem: NSObject {
             button.title = ""
             button.image = Self.placeholderImage
             button.imagePosition = .imageOnly
-            button.toolTip = String(localized: "No focused app")
+            button.toolTip = "No focused app"
         }
-        button.setAccessibilityLabel(String(localized: "Focused app"))
+        button.setAccessibilityLabel("Focused app")
         button.setAccessibilityValue(normalized ?? "")
     }
 
@@ -90,7 +90,7 @@ final class FocusedAppStatusItem: NSObject {
         menu.autoenablesItems = false
         for command in Self.menuCommands {
             let item = NSMenuItem(
-                title: command.localizedDisplayName,
+                title: command.displayName,
                 action: #selector(runCommand(_:)),
                 keyEquivalent: ""
             )

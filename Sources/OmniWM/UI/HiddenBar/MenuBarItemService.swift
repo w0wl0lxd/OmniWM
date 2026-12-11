@@ -43,6 +43,10 @@ final class MenuBarItemService {
         !stopped
     }
 
+    isolated deinit {
+        stop()
+    }
+
     func start() {
         guard stopped else { return }
         stopped = false

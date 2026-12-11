@@ -4,7 +4,7 @@
 import Foundation
 import OmniWMIPC
 
-enum CLIOutputFormat: String, CaseIterable, Equatable {
+enum CLIOutputFormat: String, CaseIterable, Equatable, Sendable {
     case json
     case ndjson
     case table
@@ -30,17 +30,17 @@ enum CLIOutputFormat: String, CaseIterable, Equatable {
     }
 }
 
-enum CLILocalAction: Equatable {
+enum CLILocalAction: Equatable, Sendable {
     case help
     case completion(CLIShell)
 }
 
-enum CLIInvocation: Equatable {
+enum CLIInvocation: Equatable, Sendable {
     case remote(IPCRequest)
     case local(CLILocalAction)
 }
 
-enum CLIShell: String, CaseIterable, Equatable {
+enum CLIShell: String, CaseIterable, Equatable, Sendable {
     case zsh
     case bash
     case fish

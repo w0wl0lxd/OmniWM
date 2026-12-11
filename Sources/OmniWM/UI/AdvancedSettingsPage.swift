@@ -9,6 +9,7 @@ struct AdvancedSettingsPage: View {
     @Bindable var controller: WMController
     @State private var fileStatus: SettingsFileStatus?
     @State private var widget: String?
+    @State private var widgets: [String] = []
     @State private var sourceError: String?
     @State private var editingSource = false
 
@@ -39,9 +40,6 @@ struct AdvancedSettingsPage: View {
                         Link("Shell Documentation", destination: documentation)
                     }
                 }
-                let widgets =
-                    Array(Set(configuration.config.directories
-                            .flatMap { ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent) })).sorted()
                 Picker("Widget Source", selection: $widget) {
                     Text("Choose a widget").tag(String?.none)
                     ForEach(widgets, id: \.self) { name in
@@ -50,7 +48,7 @@ struct AdvancedSettingsPage: View {
                 }
                 Button("Edit Widget Source…", action: editSource).disabled(widget == nil || editingSource)
                 SettingsCaption(
-                    localized: "Opens a persistent copy in your external editor. Visual options are in Styles & Widgets."
+                    "Opens a persistent copy in your external editor. Visual options are in Styles & Widgets."
                 )
                 if let sourceError { Label(sourceError, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
@@ -59,7 +57,7 @@ struct AdvancedSettingsPage: View {
                 Section("Automation") {
                     Toggle("Enable IPC", isOn: $settings.ipcEnabled)
                         .settingsField(.generalIpcEnabled)
-                    SettingsCaption(localized: "Allows local commands and scripts to control OmniWM.")
+                    SettingsCaption("Allows local commands and scripts to control OmniWM.")
                 }
                 .id("Automation")
                 Section("Command-Line Tools") {
@@ -71,7 +69,7 @@ struct AdvancedSettingsPage: View {
                             LabeledContent("Installed CLI", value: url.path)
                             if !onPath {
                                 SettingsCaption(
-                                    localized: "Add the CLI directory to your PATH to use omniwmctl in Terminal."
+                                    "Add the CLI directory to your PATH to use omniwmctl in Terminal."
                                 )
                             }
                             Button("Remove CLI from PATH…") { menu.removeCLI() }
@@ -80,7 +78,7 @@ struct AdvancedSettingsPage: View {
                             Button("Install CLI to PATH…") { menu.installCLI() }
                         case let .conflict(url):
                             Label(
-                                String(localized: "Another file occupies \(url.path)."),
+                                "Another file occupies \(url.path).",
                                 systemImage: "exclamationmark.triangle"
                             )
                         }
@@ -92,8 +90,19 @@ struct AdvancedSettingsPage: View {
         .formStyle(.grouped)
         .task {
             do { try await configuration.refresh() }
+            catch is CancellationError { return }
             catch { sourceError = error.localizedDescription }
             menu?.refreshCLIStatus()
+        }
+        .task(id: configuration.revision) {
+            let directories = configuration.config.directories
+            let scanned = await Task.detached {
+                Array(Set(directories.flatMap {
+                    ShellConfig.widgetFolders(in: $0).map(\.lastPathComponent)
+                })).sorted()
+            }.value
+            guard !Task.isCancelled else { return }
+            widgets = scanned
         }
     }
 

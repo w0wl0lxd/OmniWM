@@ -84,16 +84,16 @@ end
 
 local function help(scratchpad: BarScratchpad, bar: Bar, m: Metrics): string
     local count = windowCount(scratchpad)
-    local summary = count == 1 and scratchpad.windows[1].name or omniwm.l10n("%lld windows", count)
-    local text = scratchpad.visible and omniwm.l10n("Scratchpad %@: %@, visible", scratchpad.name, summary)
-        or omniwm.l10n("Scratchpad %@: %@, hidden", scratchpad.name, summary)
+    local summary = count == 1 and scratchpad.windows[1].name or string.format("%d windows", count)
+    local text = scratchpad.visible and string.format("Scratchpad %s: %s, visible", scratchpad.name, summary)
+        or string.format("Scratchpad %s: %s, hidden", scratchpad.name, summary)
     if bar.badges ~= "off" and not scratchpad.compact then
         for index, item in ipairs(scratchpad.windows) do
             if index > m.shown then
                 break
             end
             if item.badge ~= "" then
-                text ..= ", " .. omniwm.l10n("%@ notification badge: %@", item.name, item.badge)
+                text ..= ", " .. string.format("%s notification badge: %s", item.name, item.badge)
             end
         end
     end
@@ -176,10 +176,10 @@ local function pill(ctx: Context, scratchpad: BarScratchpad, bar: Bar, m: Metric
 end
 
 function render(ctx: Context)
-    local bar = ctx.data.bar
-    if bar.island == "active" then
+    if ctx.select("bar", "island") == "active" then
         return ui.row{}
     end
+    local bar = ctx.data.bar
     local m = metrics(ctx, bar.style, ctx.data.settings or {})
     local items = { gap = m.spacing }
     for _, scratchpad in ipairs(bar.scratchpads) do

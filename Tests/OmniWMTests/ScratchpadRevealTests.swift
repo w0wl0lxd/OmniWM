@@ -1671,6 +1671,67 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertEqual(manager.workspace(for: second), destination)
     }
 
+    func testParkScratchpadWindowPinsExistingAXRefWithoutSynchronousAXEnumeration() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        defer {
+            controller.layoutRefreshController.resetState()
+            controller.surfaceReconciler.cleanup()
+            controller.axManager.cleanup()
+        }
+        let windowId = 972_888
+        let token = addFloatingWindow(pid: 972_088, windowId: windowId, to: fixture)
+        defer { AXWindowService.unpinAXElement(for: UInt32(windowId)) }
+        let entry = try XCTUnwrap(manager.entry(for: token))
+        controller.axManager.confirmFrameWrite(for: windowId, frame: CGRect(x: 120, y: 80, width: 900, height: 620))
+
+        XCTAssertFalse(AXWindowService.hasPinnedAXElement(for: UInt32(windowId)))
+        XCTAssertTrue(controller.parkScratchpadWindow(entry, monitor: fixture.monitor, captureGeometry: false))
+        XCTAssertTrue(AXWindowService.hasPinnedAXElement(for: UInt32(windowId)))
+    }
+
+    func testRescueOffscreenWindowsAndRunningAppsBatchWindowBoundsQueries() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        defer {
+            controller.layoutRefreshController.resetState()
+            controller.surfaceReconciler.cleanup()
+            controller.axManager.cleanup()
+        }
+        let first = addFloatingWindow(pid: 972_091, windowId: 972_891, to: fixture)
+        let second = addFloatingWindow(pid: 972_092, windowId: 972_892, to: fixture)
+
+        var rescueBatches: [[UInt32]] = []
+        let offscreen = ScreenCoordinateSpace.toWindowServer(rect: CGRect(
+            x: 20_000,
+            y: 20_000,
+            width: 600,
+            height: 400
+        ))
+        controller.layoutRefreshController.windowBoundsProvider = { ids in
+            rescueBatches.append(ids)
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, offscreen) })
+        }
+
+        _ = controller.rescueOffscreenWindows()
+
+        XCTAssertEqual(rescueBatches.count, 1)
+        XCTAssertEqual(Set(rescueBatches[0]), [UInt32(first.windowId), UInt32(second.windowId)])
+
+        var appBatches: [[UInt32]] = []
+        controller.layoutRefreshController.windowBoundsProvider = { ids in
+            appBatches.append(ids)
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, offscreen) })
+        }
+
+        let apps = controller.windowActionHandler.runningAppsWithWindows()
+
+        XCTAssertEqual(apps.count, 2)
+        XCTAssertEqual(appBatches.count, 1)
+        XCTAssertEqual(Set(appBatches[0]), [UInt32(first.windowId), UInt32(second.windowId)])
+    }
+
     private func verifyReturningLastScratchpadMemberToTiling(parkBeforeTransition: Bool) throws {
         let fixture = try makeFixture()
         let controller = fixture.controller

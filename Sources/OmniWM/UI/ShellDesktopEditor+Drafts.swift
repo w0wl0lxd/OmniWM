@@ -33,9 +33,10 @@ extension ShellDesktopEditor {
         setDraft(ShellEditorDraft(key: key, profile: selectedStyle, original: value, value: value))
     }
 
-    private func textOption(_ key: ShellEditorDraft
-        .Key) -> (setting: ShellComponentOption, value: ShellComponentValue?)?
-    {
+    private func textOption(
+        _ key: ShellEditorDraft
+            .Key
+    ) -> (setting: ShellComponentOption, value: ShellComponentValue?)? {
         if let id = key.component {
             guard let component = component(id), let setting = componentDescriptor(id)?.options[key.option] else {
                 return nil
@@ -107,7 +108,7 @@ extension ShellDesktopEditor {
             return true
         }
         guard draft.value.valid, fits(draft) else {
-            draft.error = String(localized: "Check the highlighted values before saving.")
+            draft.error = "Check the highlighted values before saving."
             setDraft(draft)
             return false
         }
@@ -117,7 +118,7 @@ extension ShellDesktopEditor {
         do {
             guard await writes.drain() else {
                 draft.saving = false
-                draft.error = String(localized: "A change could not be saved. Retry or discard it first.")
+                draft.error = "A change could not be saved. Retry or discard it first."
                 setDraft(draft)
                 return false
             }
@@ -163,7 +164,7 @@ extension ShellDesktopEditor {
             _ = try await configuration.islandCommit(.rootSetting(key: option, value: value), profile: draft.profile) {
                 guard $0.island?.root == root else {
                     throw ShellComponentCatalog
-                        .Failure(String(localized: "The island root changed before this draft was saved"))
+                        .Failure("The island root changed before this draft was saved")
                 }
             }
         } else {

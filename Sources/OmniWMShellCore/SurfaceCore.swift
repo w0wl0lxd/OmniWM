@@ -140,11 +140,13 @@ public struct SurfaceCore: ~Copyable {
     }
 
     func rootRect(_ size: Size2) -> Rect {
-        Rect(
+        let limitWidth = rootLimit.width.isNaN ? Float.infinity : Swift.max(0, rootLimit.width)
+        let limitHeight = rootLimit.height.isNaN ? Float.infinity : Swift.max(0, rootLimit.height)
+        return Rect(
             x: 0,
             y: 0,
-            width: Swift.min(size.width, rootLimit.width),
-            height: Swift.min(size.height, rootLimit.height)
+            width: Swift.min(size.width, limitWidth),
+            height: Swift.min(size.height, limitHeight)
         )
     }
 
@@ -196,7 +198,7 @@ public struct SurfaceCore: ~Copyable {
     }
 
     public mutating func scroll(_ handle: ElementHandle, by delta: Float) -> Float? {
-        guard contains(handle) else { return nil }
+        guard contains(handle), delta.isFinite else { return nil }
         let slotIndex = Int(handle.slot)
         let next = Swift.min(Swift.max(scrollOffset[slotIndex] + delta, 0), scrollLimit[slotIndex])
         guard next != scrollOffset[slotIndex] else { return nil }
@@ -230,7 +232,9 @@ public struct SurfaceCore: ~Copyable {
     }
 
     public func contains(_ handle: ElementHandle) -> Bool {
-        handle.slot >= 0 && Int(handle.slot) < generation.count && generation[Int(handle.slot)] == handle.generation
+        guard handle.slot >= 0, Int(handle.slot) < generation.count else { return false }
+        let slotIndex = Int(handle.slot)
+        return flags[slotIndex] & flagAlive != 0 && generation[slotIndex] == handle.generation
     }
 
     public mutating func setRootLimit(_ limit: Size2, into patches: inout PatchBuffer) {

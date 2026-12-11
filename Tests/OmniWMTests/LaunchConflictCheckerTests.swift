@@ -435,6 +435,80 @@ final class LaunchConflictGateTests: XCTestCase {
         XCTAssertEqual(bootstrapCount, 0)
         XCTAssertEqual(quitCount, 1)
     }
+
+    func testManagedLaunchAgentDetectionAndDuplicateOmniWMModalPolicy() {
+        XCTAssertFalse(LaunchConflictModalPolicy.isManagedLaunchAgent(environment: [:]))
+        XCTAssertFalse(LaunchConflictModalPolicy.isManagedLaunchAgent(environment: ["XPC_SERVICE_NAME": ""]))
+        XCTAssertFalse(LaunchConflictModalPolicy.isManagedLaunchAgent(environment: ["XPC_SERVICE_NAME": "0"]))
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.isManagedLaunchAgent(
+                environment: ["XPC_SERVICE_NAME": "application.com.barut.OmniWM.12345.67890"]
+            )
+        )
+        XCTAssertTrue(
+            LaunchConflictModalPolicy.isManagedLaunchAgent(
+                environment: ["XPC_SERVICE_NAME": "org.nix-community.home.omniwm"]
+            )
+        )
+
+        let agentEnv = ["XPC_SERVICE_NAME": "org.nix-community.home.omniwm"]
+        let appEnv = ["XPC_SERVICE_NAME": "application.com.barut.OmniWM.12345.67890"]
+
+        XCTAssertTrue(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .conflicts([.omniWM]),
+                environment: agentEnv
+            )
+        )
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .conflicts([.omniWM]),
+                environment: appEnv
+            )
+        )
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .conflicts([.omniWM, .yabai]),
+                environment: agentEnv
+            )
+        )
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .conflicts([.yabai]),
+                environment: agentEnv
+            )
+        )
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .scanUnavailable,
+                environment: agentEnv
+            )
+        )
+        XCTAssertFalse(
+            LaunchConflictModalPolicy.shouldExitImmediatelyWithoutModal(
+                reason: .unidentifiedProcess(42),
+                environment: agentEnv
+            )
+        )
+    }
+
+    func testTerminationSignalAbortsActiveConflictModal() {
+        let delegate = AppDelegate()
+        var modalQuitCount = 0
+        delegate.setActiveLaunchConflictModalQuit {
+            modalQuitCount += 1
+        }
+        defer {
+            delegate.setActiveLaunchConflictModalQuit(nil)
+            delegate.clearTerminationSignalFlag()
+        }
+
+        XCTAssertFalse(delegate.hasReceivedTerminationSignal)
+        delegate.handleTerminationSignal(SIGTERM)
+
+        XCTAssertTrue(delegate.hasReceivedTerminationSignal)
+        XCTAssertEqual(modalQuitCount, 1)
+    }
 }
 
 @MainActor

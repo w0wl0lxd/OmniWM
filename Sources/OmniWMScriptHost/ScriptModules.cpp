@@ -183,6 +183,7 @@ int requireConfigModule(lua_State *L) {
     omni_config_location moduleSite{module.id, 0};
     if (loadChunk(moduleThread, vm.modules[module.id].chunk.c_str(), module.source, moduleSite.line,
         vm.failure, sizeof vm.failure) != OMNI_OK) {
+        vm.chain.pop_back();
         reject(L, vm, moduleSite, vm.failure);
     }
     lua_xmove(moduleThread, L, 1);
@@ -190,12 +191,14 @@ int requireConfigModule(lua_State *L) {
     vm.recordEntry();
     int result = lua_pcall(L, 0, 1, handler);
     if (result != LUA_OK || vm.rejected) {
+        vm.chain.pop_back();
         if (!vm.rejected) {
             copyValueMessage(L, -1, vm.failure, sizeof vm.failure);
         }
         reject(L, vm, moduleSite, vm.failure);
     }
     if (lua_isnil(L, -1)) {
+        vm.chain.pop_back();
         std::string reason = "Module " + vm.modules[module.id].chunk.substr(1) + " returned no value";
         reject(L, vm, site, reason.c_str());
     }
@@ -233,4 +236,34 @@ omni_status finishModuleCall(ModuleRuntime &vm, lua_State *L, int result, char *
     return status;
 }
 
+}
+
+omni_status omni_metadata_compile_luau(omni_config_span source, int *line, char *error, size_t capacity) noexcept {
+    using namespace omni_detail;
+    if (!line || (!source.data && source.length) || source.length > OMNI_CONFIG_BYTE_LIMIT) {
+        copyMessage("invalid Luau input or source exceeds 1 MiB", error, capacity);
+        return OMNI_ERR_COMPILE;
+    }
+    *line = 1;
+    try {
+        lua_CompileOptions options = scriptCompileOptions();
+        size_t size = 0;
+        std::unique_ptr<char, decltype(&std::free)> bytecode(
+            luau_compile(source.data ? source.data : "", source.length, &options, &size), std::free);
+        if (!bytecode || size == 0) {
+            copyMessage("compiler allocation failed", error, capacity);
+            return OMNI_ERR_MEMORY;
+        }
+        if (bytecode.get()[0] == 0) {
+            compileError(bytecode.get() + 1, size - 1, *line, error, capacity);
+            return OMNI_ERR_COMPILE;
+        }
+        return OMNI_OK;
+    } catch (const std::bad_alloc &) {
+        copyMessage("compiler allocation failed", error, capacity);
+        return OMNI_ERR_MEMORY;
+    } catch (const std::exception &issue) {
+        copyMessage(issue.what(), error, capacity);
+        return OMNI_ERR_INTERNAL;
+    }
 }

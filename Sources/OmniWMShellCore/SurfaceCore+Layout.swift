@@ -4,6 +4,14 @@
 extension SurfaceCore {
     static let autoShaderSize: Float = 16
 
+    @inline(__always) static func nonNegativeFinite(_ value: Float) -> Float {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    @inline(__always) static func finiteOrZero(_ value: Float) -> Float {
+        value.isFinite ? value : 0
+    }
+
     mutating func measure(slot: Int32) -> Size2 {
         let slotIndex = Int(slot)
         if flags[slotIndex] & flagMeasureDirty == 0 {
@@ -22,8 +30,10 @@ extension SurfaceCore {
             Size2(width: Self.autoShaderSize, height: Self.autoShaderSize)
         case .path:
             Size2(
-                width: content[slotIndex].params.z > 0 ? content[slotIndex].params.z : Self.autoShaderSize,
-                height: content[slotIndex].params.w > 0 ? content[slotIndex].params.w : Self.autoShaderSize
+                width: content[slotIndex].params.z.isFinite && content[slotIndex].params.z > 0
+                    ? content[slotIndex].params.z : Self.autoShaderSize,
+                height: content[slotIndex].params.w.isFinite && content[slotIndex].params.w > 0
+                    ? content[slotIndex].params.w : Self.autoShaderSize
             )
         case .symbol,
              .image,
@@ -34,15 +44,18 @@ extension SurfaceCore {
              .input:
             Size2(width: 0, height: 0)
         }
-        if content[slotIndex].marquee, content[slotIndex].maxWidth > 0 {
-            size.width = Swift.min(size.width, content[slotIndex].maxWidth)
+        let maxWidth = Self.nonNegativeFinite(content[slotIndex].maxWidth)
+        if content[slotIndex].marquee, maxWidth > 0 {
+            size.width = Swift.min(size.width, maxWidth)
         }
-        if style.width >= 0 {
+        if style.width.isFinite, style.width >= 0 {
             size.width = style.width
         }
-        if style.height >= 0 {
+        if style.height.isFinite, style.height >= 0 {
             size.height = style.height
         }
+        size.width = Self.nonNegativeFinite(size.width)
+        size.height = Self.nonNegativeFinite(size.height)
         measured[slotIndex] = size
         flags[slotIndex] &= ~flagMeasureDirty
         return size
@@ -54,9 +67,12 @@ extension SurfaceCore {
         guard textID != 0, let measureFunction else { return Size2(width: 0, height: 0) }
         var width: Float = 0
         var height: Float = 0
-        measureFunction(measureContext, textID, current.style, current.maxWidth, current.lines, &width, &height)
-        if current.maxWidth > 0 {
-            width = Swift.min(width, current.maxWidth)
+        let maxWidth = Self.nonNegativeFinite(current.maxWidth)
+        measureFunction(measureContext, textID, current.style, maxWidth, current.lines, &width, &height)
+        width = Self.nonNegativeFinite(width)
+        height = Self.nonNegativeFinite(height)
+        if maxWidth > 0 {
+            width = Swift.min(width, maxWidth)
         }
         return Size2(width: width, height: height)
     }
@@ -87,15 +103,15 @@ extension SurfaceCore {
             child = nextSibling[Int(child)]
         }
         if count > 1, style.axis != .overlay {
-            mainTotal += style.gap * Float(count - 1)
+            mainTotal += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
-        let inset = style.padding * 2
+        let inset = Self.nonNegativeFinite(style.padding) * 2
         return switch style.axis {
         case .row,
              .overlay:
-            Size2(width: mainTotal + inset, height: crossMax + inset)
+            Size2(width: Self.nonNegativeFinite(mainTotal + inset), height: Self.nonNegativeFinite(crossMax + inset))
         case .column:
-            Size2(width: crossMax + inset, height: mainTotal + inset)
+            Size2(width: Self.nonNegativeFinite(crossMax + inset), height: Self.nonNegativeFinite(mainTotal + inset))
         }
     }
 
@@ -118,6 +134,11 @@ extension SurfaceCore {
     }
 
     mutating func arrangeOverlay(_ slotIndex: Int, in newFrame: Rect, patches: inout PatchBuffer) {
+        let bleed = slotIndex == Int(root) ? rootBleed : Insets()
+        let bleedLeft = Self.finiteOrZero(bleed.left)
+        let bleedTop = Self.finiteOrZero(bleed.top)
+        let bleedRight = Self.finiteOrZero(bleed.right)
+        let bleedBottom = Self.finiteOrZero(bleed.bottom)
         var child = firstChild[slotIndex]
         while child >= 0 {
             var size = measured[Int(child)]
@@ -133,14 +154,14 @@ extension SurfaceCore {
             }
             let fillsWidth = fills(Int(child), across: true)
             let fillsHeight = fills(Int(child), across: false)
-            let bleed = slotIndex == Int(root) ? rootBleed : Insets()
+            let dx = Self.finiteOrZero(style.dx)
+            let dy = Self.finiteOrZero(style.dy)
             let childFrame = Rect(
-                x: (fillsWidth ? -bleed.left : Self.aligned(style.align & 3, free: newFrame.width - size.width))
-                    + style.dx,
-                y: (fillsHeight ? -bleed.top : Self.aligned(style.align >> 2 & 3, free: newFrame.height - size.height))
-                    + style.dy,
-                width: fillsWidth ? newFrame.width + bleed.left + bleed.right : size.width,
-                height: fillsHeight ? newFrame.height + bleed.top + bleed.bottom : size.height
+                x: (fillsWidth ? -bleedLeft : Self.aligned(style.align & 3, free: newFrame.width - size.width)) + dx,
+                y: (fillsHeight ? -bleedTop : Self.aligned(style.align >> 2 & 3, free: newFrame.height - size.height))
+                    + dy,
+                width: fillsWidth ? Swift.max(0, newFrame.width + bleedLeft + bleedRight) : size.width,
+                height: fillsHeight ? Swift.max(0, newFrame.height + bleedTop + bleedBottom) : size.height
             )
             arrange(slot: child, to: childFrame, patches: &patches)
             child = nextSibling[Int(child)]
@@ -188,50 +209,70 @@ extension SurfaceCore {
         }
     }
 
-    mutating func arrangeLinear(_ slotIndex: Int, in newFrame: Rect, patches: inout PatchBuffer) {
-        let style = layout[slotIndex]
-        let row = style.axis == .row
-        var used: Float = style.padding * 2
+    struct LinearMetrics {
+        var used: Float
+        var growTotal: Float
+        var shrinkable: Float
+    }
+
+    func linearMetrics(_ slotIndex: Int, style: LayoutStyle, row: Bool) -> LinearMetrics {
+        var used: Float = Self.nonNegativeFinite(style.padding) * 2
         var growTotal: Float = 0
+        var shrinkable: Float = 0
         var count = 0
         var child = firstChild[slotIndex]
         while child >= 0 {
-            let size = measured[Int(child)]
-            used += row ? size.width : size.height
-            growTotal += layout[Int(child)].grow
+            let childIndex = Int(child)
+            let size = measured[childIndex]
+            let mainSize = row ? size.width : size.height
+            used += mainSize
+            growTotal += Self.nonNegativeFinite(layout[childIndex].grow)
+            if scrolls(childIndex, along: style.axis) {
+                shrinkable += mainSize
+            }
             count += 1
-            child = nextSibling[Int(child)]
+            child = nextSibling[childIndex]
         }
         if count > 1 {
-            used += style.gap * Float(count - 1)
+            used += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
+        return LinearMetrics(used: used, growTotal: growTotal, shrinkable: shrinkable)
+    }
+
+    mutating func arrangeLinear(_ slotIndex: Int, in newFrame: Rect, patches: inout PatchBuffer) {
+        let style = layout[slotIndex]
+        let row = style.axis == .row
+        let padding = Self.nonNegativeFinite(style.padding)
+        let gap = Self.nonNegativeFinite(style.gap)
+        let metrics = linearMetrics(slotIndex, style: style, row: row)
         let available = row ? newFrame.width : newFrame.height
         let crossAvailable = row ? newFrame.height : newFrame.width
-        let free = Swift.max(0, available - used)
-        let shrinkable = used > available ? scrollingLength(of: slotIndex, along: style.axis) : 0
-        let absorbed = Swift.min(Swift.max(0, used - available), shrinkable)
+        let free = Swift.max(0, available - metrics.used)
+        let overflow = Swift.max(0, metrics.used - available)
+        let absorbed = metrics.shrinkable > 0 ? Swift.min(overflow, metrics.shrinkable) : 0
         if content[slotIndex].scrolls {
-            clampScroll(slotIndex, limit: Swift.max(0, used - absorbed - available), patches: &patches)
+            clampScroll(slotIndex, limit: Swift.max(0, overflow - absorbed), patches: &patches)
         }
-        var cursor = style.padding
-        child = firstChild[slotIndex]
+        var cursor = padding
+        var child = firstChild[slotIndex]
         while child >= 0 {
             let childIndex = Int(child)
             let size = measured[childIndex]
             var main = row ? size.width : size.height
-            if growTotal > 0 {
-                main += free * layout[childIndex].grow / growTotal
+            let grow = Self.nonNegativeFinite(layout[childIndex].grow)
+            if metrics.growTotal > 0, metrics.growTotal.isFinite, grow > 0 {
+                main += free * (grow / metrics.growTotal)
             }
-            if absorbed > 0, scrolls(childIndex, along: style.axis) {
-                main -= absorbed * main / shrinkable
+            if absorbed > 0, metrics.shrinkable > 0, scrolls(childIndex, along: style.axis) {
+                main = Swift.max(0, main - absorbed * (main / metrics.shrinkable))
             }
             let cross = row ? size.height : size.width
-            let crossPosition = style.centerCross ? (crossAvailable - cross) / 2 : style.padding
+            let crossPosition = style.centerCross ? (crossAvailable - cross) / 2 : padding
             let childFrame = row
                 ? Rect(x: cursor, y: crossPosition, width: main, height: cross)
                 : Rect(x: crossPosition, y: cursor, width: cross, height: main)
             arrange(slot: child, to: childFrame, patches: &patches)
-            cursor += main + style.gap
+            cursor += main + gap
             child = nextSibling[childIndex]
         }
     }

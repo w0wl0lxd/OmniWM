@@ -4,6 +4,10 @@
 import SwiftUI
 
 struct WorkspaceBarSurfaceFill<Surface: Shape>: View {
+    static var maxGlassTintOpacity: Double {
+        0.28
+    }
+
     let shape: Surface
     let backgroundStyle: WorkspaceBarSnapshot.BackgroundStyle
     let backgroundOpacity: Double
@@ -19,13 +23,28 @@ struct WorkspaceBarSurfaceFill<Surface: Shape>: View {
             shape.fill(Color.black)
         case .material:
             if reduceTransparency {
-                shape.fill(Color(NSColor.windowBackgroundColor).opacity(0.96))
+                shape.fill(Color(NSColor.windowBackgroundColor))
             } else {
-                shape.fill(Color.white.opacity(backgroundOpacity)).background(.ultraThinMaterial, in: shape)
+                Color.clear.omniGlassSurface(
+                    in: shape,
+                    tint: Self.glassTintColor(for: backgroundOpacity, colorScheme: colorScheme)
+                )
             }
         case let .palette(fill, _):
             shape.fill(Color(nsColor: fill.color(dark: colorScheme == .dark)).opacity(backgroundOpacity))
         }
+    }
+
+    static func glassTintOpacity(for backgroundOpacity: Double) -> Double {
+        let clamped = min(max(backgroundOpacity, 0), 1)
+        return clamped > 0 ? clamped * maxGlassTintOpacity : 0
+    }
+
+    static func glassTintColor(for backgroundOpacity: Double, colorScheme: ColorScheme) -> Color? {
+        let opacity = glassTintOpacity(for: backgroundOpacity)
+        guard opacity > 0 else { return nil }
+        let base: Color = colorScheme == .dark ? .black : .white
+        return base.opacity(opacity)
     }
 }
 

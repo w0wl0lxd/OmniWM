@@ -72,6 +72,10 @@ final class HiddenBarController {
         }
     }
 
+    isolated deinit {
+        cleanup()
+    }
+
     func isExemptWindow(_ window: NSWindow) -> Bool {
         statusItems.ownsStatusItemWindow(window) || WorkspaceBarMenuButton.contains(NSApp.currentEvent, in: window)
     }

@@ -57,8 +57,16 @@ final class CommandPaletteNativeMenu: NSObject {
 
     static func location(for anchor: ShellAnchor, in view: NSView) -> CGPoint? {
         guard let window = view.window else { return nil }
-        let rect = view.convert(window.convertFromScreen(anchor.frame), from: nil)
-        return CGPoint(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY)
+        let frame = anchor.frame
+        guard frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.size.width.isFinite, frame.size.height.isFinite
+        else {
+            return nil
+        }
+        let rect = view.convert(window.convertFromScreen(frame), from: nil)
+        let point = CGPoint(x: rect.minX, y: view.isFlipped ? rect.maxY : rect.minY)
+        guard point.x.isFinite, point.y.isFinite else { return nil }
+        return point
     }
 
     func makeMenu(_ items: [Item]) -> NSMenu {
@@ -89,7 +97,7 @@ final class CommandPaletteNativeMenu: NSObject {
     ) -> [Item] {
         var items = enabledModes.map { mode in
             let hint = CommandPalettePresentation.modeHint(for: mode, shortcuts: shortcuts)
-            let title = hint.shortcut.isEmpty ? hint.title : String(localized: "\(hint.title)  \(hint.shortcut)")
+            let title = hint.shortcut.isEmpty ? hint.title : "\(hint.title)  \(hint.shortcut)"
             return Item.action(
                 title,
                 .mode(mode),
@@ -99,7 +107,7 @@ final class CommandPaletteNativeMenu: NSObject {
         }
         if clearHistory {
             items.append(.separator)
-            items.append(.action(String(localized: "Clear Unpinned History"), .clipboardClear))
+            items.append(.action("Clear Unpinned History", .clipboardClear))
         }
         return items
     }
@@ -108,38 +116,38 @@ final class CommandPaletteNativeMenu: NSObject {
         var items: [Item] = []
         items.reserveCapacity(item.canPastePlainText ? 3 : 2)
         if item.canPastePlainText {
-            items.append(.action(String(localized: "Paste Without Formatting"), .clipboardPastePlain(item.id)))
+            items.append(.action("Paste Without Formatting", .clipboardPastePlain(item.id)))
         }
         items.append(.action(
-            item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+            item.isPinned ? "Unpin" : "Pin",
             .clipboardPin(item.id, !item.isPinned)
         ))
-        items.append(.action(String(localized: "Delete"), .clipboardDelete(item.id)))
+        items.append(.action("Delete", .clipboardDelete(item.id)))
         return items
     }
 
     static let launcherAdd: [Item] = [
-        .action(String(localized: "Add Application…"), .launcherAdd(.application)),
-        .action(String(localized: "Add Command…"), .launcherAdd(.command)),
-        .action(String(localized: "Add Script…"), .launcherAdd(.script)),
+        .action("Add Application…", .launcherAdd(.application)),
+        .action("Add Command…", .launcherAdd(.command)),
+        .action("Add Script…", .launcherAdd(.script)),
         .separator,
-        .action(String(localized: "Manage Launcher…"), .launcherManage),
-        .action(String(localized: "Refresh"), .launcherRefresh)
+        .action("Manage Launcher…", .launcherManage),
+        .action("Refresh", .launcherRefresh)
     ]
 
     static func launcher(_ selection: LauncherSelection, quickLook: Bool, suggestion: String?) -> [Item] {
         var items: [Item] = [
-            .action(String(localized: "Open"), .launcher(selection, .open)),
-            .action(String(localized: "Show in Finder"), .launcher(selection, .reveal))
+            .action("Open", .launcher(selection, .open)),
+            .action("Show in Finder", .launcher(selection, .reveal))
         ]
-        if quickLook { items.append(.action(String(localized: "Quick Look"), .launcher(selection, .quickLook))) }
+        if quickLook { items.append(.action("Quick Look", .launcher(selection, .quickLook))) }
         items.append(.separator)
-        items.append(.action(String(localized: "Copy"), .launcher(selection, .copy)))
-        items.append(.action(String(localized: "Copy Path"), .launcher(selection, .copyPath)))
+        items.append(.action("Copy", .launcher(selection, .copy)))
+        items.append(.action("Copy Path", .launcher(selection, .copyPath)))
         if let suggestion {
             items.append(.separator)
             items.append(.action(
-                String(localized: "Don’t Suggest “\(suggestion)”"),
+                "Don’t Suggest “\(suggestion)”",
                 .launcher(selection, .dontSuggest)
             ))
         }
@@ -148,17 +156,17 @@ final class CommandPaletteNativeMenu: NSObject {
 
     static func saved(_ selection: LauncherSelection) -> [Item] {
         [
-            .action(String(localized: "Run"), .launcherRun(selection)),
-            .action(String(localized: "Edit"), .launcher(selection, .edit)),
-            .action(String(localized: "Remove"), .launcher(selection, .remove))
+            .action("Run", .launcherRun(selection)),
+            .action("Edit", .launcher(selection, .edit)),
+            .action("Remove", .launcher(selection, .remove))
         ]
     }
 
     static func executable(_ selection: LauncherSelection) -> [Item] {
         [
-            .action(String(localized: "Run…"), .launcherRun(selection)),
-            .action(String(localized: "Show in Finder"), .launcher(selection, .reveal)),
-            .action(String(localized: "Copy Path"), .launcher(selection, .copyPath))
+            .action("Run…", .launcherRun(selection)),
+            .action("Show in Finder", .launcher(selection, .reveal)),
+            .action("Copy Path", .launcher(selection, .copyPath))
         ]
     }
 

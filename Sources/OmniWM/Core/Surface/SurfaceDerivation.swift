@@ -140,11 +140,12 @@ enum SurfaceDerivation {
             return nil
         }
         return DesiredBorderSurface(
-            token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode),
+            token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode, entry.ruleEffects),
             presentation: picture.map {
                 BorderPresentation(
                     windowId: $0.windowId, displayFrame: $0.displayFrame, scale: $0.scale,
-                    otherDisplayFrames: $0.otherDisplayFrames, isMoving: $0.isMoving
+                    otherDisplayFrames: $0.otherDisplayFrames, isMoving: $0.isMoving,
+                    clipsToSourceDisplay: $0.clipsToSourceDisplay
                 )
             },
             isMoving: world.hasMotion(in: entry.workspaceId)

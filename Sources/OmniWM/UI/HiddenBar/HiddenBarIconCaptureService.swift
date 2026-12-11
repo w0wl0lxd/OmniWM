@@ -89,18 +89,12 @@ enum HiddenBarIconCaptureService {
 
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let scale = CGFloat(filter.pointPixelScale)
-
-        let configuration = SCStreamConfiguration()
-        configuration.showsCursor = false
-        configuration.capturesAudio = false
-        configuration.ignoreShadowsSingleWindow = true
-        configuration.width = Int((window.frame.width * scale).rounded())
-        configuration.height = Int((window.frame.height * scale).rounded())
-
-        guard let composite = try? await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: configuration
-        ) else { return nil }
+        guard let configuration = streamConfiguration(for: window.frame, scale: scale),
+              let composite = try? await SCScreenshotManager.captureImage(
+                  contentFilter: filter,
+                  configuration: configuration
+              )
+        else { return nil }
 
         var result: [MenuBarItemKey: CapturedIcon] = [:]
         let rects = cropRects(bounds: bounds, union: window.frame, scale: scale)
@@ -114,6 +108,21 @@ enum HiddenBarIconCaptureService {
             result[item.key] = CapturedIcon(image: cropped, scale: scale)
         }
         return result.isEmpty ? nil : result
+    }
+
+    private static func streamConfiguration(for frame: CGRect, scale: CGFloat) -> SCStreamConfiguration? {
+        let pixelWidth = frame.width * scale
+        let pixelHeight = frame.height * scale
+        guard scale.isFinite, scale > 0, pixelWidth.isFinite, pixelHeight.isFinite,
+              pixelWidth >= 1, pixelHeight >= 1
+        else { return nil }
+        let configuration = SCStreamConfiguration()
+        configuration.showsCursor = false
+        configuration.capturesAudio = false
+        configuration.ignoreShadowsSingleWindow = true
+        configuration.width = Int(pixelWidth.rounded())
+        configuration.height = Int(pixelHeight.rounded())
+        return configuration
     }
 
     static func isolatedCrop(_ image: CGImage, to rect: CGRect) -> CGImage? {
@@ -145,13 +154,19 @@ enum HiddenBarIconCaptureService {
             && frame.minY == displayFrame.minY
             && frame.width == displayFrame.width
             && frame.height > 0
-            && frame.height <= 40
+            && frame.height <= 48
             && frame.contains(itemBounds)
     }
 
     static func cropRects(bounds: [CGRect], union: CGRect, scale: CGFloat) -> [CGRect] {
-        bounds.map { rect in
-            CGRect(
+        guard scale.isFinite, scale > 0, union.origin.x.isFinite, union.origin.y.isFinite else {
+            return Array(repeating: .null, count: bounds.count)
+        }
+        return bounds.map { rect in
+            guard rect.origin.x.isFinite, rect.origin.y.isFinite,
+                  rect.size.hasFinitePositiveDimensions()
+            else { return .null }
+            return CGRect(
                 x: (rect.origin.x - union.origin.x) * scale,
                 y: (rect.origin.y - union.origin.y) * scale,
                 width: rect.width * scale,

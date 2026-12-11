@@ -134,6 +134,33 @@ final class LaunchOverlayTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(layout.tickerRect.width, widestWord)
     }
 
+    func testLayoutHandlesNonFiniteAndDegenerateBoundsSafely() {
+        let degenerateCases = [
+            CGRect.zero,
+            CGRect(x: CGFloat.nan, y: CGFloat.infinity, width: CGFloat.nan, height: -10),
+            CGRect(x: 0, y: 0, width: 1, height: 1)
+        ]
+        for bounds in degenerateCases {
+            let layout = LaunchOverlayLayout(bounds: bounds)
+            XCTAssertTrue(layout.fontSize.isFinite)
+            XCTAssertGreaterThan(layout.fontSize, 0)
+            XCTAssertTrue(layout.lockupRect.origin.x.isFinite)
+            XCTAssertTrue(layout.lockupRect.origin.y.isFinite)
+            XCTAssertTrue(layout.lockupRect.size.hasFinitePositiveDimensions())
+            XCTAssertTrue(layout.taglineRect.origin.x.isFinite)
+            XCTAssertTrue(layout.taglineRect.origin.y.isFinite)
+            XCTAssertTrue(layout.taglineRect.size.hasFinitePositiveDimensions())
+        }
+    }
+
+    func testCancelCompletesSynchronouslyAndOnlyOnce() {
+        let controller = LaunchOverlayController()
+        var completions = 0
+        controller.play(screens: []) { completions += 1 }
+        controller.cancel()
+        XCTAssertEqual(completions, 1)
+    }
+
     private func shouldPlay(playedVersion: String?, currentVersion: String, animationsEnabled: Bool) -> Bool {
         LaunchOverlayController.shouldPlay(
             playedVersion: playedVersion,

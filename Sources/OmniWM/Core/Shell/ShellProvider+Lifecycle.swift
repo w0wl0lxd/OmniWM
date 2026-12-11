@@ -10,6 +10,7 @@ extension ShellProvider {
         guard let (identity, pending) = signals.take(), lifecycle.identity == identity else { return }
         if pending.contains(.exited), let process, !process.isRunning {
             perform(lifecycle.exited(identity, code: process.terminationStatus))
+            if finishPackageRetirement(identity) { return }
         }
         if pending.contains(.inputClosed) { perform(lifecycle.inputClosed(identity)) }
         if pending.contains(.kill) { perform(lifecycle.killDeadline(identity)) }
@@ -35,7 +36,7 @@ extension ShellProvider {
                 guard lifecycle.identity == identity else { continue }
                 killSource?.cancel()
                 let source = DispatchSource.makeTimerSource(queue: queue)
-                source.schedule(deadline: .now() + 2)
+                source.schedule(deadline: .now() + 2, leeway: .milliseconds(200))
                 let signals = signals
                 source.setEventHandler { signals.post(.kill, identity: identity) }
                 killSource = source
@@ -81,8 +82,12 @@ extension ShellProvider {
         diagnosticFinished = false
         discardOutput = false
         do {
+            guard ShellProviderLaunchGate.register(self, for: configuration.launchGeneration) else {
+                throw failure("The program’s package changed or is being replaced")
+            }
             let spawned = try spawn(identity, configuration: configuration)
             process = spawned.process
+            runningPackageGeneration = configuration.launchGeneration
             inputFD = spawned.input
             outputFD = spawned.output
             diagnosticFD = spawned.diagnostic
@@ -104,6 +109,9 @@ extension ShellProvider {
                 perform(lifecycle.launched(identity))
             }
         } catch {
+            if configuration.launchGeneration != declaration?.launchGeneration {
+                ShellProviderLaunchGate.unregister(self, for: configuration.launchGeneration)
+            }
             actions.stop(identity)
             perform(lifecycle.launchFailed(identity, message: error.localizedDescription))
             inbox.incarnationDrained(identity)
@@ -123,8 +131,14 @@ extension ShellProvider {
         outputSource = nil
         diagnosticSource = nil
         process = nil
+        let generation = runningPackageGeneration
+        runningPackageGeneration = nil
+        if generation != declaration?.launchGeneration { ShellProviderLaunchGate.unregister(self, for: generation) }
+        let retired = retiringPackageGeneration != nil && retiringPackageGeneration == generation
+        if retired { retiringPackageGeneration = nil }
         signals.arm(nil)
         inbox.incarnationDrained(identity)
         perform(lifecycle.drained(identity))
+        if retired { finishRetirement(generation) }
     }
 }

@@ -143,6 +143,31 @@ enum LaunchConflictGateAction: Equatable {
 }
 
 @MainActor
+enum LaunchConflictModalPolicy {
+    static func isManagedLaunchAgent(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        guard let serviceName = environment["XPC_SERVICE_NAME"],
+              !serviceName.isEmpty,
+              serviceName != "0"
+        else {
+            return false
+        }
+        return !serviceName.hasPrefix("application.")
+    }
+
+    static func shouldExitImmediatelyWithoutModal(
+        reason: LaunchConflictBlockReason,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        guard case .conflicts([.omniWM]) = reason else {
+            return false
+        }
+        return isManagedLaunchAgent(environment: environment)
+    }
+}
+
+@MainActor
 enum LaunchConflictGate {
     static func run(
         scan: () -> LaunchConflictCheckResult,

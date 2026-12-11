@@ -14,6 +14,7 @@ extension AppThemeEngine {
         } catch AppThemeEngineError.changedOutsideOmniWM {
             report.reviewAgain.append(AppThemeService.ghosttySelectionReview)
         } catch {
+            Log.config.error("Failed to apply Ghostty theme selection: \(error.localizedDescription)")
             report.selectionProblem = error.localizedDescription
         }
     }

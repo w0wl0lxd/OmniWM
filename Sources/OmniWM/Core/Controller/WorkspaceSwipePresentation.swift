@@ -10,10 +10,10 @@ final class WorkspaceSwipePresentation {
     var preparation: Preparation?
     private(set) var flights: [Monitor.ID: Flight] = [:]
     private weak var gestureFlight: Flight?
-    private var chainMonitorId: Monitor.ID?
     private var latestSerial = 0
     private var latestGestureMonitorId: Monitor.ID?
     private var focusOwed = false
+    var chainMonitorId: Monitor.ID?
     var previews: [Monitor.ID: WorkspaceSwipePreview] = [:]
     var unclaimedPreview: WorkspaceSwipePreview?
     let previewFactory: (@MainActor (WMController) -> WorkspaceSwipePreview)?
@@ -242,13 +242,16 @@ final class WorkspaceSwipePresentation {
     func stopPreparing(warm: Bool = false) {
         chainMonitorId = nil
         guard flight == nil else { return }
+        let wasPreparing = preparation != nil
         preparation = nil
-        for (monitorId, preview) in previews where flights[monitorId] == nil {
-            preview.stop()
+        if !warm || wasPreparing {
+            for (monitorId, preview) in previews where flights[monitorId] == nil {
+                preview.stop()
+            }
         }
         if warm {
             refreshController?.collectUnusedWorkspacesIfIdle()
-            warmPreviews()
+            if wasPreparing { warmPreviews() }
         }
     }
 }

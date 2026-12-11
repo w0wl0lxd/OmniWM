@@ -30,23 +30,30 @@ final class CommandPaletteShellPresenter {
     var onProblem: (@MainActor (ShellScriptFailure) -> Void)?
     var onTree: (@MainActor () -> Void)?
     var onWindowChange: (@MainActor () -> Void)?
+    var beginDesktopFocus: ((NSWindow, NSWindow?) throws -> ShellDesktopSource.FocusEnd)?
+    var onDesktopSessionRetired: (() -> Void)?
+    weak var commandManager: WorkspaceBarManager?
+    var desktopPresentations: ShellDesktopPresentations?
+    weak var desktopPrompts: ShellPermissionPrompts?
+    var desktopServices: ShellDesktopServices?
+    var desktopSourceID: UInt64
     private(set) var rowWindow = CommandPaletteRowWindow()
     private var applying = false
     private var windowChanged = false
     private var revealRequest = 0
     private var revealedRequest: Int?
 
-    private let key = ShellBarKey(monitor: .fallback)
+    let key = ShellBarKey(monitor: .fallback)
     private let onNetworkApprovals: ([ShellNetworkApproval]) -> Void
     private let onProviderApprovals: ([ShellProviderApproval]) -> Void
     private var text = ShellTextStore()
     private var epoch: Int?
     private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
     private var worker: Task<Void, Never>?
-    private var package: ShellWidgetPackage?
+    private(set) var package: ShellWidgetPackage?
     private(set) var published: ShellCommandPaletteData?
     private var reportedQuery = ""
-    private var closed = false
+    private(set) var closed = false
     private(set) var hasTree = false
     private var lastNodes: [UInt8] = []
     private var lastSequence = 0
@@ -79,6 +86,8 @@ final class CommandPaletteShellPresenter {
         self.onProviderApprovals = onProviderApprovals
         self.fieldFrame = fieldFrame
         surface = ShellWidgetSurface(scale: scale, resources: source.resources, directories: source.directories)
+        surface.allowsFlexCommands = true
+        desktopSourceID = surface.sourceID
         chrome = ShellChromeView(content: surface.view)
         _ = field
         surface.onAction = { [weak self] click in
@@ -118,6 +127,7 @@ final class CommandPaletteShellPresenter {
     }
 
     func beginSession() {
+        retireDesktopSession()
         rowWindow.reset()
         revealedRequest = nil
     }
@@ -132,6 +142,7 @@ final class CommandPaletteShellPresenter {
 
     func setVisible(_ visible: Bool) {
         surface.setVisible(visible)
+        if !visible { retireDesktopSession() }
     }
 
     func close() {
@@ -140,6 +151,9 @@ final class CommandPaletteShellPresenter {
         retireBitmaps()
         retirePackage()
         surface.onAction = nil
+        surface.onMove = nil
+        surface.onMenu = nil
+        outbox = nil
         chrome.removeFromSuperview()
     }
 
@@ -164,6 +178,9 @@ final class CommandPaletteShellPresenter {
     }
 
     private func retirePackage() {
+        retireDesktopSession()
+        if let package { desktopPrompts?.retireLinks(from: package.services.generation) }
+        desktopServices = nil
         ShellWidgetHost.retireTraceCapture(package)
         mailbox?.finish()
         mailbox = nil
@@ -216,7 +233,7 @@ final class CommandPaletteShellPresenter {
         var event = click.event
         let id = ShellInvocation.next()
         event.invocationID = id
-        event.sourceID = surface.sourceID
+        event.sourceID = desktopSourceID
         if let token = event.trackingToken { surface.bindGestureInvocation(trackToken: token, invocationID: id) }
         var enqueued = false
         defer { if !enqueued { surface.acknowledgeGesture(through: id) } }
@@ -253,12 +270,11 @@ final class CommandPaletteShellPresenter {
         }
     }
 
-    private func receive(_ batch: [String: ShellWidgetDelivery]) {
+    func receive(_ batch: [String: ShellWidgetDelivery]) {
         guard !closed, let delivery = batch[ShellWidgetHost.commandPaletteWidget],
               delivery.generation == generation
         else { return }
-        if !delivery.networkApprovals.isEmpty { onNetworkApprovals(delivery.networkApprovals) }
-        if !delivery.providerApprovals.isEmpty { onProviderApprovals(delivery.providerApprovals) }
+        if let effects = delivery.effects, !deliverEffects(effects) { return }
         let treeKey = ShellTreeKey(bar: key, view: .popout)
         let acknowledgement = delivery.acknowledgements[treeKey]?.invocationID ?? 0
         if let failure = delivery.failure { onProblem?(failure) }
@@ -432,6 +448,7 @@ extension CommandPaletteShellPresenter {
         var index = 0
         surface.layout.core.forEachChild(of: container) { child, key in
             guard key != Self.beforeKey, key != Self.afterKey else { return }
+            guard index < rows.count else { return }
             let height = surface.layout.core.layoutFrame(of: child).height
             changed = rowWindow.record(advance: height + gap, for: rows[index].id) || changed
             index += 1
@@ -441,6 +458,18 @@ extension CommandPaletteShellPresenter {
 }
 
 extension CommandPaletteShellPresenter {
+    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+        if let services = effects.services {
+            if !services.desktop.isEmpty { deliverDesktop(services.desktop) }
+            if !services.network.isEmpty { onNetworkApprovals(services.network) }
+            if !services.providers.isEmpty { onProviderApprovals(services.providers) }
+        }
+        guard !effects.commands.isEmpty else { return true }
+        let sourceID = desktopSourceID
+        deliverCommands(effects.commands, mailbox: mailbox)
+        return !closed && desktopSourceID == sourceID
+    }
+
     func redraw() {
         guard !closed, !lastNodes.isEmpty else { return }
         let anchor = visibleAnchor()

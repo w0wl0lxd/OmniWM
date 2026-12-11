@@ -132,6 +132,24 @@ final class QuakeTerminalScreenSelectionTests: XCTestCase {
         }
     }
 
+    func testMainMonitorReturnsNilWhenNoScreensExist() {
+        let controller = makeController()
+
+        XCTAssertNil(controller.targetScreen(screens: [], mainScreen: nil))
+    }
+
+    func testFocusedWindowReturnsNilWhenNoScreensExist() {
+        let controller = makeController(mode: .focusedWindow)
+
+        XCTAssertNil(controller.targetScreen(screens: [], mainScreen: nil, monitors: []))
+    }
+
+    func testMouseCursorReturnsNilWhenNoScreensExist() {
+        let controller = makeController(mode: .mouseCursor)
+
+        XCTAssertNil(controller.targetScreen(screens: [], mainScreen: nil, monitors: []))
+    }
+
     private func makeMonitor(id: CGDirectDisplayID, frame: CGRect, name: String) -> Monitor {
         return Monitor(
             id: Monitor.ID(displayId: id),

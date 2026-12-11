@@ -56,6 +56,9 @@ enum AppThemeFileWriter {
         var mode: mode_t = 0o644
         var info = stat()
         if lstat(url.path, &info) == 0 {
+            guard info.st_mode & S_IFMT == S_IFREG else {
+                throw AppThemeOutputError.notRegularFile(url.path)
+            }
             mode = info.st_mode & 0o777
         }
         if let requested { mode = requested }
@@ -78,6 +81,10 @@ enum AppThemeFileWriter {
         } catch {
             unlink(temporary.path)
             throw error
+        }
+        if lstat(url.path, &info) == 0, info.st_mode & S_IFMT != S_IFREG {
+            unlink(temporary.path)
+            throw AppThemeOutputError.notRegularFile(url.path)
         }
         guard rename(temporary.path, url.path) == 0 else {
             let failure = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
