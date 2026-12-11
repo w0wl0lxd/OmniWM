@@ -85,7 +85,7 @@ final class FocusBorderReliabilityTests: XCTestCase {
         let display = NiriGatherFixture.monitor(displayId: 1)
         let secondaryDisplay = NiriGatherFixture.monitor(
             displayId: 2,
-            frame: CGRect(x: 1920, y: 0, width: 1920, height: 1080)
+            x: display.frame.maxX
         )
         let base = try NiriGatherFixture(
             prefix: "FocusBorderReliabilityFullscreenDeferral",
