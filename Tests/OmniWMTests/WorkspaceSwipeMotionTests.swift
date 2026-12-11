@@ -244,8 +244,8 @@ final class WorkspaceSwipeMotionTests: XCTestCase {
 
     func testReleasedMotionRejectsSamplesUntilCaughtAndInvalidQueriesStayFinite() {
         let motion = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1)
-        motion.update(cumulativeUnits: 90, timestamp: 1.1)
-        motion.release(timestamp: 1.11, allowFlick: true, animationTime: 1.11)
+        motion.update(cumulativeUnits: 90, timestamp: 1.05)
+        motion.release(timestamp: 1.06, allowFlick: true, animationTime: 1.06)
 
         XCTAssertFalse(motion.update(cumulativeUnits: 120, timestamp: 1.2))
         XCTAssertFalse(motion.release(timestamp: 1.2, allowFlick: false, animationTime: 1.2))

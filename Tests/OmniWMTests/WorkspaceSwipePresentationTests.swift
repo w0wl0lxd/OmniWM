@@ -538,8 +538,9 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
         mediaTime = 1.06 + duration / 2
         swipe.tick(displayId: monitor.displayId, timestamp: mediaTime)
+        XCTAssertFalse(flight.motionFinished)
         XCTAssertGreaterThan(flight.progress, 0.8)
-        XCTAssertLessThan(flight.progress, 1)
+        XCTAssertTrue(WorkspaceSwipeMotion.progressBounds.contains(flight.progress))
         XCTAssertTrue(swipe.hasPresentation)
 
         mediaTime = 1.06 + duration + 1
@@ -1885,6 +1886,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         await snapshotTask.value
         XCTAssertTrue(fixture.preview.isVisible)
 
+        let sleeper = ManualSleeper()
+        fixture.swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        fixture.swipe.handoffWindowInfo = { _ in nil }
+
         fixture.swipe.tick(displayId: fixture.monitor.displayId, timestamp: 1.03)
         XCTAssertEqual(flight.phase, .waitingForPlacement)
         XCTAssertFalse(flight.motionFinished)
@@ -1893,6 +1898,9 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             flight.destination.id
         )
         fixture.swipe.didSubmitPlacement(flight)
+        let readback = try XCTUnwrap(flight.handoff?.readback)
+        await readback.value
+        XCTAssertTrue(fixture.swipe.hasPresentation)
         fixture.swipe.tick(displayId: fixture.monitor.displayId, timestamp: 3)
         XCTAssertFalse(fixture.swipe.hasPresentation)
     }
@@ -1926,8 +1934,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             backdrop: WorkspaceSwipeBackdrop(wallpaperCache: cache),
             hasCaptureAccess: { true }, captureDisplay: { _, _ in nil }
         )
-        let (_, swipe, monitor, _) = try fixture(previewSurface: preview)
-        defer { swipe.cancelAll(reason: "test-complete") }
+        let (controller, swipe, monitor, _) = try fixture(previewSurface: preview)
+        defer { withExtendedLifetime(controller) { swipe.cancelAll(reason: "test-complete") } }
 
         _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
         swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01)
