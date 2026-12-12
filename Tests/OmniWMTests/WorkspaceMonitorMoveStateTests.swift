@@ -388,7 +388,8 @@ final class WorkspaceMonitorMoveStateTests: XCTestCase {
         let ws2 = try XCTUnwrap(manager.workspaceId(named: "2"))
         let token1 = addWindow(pid: 962_001, windowId: 962_101, workspaceId: ws1, manager: manager)
         let token2 = addWindow(pid: 962_002, windowId: 962_102, workspaceId: ws2, manager: manager)
-        _ = manager.setInteractionMonitor(fixture.right.id)
+        XCTAssertTrue(manager.setManagedFocus(token1, in: ws1, onMonitor: fixture.left.id))
+        _ = manager.setInteractionMonitor(fixture.left.id)
 
         XCTAssertTrue(
             manager.swapWorkspaces(ws1, on: fixture.left.id, with: ws2, on: fixture.center.id)
@@ -400,19 +401,30 @@ final class WorkspaceMonitorMoveStateTests: XCTestCase {
         XCTAssertEqual(manager.monitorForWorkspace(ws2)?.id, fixture.left.id)
         XCTAssertEqual(manager.entry(for: token1)?.observedState.monitorId, fixture.center.id)
         XCTAssertEqual(manager.entry(for: token2)?.observedState.monitorId, fixture.left.id)
+        XCTAssertEqual(manager.interactionMonitorId, fixture.left.id)
         XCTAssertNotEqual(manager.previousWorkspace(on: fixture.left.id)?.id, ws1)
         XCTAssertNotEqual(manager.previousWorkspace(on: fixture.center.id)?.id, ws2)
-        XCTAssertEqual(manager.invariantViolationCountsDump(), "none")
+        XCTAssertEqual(manager.invariantViolationCountsDump(), "clean")
     }
 
     func testSetActiveWorkspaceMovingOffPreviousMonitorSelectsReplacementAndClearsForeignHistory() throws {
-        let fixture = makeFixture(assignments: [("1", 0), ("2", 0), ("3", 1)])
+        let fixture = makeFixture(assignments: [("1", 0), ("2", 0), ("3", 1), ("4", 2)])
         let manager = fixture.manager
         let ws1 = try XCTUnwrap(manager.workspaceId(named: "1"))
         let ws2 = try XCTUnwrap(manager.workspaceId(named: "2"))
         let ws3 = try XCTUnwrap(manager.workspaceId(named: "3"))
+        let ws4 = try XCTUnwrap(manager.workspaceId(named: "4"))
         XCTAssertTrue(manager.setActiveWorkspace(ws1, on: fixture.left.id, updateInteractionMonitor: false))
         XCTAssertTrue(manager.setActiveWorkspace(ws3, on: fixture.center.id, updateInteractionMonitor: false))
+        XCTAssertTrue(manager.setActiveWorkspace(ws4, on: fixture.right.id, updateInteractionMonitor: false))
+
+        // Seed stale foreign history on right referencing the replacement workspace ws2.
+        var sessions = manager.monitorSessionSnapshots
+        var rightSession = sessions[fixture.right.id] ?? MonitorSession()
+        rightSession.previousVisibleWorkspaceId = ws2
+        sessions[fixture.right.id] = rightSession
+        manager.commitMonitorSessions(sessions)
+        XCTAssertEqual(manager.previousWorkspace(on: fixture.right.id)?.id, ws2)
 
         // Simulate ws1 now assigned to center while still visible on left.
         manager.updateWorkspace(ws1) { workspace in
@@ -425,6 +437,7 @@ final class WorkspaceMonitorMoveStateTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: fixture.center.id)?.id, ws1)
         XCTAssertEqual(manager.activeWorkspace(on: fixture.left.id)?.id, ws2)
         XCTAssertNotEqual(manager.previousWorkspace(on: fixture.left.id)?.id, ws1)
+        XCTAssertNotEqual(manager.previousWorkspace(on: fixture.right.id)?.id, ws2)
     }
 
     func testRearrangeWorkspacesOnMonitorsCommitsPopulatedSessionsAtomically() throws {

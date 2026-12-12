@@ -80,6 +80,9 @@ extension WorkspaceManager {
                 replacementContext: replacementContext,
                 sessions: &sessions
             )
+            if let replacementWorkspaceId {
+                scrubPreviousWorkspaceReference(replacementWorkspaceId, excluding: prevMonitorId, in: &sessions)
+            }
             visibilityChanged = true
         }
 

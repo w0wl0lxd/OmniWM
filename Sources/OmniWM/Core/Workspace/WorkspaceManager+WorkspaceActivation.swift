@@ -144,8 +144,6 @@ extension WorkspaceManager {
         let workspace2Id = workspace2.id
         let floatingStates1 = translatedFloatingStates(in: workspace1Id, to: target1)
         let floatingStates2 = translatedFloatingStates(in: workspace2Id, to: target2)
-        let managedFocusedWorkspaceId = nativeManagedFocusToken
-            .flatMap { windowQueries.entry(for: $0)?.workspaceId }
 
         removeAnimationMotions(for: [workspace1Id, workspace2Id])
         commitWorldEvent(
@@ -160,23 +158,21 @@ extension WorkspaceManager {
                 self.workspaceCatalog.storeRelocatedWorkspace(workspace2)
                 self.pendingRuntimeMonitorOverrideClearWorkspaceIds.remove(workspace1Id)
                 self.pendingRuntimeMonitorOverrideClearWorkspaceIds.remove(workspace2Id)
-                self.applyWorkspaceMonitorRelocation(
-                    WorkspaceMonitorRelocation(
-                        workspaceId: workspace1Id,
-                        targetMonitor: target1,
-                        floatingStates: floatingStates1
-                    ),
+                self.applyWorkspaceMonitorRelocations(
+                    [
+                        WorkspaceMonitorRelocation(
+                            workspaceId: workspace1Id,
+                            targetMonitor: target1,
+                            floatingStates: floatingStates1
+                        ),
+                        WorkspaceMonitorRelocation(
+                            workspaceId: workspace2Id,
+                            targetMonitor: target2,
+                            floatingStates: floatingStates2
+                        )
+                    ],
                     sessions: monitorSessions,
-                    transferInteraction: managedFocusedWorkspaceId == workspace1Id
-                )
-                self.applyWorkspaceMonitorRelocation(
-                    WorkspaceMonitorRelocation(
-                        workspaceId: workspace2Id,
-                        targetMonitor: target2,
-                        floatingStates: floatingStates2
-                    ),
-                    sessions: monitorSessions,
-                    transferInteraction: managedFocusedWorkspaceId == workspace2Id
+                    transferInteraction: false
                 )
                 self.invalidateWorkspaceProjectionCaches()
             },

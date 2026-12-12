@@ -450,6 +450,6 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: token), fixture.second)
         XCTAssertNil(fixture.manager.focusSessionSnapshot.lastFocusedByWorkspace[fixture.first])
         XCTAssertEqual(fixture.manager.focusSessionSnapshot.pendingManagedFocus, .empty)
-        XCTAssertEqual(fixture.manager.invariantViolationCountsDump(), "none")
+        XCTAssertEqual(fixture.manager.invariantViolationCountsDump(), "clean")
     }
 }
