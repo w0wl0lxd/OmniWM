@@ -254,7 +254,15 @@ extension AXEventHandler {
         }
         switch identityResolution {
         case let .exact(token, _):
-            return controller.workspaceManager.entry(for: token)?.token
+            if let exactToken = controller.workspaceManager.entry(for: token)?.token {
+                return exactToken
+            }
+            if let entry = controller.workspaceManager.entry(forWindowId: Int(windowId)),
+               managedWindowTokenUsingCachedIdentity(entry.token, matchesObservedPid: token.pid)
+            {
+                return entry.token
+            }
+            return nil
         case .mismatched:
             return nil
         case .unavailable:
