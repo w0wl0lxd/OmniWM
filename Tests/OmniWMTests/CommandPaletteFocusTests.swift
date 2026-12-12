@@ -4,6 +4,7 @@
 import AppKit
 import Carbon
 import Combine
+import ObjectiveC.runtime
 @testable import OmniWM
 import OmniWMAutomation
 import OmniWMIPC
@@ -577,6 +578,41 @@ final class CommandPaletteFocusTests: XCTestCase {
         )
         resignKey?()
         XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testClipboardClearModalDismissalRestoresPaletteKeyWindowFocus() throws {
+        var events: [String] = []
+        var resignKey: (() -> Void)?
+        var wasConfirmingDuringRestore: Bool?
+        let fixture = CommandPaletteFocusFixture(initialMode: .clipboard) { environment in
+            environment.confirmClearClipboardHistory = {
+                events.append("confirm")
+                resignKey?()
+                return false
+            }
+        }
+        defer {
+            CommandPaletteMakeKeySpyPanel.onMakeKey = nil
+            fixture.cleanup()
+        }
+        let panel = try fixture.show()
+        fixture.palette.selectMode(.clipboard)
+        resignKey = { fixture.palette.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification)) }
+        let originalClass: AnyClass = try XCTUnwrap(object_getClass(panel))
+        XCTAssertEqual(class_getInstanceSize(originalClass), class_getInstanceSize(CommandPaletteMakeKeySpyPanel.self))
+        object_setClass(panel, CommandPaletteMakeKeySpyPanel.self)
+        defer { object_setClass(panel, originalClass) }
+        CommandPaletteMakeKeySpyPanel.onMakeKey = {
+            wasConfirmingDuringRestore = fixture.palette.isConfirmingClipboardClear
+            events.append("makeKey")
+        }
+
+        fixture.palette.clearClipboardHistory()
+
+        XCTAssertTrue(fixture.palette.isVisible)
+        XCTAssertFalse(fixture.palette.isConfirmingClipboardClear)
+        XCTAssertEqual(wasConfirmingDuringRestore, true)
+        XCTAssertEqual(events, ["confirm", "makeKey"])
     }
 
     func testCommandSelectionRunsThroughDispatcherAndDismisses() throws {
@@ -1604,6 +1640,16 @@ final class CommandPaletteFocusTests: XCTestCase {
             keyCode: keyCode
         ))
         NSApp.sendEvent(event)
+    }
+}
+
+@MainActor
+private final class CommandPaletteMakeKeySpyPanel: NSPanel {
+    static var onMakeKey: (() -> Void)?
+
+    override func makeKey() {
+        Self.onMakeKey?()
+        super.makeKey()
     }
 }
 

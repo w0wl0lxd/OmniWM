@@ -400,6 +400,48 @@ final class BorderBoundsCacheTests: XCTestCase {
         fixture.assertBorder(fixture.initialFrame, for: token, reads: [token, token, token])
     }
 
+    func testTiledHostedWindowProvidesCachedBorderFrameDuringAnimations() throws {
+        try withWarmFixture { fixture in
+            let initialHostedFrame = CGRect(x: 120, y: 140, width: 520, height: 340)
+            let movedHostedFrame = CGRect(x: 340, y: 140, width: 520, height: 340)
+            let window = NSWindow(
+                contentRect: initialHostedFrame,
+                styleMask: [.borderless],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let token = try XCTUnwrap(fixture.controller.shellAppWindowManager.admit(
+                window,
+                metadata: HostedWindowMetadata(
+                    appId: "border-hosted-animation",
+                    title: "Hosted",
+                    minimumSize: initialHostedFrame.size
+                ),
+                to: fixture.workspaceId
+            ))
+            fixture.focus(token)
+            let world = WorldView(controller: fixture.controller)
+            let entry = try XCTUnwrap(world.entry(for: token))
+            XCTAssertEqual(entry.mode, .tiling)
+            XCTAssertNil(fixture.controller.axManager.pendingFrameWrite(for: token.windowId))
+            XCTAssertNil(fixture.controller.axManager.lastAppliedFrame(for: token.windowId))
+            XCTAssertEqual(world.cachedBorderFrame(for: entry), initialHostedFrame)
+
+            let initialDerived = SurfaceDerivation.deriveAnimationBorder(world: world, previous: nil)
+            XCTAssertEqual(initialDerived?.token, token)
+            XCTAssertEqual(initialDerived?.frame, initialHostedFrame)
+
+            XCTAssertTrue(fixture.controller.shellAppWindowManager.setFrame(movedHostedFrame, for: token))
+            let movedEntry = try XCTUnwrap(world.entry(for: token))
+            XCTAssertEqual(world.cachedBorderFrame(for: movedEntry), movedHostedFrame)
+            let movedDerived = SurfaceDerivation.deriveAnimationBorder(world: world, previous: initialDerived)
+            XCTAssertEqual(movedDerived?.token, token)
+            XCTAssertEqual(movedDerived?.frame, movedHostedFrame)
+        }
+    }
+
     private func stageWrite(in fixture: Fixture) throws -> AXFrameApplicationRequest {
         let reference = try XCTUnwrap(fixture.manager.entry(for: fixture.token)?.axRef)
         return try XCTUnwrap(fixture.controller.axManager.stageFrameWrite(for: AXFrameApplicationTarget(

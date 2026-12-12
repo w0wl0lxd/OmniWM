@@ -60,6 +60,7 @@ final class QuakeTerminalAnimator {
         orderFront(window)
 
         if duration == 0 {
+            window.isAnimating = false
             placement.setFinal(in: window)
             completion(.immediate)
             return
@@ -81,15 +82,18 @@ final class QuakeTerminalAnimator {
         window.level = .popUpMenu
 
         guard let targetScreen = screen() else {
+            window.isAnimating = false
             completion(.immediate)
             return
         }
 
         if shouldFadeOut(on: targetScreen) {
             if duration == 0 {
+                window.isAnimating = false
                 completion(.immediate)
                 return
             }
+            window.isAnimating = true
             runAnimation(duration: duration, generation: generation, completion: completion) {
                 window.animator().alphaValue = 0
             }
@@ -104,6 +108,7 @@ final class QuakeTerminalAnimator {
         )
 
         if duration == 0 {
+            window.isAnimating = false
             placement.setInitial(in: window)
             completion(.immediate)
             return
@@ -128,11 +133,13 @@ final class QuakeTerminalAnimator {
         orderFront(window)
 
         if duration == 0 {
+            window.isAnimating = false
             completion(.immediate)
             return
         }
 
         window.alphaValue = 0
+        window.isAnimating = true
         runAnimation(duration: duration, generation: generation, completion: completion) {
             window.animator().alphaValue = 1
         }

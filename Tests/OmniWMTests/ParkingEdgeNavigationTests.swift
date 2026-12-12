@@ -471,4 +471,34 @@ extension ParkingEdgeNavigationTests {
             }
         }
     }
+
+    func testSystemModalFocusBlocksHoverEdgeNavigationWhileKeepingClicks() throws {
+        try withFixture(orientation: .horizontal) { fixture in
+            let controller = fixture.controller
+            controller.setFocusFollowsMouse(true)
+            let focused = fixture.windows[0][0].token
+            _ = controller.workspaceManager.setManagedFocus(
+                focused,
+                in: fixture.workspaceIds[0],
+                onMonitor: fixture.monitors[0].id
+            )
+            controller.workspaceManager.setSystemModalFocus(focused)
+            XCTAssertTrue(controller.isSystemModalFocusActive)
+
+            let mask = try XCTUnwrap(WorldView(controller: controller).parkingEdgeMasks().first {
+                $0.key.monitorId == fixture.monitors[0].id && $0.key.side == .right
+            })
+            let edges = ParkingEdgeMaskManager(pointerLocation: { mask.frame.center })
+            defer { edges.removeAll() }
+            controller.surfaceReconciler.configureParkingEdgeCallbacks(edges)
+            edges.apply([mask])
+
+            XCTAssertFalse(edges.canInteract(true))
+            XCTAssertTrue(edges.canInteract(false))
+
+            controller.workspaceManager.setSystemModalFocus(nil)
+            XCTAssertFalse(controller.isSystemModalFocusActive)
+            XCTAssertTrue(edges.canInteract(true))
+        }
+    }
 }
