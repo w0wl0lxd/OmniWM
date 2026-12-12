@@ -267,6 +267,8 @@ enum CLIRenderer {
             return formattedShellWidgets(payload, format: format)
         case let .dwindleTree(payload):
             return formattedDwindleTree(payload, format: format)
+        case let .inactiveDimming(payload):
+            return CLIStateRenderer.formattedInactiveDimming(payload, format: format)
         }
     }
 
