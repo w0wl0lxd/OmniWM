@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import ApplicationServices
 import Foundation
 import OmniWMIPC
 
@@ -33,6 +34,8 @@ extension WMController {
         if let evaluation = windowDispositionEvaluationForTests?(token) {
             return evaluation
         }
+        AXUIElementSetMessagingTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
+        defer { AXUIElementSetMessagingTimeout(axRef.element, 0) }
         let collected = collectDispositionRuleFacts(for: token, axRef: axRef, admissionGeometry: admissionGeometry)
         let baseFacts = collected.facts
         let fullscreen = appFullscreen ?? collected.fullscreenAttribute.map {

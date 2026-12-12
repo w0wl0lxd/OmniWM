@@ -296,3 +296,133 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
         await fulfillment(of: [drained], timeout: failureBound)
     }
 }
+
+@MainActor
+final class AppAXShutdownRaceRegressionTests: XCTestCase {
+    private nonisolated static func makeDestroyedState(
+        pid: pid_t
+    ) -> (axApp: ThreadGuardedValue<AXUIElement>, state: AppAXWindowOperationState) {
+        let axApp = ThreadGuardedValue(AXUIElementCreateApplication(pid))
+        let state = AppAXWindowOperationState(
+            windows: ThreadGuardedValue([Int: AXUIElement]()),
+            windowBindingEpoch: LockedGenerationEpoch(),
+            axObserver: ThreadGuardedValue<AXObserver?>(nil),
+            subscribedWindows: ThreadGuardedValue([Int: AppAXWindowSubscription]()),
+            pendingNotificationRemovals: ThreadGuardedValue([AppAXPendingNotificationRemoval]())
+        )
+        state.subscribedWindows.destroy()
+        state.pendingNotificationRemovals.destroy()
+        state.axObserver.destroy()
+        state.windows.destroy()
+        axApp.destroy()
+        return (axApp, state)
+    }
+
+    private nonisolated static func throwsCancellation(_ operation: () throws -> some Any) -> Bool {
+        do {
+            _ = try operation()
+            return false
+        } catch is CancellationError {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func testWindowEnumerationAndCacheAfterShutdownDoNotCrashOrResurrectState() async throws {
+        let context = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 998_118))
+        let worker = try XCTUnwrap(context.axThread)
+        let window = AXWindowRef(element: AXUIElementCreateApplication(context.pid), windowId: 998_218)
+
+        let verified: Bool = try await worker.runInLoop { job in
+            let (axApp, state) = Self.makeDestroyedState(pid: context.pid)
+            let enumeration = AppAXWindowEnumerationOperation(
+                pid: context.pid,
+                axApp: axApp,
+                state: state,
+                retryRaiseBinding: AppAXRetryRaiseBinding(),
+                inspectionContext: AXWindowInspectionContext(appPolicy: .regular, bundleId: nil, includeTitle: false),
+                includedWindowIds: nil,
+                enumerationCallbackGeneration: 1,
+                enumerationBindingGeneration: 0,
+                deadline: ProcessInfo.processInfo.systemUptime + 1
+            )
+            let cancelled = Self.throwsCancellation { try enumeration.perform(job: job) }
+            let replaced = AppAXContext.replaceEnumeratedWindowCache(
+                with: [window.windowId: window.element],
+                windows: state.windows,
+                bindingGeneration: 0,
+                windowBindingEpoch: state.windowBindingEpoch,
+                retryRaiseBinding: AppAXRetryRaiseBinding()
+            )
+            AppAXContext.appendPendingNotificationRemovals(
+                [.init(element: window.element, notification: .titleChanged)],
+                to: state.pendingNotificationRemovals,
+                observerKey: nil
+            )
+            return cancelled && !replaced
+                && state.windows.valueIfExists == nil
+                && state.pendingNotificationRemovals.valueIfExists == nil
+        }
+        XCTAssertTrue(verified)
+
+        context.destroy()
+        let drained = expectation(description: "Worker exits after enumeration shutdown test")
+        AppAXContextRegistry.shutdownAll { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: failureBound)
+    }
+
+    func testWindowRebindOperationsAfterShutdownThrowCancellationWithoutCrashing() async throws {
+        let context = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 998_122))
+        let worker = try XCTUnwrap(context.axThread)
+        let window = AXWindowRef(element: AXUIElementCreateApplication(context.pid), windowId: 998_222)
+
+        let verified: Bool = try await worker.runInLoop { job in
+            let (_, state) = Self.makeDestroyedState(pid: context.pid)
+            let preparation = AppAXWindowRebindPreparation(
+                oldWindowId: window.windowId,
+                newWindow: window,
+                timeoutSeconds: 0.25,
+                state: state
+            )
+            let binding = AppAXWindowRebindBinding(
+                destinationWindowElement: nil,
+                destinationSubscription: nil,
+                stagedSubscription: nil,
+                newlyInstalledNotifications: [],
+                requiresRetag: false,
+                hasLifecycleObserver: false
+            )
+            let commitOp = AppAXWindowRebindCommitOperation(
+                oldWindow: window,
+                newWindow: window,
+                binding: binding,
+                retireOldWindowState: false,
+                state: state
+            )
+            let commit = AppAXWindowRebindCommit(
+                oldWindow: window,
+                newWindow: window,
+                destinationSubscription: nil,
+                retireOldWindowState: false,
+                binding: binding
+            )
+            return Self.throwsCancellation { try preparation.perform(job: job) }
+                && Self.throwsCancellation { try commitOp.perform(job: job) }
+                && Self.throwsCancellation {
+                    try AppAXContext.commitWindowRebindCache(
+                        commit: commit,
+                        windows: state.windows,
+                        subscribedWindows: state.subscribedWindows,
+                        job: job
+                    )
+                }
+        }
+        XCTAssertTrue(verified)
+
+        context.destroy()
+        let drained = expectation(description: "Worker exits after rebind shutdown test")
+        AppAXContextRegistry.shutdownAll { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: failureBound)
+    }
+}

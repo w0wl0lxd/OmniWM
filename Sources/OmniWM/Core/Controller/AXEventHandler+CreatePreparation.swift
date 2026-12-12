@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ApplicationServices
 import Foundation
 #if OMNIWM_SCRIPT_ARC_AUDIT
     import ScriptARCCounters
@@ -73,9 +72,13 @@ extension AXEventHandler {
         let token = identity.token
         let axRef = identity.axRef
         let windowId = UInt32(token.windowId)
-        AXUIElementSetMessagingTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
-        defer { AXUIElementSetMessagingTimeout(axRef.element, 0) }
-        let axPid = createProcessIdentifier(axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(0)
+        #endif
+        let axPid = AXWindowService.processIdentifier(axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
         recordCreatePIDMismatch(axPid, token: token, windowId: windowId)
         if isAdmissionQuarantined(windowId: Int(windowId), axRef: axRef) {
             return .ignored(token: token, reason: .quarantined)
@@ -117,17 +120,6 @@ extension AXEventHandler {
             facts, admission: admission, scratchpadAdmission: scratchpadAdmission,
             placement: placement, controller: controller
         )
-    }
-
-    private func createProcessIdentifier(_ axRef: AXWindowRef) -> pid_t? {
-        #if OMNIWM_SCRIPT_ARC_AUDIT
-            script_arc_placement_external_begin(0)
-        #endif
-        let axPid = AXWindowService.processIdentifier(axRef)
-        #if OMNIWM_SCRIPT_ARC_AUDIT
-            script_arc_placement_external_end()
-        #endif
-        return axPid
     }
 
     func preparedCreateCandidate(
@@ -325,7 +317,10 @@ extension AXEventHandler {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_placement_external_begin(2)
         #endif
-        let isMinimized = AXWindowService.isMinimized(axRef)
+        let isMinimized = AXWindowService.isMinimized(
+            axRef,
+            messagingTimeout: AXWindowService.synchronousReadMessagingTimeout
+        )
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_placement_external_end()
         #endif

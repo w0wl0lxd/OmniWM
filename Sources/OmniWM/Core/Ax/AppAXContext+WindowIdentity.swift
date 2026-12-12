@@ -117,11 +117,13 @@ extension AppAXContext {
     ) {
         func removeIfUnadopted(_ unpublished: AppAXWindowSubscription) {
             var removable = unpublished
-            if let current = ownedSubscription(
-                for: unpublished.element,
-                windowId: unpublished.windowId,
-                in: subscribedWindows.value
-            ) {
+            if let subscribed = subscribedWindows.valueIfExists,
+               let current = ownedSubscription(
+                   for: unpublished.element,
+                   windowId: unpublished.windowId,
+                   in: subscribed
+               )
+            {
                 removable.notifications.subtract(current.notifications)
             }
             guard !removable.notifications.isEmpty else { return }
@@ -170,11 +172,11 @@ extension AppAXContext {
         job: RunLoopJob
     ) throws -> AppAXSubscriptionCleanup {
         try job.performUnlessCancelled {
+            guard windows.valueIfExists != nil, subscribedWindows.valueIfExists != nil else {
+                throw CancellationError()
+            }
             guard sameElement(windows[commit.newWindow.windowId], commit.binding.destinationWindowElement),
-                  sameSubscription(
-                      subscribedWindows[commit.newWindow.windowId],
-                      commit.binding.destinationSubscription
-                  )
+                  sameSubscription(subscribedWindows[commit.newWindow.windowId], commit.binding.destinationSubscription)
             else {
                 throw AXWindowEnumerationError.subscriptionFailed
             }
