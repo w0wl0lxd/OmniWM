@@ -39,7 +39,7 @@ final class NativeMenuBarOverflowWatcher {
     private static let queue = DispatchQueue(label: "com.barut.OmniWM.nativeMenuBarOverflow", qos: .userInitiated)
 
     typealias AgentLookup = @MainActor () -> NSRunningApplication?
-    typealias ObserverInstaller = @MainActor (pid_t, @escaping @MainActor () -> Void) -> (() -> Void)?
+    typealias ObserverInstaller = @MainActor (pid_t, @escaping @MainActor @Sendable () -> Void) -> (() -> Void)?
 
     var overflow = NativeMenuBarOverflow()
     var onChange: (() -> Void)?
@@ -86,9 +86,12 @@ final class NativeMenuBarOverflowWatcher {
 
     func reconcileAgent() {
         guard isActive else { return }
-        if removeInstalledObserver == nil || agent == nil || agent?.isTerminated == true {
-            observeAgent()
-        }
+        let currentAgent = lookupAgent()
+        let pidChanged = currentAgent?.processIdentifier != agent?.processIdentifier
+        let agentTerminated = currentAgent?.isTerminated == true || agent?.isTerminated == true
+        let needsObserver = currentAgent != nil && removeInstalledObserver == nil
+        guard pidChanged || agentTerminated || needsObserver else { return }
+        observeAgent(currentAgent)
     }
 
     private func stop() {
@@ -106,12 +109,15 @@ final class NativeMenuBarOverflowWatcher {
         removeInstalledObserver = nil
     }
 
-    private func observeAgent() {
+    private func observeAgent(_ nextAgent: NSRunningApplication?) {
         removeObserver()
         reads &+= 1
-        agent = lookupAgent()
-        guard let pid = agent?.processIdentifier else { return publish(NativeMenuBarOverflow()) }
-        guard let teardown = installObserver(pid, { [weak self] in self?.read() }) else {
+        agent = nextAgent
+        guard let nextAgent, !nextAgent.isTerminated else {
+            agent = nil
+            return publish(NativeMenuBarOverflow())
+        }
+        guard let teardown = installObserver(nextAgent.processIdentifier, { [weak self] in self?.read() }) else {
             return publish(NativeMenuBarOverflow())
         }
         removeInstalledObserver = teardown
@@ -120,9 +126,9 @@ final class NativeMenuBarOverflowWatcher {
 
     private static func makeLiveObserverInstaller() -> ObserverInstaller {
         { pid, onLayoutChange in
-            final class CallbackBox {
-                let onLayoutChange: @MainActor () -> Void
-                init(_ onLayoutChange: @escaping @MainActor () -> Void) {
+            final class CallbackBox: Sendable {
+                let onLayoutChange: @MainActor @Sendable () -> Void
+                init(_ onLayoutChange: @escaping @MainActor @Sendable () -> Void) {
                     self.onLayoutChange = onLayoutChange
                 }
             }

@@ -567,4 +567,48 @@ final class TabRailTests: XCTestCase {
         XCTAssertNil(weakHoverCard)
         XCTAssertFalse(SurfaceCoordinator.shared.contains(windowNumber: registeredWindowNumber))
     }
+
+    @MainActor
+    func testClosedTabRailWindowDeinitDoesNotUnregisterReplacementSurface() {
+        let workspaceId = WorkspaceDescriptor.ID()
+        let owner = TabRailOwner.dwindleTile(UUID())
+        let info = TabRailInfo(
+            workspaceId: workspaceId,
+            owner: owner,
+            plannedSeq: 1,
+            tileFrame: CGRect(x: 200, y: 200, width: 400, height: 300),
+            tabCount: 1,
+            activeVisualIndex: 0,
+            activeWindowId: 41,
+            tabs: [
+                TabRailTabInfo(
+                    visualIndex: 0,
+                    token: nil,
+                    windowId: 41,
+                    appName: "First",
+                    title: "One",
+                    isActive: true
+                )
+            ]
+        )
+
+        var oldWindow: TabRailWindow? = TabRailWindow(
+            owner: owner, workspaceId: workspaceId, motionPolicy: MotionPolicy()
+        )
+        oldWindow?.update(info: info, forceOrdering: false)
+        let oldWindowNumber = oldWindow?.windowNumber ?? 0
+        XCTAssertTrue(SurfaceCoordinator.shared.contains(windowNumber: oldWindowNumber))
+        oldWindow?.close()
+        XCTAssertFalse(SurfaceCoordinator.shared.contains(windowNumber: oldWindowNumber))
+
+        let replacementWindow = TabRailWindow(owner: owner, workspaceId: workspaceId, motionPolicy: MotionPolicy())
+        defer { replacementWindow.close() }
+        replacementWindow.update(info: info, forceOrdering: false)
+        let replacementWindowNumber = replacementWindow.windowNumber
+        XCTAssertTrue(SurfaceCoordinator.shared.contains(windowNumber: replacementWindowNumber))
+
+        oldWindow = nil
+
+        XCTAssertTrue(SurfaceCoordinator.shared.contains(windowNumber: replacementWindowNumber))
+    }
 }

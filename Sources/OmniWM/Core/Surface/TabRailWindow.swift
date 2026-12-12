@@ -148,8 +148,7 @@ class TabRailWindow: NSPanel {
             dismissHover()
             orderOutOfWindowServer()
             lastFrame = nil
-            surfaceCoordinator.unregister(id: surfaceID)
-            registeredSurfaceWindowNumber = nil
+            unregisterSurfaceIfNeeded()
             return
         }
 
@@ -190,10 +189,7 @@ class TabRailWindow: NSPanel {
         guard frame.width > 1, frame.height > 1 else {
             dismissHover()
             orderOutOfWindowServer()
-            if registeredSurfaceWindowNumber != nil {
-                surfaceCoordinator.unregister(id: surfaceID)
-                registeredSurfaceWindowNumber = nil
-            }
+            unregisterSurfaceIfNeeded()
             lastFrame = nil
             return
         }
@@ -311,8 +307,7 @@ class TabRailWindow: NSPanel {
     private func syncSurfaceRegistration() {
         let currentWindowNumber = windowNumber
         guard currentWindowNumber > 0 else {
-            surfaceCoordinator.unregister(id: surfaceID)
-            registeredSurfaceWindowNumber = nil
+            unregisterSurfaceIfNeeded()
             return
         }
         guard registeredSurfaceWindowNumber != currentWindowNumber else { return }
@@ -342,14 +337,19 @@ class TabRailWindow: NSPanel {
 }
 
 extension TabRailWindow {
+    private func unregisterSurfaceIfNeeded() {
+        guard registeredSurfaceWindowNumber != nil else { return }
+        registeredSurfaceWindowNumber = nil
+        surfaceCoordinator.unregister(id: surfaceID)
+    }
+
     private func tearDownSurfaceAndObservers() {
         hoverCard.close()
         if let accessibilityDisplayObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(accessibilityDisplayObserver)
             self.accessibilityDisplayObserver = nil
         }
-        surfaceCoordinator.unregister(id: surfaceID)
-        registeredSurfaceWindowNumber = nil
+        unregisterSurfaceIfNeeded()
     }
 
     func dragTarget(at point: CGPoint) -> (token: WindowToken, visualIndex: Int)? {

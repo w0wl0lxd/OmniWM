@@ -121,4 +121,66 @@ final class NativeMenuBarOverflowTests: XCTestCase {
         watcher.setActive(false)
         XCTAssertEqual(teardowns, 1)
     }
+
+    @MainActor
+    func testWatcherReattachesWhenAgentDisappearsOrChangesPID() async {
+        final class FakeRunningApplication: NSRunningApplication, @unchecked Sendable {
+            private let fakePID: pid_t
+            init(pid: pid_t) {
+                fakePID = pid
+                super.init()
+            }
+
+            override var processIdentifier: pid_t {
+                fakePID
+            }
+
+            override var isTerminated: Bool {
+                false
+            }
+        }
+
+        var currentAgent: NSRunningApplication? = FakeRunningApplication(pid: 101)
+        var installedPIDs: [pid_t] = []
+        var teardowns = 0
+        let firstOverflow = expectation(description: "initial agent overflow published")
+        let replacedOverflow = expectation(description: "replacement agent overflow published")
+        let clearedOverflow = expectation(description: "overflow cleared when agent disappears")
+        let frame101 = CGRect(x: 100, y: 0, width: 40, height: 33)
+        let frame202 = CGRect(x: 200, y: 0, width: 40, height: 33)
+
+        let watcher = NativeMenuBarOverflowWatcher(
+            lookupAgent: { currentAgent },
+            installObserver: { pid, _ in
+                installedPIDs.append(pid)
+                return { teardowns += 1 }
+            },
+            readOverflow: { pid in
+                NativeMenuBarOverflow(itemFrames: [pid == 101 ? frame101 : frame202])
+            }
+        )
+        defer { watcher.setActive(false) }
+
+        watcher.onChange = { firstOverflow.fulfill() }
+        watcher.setActive(true)
+        await fulfillment(of: [firstOverflow], timeout: failureBound)
+        XCTAssertEqual(installedPIDs, [101])
+        XCTAssertEqual(watcher.overflow, NativeMenuBarOverflow(itemFrames: [frame101]))
+
+        watcher.onChange = { replacedOverflow.fulfill() }
+        currentAgent = FakeRunningApplication(pid: 202)
+        watcher.reconcileAgent()
+        await fulfillment(of: [replacedOverflow], timeout: failureBound)
+        XCTAssertEqual(installedPIDs, [101, 202])
+        XCTAssertEqual(teardowns, 1)
+        XCTAssertEqual(watcher.overflow, NativeMenuBarOverflow(itemFrames: [frame202]))
+
+        watcher.onChange = { clearedOverflow.fulfill() }
+        currentAgent = nil
+        watcher.reconcileAgent()
+        await fulfillment(of: [clearedOverflow], timeout: failureBound)
+        XCTAssertEqual(installedPIDs, [101, 202])
+        XCTAssertEqual(teardowns, 2)
+        XCTAssertEqual(watcher.overflow, NativeMenuBarOverflow())
+    }
 }
