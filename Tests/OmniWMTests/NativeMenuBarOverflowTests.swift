@@ -87,18 +87,22 @@ final class NativeMenuBarOverflowTests: XCTestCase {
 
     @MainActor
     func testWatcherRetriesAttachingWhenAgentLaunchesAfterFirstCheck() async {
-        var agentAvailable = false
-        var observerInstallAttempts = 0
-        var allowObserverInstall = false
-        var teardowns = 0
+        final class RetryBox: @unchecked Sendable {
+            var agentAvailable = false
+            var observerInstallAttempts = 0
+            var allowObserverInstall = false
+            var teardowns = 0
+        }
+
+        let box = RetryBox()
         let changed = expectation(description: "overflow published after MenuBarAgent attaches")
         let expandedFrame = CGRect(x: 120, y: 0, width: 40, height: 33)
         let watcher = NativeMenuBarOverflowWatcher(
-            lookupAgent: { agentAvailable ? NSRunningApplication.current : nil },
+            lookupAgent: { box.agentAvailable ? NSRunningApplication.current : nil },
             installObserver: { _, _ in
-                observerInstallAttempts += 1
-                guard allowObserverInstall else { return nil }
-                return { teardowns += 1 }
+                box.observerInstallAttempts += 1
+                guard box.allowObserverInstall else { return nil }
+                return { box.teardowns += 1 }
             },
             readOverflow: { _ in NativeMenuBarOverflow(itemFrames: [expandedFrame]) }
         )
@@ -106,20 +110,20 @@ final class NativeMenuBarOverflowTests: XCTestCase {
         defer { watcher.setActive(false) }
 
         watcher.setActive(true)
-        XCTAssertEqual(observerInstallAttempts, 0)
+        XCTAssertEqual(box.observerInstallAttempts, 0)
 
-        agentAvailable = true
+        box.agentAvailable = true
         watcher.setActive(true)
-        XCTAssertEqual(observerInstallAttempts, 1)
+        XCTAssertEqual(box.observerInstallAttempts, 1)
 
-        allowObserverInstall = true
+        box.allowObserverInstall = true
         watcher.setActive(true)
-        XCTAssertEqual(observerInstallAttempts, 2)
+        XCTAssertEqual(box.observerInstallAttempts, 2)
         await fulfillment(of: [changed], timeout: failureBound)
         XCTAssertTrue(watcher.overflow.covers(barLeftOfNotch))
 
         watcher.setActive(false)
-        XCTAssertEqual(teardowns, 1)
+        XCTAssertEqual(box.teardowns, 1)
     }
 
     @MainActor
