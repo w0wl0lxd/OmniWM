@@ -333,8 +333,7 @@ extension NiriLayoutHandler {
             let insertedBeforeActive = newColumnData.filter { $0.colIdx <= originalActiveIdx }
             if !insertedBeforeActive.isEmpty, !removal.removedColumn {
                 let totalInsertedSpan = insertedBeforeActive.reduce(CGFloat(0)) { total, data in
-                    let isQuiet = data.col.windowNodes.allSatisfy { snapshot.quietArrivalTokens.contains($0.token) }
-                    return isQuiet ? total : total + data.col[keyPath: pass.primarySpanKeyPath] + pass.gap
+                    total + data.col[keyPath: pass.primarySpanKeyPath] + pass.gap
                 }
                 state.rebaseOffset(by: -totalInsertedSpan)
                 state.activeColumnIndex = originalActiveIdx + insertedBeforeActive.count

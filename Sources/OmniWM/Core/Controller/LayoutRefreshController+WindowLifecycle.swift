@@ -241,6 +241,10 @@ extension LayoutRefreshController {
     }
 
     func markNativeFullscreenRestoredForFrameApply(_ token: WindowToken) {
+        if let entry = controller?.workspaceManager.entry(for: token), entry.mode != .tiling {
+            nativeFullscreenRestoredFrameApplyTokens.remove(token)
+            return
+        }
         nativeFullscreenRestoredFrameApplyTokens.insert(token)
     }
 
@@ -249,6 +253,9 @@ extension LayoutRefreshController {
         to newToken: WindowToken
     ) {
         guard nativeFullscreenRestoredFrameApplyTokens.remove(oldToken) != nil else { return }
+        if let entry = controller?.workspaceManager.entry(for: newToken), entry.mode != .tiling {
+            return
+        }
         nativeFullscreenRestoredFrameApplyTokens.insert(newToken)
     }
 

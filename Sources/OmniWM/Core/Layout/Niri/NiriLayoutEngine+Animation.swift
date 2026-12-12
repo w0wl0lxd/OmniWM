@@ -92,7 +92,11 @@ extension NiriLayoutEngine {
         case .horizontal: CGPoint(x: displacement, y: 0)
         case .vertical: CGPoint(x: 0, y: displacement)
         }
-        for col in animatedColumns where !col.offsetMoveAnimCurrent(displacement, orientation: context.orientation) {
+        for col in animatedColumns where !col.offsetMoveAnimCurrent(
+            displacement,
+            orientation: context.orientation,
+            clock: animationClock
+        ) {
             col.animateMoveFrom(
                 displacement: movement,
                 clock: animationClock,
@@ -134,7 +138,8 @@ extension NiriLayoutEngine {
         }
         for col in consume animatedColumns where !col.offsetMoveAnimCurrent(
             displacement,
-            orientation: context.orientation
+            orientation: context.orientation,
+            clock: animationClock
         ) {
             let movement = switch context.orientation {
             case .horizontal: CGPoint(x: displacement, y: 0)
@@ -190,7 +195,10 @@ extension NiriLayoutEngine {
         var anyRunning = false
         for column in columns {
             if column.tickMoveAnimation(at: time) { anyRunning = true }
-            if column.isParked { column.finishWidthAnimation() }
+            if column.isParked {
+                column.finishWidthAnimation()
+                column.finishHeightAnimation()
+            }
             if column.tickWidthAnimation(at: time) { anyRunning = true }
             if column.tickHeightAnimation(at: time) { anyRunning = true }
         }
