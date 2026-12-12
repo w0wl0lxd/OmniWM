@@ -53,9 +53,18 @@ extension WMController {
             return nil
         }
         if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
-            dispatchRetryRaise(for: request, refronting: false, allowsParkedWindow: needsWorkerRaise && defersRetryRaise)
+            dispatchRetryRaise(
+                for: request,
+                refronting: false,
+                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
+            )
         }
         guard entry.axRef != nil else { return request }
+        scheduleFocusedWindowProbe(for: request)
+        return request
+    }
+
+    private func scheduleFocusedWindowProbe(for request: ManagedFocusRequest) {
         windowFocusOperations.afterSubmittedFocus { [weak self] in
             guard let self,
                   intentLedger.activeManagedRequest(requestId: request.requestId)?.phase == .awaitingConfirmation
@@ -65,7 +74,6 @@ extension WMController {
                 workspaceId: request.workspaceId
             )
         }
-        return request
     }
 
     func focusWindowAfterLayout(

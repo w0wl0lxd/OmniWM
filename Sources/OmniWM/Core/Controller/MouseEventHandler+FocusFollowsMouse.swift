@@ -385,7 +385,10 @@ extension MouseEventHandler {
               !externalFocusBlocksFocusFollowsMouse,
               !isWithinKeyboardFocusPointerAnchor(at: sample.location),
               !transientSurfaceBlocksFocusFollowsMouse,
-              ignoresWorkspaceAnimation || !isWorkspaceAnimatingForFocusFollowsMouse(at: sample.location, controller: controller),
+              ignoresWorkspaceAnimation || !isWorkspaceAnimatingForFocusFollowsMouse(
+                  at: sample.location,
+                  controller: controller
+              ),
               !hasPendingNativeFullscreenTransition(at: sample.location),
               !isPointerDisplayShowingFullscreenSpace(at: sample.location),
               let target = resolveFocusFollowsMouseTarget(
