@@ -743,7 +743,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
     func testChainedKeyboardSlideAcrossDwindleAndNiriPreservesAxisAndDoesNotCarryCrossAxisResidual() throws {
         var mediaTime = 0.0
-        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+        let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { mediaTime })
         defer { swipe.cancelAll(reason: "test-complete") }
         let duration = slideDuration(controller)
         let manager = controller.workspaceManager
