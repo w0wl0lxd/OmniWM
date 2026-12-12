@@ -4,6 +4,24 @@
 import AppKit
 import Foundation
 
+private struct NiriWindowSlotSizing {
+    let size: CGFloat
+    let height: WeightedSize
+    let windowWidth: WeightedSize
+
+    init(_ window: NiriWindow) {
+        size = window.size
+        height = window.height
+        windowWidth = window.windowWidth
+    }
+
+    func apply(to window: NiriWindow) {
+        window.size = size
+        window.height = height
+        window.windowWidth = windowWidth
+    }
+}
+
 struct NiriTransferredColumn {
     let windows: [NiriWindow]
     let activeIndex: Int
@@ -37,7 +55,7 @@ extension NiriLayoutEngine {
         cancelInteractions(for: ids, in: workspaceId)
         column.detach()
         for window in windows { workspace.unindex(window) }
-        if index < sourceState.activeColumnIndex { sourceState.activeColumnIndex -= 1 }
+        adjustActiveColumnIndexAfterRemoval(of: index, in: workspaceId, state: &sourceState)
         clearManualSpanOverridesOnSingleWindowEntry(in: workspaceId, wasSingleWindow: wasSingleWindow)
         sourceState.selectedNodeId = retained ?? fallback
         return NiriTransferredColumn(windows: windows, activeIndex: activeIndex, sizing: sizing)
@@ -70,11 +88,10 @@ extension NiriLayoutEngine {
 
         let sourceColumnIndex = columnIndex(of: sourceColumn, in: sourceWorkspaceId)
         cleanupEmptyColumn(sourceColumn, in: sourceWorkspaceId, state: &sourceState)
-        if let sourceColumnIndex,
-           sourceColumn.parent == nil,
-           sourceColumnIndex < sourceState.activeColumnIndex
-        {
-            sourceState.activeColumnIndex -= 1
+        if let sourceColumnIndex, sourceColumn.parent == nil {
+            adjustActiveColumnIndexAfterRemoval(
+                of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
+            )
         }
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
@@ -152,9 +169,17 @@ extension NiriLayoutEngine {
         secondState: inout ViewportState
     ) {
         assertSanctionedMutation()
-        guard let firstWorkspaceState = states[first.workspaceId],
-              let secondWorkspaceState = states[second.workspaceId],
-              let firstColumn = findColumn(containing: first.window, in: first.workspaceId),
+        guard first.window !== second.window,
+              let firstWorkspaceState = states[first.workspaceId],
+              let secondWorkspaceState = states[second.workspaceId]
+        else {
+            return
+        }
+        if first.workspaceId != second.workspaceId {
+            removeStaleNodes(for: [second.window], in: first.workspaceId)
+            removeStaleNodes(for: [first.window], in: second.workspaceId)
+        }
+        guard let firstColumn = findColumn(containing: first.window, in: first.workspaceId),
               let secondColumn = findColumn(containing: second.window, in: second.workspaceId),
               let firstIndex = firstColumn.children.firstIndex(where: { $0 === first.window }),
               let secondIndex = secondColumn.children.firstIndex(where: { $0 === second.window })
@@ -163,26 +188,25 @@ extension NiriLayoutEngine {
         }
         cancelInteractions(for: Set([first.window.id]), in: first.workspaceId)
         cancelInteractions(for: Set([second.window.id]), in: second.workspaceId)
-        let firstSlot = (size: first.window.size, height: first.window.height)
-        let secondSlot = (size: second.window.size, height: second.window.height)
+        let firstSlot = NiriWindowSlotSizing(first.window)
+        let secondSlot = NiriWindowSlotSizing(second.window)
 
-        first.window.detach()
-        firstWorkspaceState.unindex(first.window)
-        second.window.detach()
-        secondWorkspaceState.unindex(second.window)
-
-        firstColumn.insertChild(second.window, at: firstIndex)
-        secondColumn.insertChild(first.window, at: secondIndex)
-        second.window.size = firstSlot.size
-        second.window.height = firstSlot.height
-        first.window.size = secondSlot.size
-        first.window.height = secondSlot.height
-        firstWorkspaceState.index(second.window)
-        secondWorkspaceState.index(first.window)
-
-        for column in [firstColumn, secondColumn] {
-            updateTabbedColumnVisibility(column: column)
+        if first.workspaceId == second.workspaceId, firstColumn === secondColumn {
+            first.window.swapWith(second.window)
+        } else {
+            first.window.detach()
+            firstWorkspaceState.unindex(first.window)
+            second.window.detach()
+            secondWorkspaceState.unindex(second.window)
+            firstColumn.insertChild(second.window, at: firstIndex)
+            secondColumn.insertChild(first.window, at: secondIndex)
+            firstWorkspaceState.index(second.window)
+            secondWorkspaceState.index(first.window)
         }
+        firstSlot.apply(to: second.window)
+        secondSlot.apply(to: first.window)
+        updateTabbedColumnVisibility(column: firstColumn)
+        if secondColumn !== firstColumn { updateTabbedColumnVisibility(column: secondColumn) }
         firstState.selectedNodeId = second.window.id
         secondState.selectedNodeId = first.window.id
     }
@@ -203,7 +227,7 @@ extension NiriLayoutEngine {
             return
         }
         cancelInteractions(for: Set([partner.id]), in: workspaceId)
-        let slot = (size: partner.size, height: partner.height)
+        let slot = NiriWindowSlotSizing(partner)
         partner.detach()
         workspaceState.unindex(partner)
         removeStaleNodes(for: incoming, in: workspaceId)
@@ -213,8 +237,7 @@ extension NiriLayoutEngine {
             workspaceState.index(window)
         }
         if incoming.count == 1 {
-            incoming[0].size = slot.size
-            incoming[0].height = slot.height
+            slot.apply(to: incoming[0])
         } else {
             column.displayMode = .tabbed
             column.setActiveTileIdx(activeIndex)

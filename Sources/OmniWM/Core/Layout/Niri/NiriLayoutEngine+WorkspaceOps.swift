@@ -124,8 +124,10 @@ extension NiriLayoutEngine {
         cancelInteractions(for: Set(movedWindows.map(\.id)), in: sourceWorkspaceId)
 
         column.detach()
-        if let sourceColumnIndex, sourceColumnIndex < sourceState.activeColumnIndex {
-            sourceState.activeColumnIndex -= 1
+        if let sourceColumnIndex {
+            adjustActiveColumnIndexAfterRemoval(
+                of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
+            )
         }
         targetRoot.appendChild(column)
         column.invalidateCachedPrimarySpan(orientation: destination.orientation)
@@ -147,6 +149,18 @@ extension NiriLayoutEngine {
             movedToken: firstWindowToken,
             targetWorkspaceId: targetWorkspaceId
         )
+    }
+
+    func adjustActiveColumnIndexAfterRemoval(
+        of removedIndex: Int,
+        in workspaceId: WorkspaceDescriptor.ID,
+        state: inout ViewportState
+    ) {
+        if removedIndex < state.activeColumnIndex {
+            state.activeColumnIndex -= 1
+        }
+        let remaining = columns(in: workspaceId).count
+        state.activeColumnIndex = remaining == 0 ? 0 : min(state.activeColumnIndex, remaining - 1)
     }
 
     func removeWorkspaceState(_ workspaceId: WorkspaceDescriptor.ID) {

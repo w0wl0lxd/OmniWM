@@ -89,6 +89,7 @@ extension DwindleLayoutEngine {
             root.replaceChildren(first: restoredRoot.children[0], second: restoredRoot.children[1])
         }
         root.cachedContentFrame = nil
+        root.edgeExpansion = nil
         root.clearAnimations()
 
         state.leafByToken.removeAll(keepingCapacity: true)
@@ -109,25 +110,10 @@ extension DwindleLayoutEngine {
         var membersByLeaf: [DwindleNodeId: [PlacedToken]] = [:]
 
         for placed in placedTokens {
-            var node = scratchRoot
-            for step in placed.placement.steps {
-                if node.isLeaf {
-                    guard membersByLeaf[node.id] == nil,
-                          (0 ... 1).contains(step.childIndex),
-                          step.ratio.isFinite,
-                          DwindleSettings.physicalRatios.contains(step.ratio)
-                    else { return nil }
-                    node.kind = .split(orientation: step.orientation, ratio: step.ratio)
-                    node.replaceChildren(
-                        first: DwindleNode(kind: .leaf(tile: nil)),
-                        second: DwindleNode(kind: .leaf(tile: nil))
-                    )
-                }
-                guard node.children.indices.contains(step.childIndex) else { return nil }
-                node = node.children[step.childIndex]
-            }
-            guard node.isLeaf else { return nil }
-            membersByLeaf[node.id, default: []].append(placed)
+            guard let leaf = traverseRestoredSteps(
+                placed.placement.steps, from: scratchRoot, membersByLeaf: membersByLeaf
+            ) else { return nil }
+            membersByLeaf[leaf.id, default: []].append(placed)
         }
 
         let tabsOnlySavedPartners = membersByLeaf.values.allSatisfy { members in
@@ -143,6 +129,33 @@ extension DwindleLayoutEngine {
         else { return nil }
         materializeTiles(in: scratchRoot, membersByLeaf: membersByLeaf)
         return scratchRoot
+    }
+
+    private func traverseRestoredSteps(
+        _ steps: [PersistedDwindleSplitStep],
+        from root: DwindleNode,
+        membersByLeaf: [DwindleNodeId: [PlacedToken]]
+    ) -> DwindleNode? {
+        var node = root
+        for step in steps {
+            guard (0 ... 1).contains(step.childIndex),
+                  step.ratio.isFinite,
+                  DwindleSettings.physicalRatios.contains(step.ratio)
+            else { return nil }
+            if node.isLeaf {
+                guard membersByLeaf[node.id] == nil else { return nil }
+                node.kind = .split(orientation: step.orientation, ratio: step.ratio)
+                node.replaceChildren(
+                    first: DwindleNode(kind: .leaf(tile: nil)),
+                    second: DwindleNode(kind: .leaf(tile: nil))
+                )
+            } else if node.splitOrientation != step.orientation || node.splitRatio != step.ratio {
+                return nil
+            }
+            guard node.children.indices.contains(step.childIndex) else { return nil }
+            node = node.children[step.childIndex]
+        }
+        return node.isLeaf ? node : nil
     }
 
     private func pruneEmptyLeaves(

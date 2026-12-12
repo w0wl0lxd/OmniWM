@@ -78,6 +78,7 @@ extension NiriLayoutEngine {
                 if let dropped {
                     joinHeldLiveTabs(after: dropped, in: parent, move: move, context: context)
                 }
+                updateTabbedColumnVisibility(column: parent)
             }
             endLiveColumnMove()
             return false
@@ -221,6 +222,18 @@ extension NiriLayoutEngine {
             removeLivePlaceholder(previous.homeColumnId, in: previous.workspaceId)
         }
         if liveColumnMove == nil, liveStackDrop?.windowId != previous.windowId {
+            releaseLiveLandingState(of: previous)
+            if let landingColumnId = previous.landing?.columnId,
+               let landingColumn = liveColumn(withId: landingColumnId, in: previous.workspaceId)
+            {
+                clearLiveSpanOverrides(in: [landingColumn])
+            }
+            if !previous.heldTabs.isEmpty,
+               let home = liveColumn(withId: previous.homeColumnId, in: previous.workspaceId)
+            {
+                home.invalidateAxisSolveInputs()
+                updateTabbedColumnVisibility(column: home)
+            }
             if let kept = previous.keptWidths {
                 kept.restore(in: ensureState(for: previous.workspaceId))
             }
@@ -286,12 +299,28 @@ extension NiriLayoutEngine {
         context: NiriInteractionContext
     ) {
         guard !move.heldTabs.isEmpty else { return }
+        let preservedActive = column.isTabbed ? column.activeWindow : nil
+        var touchedSources: [NiriContainer] = []
         var previous = window
         for tab in move.heldTabs where tab !== window && findNode(for: tab.token, in: move.workspaceId) === tab {
+            if let sourceColumn = tab.parent as? NiriContainer, sourceColumn !== column {
+                sourceColumn.adjustActiveTileIdxForRemoval(of: tab)
+                if !touchedSources.contains(where: { $0 === sourceColumn }) {
+                    touchedSources.append(sourceColumn)
+                }
+            }
             tab.detach()
             column.insertAfter(tab, reference: previous)
-            tab.isHiddenInTabbedMode = column.isTabbed
             previous = tab
+        }
+        if let preservedActive,
+           let preservedIndex = column.windowNodes.firstIndex(where: { $0 === preservedActive })
+        {
+            column.setActiveTileIdx(preservedIndex)
+        }
+        updateTabbedColumnVisibility(column: column)
+        for sourceColumn in touchedSources where !sourceColumn.windowNodes.isEmpty {
+            updateTabbedColumnVisibility(column: sourceColumn)
         }
         guard !column.isTabbed else { return }
         for member in column.windowNodes {

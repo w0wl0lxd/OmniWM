@@ -264,10 +264,7 @@ extension NiriLayoutEngine {
 
         if sourceColumn.id == targetColumn.id {
             sourceWindow.swapWith(targetWindow)
-
-            if sourceColumn.isTabbed {
-                sourceColumn.clampActiveTileIdx()
-            }
+            updateTabbedColumnVisibility(column: sourceColumn)
         } else {
             guard let sourceIdx = sourceColumn.children.firstIndex(where: { $0.id == sourceWindowId }),
                   let targetIdx = targetColumn.children.firstIndex(where: { $0.id == targetWindowId })
@@ -313,8 +310,10 @@ extension NiriLayoutEngine {
     ) {
         let sourceSize = source.window.size
         let sourceHeight = source.window.height
+        let sourceWidth = source.window.windowWidth
         let targetSize = target.window.size
         let targetHeight = target.window.height
+        let targetWidth = target.window.windowWidth
 
         source.window.detach()
         target.window.detach()
@@ -324,15 +323,13 @@ extension NiriLayoutEngine {
 
         source.window.size = targetSize
         source.window.height = targetHeight
+        source.window.windowWidth = targetWidth
         target.window.size = sourceSize
         target.window.height = sourceHeight
+        target.window.windowWidth = sourceWidth
 
-        if source.column.isTabbed {
-            source.column.clampActiveTileIdx()
-        }
-        if target.column.isTabbed {
-            target.column.clampActiveTileIdx()
-        }
+        updateTabbedColumnVisibility(column: source.column)
+        updateTabbedColumnVisibility(column: target.column)
     }
 
     func insertWindowByMove(
@@ -399,7 +396,11 @@ extension NiriLayoutEngine {
 
         let sameColumn = sourceColumn.id == targetColumn.id
         let sourceColumnWillBeEmpty = sourceColumn.children.count == 1 && !sameColumn
+        let preservedTargetActive = targetColumn.isTabbed ? targetColumn.activeWindow : nil
 
+        if !sameColumn {
+            sourceColumn.adjustActiveTileIdxForRemoval(of: sourceWindow)
+        }
         sourceWindow.detach()
 
         let insertIdx: Int
@@ -411,6 +412,11 @@ extension NiriLayoutEngine {
         }
 
         targetColumn.insertChild(sourceWindow, at: insertIdx)
+        if let preservedTargetActive,
+           let preservedIdx = targetColumn.windowNodes.firstIndex(where: { $0 === preservedTargetActive })
+        {
+            targetColumn.setActiveTileIdx(preservedIdx)
+        }
 
         sourceWindow.size = 1.0
         sourceWindow.height = .default
@@ -431,13 +437,10 @@ extension NiriLayoutEngine {
     ) {
         if removeSource {
             sourceColumn.remove()
+        } else if sourceColumn !== targetColumn {
+            updateTabbedColumnVisibility(column: sourceColumn)
         }
 
-        if sourceColumn.isTabbed {
-            sourceColumn.clampActiveTileIdx()
-        }
-        if targetColumn.isTabbed {
-            targetColumn.clampActiveTileIdx()
-        }
+        updateTabbedColumnVisibility(column: targetColumn)
     }
 }
