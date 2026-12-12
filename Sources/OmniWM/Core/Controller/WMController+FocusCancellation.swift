@@ -56,13 +56,16 @@ extension WMController {
         _ sourceToken: WindowToken,
         canceledRequest: ManagedFocusRequest
     ) {
+        let policyRequest: FocusPolicyRequest = canceledRequest.origin == .focusFollowsMouse
+            ? .focusFollowsMouse
+            : .windowFronting
         guard sourceToken.pid == canceledRequest.token.pid,
               sourceToken != canceledRequest.token,
               workspaceManager.renderableFocusToken == sourceToken,
               !hasFrontmostOwnedWindow,
               let sourceEntry = workspaceManager.entry(for: sourceToken),
               isManagedWindowDisplayable(sourceToken),
-              focusPolicyEngine.evaluate(.focusFollowsMouse).allowsFocusChange,
+              focusPolicyEngine.evaluate(policyRequest).allowsFocusChange,
               canFocusWindow(pid: sourceEntry.pid, windowId: sourceEntry.windowId)
         else {
             return
@@ -76,7 +79,9 @@ extension WMController {
             _ = shellAppWindowManager.focus(sourceToken)
             return
         }
-        axEventHandler.noteMouseFocusIntent(token: sourceToken)
+        if canceledRequest.origin == .focusFollowsMouse {
+            axEventHandler.noteMouseFocusIntent(token: sourceToken)
+        }
         _ = windowFocusOperations.activateAndFocusSameAppWindow(
             sourceEntry.pid,
             UInt32(sourceEntry.windowId),
