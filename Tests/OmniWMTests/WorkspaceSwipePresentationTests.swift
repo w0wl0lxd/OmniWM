@@ -1295,6 +1295,37 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         return (controller, swipe, monitor, other, source, otherSource)
     }
 
+    func testCrossMonitorWorkspaceSelectionCancelsUncommittedFlightOnTargetMonitorOnly() throws {
+        for anywhere in [false, true] {
+            var mediaTime = 1.0
+            let (controller, swipe, monitor, other, _, _) = try twoMonitorFixture { mediaTime }
+            defer { swipe.cancelAll(reason: "test-complete") }
+            controller.settings.slideWorkspaceSwitches = false
+
+            XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: 1.0))
+            XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.01))
+            let interactionFlight = try XCTUnwrap(swipe.flights[monitor.id])
+            XCTAssertFalse(interactionFlight.committing)
+
+            mediaTime = 1.02
+            XCTAssertFalse(swipe.prepare(monitorId: other.id, timestamp: 1.02))
+            XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: 20, timestamp: 1.03))
+            let targetFlight = try XCTUnwrap(swipe.flights[other.id])
+            XCTAssertFalse(targetFlight.committing)
+            XCTAssertTrue(swipe.flights[monitor.id] === interactionFlight)
+
+            XCTAssertTrue(controller.workspaceManager.setInteractionMonitor(monitor.id))
+            let result = controller.workspaceNavigationHandler.switchWorkspace(index: 3, anywhere: anywhere)
+            XCTAssertEqual(result, .executed)
+            XCTAssertNil(swipe.flights[other.id], "anywhere=\(anywhere)")
+            XCTAssertTrue(swipe.flights[monitor.id] === interactionFlight, "anywhere=\(anywhere)")
+            XCTAssertEqual(
+                controller.workspaceManager.activeWorkspace(on: other.id)?.id,
+                controller.workspaceManager.workspaceId(named: "4")
+            )
+        }
+    }
+
     func testRefusedChainDetachesTheGestureAndLetsTheFirstSwitchFinish() throws {
         var mediaTime = 1.06
         let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { mediaTime })

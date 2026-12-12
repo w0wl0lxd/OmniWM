@@ -66,7 +66,7 @@ extension WorkspaceNavigationHandler {
         }
         guard let targetMonitor = controller.workspaceManager.monitorForWorkspace(targetId) else { return .notFound }
         if anywhere {
-            if let monitorId { cancelUncommittedFlightIfNeeded(on: monitorId, in: controller) }
+            cancelUncommittedFlightIfNeeded(on: targetMonitor.id, in: controller)
             return focusWorkspaceAnywhere(targetId, on: targetMonitor, from: activeCurrent, controller: controller)
         }
         if controller.settings.slideWorkspaceSwitchesUntracked, affectedWorkspaces.isEmpty,
@@ -78,7 +78,7 @@ extension WorkspaceNavigationHandler {
         {
             return .executed
         }
-        if let monitorId { cancelUncommittedFlightIfNeeded(on: monitorId, in: controller) }
+        cancelUncommittedFlightIfNeeded(on: targetMonitor.id, in: controller)
         if let activeCurrent { saveNiriViewportState(for: activeCurrent.id) }
         guard let result = controller.workspaceManager.focusWorkspace(named: rawID) else { return .notFound }
         commitWorkspaceTransitionFocusHandoff(

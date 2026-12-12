@@ -125,6 +125,50 @@ final class SpringAnimationTests: XCTestCase {
         XCTAssertGreaterThan(animation.value(at: 0.02), 0.5)
     }
 
+    func testSmallDisplacementWithHighVelocityAnimatesAndSettlesWithResponseConfig() {
+        let configs = [
+            SpringConfig(response: 0.3, dampingFraction: 1.0),
+            SpringConfig(response: 0.3, dampingFraction: 1.4)
+        ]
+
+        for config in configs {
+            let animation = SpringAnimation(
+                from: 0,
+                to: 0.001,
+                initialVelocity: 500,
+                startTime: 0,
+                config: config
+            )
+            XCTAssertGreaterThan(animation.duration, 0, "damping=\(config.dampingRatio)")
+            XCTAssertFalse(animation.isComplete(at: 0), "damping=\(config.dampingRatio)")
+            XCTAssertGreaterThan(animation.value(at: 0.01), 0.001, "damping=\(config.dampingRatio)")
+            let nearEnd = max(0, animation.duration - 1e-6)
+            XCTAssertLessThanOrEqual(
+                abs(animation.value(at: nearEnd) - 0.001),
+                config.epsilon * 1.001,
+                "damping=\(config.dampingRatio)"
+            )
+            XCTAssertEqual(animation.value(at: animation.duration), 0.001, "damping=\(config.dampingRatio)")
+            XCTAssertTrue(animation.isComplete(at: animation.duration), "damping=\(config.dampingRatio)")
+        }
+    }
+
+    func testOverdampedOvershootWithNonzeroDisplacementSettlesAfterPeak() {
+        let config = SpringConfig(dampingRatio: 1.5, stiffness: 400, epsilon: 0.5, velocityEpsilon: 10.0)
+        let animation = SpringAnimation(
+            from: 0,
+            to: 10,
+            initialVelocity: 530,
+            startTime: 0,
+            config: config
+        )
+
+        XCTAssertGreaterThan(animation.duration, 0.14)
+        XCTAssertGreaterThan(animation.value(at: 0.13), 10)
+        XCTAssertEqual(animation.value(at: animation.duration), 10)
+        XCTAssertTrue(animation.isComplete(at: animation.duration))
+    }
+
     func testZeroDisplacementWithNegligibleVelocitySettlesImmediately() {
         let animation = SpringAnimation(
             from: 42,

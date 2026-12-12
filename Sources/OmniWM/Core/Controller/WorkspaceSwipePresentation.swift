@@ -233,28 +233,28 @@ final class WorkspaceSwipePresentation {
     }
 
     func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval) {
-        for flight in Array(flights.values) where hasDisplayWork(flight, displayId) {
-            guard isCurrent(flight) else { continue }
-            guard participantsAreCurrent(flight), controller?.motionPolicy.animationsEnabled == true else {
-                cancel(flight, reason: "invalidated")
-                continue
-            }
-            present(flight, at: timestamp)
-            if !flight.committing, flight.motion.target == 1,
-               previews[flight.preparation.monitor.id]?.isVisible == true
-            {
+        guard let flight = flights[Monitor.ID(displayId: displayId)],
+              hasDisplayWork(flight, displayId)
+        else { return }
+        guard participantsAreCurrent(flight), controller?.motionPolicy.animationsEnabled == true else {
+            cancel(flight, reason: "invalidated")
+            return
+        }
+        present(flight, at: timestamp)
+        if !flight.committing, flight.motion.target == 1,
+           previews[flight.preparation.monitor.id]?.isVisible == true
+        {
+            commit(flight)
+            guard isCurrent(flight), flight.committing else { return }
+        }
+        if flight.motion.isComplete(at: timestamp) {
+            if flight.committing {
+                finishSettlingMotion(flight)
+            } else if flight.motion.target == 1 {
+                flight.motionFinished = true
                 commit(flight)
-                guard isCurrent(flight), flight.committing else { continue }
-            }
-            if flight.motion.isComplete(at: timestamp) {
-                if flight.committing {
-                    finishSettlingMotion(flight)
-                } else if flight.motion.target == 1 {
-                    flight.motionFinished = true
-                    commit(flight)
-                } else {
-                    cancel(flight, reason: "cancelled")
-                }
+            } else {
+                cancel(flight, reason: "cancelled")
             }
         }
     }
