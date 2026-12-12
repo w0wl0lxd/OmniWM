@@ -12,10 +12,39 @@ extension WorldStore {
         monitors: [Monitor]
     ) {
         assertInCommit("applyWorkspaceMonitorMove")
+        applyMonitorSessions(monitorSessions)
+        applyWorkspaceMonitorRelocationState(
+            move,
+            transferInteraction: transferInteraction,
+            monitors: monitors
+        )
+    }
+
+    func applyWorkspaceMonitorMoves(
+        _ moves: [WorkspaceMonitorRelocation],
+        monitorSessions: [Monitor.ID: MonitorSession],
+        transferInteraction: Bool,
+        monitors: [Monitor]
+    ) {
+        assertInCommit("applyWorkspaceMonitorMoves")
+        applyMonitorSessions(monitorSessions)
+        for move in moves {
+            applyWorkspaceMonitorRelocationState(
+                move,
+                transferInteraction: transferInteraction,
+                monitors: monitors
+            )
+        }
+    }
+
+    private func applyWorkspaceMonitorRelocationState(
+        _ move: WorkspaceMonitorRelocation,
+        transferInteraction: Bool,
+        monitors: [Monitor]
+    ) {
         let workspaceId = move.workspaceId
         let targetMonitorId = move.targetMonitor.id
         let floatingStates = move.floatingStates
-        applyMonitorSessions(monitorSessions)
 
         for entry in windows.windows(in: workspaceId) {
             if let floatingState = floatingStates[entry.token] {

@@ -100,6 +100,40 @@ final class NativeFullscreenPlaceholderDiagnosticsTests: XCTestCase {
         XCTAssertTrue(dump.contains("op=record_removed original=982001:982101"))
     }
 
+    func testRemoveNativeFullscreenRecordPreservesInFlightPendingManagedFocus() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let otherToken = manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(982_002), windowId: 982_102),
+            pid: 982_002,
+            windowId: 982_102,
+            to: fixture.workspaceId
+        )
+        XCTAssertTrue(
+            manager.recordExternalFocus(
+                pid: fixture.token.pid,
+                windowId: fixture.token.windowId
+            )
+        )
+        XCTAssertTrue(
+            manager.beginManagedFocusRequest(
+                otherToken,
+                in: fixture.workspaceId,
+                onMonitor: fixture.monitor.id,
+                requestId: 77
+            )
+        )
+        XCTAssertEqual(manager.externalFocusToken, fixture.token)
+        XCTAssertEqual(manager.focusSessionSnapshot.pendingManagedFocus.requestId, 77)
+
+        XCTAssertNotNil(manager.removeNativeFullscreenRecord(originalToken: fixture.token))
+
+        XCTAssertEqual(manager.nativeFocusOwner, .none)
+        XCTAssertEqual(manager.focusSessionSnapshot.pendingManagedFocus.token, otherToken)
+        XCTAssertEqual(manager.focusSessionSnapshot.pendingManagedFocus.workspaceId, fixture.workspaceId)
+        XCTAssertEqual(manager.focusSessionSnapshot.pendingManagedFocus.requestId, 77)
+    }
+
     func testProjectionTraceRejectsWrongDisplayAndSuppressesGeometryOnlyAcceptance() throws {
         let fixture = try makeFixture()
         defer {
