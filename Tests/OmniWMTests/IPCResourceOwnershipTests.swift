@@ -357,7 +357,7 @@ final class IPCResourceOwnershipTests: XCTestCase {
         }
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(listener.rawValue, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                Darwin.bind(listener.rawValue, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
         XCTAssertEqual(bound, 0)
