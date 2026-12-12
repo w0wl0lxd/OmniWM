@@ -20,6 +20,6 @@ extension WorldStore {
     }
 
     func scratchpadIndex(for token: WindowToken) -> ScratchpadIndex? {
-        scratchpads.membersBySlot.first { $0.value.contains(token) }?.key
+        scratchpads.slot(for: token)
     }
 }

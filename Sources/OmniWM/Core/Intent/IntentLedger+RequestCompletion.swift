@@ -73,4 +73,75 @@ extension IntentLedger {
         guard let open = openAppRevealFocusIntent(pid: pid) else { return }
         cancelAppRevealFocus(intentId: open.intent.id)
     }
+
+    func rekey(from oldToken: WindowToken, to newToken: WindowToken) {
+        cancelDeferredRetryRaiseIfMatching(oldToken)
+        var cancelledIntentIds: [IntentID] = []
+        for index in entries.indices {
+            switch entries[index].rekeyedKind(from: oldToken, to: newToken) {
+            case .unchanged:
+                continue
+            case let .updated(kind):
+                updateEntryKind(at: index, to: kind)
+            case let .cancel(reason):
+                let intentId = entries[index].id
+                _ = retireWithoutTrim(id: intentId, phase: .cancelled, source: nil, reason: reason)
+                cancelledIntentIds.append(intentId)
+            }
+        }
+        if !cancelledIntentIds.isEmpty {
+            trim()
+            for intentId in cancelledIntentIds {
+                deadlineWheel?.cancel(intentId: intentId)
+            }
+        }
+    }
+
+    func beginSameAppActivationHandoff(
+        requestId: IntentID,
+        sourceToken: WindowToken,
+        isRetry: Bool = false
+    ) -> ManagedFocusRequest? {
+        guard let index = openIndex(where: { $0.id == requestId }),
+              case let .focusWindow(token, workspaceId, requestPhase) = entries[index].kind,
+              token.pid == sourceToken.pid,
+              token != sourceToken,
+              entries[index].origin.allowsSameAppHandoff
+        else {
+            return nil
+        }
+        let phase = ManagedFocusRequest.Phase.awaitingSameAppActivation(
+            sourceToken: sourceToken,
+            isRetry: isRetry
+        )
+        guard requestPhase != phase else { return entries[index].asManagedFocusRequest }
+        updateEntryKind(
+            at: index,
+            to: .focusWindow(
+                token: token,
+                workspaceId: workspaceId,
+                phase: phase
+            )
+        )
+        deadlineWheel?.schedule(intentId: requestId, after: Self.sameAppActivationHandoffDeadline)
+        return entries[index].asManagedFocusRequest
+    }
+
+    func completeSameAppActivationHandoff(requestId: IntentID) -> ManagedFocusRequest? {
+        guard let index = openIndex(where: { $0.id == requestId }),
+              case let .focusWindow(token, workspaceId, .awaitingSameAppActivation) = entries[index].kind
+        else {
+            return nil
+        }
+        updateEntryKind(
+            at: index,
+            to: .focusWindow(
+                token: token,
+                workspaceId: workspaceId,
+                phase: .awaitingConfirmation
+            )
+        )
+        deadlineWheel?.schedule(intentId: requestId, after: Self.activationSettleDeadline)
+        return entries[index].asManagedFocusRequest
+    }
 }

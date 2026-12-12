@@ -66,6 +66,10 @@ final class ParkingEdgeFinWindow: NSPanel {
         false
     }
 
+    isolated deinit {
+        destroy()
+    }
+
     func show(at point: CGPoint, maskFrame: CGRect, animated: Bool) {
         let targetFrame = Self.frame(at: point, maskFrame: maskFrame, side: key.side)
         guard !targetFrame.isEmpty else {
@@ -98,13 +102,17 @@ final class ParkingEdgeFinWindow: NSPanel {
     }
 
     func destroy() {
-        SurfaceCoordinator.shared.unregister(id: surfaceId)
+        SurfaceCoordinator.shared.unregister(window: self)
         hide()
         close()
     }
 
     static func frame(at point: CGPoint, maskFrame: CGRect, side: ParkingEdgeMaskKey.Side) -> CGRect {
-        guard !maskFrame.isEmpty else { return .zero }
+        guard point.x.isFinite, point.y.isFinite,
+              !maskFrame.isNull, !maskFrame.isInfinite,
+              maskFrame.origin.x.isFinite, maskFrame.origin.y.isFinite,
+              maskFrame.size.hasFinitePositiveDimensions()
+        else { return .zero }
         switch side {
         case .left,
              .right:
@@ -235,12 +243,13 @@ private final class ParkingEdgeFinView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         progress.removeAnimation(forKey: "parkingEdge.dwell")
-        progress.strokeEnd = duration == nil ? 0 : 1
-        if let duration, duration > 0 {
+        let validDuration = duration.flatMap { $0.isFinite ? $0 : nil }
+        progress.strokeEnd = validDuration == nil ? 0 : 1
+        if let validDuration, validDuration > 0 {
             let animation = CABasicAnimation(keyPath: "strokeEnd")
             animation.fromValue = 0
             animation.toValue = 1
-            animation.duration = duration
+            animation.duration = validDuration
             animation.timingFunction = CAMediaTimingFunction(name: .linear)
             progress.add(animation, forKey: "parkingEdge.dwell")
         }
@@ -270,6 +279,15 @@ private final class ParkingEdgeFinView: NSView {
     }
 
     private func updateGeometry() {
+        guard bounds.size.hasFinitePositiveDimensions() else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            fill.path = nil
+            track.path = nil
+            progress.path = nil
+            CATransaction.commit()
+            return
+        }
         var transform = switch side {
         case .left: CGAffineTransform(scaleX: 1, y: bounds.height / 108)
         case .right: CGAffineTransform(a: -1, b: 0, c: 0, d: bounds.height / 108, tx: 30, ty: 0)
