@@ -5,6 +5,7 @@
 
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
+#import <errno.h>
 #import <math.h>
 #import <stdio.h>
 #import <stdlib.h>
@@ -26,6 +27,8 @@ static OmniSetElapsed setElapsed;
 static dispatch_queue_t queue;
 static NSString *lastLine;
 static uint64_t lastArtwork;
+static BOOL emitInFlight;
+static BOOL emitDirty;
 static NSMutableData *input;
 
 static void *symbol(void *library, const char *name) {
@@ -62,6 +65,12 @@ static void write_line(NSDictionary *payload) {
 }
 
 static void emit(void) {
+    if (emitInFlight) {
+        emitDirty = YES;
+        return;
+    }
+    emitInFlight = YES;
+    emitDirty = NO;
     getInfo(queue, ^(CFDictionaryRef raw) {
         NSDictionary *info = [(__bridge NSDictionary *)raw copy];
         getPlaying(queue, ^(Boolean playing) {
@@ -106,9 +115,33 @@ static void emit(void) {
                     lastArtwork = 0;
                 }
                 write_line(payload);
+                emitInFlight = NO;
+                if (emitDirty) {
+                    emitDirty = NO;
+                    emit();
+                }
             });
         });
     });
+}
+
+static BOOL parse_seek_seconds(NSString *argument, double *outSeconds) {
+    NSData *utf8 = [argument dataUsingEncoding:NSUTF8StringEncoding];
+    if (utf8 == nil || utf8.length == 0 || memchr(utf8.bytes, '\0', utf8.length) != NULL) {
+        return NO;
+    }
+    const char *raw = argument.UTF8String;
+    if (raw == NULL || raw[0] == '\0') {
+        return NO;
+    }
+    char *end = NULL;
+    errno = 0;
+    double seconds = strtod(raw, &end);
+    if (end == raw || *end != '\0' || errno == ERANGE || !isfinite(seconds) || seconds < 0.0) {
+        return NO;
+    }
+    *outSeconds = seconds;
+    return YES;
 }
 
 static void perform(NSString *line) {
@@ -120,7 +153,10 @@ static void perform(NSString *line) {
     if (command != nil && words.count == 1) {
         sendCommand(command.intValue, NULL);
     } else if ([words.firstObject isEqualToString:@"seek"] && words.count == 2 && setElapsed != NULL) {
-        setElapsed(words[1].doubleValue);
+        double seconds = 0.0;
+        if (parse_seek_seconds(words[1], &seconds)) {
+            setElapsed(seconds);
+        }
     }
 }
 
@@ -130,7 +166,13 @@ static void read_input(void) {
     static BOOL discardingInputLine = NO;
     uint8_t buffer[512];
     ssize_t count = read(STDIN_FILENO, buffer, sizeof buffer);
-    if (count <= 0) {
+    if (count < 0) {
+        if (errno == EINTR || errno == EAGAIN) {
+            return;
+        }
+        exit(0);
+    }
+    if (count == 0) {
         exit(0);
     }
     const uint8_t *bytes = buffer;

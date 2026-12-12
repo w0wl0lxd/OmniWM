@@ -34,10 +34,11 @@ enum OmniWMProcess {
     static func running() -> [pid_t] {
         let capacity = proc_listallpids(nil, 0)
         guard capacity > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(capacity))
+        var pids = [pid_t](repeating: 0, count: Int(capacity) + 64)
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
+        let filled = min(Int(max(count, 0)), pids.count)
         var name = [UInt8](repeating: 0, count: Int(MAXCOMLEN) + 1)
-        return pids.prefix(Int(max(count, 0))).filter { pid in
+        return pids.prefix(filled).filter { pid in
             pid > 0 && proc_name(pid, &name, UInt32(name.count)) > 0
                 && String(decoding: name.prefix { $0 != 0 }, as: UTF8.self) == executableName
         }
@@ -179,6 +180,8 @@ final class BenchOmniWM {
 final class FixtureApp {
     let name: String
     let process = Process()
+    private let stdinPipe: Pipe
+    private let stdoutPipe: Pipe
     private let input: FileHandle
     private let hub: EventHub
 
@@ -188,15 +191,15 @@ final class FixtureApp {
         guard let executable = Bundle(url: bundle)?.executableURL else {
             throw DriverError("no fixture executable in \(bundle.path); run build.sh")
         }
-        let stdin = Pipe()
-        let stdout = Pipe()
+        stdinPipe = Pipe()
+        stdoutPipe = Pipe()
         FileManager.default.createFile(atPath: log.path, contents: nil)
         process.executableURL = executable
-        process.standardInput = stdin
-        process.standardOutput = stdout
+        process.standardInput = stdinPipe
+        process.standardOutput = stdoutPipe
         process.standardError = try FileHandle(forWritingTo: log)
-        input = stdin.fileHandleForWriting
-        hub.startFixtureReader(fileDescriptor: stdout.fileHandleForReading.fileDescriptor)
+        input = stdinPipe.fileHandleForWriting
+        hub.startFixtureReader(fileDescriptor: stdoutPipe.fileHandleForReading.fileDescriptor)
         try process.run()
     }
 
