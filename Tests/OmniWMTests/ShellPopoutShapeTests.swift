@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import OmniWMScriptHost
 import OmniWMShellCore
 import XCTest
 
@@ -89,5 +90,75 @@ final class ShellPopoutShapeTests: XCTestCase {
         ShellLayerScene.engineQueue.sync {}
         XCTAssertTrue(widget.layers().contains { $0.frame == CGRect(x: 0, y: -8, width: 40, height: 38) })
         XCTAssertFalse(surface.containsShape(at: CGPoint(x: 5, y: -4)))
+    }
+
+    func testClosingPopoutRejectsLateApply() throws {
+        let screen = try XCTUnwrap(NSScreen.main ?? NSScreen.screens.first)
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let widget = try makeClearPopoutWidget()
+        let output = widget.output(OMNI_VIEW_POPOUT)
+        let anchor = ShellAnchor(frame: CGRect(x: 100, y: 100, width: 20, height: 20), level: .statusBar)
+
+        weak var weakPopout: ShellPopout?
+        do {
+            let popout = ShellPopout(
+                widget: "shape-close",
+                key: ShellBarKey(monitor: Monitor.ID(displayId: 1)),
+                anchor: anchor,
+                screen: screen,
+                resources: resources,
+                directories: [],
+                onDismiss: {}
+            )
+            weakPopout = popout
+            XCTAssertTrue(popout.apply(output, text: widget.text))
+            XCTAssertTrue(popout.isShaped)
+            popout.close(animated: false)
+            XCTAssertFalse(popout.apply(output, text: widget.text))
+        }
+        XCTAssertNil(weakPopout)
+    }
+
+    func testPopoutDeinitUnregistersPanelWithoutExplicitClose() throws {
+        let screen = try XCTUnwrap(NSScreen.main ?? NSScreen.screens.first)
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let widget = try makeClearPopoutWidget()
+        let output = widget.output(OMNI_VIEW_POPOUT)
+        let anchor = ShellAnchor(frame: CGRect(x: 100, y: 100, width: 20, height: 20), level: .statusBar)
+
+        weak var droppedPopout: ShellPopout?
+        var droppedPanel: NSPanel?
+        do {
+            let popout = ShellPopout(
+                widget: "shape-drop",
+                key: ShellBarKey(monitor: Monitor.ID(displayId: 2)),
+                anchor: anchor,
+                screen: screen,
+                resources: resources,
+                directories: [],
+                onDismiss: {}
+            )
+            droppedPopout = popout
+            droppedPanel = popout.panel
+            XCTAssertTrue(popout.apply(output, text: widget.text))
+        }
+        XCTAssertNil(droppedPopout)
+        if let droppedPanel {
+            XCTAssertFalse(droppedPanel.isVisible)
+            XCTAssertFalse(OwnedWindowRegistry.shared.contains(windowNumber: droppedPanel.windowNumber))
+        }
+    }
+
+    private func makeClearPopoutWidget() throws -> ShellRenderedWidget {
+        let widget = try ShellRenderedWidget(name: "shape-close", source: """
+        function render(ctx)
+            return ui.box{ w = 0, h = 0 }
+        end
+        function popout(ctx)
+            return ui.stack{ material = "clear", ui.box{ w = 40, h = 20, fill = "accent" } }
+        end
+        """)
+        widget.layoutPopout()
+        return widget
     }
 }

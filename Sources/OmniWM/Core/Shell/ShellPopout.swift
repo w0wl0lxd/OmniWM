@@ -138,6 +138,14 @@ final class ShellPopout {
         }
     }
 
+    isolated deinit {
+        dismissal.stop()
+        removePointerMonitors()
+        let panel = self.panel
+        panel.orderOut(nil)
+        OwnedWindowRegistry.shared.unregister(panel)
+    }
+
     private func monitorPopoverDismissal(
         _ panel: ShellPopoutPanel, onDismiss: @escaping @MainActor () -> Void
     ) {
@@ -208,6 +216,7 @@ final class ShellPopout {
     }
 
     func apply(_ output: [UInt8], text: ShellTextStore, gestureAcknowledgement: UInt64 = 0) -> Bool {
+        guard !closing else { return false }
         let opening = !opened
         let timing = opening ? ShellWireDecoder.rootTiming(output) : surface.timing
         if opening {
