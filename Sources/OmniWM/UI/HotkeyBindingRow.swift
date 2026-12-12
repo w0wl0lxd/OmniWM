@@ -13,6 +13,7 @@ struct HotkeyBindingRow: View {
     let binding: HotkeyBinding
     @Binding var recordingTarget: HotkeyRecordingTarget?
     let failureReason: HotkeyRegistrationFailureReason?
+    var sharesChordWithDisabledCommand = false
     let modeKeyFailure: KeyboardModeKeyFailure?
     let showsModeKey: Bool
     let pausedDuringSecureInput: Bool
@@ -39,6 +40,13 @@ struct HotkeyBindingRow: View {
                         .help(failureMessage(for: failureReason))
                         .accessibilityLabel("Registration issue")
                         .accessibilityValue(failureMessage(for: failureReason))
+                } else if sharesChordWithDisabledCommand {
+                    Label("Shared shortcut", systemImage: "exclamationmark.triangle")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(.secondary)
+                        .help(Self.sharedChordMessage)
+                        .accessibilityLabel("Shared shortcut")
+                        .accessibilityValue(Self.sharedChordMessage)
                 }
 
                 HotkeyBindingControl(
@@ -105,6 +113,11 @@ struct HotkeyBindingRow: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    } else if sharesChordWithDisabledCommand {
+                        Text(Self.sharedChordMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if let modeKeyFailure {
@@ -159,6 +172,8 @@ struct HotkeyBindingRow: View {
         }
         if let failureReason {
             parts.append(failureMessage(for: failureReason))
+        } else if sharesChordWithDisabledCommand {
+            parts.append(Self.sharedChordMessage)
         }
         parts += scriptOverrideNotes
         parts += shortcutNotes
@@ -172,6 +187,10 @@ struct HotkeyBindingRow: View {
             case .modeKey: "Mode key overridden by init.luau"
             }
         }
+    }
+
+    static var sharedChordMessage: String {
+        "Another OmniWM command uses this key combination and stays disabled. This command keeps it."
     }
 
     static var secureInputTip: String {
