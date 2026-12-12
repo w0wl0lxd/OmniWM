@@ -60,7 +60,10 @@ final class OwnedSurfaceFocusReleaseTests: XCTestCase {
     func testUnregisteringLastOwnedSurfaceReleasesStaleOwnedFocusOnHoverAndRecoveryCheck() throws {
         var focusedTokens: [WindowToken] = []
         let fixture = try Fixture { focusedTokens.append($0) }
-        var surfaceVisible = true
+        final class VisibilityState: @unchecked Sendable {
+            var isVisible = true
+        }
+        let surfaceVisibility = VisibilityState()
         fixture.registry.registerWindowNumber(
             surfaceId: "transient-switcher",
             policy: SurfacePolicy(
@@ -71,12 +74,12 @@ final class OwnedSurfaceFocusReleaseTests: XCTestCase {
             ),
             windowNumber: 912_002,
             frameProvider: { nil },
-            visibilityProvider: { surfaceVisible }
+            visibilityProvider: { surfaceVisibility.isVisible }
         )
         XCTAssertTrue(fixture.controller.workspaceManager.recordOwnedSurfaceFocus())
         XCTAssertTrue(fixture.controller.shouldSuppressManagedFocusRecovery)
 
-        surfaceVisible = false
+        surfaceVisibility.isVisible = false
         fixture.registry.unregister(surfaceId: "transient-switcher")
 
         XCTAssertFalse(fixture.controller.shouldSuppressManagedFocusRecovery)
