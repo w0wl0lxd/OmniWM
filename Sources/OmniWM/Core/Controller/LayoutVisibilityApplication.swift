@@ -338,7 +338,7 @@ extension LayoutVisibilityApplication {
             pid: entry.pid,
             window: axRef,
             frame: change.frame,
-            components: change.components,
+            components: revealComponents(for: change, entry: entry),
             allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
             widthPresetGeneration: change.widthPresetGeneration
         )
@@ -347,6 +347,27 @@ extension LayoutVisibilityApplication {
         } else {
             frameUpdates.append(frameUpdate)
         }
+    }
+
+    private func revealComponents(for change: LayoutFrameChange, entry: WindowState) -> FrameMutationComponents {
+        guard deferredVisibleAXTokens.contains(change.token) else { return change.components }
+        return Self.revealComponents(
+            requested: change.components,
+            targetSize: change.frame.size,
+            currentSize: refreshController.fastFrame(for: entry.token, axRef: entry.axRef)?.size
+        )
+    }
+
+    static func revealComponents(
+        requested: FrameMutationComponents,
+        targetSize: CGSize,
+        currentSize: CGSize?
+    ) -> FrameMutationComponents {
+        guard requested == .all,
+              let currentSize,
+              currentSize.isWithinFrameTolerance(of: targetSize)
+        else { return requested }
+        return .position
     }
 
     private func applyFrames() {

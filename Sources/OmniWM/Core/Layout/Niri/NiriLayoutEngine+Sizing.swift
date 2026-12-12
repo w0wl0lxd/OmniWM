@@ -399,6 +399,7 @@ extension NiriLayoutEngine {
             axisSpan: axisSpan,
             gaps: context.gaps
         )
+        let previousSpec = column.spanBeforeFullSpan(horizontal: horizontal)
         if horizontal {
             applyColumnWidth(
                 column, width: newSpan, presetIndex: nil, context: context, state: &state,
@@ -406,6 +407,9 @@ extension NiriLayoutEngine {
             )
         } else {
             applyContainerHeight(column, height: newSpan, context: context, state: &state)
+        }
+        if case let .adjustProportion(delta) = change, delta > 0 {
+            column.markFullSpanIfReached(newSpan, restoring: previousSpec, horizontal: horizontal)
         }
     }
 

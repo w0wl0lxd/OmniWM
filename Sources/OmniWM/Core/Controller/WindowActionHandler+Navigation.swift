@@ -88,6 +88,7 @@ extension WindowActionHandler {
             prepareNiriNavigationTarget(
                 navigationToken,
                 workspaceId: workspaceId,
+                motion: !settlesMotion && workspaceId == currentWsId ? controller.motionPolicy.snapshot() : .disabled,
                 engine: engine,
                 controller: controller
             )
@@ -114,7 +115,11 @@ extension WindowActionHandler {
     }
 
     private func prepareNiriNavigationTarget(
-        _ token: WindowToken, workspaceId: WorkspaceDescriptor.ID, engine: NiriLayoutEngine, controller: WMController
+        _ token: WindowToken,
+        workspaceId: WorkspaceDescriptor.ID,
+        motion: MotionSnapshot,
+        engine: NiriLayoutEngine,
+        controller: WMController
     ) {
         var targetState = controller.workspaceManager.niriViewportState(for: workspaceId)
         if let niriWindow = engine.findNode(for: token, in: workspaceId) {
@@ -138,7 +143,7 @@ extension WindowActionHandler {
                         node: niriWindow,
                         context: .init(
                             workspaceId: workspaceId,
-                            motion: .disabled,
+                            motion: motion,
                             workingFrame: workingFrame,
                             gaps: gap,
                             orientation: orientation

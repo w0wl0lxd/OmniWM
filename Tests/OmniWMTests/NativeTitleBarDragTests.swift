@@ -80,6 +80,41 @@ final class NativeTitleBarDragTests: NiriInteractionTestCase {
         XCTAssertTrue(fixture.controller.axEventHandler.frameObservations.byWindowId.isEmpty)
     }
 
+    func testDraggingAWindowEdgeToTheScreenEdgeDoesNotSampleThePointerWarp() throws {
+        let fixture = try makeFixture(pid: 561_040)
+        fixture.handler.nativeWindowFrameProvider = { _ in fixture.frame }
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        let press = CGPoint(x: fixture.frame.minX + 2, y: fixture.frame.midY)
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: press, modifiers: [], windowIdUnderPointer: fixture.token.windowId
+        ))
+        XCTAssertTrue(fixture.handler.isNativeResizeDragActive)
+        fixture.handler.beginPerformanceCapture()
+
+        fixture.handler.dispatchQueuedMouseDragged(
+            at: CGPoint(x: workingFrame.minX + 0.5, y: press.y), button: .left
+        )
+
+        XCTAssertEqual(try XCTUnwrap(fixture.handler.endPerformanceCapture()).mouseWarpSamples, 0)
+    }
+
+    func testDraggingAWindowByItsTitleBarStillSamplesThePointerWarp() throws {
+        let fixture = try makeFixture(pid: 561_041)
+        fixture.handler.nativeWindowFrameProvider = { _ in fixture.frame }
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        XCTAssertFalse(fixture.handler.dispatchMouseDown(
+            at: fixture.frame.center, modifiers: [], windowIdUnderPointer: fixture.token.windowId
+        ))
+        XCTAssertFalse(fixture.handler.isNativeResizeDragActive)
+        fixture.handler.beginPerformanceCapture()
+
+        fixture.handler.dispatchQueuedMouseDragged(
+            at: CGPoint(x: fixture.frame.center.x + 5, y: fixture.frame.center.y), button: .left
+        )
+
+        XCTAssertEqual(try XCTUnwrap(fixture.handler.endPerformanceCapture()).mouseWarpSamples, 1)
+    }
+
     func testTinyDisplacementQueuesOneWorkspaceScopedTerminalCorrectionWithoutMutatingAuthority() throws {
         let fixture = try makeFixture(pid: 561_001)
         let displacedFrame = fixture.frame.offsetBy(dx: 5, dy: 0)
