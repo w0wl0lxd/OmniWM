@@ -333,8 +333,7 @@ extension NiriLayoutHandler {
             let insertedBeforeActive = newColumnData.filter { $0.colIdx <= originalActiveIdx }
             if !insertedBeforeActive.isEmpty, !removal.removedColumn {
                 let totalInsertedSpan = insertedBeforeActive.reduce(CGFloat(0)) { total, data in
-                    let isQuiet = data.col.windowNodes.allSatisfy { snapshot.quietArrivalTokens.contains($0.token) }
-                    return isQuiet ? total : total + data.col[keyPath: pass.primarySpanKeyPath] + pass.gap
+                    total + data.col[keyPath: pass.primarySpanKeyPath] + pass.gap
                 }
                 state.rebaseOffset(by: -totalInsertedSpan)
                 state.activeColumnIndex = originalActiveIdx + insertedBeforeActive.count
@@ -371,6 +370,7 @@ extension NiriLayoutHandler {
             monitor: monitor,
             orientation: snapshot.monitor.orientation,
             insetFrame: snapshot.niriWorkingFrame,
+            workingArea: snapshot.workingArea,
             gap: snapshot.gap,
             windows: snapshot.windows,
             windowTokens: snapshot.windows.map(\.token)
@@ -419,14 +419,7 @@ extension NiriLayoutHandler {
             vertical: snapshot.gap
         )
 
-        let area = WorkingAreaContext(
-            workingFrame: snapshot.niriWorkingFrame,
-            singleWindowFrame: snapshot.monitor.workingFrame,
-            borderSafeFillFrame: snapshot.monitor.borderSafeFillFrame,
-            fullscreenLayoutFrame: snapshot.fullscreenLayoutFrame,
-            viewFrame: snapshot.monitor.frame,
-            scale: snapshot.monitor.scale
-        )
+        let area = snapshot.workingArea
 
         let offsets = controller?.workspaceManager.animationDriver.renderOffsets(
             in: snapshot.workspaceId,

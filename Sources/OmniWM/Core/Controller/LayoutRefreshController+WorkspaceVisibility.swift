@@ -62,13 +62,16 @@ extension LayoutRefreshController {
     func restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) -> Int {
         guard let controller else { return 0 }
         var frameUpdates: [AXFrameApplicationTarget] = []
+        var restoredHiddenStatesByToken: [WindowToken: HiddenState] = [:]
         var restoredCount = 0
         var visibleJobs: [(pid: pid_t, windowId: Int)] = []
 
         for workspaceId in activeWorkspaceIds {
             guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else { continue }
             for entry in controller.workspaceManager.floatingEntries(in: workspaceId) {
-                guard let frame = workspaceInactiveFloatingRestoreFrame(for: entry, monitor: monitor) else { continue }
+                guard let hiddenState = controller.workspaceManager.hiddenState(for: entry.token),
+                      let frame = workspaceInactiveFloatingRestoreFrame(for: entry, monitor: monitor)
+                else { continue }
                 controller.workspaceManager.setHiddenState(nil, for: entry.token)
                 restoredCount += 1
                 guard let axRef = entry.axRef else {
@@ -76,6 +79,7 @@ extension LayoutRefreshController {
                     controller.shellAppWindowManager.setHidden(false, for: entry.token)
                     continue
                 }
+                restoredHiddenStatesByToken[entry.token] = hiddenState
                 visibleJobs.append((entry.pid, entry.windowId))
                 controller.axManager.markWindowActive(entry.windowId)
                 controller.axManager.forceApplyNextFrame(for: entry.windowId)
@@ -86,8 +90,69 @@ extension LayoutRefreshController {
         if !visibleJobs.isEmpty {
             controller.axManager.unsuppressFrameWrites(visibleJobs)
         }
-        controller.axManager.applyFramesParallel(frameUpdates)
+        if !frameUpdates.isEmpty {
+            controller.axManager.applyFramesParallel(
+                frameUpdates,
+                terminalObserver: { [weak self, restoredHiddenStatesByToken] result in
+                    self?.handleWorkspaceInactiveFloatingRestoreTerminalResult(
+                        result,
+                        restoredHiddenStatesByToken: restoredHiddenStatesByToken
+                    )
+                }
+            )
+        }
         return restoredCount
+    }
+
+    func handleWorkspaceInactiveFloatingRestoreTerminalResult(
+        _ result: AXFrameApplyResult,
+        restoredHiddenStatesByToken: [WindowToken: HiddenState]
+    ) {
+        guard result.confirmedFrame == nil,
+              let failureReason = result.writeResult.failureReason,
+              shouldReArmWorkspaceInactiveFloatingRestore(for: failureReason),
+              let controller
+        else {
+            return
+        }
+        let token = WindowToken(pid: result.pid, windowId: result.windowId)
+        guard let previousHiddenState = restoredHiddenStatesByToken[token],
+              let entry = controller.workspaceManager.entry(for: token),
+              let axRef = entry.axRef,
+              sameAXWindowIdentity(axRef, result.expectedWindow),
+              entry.mode == .floating,
+              entry.layoutReason == .standard,
+              controller.workspaceManager.hiddenState(for: token) == nil
+        else {
+            return
+        }
+        if let observedFrame = result.writeResult.observedFrame,
+           let monitor = controller.workspaceManager.monitor(for: entry.workspaceId),
+           monitor.visibleFrame.contains(CGPoint(x: observedFrame.midX, y: observedFrame.midY))
+        {
+            return
+        }
+        controller.withRuntimeFrameJobCancellationSuppressed {
+            controller.workspaceManager.setHiddenState(previousHiddenState, for: token)
+        }
+    }
+
+    private func shouldReArmWorkspaceInactiveFloatingRestore(
+        for failureReason: AXFrameWriteFailureReason
+    ) -> Bool {
+        switch failureReason {
+        case .sizeWriteFailed,
+             .positionWriteFailed,
+             .readbackFailed,
+             .verificationMismatch,
+             .staleElement:
+            return true
+        case .valueCreationFailed,
+             .contextUnavailable,
+             .cancelled,
+             .suppressed:
+            return false
+        }
     }
 
     private func workspaceInactiveFloatingRestoreFrame(

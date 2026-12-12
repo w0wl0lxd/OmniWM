@@ -237,7 +237,7 @@ extension ViewportState {
             gap: plan.geometry.gap,
             sizeKeyPath: plan.geometry.sizeKeyPath
         ))
-        let trailingSnap = plan.geometry.snapPair(
+        let rawTrailingSnap = plan.geometry.snapPair(
             containerPosition: lastContainerPosition,
             column: columns[lastColIdx],
             previousContainerSpan: lastColIdx > 0
@@ -245,9 +245,12 @@ extension ViewportState {
                 : nil,
             nextContainerSpan: nil
         ).trailing - plan.geometry.viewSpan
+        let trailingSnap = max(leadingSnap, rawTrailingSnap)
 
         plan.appendPoint(leadingSnap, columnIndex: 0)
-        plan.appendPoint(trailingSnap, columnIndex: lastColIdx)
+        if trailingSnap > leadingSnap {
+            plan.appendPoint(trailingSnap, columnIndex: lastColIdx)
+        }
         return (leadingSnap, trailingSnap)
     }
 

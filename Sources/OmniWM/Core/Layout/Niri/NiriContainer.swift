@@ -416,35 +416,36 @@ extension NiriContainer {
     @discardableResult
     func offsetMoveAnimCurrent(
         _ offset: CGFloat,
-        orientation: Monitor.Orientation
+        orientation: Monitor.Orientation,
+        clock: AnimationClock? = nil
     ) -> Bool {
-        guard let anim = moveAnimation,
-              moveAnimationOrientation == orientation
-        else {
+        guard let anim = moveAnimation, moveAnimationOrientation == orientation else { return false }
+        let now = clock?.now() ?? CACurrentMediaTime()
+        guard !anim.animation.isComplete(at: now) else {
+            moveAnimation = nil
+            moveAnimationOrientation = nil
             return false
         }
-        let now = CACurrentMediaTime()
         let value = anim.animation.value(at: now)
-        if value > 0.001 {
-            moveAnimation = MoveAnimation(
-                animation: anim.animation,
-                fromOffset: anim.fromOffset + offset / CGFloat(value)
-            )
-        }
+        guard value > 0.05 else { return false }
+        moveAnimation = MoveAnimation(animation: anim.animation, fromOffset: anim.fromOffset + offset / CGFloat(value))
         return true
+    }
+
+    func finishHeightAnimation() {
+        guard heightAnimation != nil else { return }
+        if let targetHeight { cachedHeight = targetHeight }
+        heightAnimation = nil
+        targetHeight = nil
     }
 
     func stopAnimations() {
         moveAnimation = nil
         moveAnimationOrientation = nil
-        if let targetWidth {
-            cachedWidth = targetWidth
-        }
+        if let targetWidth { cachedWidth = targetWidth }
         widthAnimation = nil
         targetWidth = nil
-        if let targetHeight {
-            cachedHeight = targetHeight
-        }
+        if let targetHeight { cachedHeight = targetHeight }
         heightAnimation = nil
         targetHeight = nil
     }

@@ -137,11 +137,15 @@ extension NiriLayoutEngine {
 
     func layoutSingleWindow(
         _ single: SingleWindowLayoutContext,
+        in workspaceId: WorkspaceDescriptor.ID,
         context: NiriCalculationContext,
         result: inout LayoutResult,
         viewportOffset: CGFloat = 0
     ) {
-        if context.recordsPresentationGeometry { single.container.edgeHiddenFrame = nil }
+        if context.recordsPresentationGeometry {
+            single.container.edgeHiddenFrame = nil
+        }
+        states[workspaceId]?.lastSingleWindowWorkingArea = context.area
         let layoutArea = context.area
         let orientation = context.orientation
         let time = context.time

@@ -127,7 +127,9 @@ extension NiriLayoutEngine {
                   ViewportState
                       .stripEndOffsets(stripSpan: stripSpan, viewSpan: context.primarySpan, gap: context.gaps) != nil
         {
-            start = min(max(start, context.primaryEnd - context.gaps - stripSpan), context.primaryOrigin + context.gaps)
+            let upper = context.primaryOrigin + context.gaps
+            let lower = min(upper, context.primaryEnd - context.gaps - stripSpan)
+            start = start.clamped(to: lower ... upper)
         }
         let minX = start + stretched.lead
         return minX ... minX + span
@@ -143,6 +145,8 @@ extension NiriLayoutEngine {
         assertSanctionedMutation()
         guard let before = columnScreenSpan(column, context: context, state: state) else { return }
         beginManualPrimarySpanResize(column, in: context.workspaceId, orientation: context.orientation)
+        column.centreCycle = nil
+        column.spanBeforeFull = nil
         let horizontal = context.orientation == .horizontal
         let startSpan = horizontal ? column.cachedWidth : column.cachedHeight
         applyPrimarySpanResize(stretch.span, to: column, orientation: context.orientation)
