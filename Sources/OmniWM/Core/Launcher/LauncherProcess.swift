@@ -141,7 +141,7 @@ enum LauncherProcess {
         var continuation: CheckedContinuation<LauncherProcessResult, Error>?
     }
 
-    private final class Operation: Sendable {
+    final class Operation: Sendable {
         private let state = Mutex(State())
         private let process = Process()
         private let pipe: Pipe

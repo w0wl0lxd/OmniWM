@@ -142,19 +142,32 @@ final class ConfigScriptNativeExtrasTests: XCTestCase {
     }
 
     func testRunCancelledBeforeLaunchDoesNotCrash() async throws {
-        let task = Task {
-            try await LauncherProcess.run(
-                executable: "/bin/sleep",
-                arguments: ["5"],
-                environment: ProcessInfo.processInfo.environment
-            )
-        }
-        task.cancel()
+        let marker = FileManager.default.temporaryDirectory
+            .appendingPathComponent("launcher-cancel-marker-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: marker) }
+
+        let request = LauncherLaunchRequest(
+            executable: "/usr/bin/touch",
+            arguments: [marker.path],
+            directory: FileManager.default.currentDirectoryPath,
+            environment: ProcessInfo.processInfo.environment
+        )
+
         do {
-            _ = try await task.value
-            XCTFail("Expected cancelled LauncherProcess.run to throw")
+            let unstarted = try LauncherProcess.Operation(request: request, outputLimit: 65_536)
+            _ = unstarted
+        }
+
+        let operation = try LauncherProcess.Operation(request: request, outputLimit: 65_536)
+        operation.cancel()
+        do {
+            let _: LauncherProcessResult = try await withCheckedThrowingContinuation { continuation in
+                operation.start(deadline: nil, captureStandardError: true, continuation: continuation)
+            }
+            XCTFail("Expected cancelled LauncherProcess.Operation to throw")
         } catch is CancellationError {
             // Expected.
         }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
     }
 }

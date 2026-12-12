@@ -82,6 +82,8 @@ final class DiagnosticsCaptureTests: XCTestCase {
         let dirB = root.appendingPathComponent("b", isDirectory: true)
         try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+        FatalCapture.directory = dirA
+        let expectedDirs = Set([dirA.standardizedFileURL, dirB.standardizedFileURL])
         let writer = Task.detached {
             for index in 0 ..< 500 {
                 FatalCapture.directory = index.isMultiple(of: 2) ? dirA : dirB
@@ -91,7 +93,7 @@ final class DiagnosticsCaptureTests: XCTestCase {
             var observed = 0
             for _ in 0 ..< 500 {
                 let url = FatalCapture.crashReportURL()
-                if url.deletingLastPathComponent() == dirA || url.deletingLastPathComponent() == dirB {
+                if expectedDirs.contains(url.deletingLastPathComponent().standardizedFileURL) {
                     observed += 1
                 }
             }
@@ -99,7 +101,7 @@ final class DiagnosticsCaptureTests: XCTestCase {
         }
         await writer.value
         let observed = await reader.value
-        XCTAssertGreaterThanOrEqual(observed, 0)
+        XCTAssertEqual(observed, 500)
     }
 
     func testAXWindowFactsDTORoundTrip() {

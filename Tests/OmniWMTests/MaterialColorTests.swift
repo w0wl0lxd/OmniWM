@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Darwin
 @testable import OmniWM
 import OmniWMMaterialColor
 import XCTest
@@ -108,7 +109,14 @@ final class MaterialColorTests: XCTestCase {
         XCTAssertEqual(omni_material_seed(nil, 0, fallback), fallback)
     }
 
-    func testConcurrentMaterialSeedExtractionIsDeterministicAndPreservesGlobalRandState() async {
+    func testConcurrentMaterialSeedExtractionIsDeterministicAndPreservesGlobalRandState() async throws {
+        typealias LibcSrand = @convention(c) (CUnsignedInt) -> Void
+        typealias LibcRand = @convention(c) () -> CInt
+
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        let libcSrand = unsafeBitCast(try XCTUnwrap(dlsym(defaultHandle, "srand")), to: LibcSrand.self)
+        let libcRand = unsafeBitCast(try XCTUnwrap(dlsym(defaultHandle, "rand")), to: LibcRand.self)
+
         let fallback: UInt32 = 0xFF4285F4
         let pixels = (0 ..< 512).map { index -> UInt32 in
             switch index % 3 {
@@ -121,13 +129,13 @@ final class MaterialColorTests: XCTestCase {
             omni_material_seed($0.baseAddress, $0.count, fallback)
         }
 
-        srand(12345)
-        let firstRand = rand()
-        srand(12345)
+        libcSrand(12345)
+        let firstRand = libcRand()
+        libcSrand(12345)
         _ = pixels.withUnsafeBufferPointer {
             omni_material_seed($0.baseAddress, $0.count, fallback)
         }
-        XCTAssertEqual(rand(), firstRand, "omni_material_seed must not mutate process-global rand() state")
+        XCTAssertEqual(libcRand(), firstRand, "omni_material_seed must not mutate process-global rand() state")
 
         let results = await withTaskGroup(of: UInt32.self) { group in
             for _ in 0 ..< 8 {
