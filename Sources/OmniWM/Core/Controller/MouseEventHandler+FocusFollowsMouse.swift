@@ -369,7 +369,7 @@ extension MouseEventHandler {
         }
     }
 
-    func latestFocusFollowsMouseToken() -> WindowToken? {
+    func latestFocusFollowsMouseToken(ignoresWorkspaceAnimation: Bool = false) -> WindowToken? {
         guard let controller,
               let sample = state.latestFocusFollowsMouseSample,
               !isInputSuppressed,
@@ -385,7 +385,7 @@ extension MouseEventHandler {
               !externalFocusBlocksFocusFollowsMouse,
               !isWithinKeyboardFocusPointerAnchor(at: sample.location),
               !transientSurfaceBlocksFocusFollowsMouse,
-              !isWorkspaceAnimatingForFocusFollowsMouse(at: sample.location, controller: controller),
+              ignoresWorkspaceAnimation || !isWorkspaceAnimatingForFocusFollowsMouse(at: sample.location, controller: controller),
               !hasPendingNativeFullscreenTransition(at: sample.location),
               !isPointerDisplayShowingFullscreenSpace(at: sample.location),
               let target = resolveFocusFollowsMouseTarget(

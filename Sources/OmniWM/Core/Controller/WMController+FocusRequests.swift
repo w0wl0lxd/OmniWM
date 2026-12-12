@@ -15,11 +15,15 @@ extension WMController {
         gestureLandingOrientation: Monitor.Orientation? = nil,
         queuesCoveredFocus: Bool = false,
         checksNiriLandingCoverage: Bool = false,
-        requiresAppliedFocus: Bool = false
+        requiresAppliedFocus: Bool = false,
+        ignoresFocusFollowsMouseWorkspaceAnimation: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
-        guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
+        guard let entry = focusableEntry(
+            for: token, origin: origin,
+            ignoresFocusFollowsMouseWorkspaceAnimation: ignoresFocusFollowsMouseWorkspaceAnimation
+        ) else { return nil }
         let handoff = prepareFocusHandoff(for: token)
         let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
             && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
@@ -49,11 +53,7 @@ extension WMController {
             return nil
         }
         if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
-            dispatchRetryRaise(
-                for: request,
-                refronting: false,
-                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
-            )
+            dispatchRetryRaise(for: request, refronting: false, allowsParkedWindow: needsWorkerRaise && defersRetryRaise)
         }
         guard entry.axRef != nil else { return request }
         windowFocusOperations.afterSubmittedFocus { [weak self] in
@@ -112,11 +112,17 @@ extension WMController {
         focusWindow(handle.id)
     }
 
-    private func focusableEntry(for token: WindowToken, origin: ManagedFocusOrigin) -> WindowState? {
+    private func focusableEntry(
+        for token: WindowToken,
+        origin: ManagedFocusOrigin,
+        ignoresFocusFollowsMouseWorkspaceAnimation: Bool = false
+    ) -> WindowState? {
         guard origin != .focusFollowsMouse || focusFollowsMouseEnabled else { return nil }
         if origin == .focusFollowsMouse,
            mouseEventHandler.hasLatestFocusFollowsMouseSample,
-           mouseEventHandler.latestFocusFollowsMouseToken() != token
+           mouseEventHandler.latestFocusFollowsMouseToken(
+               ignoresWorkspaceAnimation: ignoresFocusFollowsMouseWorkspaceAnimation
+           ) != token
         {
             return nil
         }
