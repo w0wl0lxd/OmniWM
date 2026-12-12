@@ -988,7 +988,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
-    func testChainTowardUncapturedWindowsCommitsAndFallsBackToAnInstantSwitch() throws {
+    func testChainTowardUncapturedWindowsSwallowsTheGestureAndKeepsThePreviewUntilHandoff() throws {
         var mediaTime = 1.06
         let (controller, swipe, monitor, ids) = try chainFallbackFixture(targetLayout: .dwindle) { mediaTime }
         let first = try settleForwardSwipe(swipe, on: monitor)
@@ -999,12 +999,12 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: 1.1))
 
-        XCTAssertFalse(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
+        XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
 
         assertChainFellBack(controller, swipe, monitor, from: first, to: try XCTUnwrap(ids["3"]))
     }
 
-    func testChainTowardAWorkspaceThatCannotBeBuiltCommitsAndFallsBack() throws {
+    func testChainTowardAWorkspaceThatCannotBeBuiltSwallowsTheGestureAndKeepsThePreview() throws {
         var mediaTime = 1.06
         let (controller, swipe, monitor, ids) = try chainFallbackFixture(targetLayout: nil) { mediaTime }
         let manager = controller.workspaceManager
@@ -1016,7 +1016,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         mediaTime = 1.1
         XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: 1.1))
 
-        XCTAssertFalse(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
+        XCTAssertTrue(swipe.begin(axis: .horizontal, cumulative: -20, timestamp: 1.12))
 
         assertChainFellBack(controller, swipe, monitor, from: first, to: target)
     }
@@ -1032,8 +1032,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
     ) {
         let manager = controller.workspaceManager
         XCTAssertNil(swipe.flight, file: file, line: line)
-        XCTAssertNil(swipe.flights[monitor.id], file: file, line: line)
+        XCTAssertTrue(swipe.flights[monitor.id] === first, file: file, line: line)
+        XCTAssertEqual(first.phase, .waitingForPlacement, file: file, line: line)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, first.destination.id, file: file, line: line)
+        XCTAssertEqual(swipe.previews[monitor.id]?.isVisible, true, file: file, line: line)
+        swipe.tick(displayId: monitor.displayId, timestamp: 3)
+        swipe.didSubmitPlacement(first)
+        XCTAssertNil(swipe.flights[monitor.id], file: file, line: line)
         XCTAssertNotEqual(swipe.previews[monitor.id]?.isVisible, true, file: file, line: line)
         controller.workspaceNavigationHandler.switchWorkspaceBySwipe(isNext: true, monitorId: monitor.id)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, target, file: file, line: line)
