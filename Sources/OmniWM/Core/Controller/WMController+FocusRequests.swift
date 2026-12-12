@@ -15,11 +15,15 @@ extension WMController {
         gestureLandingOrientation: Monitor.Orientation? = nil,
         queuesCoveredFocus: Bool = false,
         checksNiriLandingCoverage: Bool = false,
-        requiresAppliedFocus: Bool = false
+        requiresAppliedFocus: Bool = false,
+        ignoresFocusFollowsMouseWorkspaceAnimation: Bool = false
     ) -> ManagedFocusRequest? {
         let token = workspaceManager.entry(for: token)?.target.hostedMetadata == nil
             ? token : shellAppWindowManager.activeSheet(for: token) ?? token
-        guard let entry = focusableEntry(for: token, origin: origin) else { return nil }
+        guard let entry = focusableEntry(
+            for: token, origin: origin,
+            ignoresFocusFollowsMouseWorkspaceAnimation: ignoresFocusFollowsMouseWorkspaceAnimation
+        ) else { return nil }
         let handoff = prepareFocusHandoff(for: token)
         let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
             && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
@@ -56,6 +60,11 @@ extension WMController {
             )
         }
         guard entry.axRef != nil else { return request }
+        scheduleFocusedWindowProbe(for: request)
+        return request
+    }
+
+    private func scheduleFocusedWindowProbe(for request: ManagedFocusRequest) {
         windowFocusOperations.afterSubmittedFocus { [weak self] in
             guard let self,
                   intentLedger.activeManagedRequest(requestId: request.requestId)?.phase == .awaitingConfirmation
@@ -65,7 +74,6 @@ extension WMController {
                 workspaceId: request.workspaceId
             )
         }
-        return request
     }
 
     func focusWindowAfterLayout(
@@ -112,11 +120,17 @@ extension WMController {
         focusWindow(handle.id)
     }
 
-    private func focusableEntry(for token: WindowToken, origin: ManagedFocusOrigin) -> WindowState? {
+    private func focusableEntry(
+        for token: WindowToken,
+        origin: ManagedFocusOrigin,
+        ignoresFocusFollowsMouseWorkspaceAnimation: Bool = false
+    ) -> WindowState? {
         guard origin != .focusFollowsMouse || focusFollowsMouseEnabled else { return nil }
         if origin == .focusFollowsMouse,
            mouseEventHandler.hasLatestFocusFollowsMouseSample,
-           mouseEventHandler.latestFocusFollowsMouseToken() != token
+           mouseEventHandler.latestFocusFollowsMouseToken(
+               ignoresWorkspaceAnimation: ignoresFocusFollowsMouseWorkspaceAnimation
+           ) != token
         {
             return nil
         }
@@ -130,7 +144,7 @@ extension WMController {
         }
         if isManagedWindowSuspendedForNativeFullscreen(token) {
             if workspaceManager.showsNativeFullscreenPlaceholder(for: token) {
-                selectNativeFullscreenPlaceholder(entry)
+                selectOrDeferNativeFullscreenPlaceholder(entry)
             }
             return nil
         }
@@ -200,6 +214,9 @@ extension WMController {
                 workspaceId: request.workspaceId
             )
         )
+        if origin.allowsMouseToFocusedWarp {
+            mouseEventHandler.recordKeyboardFocusPointerAnchor()
+        }
 
         return request
     }

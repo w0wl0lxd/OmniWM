@@ -14,6 +14,7 @@ final class MouseEventHandler {
     var livePointer = LiveDragPointer()
     var liveDragSession: LiveDragSession?
     var liveCrossDisplayMove: LiveCrossDisplayMove?
+    var focusFollowsMouseKeyboardAnchor: CGPoint?
     var state = MouseInputState()
     var tapInputs = TapFilterInputs() {
         didSet {
@@ -88,6 +89,7 @@ final class MouseEventHandler {
 
     func cleanup() {
         state.latestFocusFollowsMouseSample = nil
+        focusFollowsMouseKeyboardAnchor = nil
         clearNativeTitleBarDrag()
         state.nativeResizeCorrectionsByWindowId.removeAll()
         cancelActiveMouseInteraction()

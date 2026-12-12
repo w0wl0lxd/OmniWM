@@ -224,7 +224,7 @@ final class BorderWindow {
                 layerPanel.level = NSWindow.Level(rawValue: Int(level))
                 if isOrderedOutInWindowServer {
                     CATransaction.flush()
-                    operations.orderWindow(wid, targetWid, .below)
+                    operations.orderWindow(wid, targetWid, appliedOrdersAboveTarget ? .above : .below)
                     isOrderedOutInWindowServer = false
                 }
                 operations.orderPanel(layerPanel, appliedOrdersAboveTarget ? .above : .below, targetWid)

@@ -5,38 +5,29 @@ import AppKit
 import Foundation
 
 extension WMController {
-    func dispatchRetryRaise(for request: ManagedFocusRequest, refronting: Bool, allowsParkedWindow: Bool = false) {
+    @discardableResult
+    func dispatchRetryRaise(
+        for request: ManagedFocusRequest,
+        refronting: Bool,
+        allowsParkedWindow: Bool = false
+    ) -> Bool {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
               let expectedWindow = entry.axRef,
               let handle = workspaceManager.handle(for: request.token),
-              !isManagedWindowSuppressedByMacOS(request.token),
-              let job = intentLedger.beginDeferredRetryRaise(for: request)
-        else { return }
+              !isManagedWindowSuppressedByMacOS(request.token)
+        else { return false }
+        guard let job = intentLedger.beginDeferredRetryRaise(for: request) else { return true }
         let handleIdentity = ObjectIdentifier(handle)
         let applied = !refronting || applyManagedFocusRequest(
             request, entry: entry, validatesPointer: true, allowsRaise: true, isRetry: true, raisesWindow: false
         )
         let completion: @MainActor @Sendable () -> Void = { [weak self] in
-            guard let self else { return }
-            surfaceReconciler.noteRestackOccurred()
-            guard let liveRequest = intentLedger.completeDeferredRetryRaise(job: job),
-                  let currentEntry = workspaceManager.entry(for: liveRequest.token),
-                  currentEntry.workspaceId == liveRequest.workspaceId,
-                  let currentAXRef = currentEntry.axRef,
-                  sameAXWindowIdentity(currentAXRef, expectedWindow),
-                  workspaceManager.handle(for: liveRequest.token).map(ObjectIdentifier.init) == handleIdentity,
-                  !isManagedWindowSuppressedByMacOS(liveRequest.token),
-                  workspaceManager.pendingManagedFocusMatches(
-                      token: liveRequest.token,
-                      workspaceId: liveRequest.workspaceId,
-                      requestId: liveRequest.requestId
-                  )
-            else { return }
-            axEventHandler.handleAppActivation(
-                pid: liveRequest.token.pid,
-                source: liveRequest.lastActivationSource ?? .focusedWindowChanged,
-                origin: .retry
+            self?.finishDeferredRetryRaise(
+                job: job,
+                expectedWindow: expectedWindow,
+                handleIdentity: handleIdentity,
+                refronting: refronting
             )
         }
         let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, allowsParkedWindow: allowsParkedWindow)
@@ -51,6 +42,44 @@ extension WMController {
         {
             completion()
         }
+        return true
+    }
+
+    private func finishDeferredRetryRaise(
+        job: RunLoopJob,
+        expectedWindow: AXWindowRef,
+        handleIdentity: ObjectIdentifier,
+        refronting: Bool
+    ) {
+        surfaceReconciler.noteRestackOccurred()
+        guard let liveRequest = intentLedger.completeDeferredRetryRaise(job: job) else { return }
+        guard let currentEntry = workspaceManager.entry(for: liveRequest.token),
+              currentEntry.workspaceId == liveRequest.workspaceId,
+              let currentAXRef = currentEntry.axRef,
+              sameAXWindowIdentity(currentAXRef, expectedWindow),
+              workspaceManager.handle(for: liveRequest.token).map(ObjectIdentifier.init) == handleIdentity,
+              !isManagedWindowSuppressedByMacOS(liveRequest.token),
+              workspaceManager.pendingManagedFocusMatches(
+                  token: liveRequest.token,
+                  workspaceId: liveRequest.workspaceId,
+                  requestId: liveRequest.requestId
+              )
+        else {
+            if refronting {
+                axEventHandler.continueManagedFocusRequest(
+                    liveRequest,
+                    source: liveRequest.lastActivationSource ?? .focusedWindowChanged,
+                    origin: .retry,
+                    reason: .pendingFocusMismatch
+                )
+            }
+            return
+        }
+        axEventHandler.handleAppActivation(
+            pid: liveRequest.token.pid,
+            source: liveRequest.lastActivationSource ?? .focusedWindowChanged,
+            origin: .retry
+        )
     }
 
     private func permitsParkedRetryRaise(for entry: WindowState, allowsParkedWindow: Bool) -> Bool {
@@ -73,8 +102,7 @@ extension WMController {
         }
         let allowsRaise = shouldRaiseManagedFocus(liveRequest.origin, entry: entry, request: liveRequest)
         if allowsRaise, entry.axRef != nil, intentLedger.defersRetryRaise(for: liveRequest) {
-            dispatchRetryRaise(for: liveRequest, refronting: true)
-            return true
+            return dispatchRetryRaise(for: liveRequest, refronting: true)
         }
         _ = applyManagedFocusRequest(
             liveRequest,

@@ -29,7 +29,15 @@ extension WMController {
         let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged
         if selectionChanged {
             mouseEventHandler.cancelModifierMouseResize(settles: false)
-            deferredNativeFullscreenFocus = nil
+            if let pending = deferredNativeFullscreenFocus {
+                let pendingMonitor = workspaceManager.monitorId(for: pending.record.workspaceId)
+                let activeOnPendingMonitor = pendingMonitor.flatMap {
+                    workspaceManager.activeWorkspace(on: $0)?.id
+                }
+                if activeOnPendingMonitor != pending.record.workspaceId {
+                    deferredNativeFullscreenFocus = nil
+                }
+            }
         }
         if statusBarRefreshIsEnabled {
             refreshStatusBar()
