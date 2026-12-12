@@ -187,6 +187,11 @@ actor IPCConnection {
                         return
                     }
                 }
+                guard !self.isClosed else { return }
+                self.eventTasks.removeValue(forKey: registration.channel)
+                if self.inputFinished, !self.isProcessing, self.readBuffer.isEmpty, self.eventTasks.isEmpty {
+                    self.beginGracefulClose()
+                }
             }
             eventTasks[registration.channel] = task
         }

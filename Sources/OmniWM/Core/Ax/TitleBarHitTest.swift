@@ -87,7 +87,9 @@ enum TitleBarHitTest {
             return (error, value)
         }
 
-        static let live = ProbeIO()
+        static var live: ProbeIO {
+            ProbeIO()
+        }
     }
 
     static func hit(pid: pid_t, at point: CGPoint) -> TitleBarHit? {
