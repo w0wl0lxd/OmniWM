@@ -271,7 +271,7 @@ extension SkyLight {
         }
     }
 
-    static func numericUInt64(_ value: Any?) -> UInt64? {
+    nonisolated static func numericUInt64(_ value: Any?) -> UInt64? {
         switch value {
         case let value as UInt64:
             value
