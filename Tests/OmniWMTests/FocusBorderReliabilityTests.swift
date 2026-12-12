@@ -410,6 +410,7 @@ final class FocusBorderReliabilityTests: XCTestCase {
         controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
         controller.mouseEventHandler.dispatchMouseMoved(at: firstFrame.center)
         XCTAssertEqual(focusedTokens, [first])
+        controller.workspaceManager.removeAnimationMotions(for: [workspaceId])
 
         controller.focusWindow(second, origin: .keyboardOrProgrammatic)
         focusedTokens.removeAll()
