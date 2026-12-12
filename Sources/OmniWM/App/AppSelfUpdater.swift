@@ -188,14 +188,18 @@ final class AppSelfUpdater: AppUpdateInstalling {
     private func startDeferredTerminationWatcher() {
         deferredTerminationWatcher?.invalidate()
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
+            let shouldInvalidate = MainActor.assumeIsolated {
                 guard let self, self.suspendedRelaunch > 0 else {
-                    timer.invalidate()
-                    return
+                    return true
                 }
                 if !self.isTerminationDeferred() {
                     self.abandonRelaunch()
+                    return true
                 }
+                return false
+            }
+            if shouldInvalidate {
+                timer.invalidate()
             }
         }
         deferredTerminationWatcher = timer
