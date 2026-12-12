@@ -1039,6 +1039,37 @@ extension WorkspaceMoveFocusBehaviorTests {
         )
     }
 
+    func testFailedNiriToNiriWindowTransferDoesNotMutateSourceWorkspaceSelection() throws {
+        let fixture = try makeFixture(layouts: [.niri, .niri], followsFocus: false)
+        let manager = fixture.controller.workspaceManager
+        let engine = try XCTUnwrap(fixture.controller.niriEngine)
+        let sourceWsId = fixture.workspaceIds[0]
+        let targetWsId = fixture.workspaceIds[1]
+
+        let first = try addManagedWindow(pid: 944_101, windowId: 944_101, to: sourceWsId, fixture: fixture)
+        let second = try addManagedWindow(pid: 944_101, windowId: 944_102, to: sourceWsId, fixture: fixture)
+        let firstNode = try XCTUnwrap(engine.findNode(for: first, in: sourceWsId))
+        let secondNode = try XCTUnwrap(engine.findNode(for: second, in: sourceWsId))
+        manager.withNiriViewportState(for: sourceWsId) { $0.selectedNodeId = secondNode.id }
+
+        // Detach the window from its column while keeping it indexed in sourceWsId so
+        // engine.moveWindowToWorkspace returns nil (simulating a failed Niri transfer).
+        manager.withEngineMutationScope(in: sourceWsId) {
+            secondNode.detach()
+        }
+
+        let outcome = fixture.controller.workspaceNavigationHandler.moveWindow(
+            handle: second,
+            toWorkspaceId: targetWsId
+        )
+        if case .changed = outcome {
+            XCTFail("Expected failed Niri-to-Niri transfer to return .unchanged")
+        }
+        XCTAssertEqual(manager.workspace(for: second.id), sourceWsId)
+        XCTAssertEqual(manager.niriViewportState(for: sourceWsId).selectedNodeId, secondNode.id)
+        XCTAssertNotEqual(manager.niriViewportState(for: sourceWsId).selectedNodeId, firstNode.id)
+    }
+
     private func assertCompletion(
         _ fixture: Fixture,
         activeWorkspaceId: WorkspaceDescriptor.ID,

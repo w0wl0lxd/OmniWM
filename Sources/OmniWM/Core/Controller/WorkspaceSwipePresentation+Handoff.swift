@@ -50,7 +50,12 @@ extension WorkspaceSwipePresentation {
             incoming: Bool
         ) -> [TrackpadScrollTrace.Event] {
             expectations.compactMap { id, expected in
-                guard let window = windows[id] else { return nil }
+                guard let window = windows[id] else {
+                    guard incoming else { return nil }
+                    return .workspaceHandoff(
+                        windowId: id, incoming: true, coverage: 0, expected: expected, observed: .null
+                    )
+                }
                 let observed = ScreenCoordinateSpace.toAppKit(rect: window.frame)
                 let coverage = coverage(of: expected, by: observed)
                 guard (coverage >= 0.5) != incoming else { return nil }

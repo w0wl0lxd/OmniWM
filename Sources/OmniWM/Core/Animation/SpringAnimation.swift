@@ -148,15 +148,12 @@ final class SpringAnimation {
             config: config
         )
         guard value.isFinite else { return target }
-        let range = (target - from) * 10.0
-        let fromLimit = from - range
-        let targetLimit = target + range
-
-        if from <= target {
-            return value.clamped(to: fromLimit ... targetLimit)
-        } else {
-            return value.clamped(to: targetLimit ... fromLimit)
-        }
+        let (_, omega0) = Self.params(config)
+        let velocityExcursion = omega0 > Double.ulpOfOne ? abs(initialVelocity) / omega0 : 0
+        let excursion = max(abs(target - from), velocityExcursion) * 10.0
+        let lowerLimit = min(from, target) - excursion
+        let upperLimit = max(from, target) + excursion
+        return value.clamped(to: lowerLimit ... upperLimit)
     }
 
     func isComplete(at time: TimeInterval) -> Bool {
@@ -284,16 +281,46 @@ final class SpringAnimation {
             return 0
         }
 
-        if abs(target - from) <= Double.ulpOfOne {
+        let epsilon = max(config.epsilon, Double.leastNonzeroMagnitude)
+        let velocityEpsilon = max(config.velocityEpsilon, Double.leastNonzeroMagnitude)
+        let displacement = abs(target - from)
+        let speed = abs(initialVelocity)
+
+        if displacement <= Double.ulpOfOne, speed <= velocityEpsilon {
             return 0
         }
 
-        let epsilon = max(config.epsilon, Double.leastNonzeroMagnitude)
-        let estimate = -log(epsilon) / beta
+        var estimate = -log(epsilon) / beta
+        if speed > velocityEpsilon {
+            estimate = max(
+                estimate,
+                velocityDurationFloor(
+                    speed: speed,
+                    beta: beta,
+                    omega0: omega0,
+                    epsilon: epsilon,
+                    velocityEpsilon: velocityEpsilon
+                )
+            )
+        }
         guard estimate.isFinite, estimate >= 0 else { return 0 }
 
         if abs(beta - omega0) <= Double(Float.ulpOfOne) || beta < omega0 {
             return estimate
+        }
+
+        var overdampedEstimate = estimate
+        if speed > velocityEpsilon {
+            overdampedEstimate = max(
+                overdampedEstimate,
+                overdampedVelocityFloor(
+                    offset: from - target,
+                    initialVelocity: initialVelocity,
+                    beta: beta,
+                    omega0: omega0,
+                    epsilon: epsilon
+                )
+            )
         }
 
         return overdampedDuration(
@@ -301,8 +328,78 @@ final class SpringAnimation {
             target: target,
             initialVelocity: initialVelocity,
             config: config,
-            estimate: estimate
+            estimate: overdampedEstimate
         )
+    }
+}
+
+extension SpringAnimation {
+    private static func criticalDecayTime(factor: Double, beta: Double) -> TimeInterval {
+        guard factor > 1.0 else { return 0 }
+        let base = log(factor)
+        var scaled = log(factor * max(1.0, base))
+        for _ in 0 ..< 2 {
+            guard scaled > 1.0, scaled.isFinite else { break }
+            let residual = scaled - log(factor * scaled)
+            let derivative = 1.0 - 1.0 / scaled
+            scaled -= residual / derivative
+        }
+        return scaled.isFinite ? max(0, scaled / beta) : 0
+    }
+
+    private static func velocityDurationFloor(
+        speed: Double,
+        beta: Double,
+        omega0: Double,
+        epsilon: Double,
+        velocityEpsilon: Double
+    ) -> TimeInterval {
+        let velocityExcursion = omega0 > Double.ulpOfOne ? speed / omega0 : 0
+        let positionFactor = max(1.0, velocityExcursion / epsilon)
+        let velocityFactor = max(1.0, speed / velocityEpsilon)
+        var estimate = max(log(positionFactor), log(velocityFactor)) / beta
+        guard estimate.isFinite else { return 0 }
+        if abs(beta - omega0) <= Double(Float.ulpOfOne) {
+            // Critically damped response carries a linear `t` factor (`beta * t * e^(-beta * t)`).
+            estimate = max(
+                estimate,
+                criticalDecayTime(factor: positionFactor, beta: beta),
+                criticalDecayTime(factor: velocityFactor, beta: beta)
+            )
+        }
+        return estimate.isFinite ? estimate : 0
+    }
+
+    private static func overdampedVelocityFloor(
+        offset x0: Double,
+        initialVelocity: Double,
+        beta: Double,
+        omega0: Double,
+        epsilon: Double
+    ) -> TimeInterval {
+        let omega2 = sqrt(beta * beta - omega0 * omega0)
+        guard omega2 > Double.ulpOfOne else { return 0 }
+        var floor: TimeInterval = 0
+
+        let peakDenominator = beta * initialVelocity + omega0 * omega0 * x0
+        if abs(peakDenominator) > Double.ulpOfOne {
+            let rawRatio = (omega2 * initialVelocity) / peakDenominator
+            if rawRatio > 0, rawRatio < 1 {
+                let peakTime = atanh(min(rawRatio, 1.0 - Double.ulpOfOne)) / omega2
+                if peakTime.isFinite {
+                    floor = max(floor, peakTime + 0.001)
+                }
+            }
+        }
+
+        let slowRate = max(beta - omega2, Double.leastNonzeroMagnitude)
+        let tailAmplitude = max(abs(initialVelocity), abs((beta + omega2) * x0 + initialVelocity))
+        let tailFactor = max(1.0, tailAmplitude / (2.0 * omega2 * epsilon))
+        let tailEstimate = log(tailFactor) / slowRate
+        if tailEstimate.isFinite {
+            floor = max(floor, tailEstimate)
+        }
+        return floor
     }
 
     private static func overdampedDuration(

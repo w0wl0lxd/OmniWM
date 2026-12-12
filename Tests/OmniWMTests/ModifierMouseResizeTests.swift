@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
 @testable import OmniWM
+import QuartzCore
 import XCTest
 
 @MainActor
@@ -154,6 +156,53 @@ final class ModifierMouseResizeTests: XCTestCase {
         controller.eventIntake.drainNow()
         XCTAssertFalse(fixture.handler.state.isResizing)
         XCTAssertEqual(fixture.base.manager.nativeManagedFocusToken, fixture.first)
+    }
+
+    func testModifierResizeDisplayLinkPausesWhenStationaryAndReconcilesOnResizeTick() throws {
+        guard let screen = NSScreen.screens.first, let activeDisplayId = screen.displayId else {
+            throw MissingTestPrerequisite("No display is available to host a display link")
+        }
+        let fixture = try makeFixture(.niri)
+        let controller = fixture.base.controller
+        let refresh = controller.layoutRefreshController
+        refresh.displayLinkActivationForTests = nil
+        controller.settings.borders.enabled = true
+        controller.hasStartedServices = true
+        let frame = try fixture.frame(fixture.first)
+        let start = point(in: frame, toward: .right)
+        let drag = CGPoint(x: start.x - frame.width / 8, y: start.y)
+
+        XCTAssertTrue(fixture.begin(at: start, token: fixture.first))
+        let displayId = fixture.monitor.displayId
+        let link = screen.displayLink(target: NSObject(), selector: #selector(getter: NSObject.description))
+        defer { link.invalidate() }
+        refresh.layoutState.displayLinksByDisplay[displayId] = link
+        refresh.performanceCounters = LayoutRefreshController.PerformanceCounters()
+
+        fixture.handler.queueModifierMouseResize(at: drag)
+        XCTAssertEqual(refresh.layoutState.modifierResizeDisplayId, displayId)
+        XCTAssertEqual(fixture.handler.state.modifierMouseResize?.hasDisplayLink, true)
+        XCTAssertNotNil(fixture.handler.state.modifierMouseResize?.pendingLocation)
+
+        // Firing one display-link tick applies the resize, reconciles the animation border,
+        // and pauses the modifier-resize display link so it does not spin while stationary.
+        refresh.handleDisplayLinkFired(link)
+        XCTAssertEqual(refresh.performanceCounters?.meaningfulDisplayLinkCallbacks, 1)
+        XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, fixture.first)
+        XCTAssertNil(refresh.layoutState.modifierResizeDisplayId)
+        XCTAssertEqual(fixture.handler.state.modifierMouseResize?.hasDisplayLink, false)
+        XCTAssertNil(refresh.layoutState.displayLinksByDisplay[displayId])
+
+        // Moving the pointer again restarts the display link cleanly.
+        let secondLink = screen.displayLink(target: NSObject(), selector: #selector(getter: NSObject.description))
+        defer { secondLink.invalidate() }
+        refresh.layoutState.displayLinksByDisplay[displayId] = secondLink
+        let furtherDrag = CGPoint(x: drag.x - frame.width / 8, y: drag.y)
+        fixture.handler.queueModifierMouseResize(at: furtherDrag)
+        XCTAssertEqual(refresh.layoutState.modifierResizeDisplayId, displayId)
+        XCTAssertEqual(fixture.handler.state.modifierMouseResize?.hasDisplayLink, true)
+        XCTAssertEqual(fixture.handler.state.modifierMouseResize?.pendingLocation, furtherDrag)
+        XCTAssertNotEqual(activeDisplayId, 0)
     }
 
     func testDiagonalRightDragResizesTheWindowsInAnOrdinaryStack() throws {
