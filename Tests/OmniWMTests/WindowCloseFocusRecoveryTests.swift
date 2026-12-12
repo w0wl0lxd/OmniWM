@@ -610,6 +610,48 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
         XCTAssertNil(fixture.controller.intentLedger.openSameAppCloseProbe())
     }
 
+    func testPostCommitFinalizationFailureCancelsRekeyedHeldFocusWithoutReplay() async throws {
+        let fixture = try Self.makeFixture()
+        defer { Self.stop(fixture) }
+
+        fixture.controller.axEventHandler.managedWindowIdentityRebindTargetIsAliveProvider = { _ in true }
+        fixture.controller.axEventHandler.managedWindowIdentityRebindAcknowledgementProvider = { _, _ in true }
+        fixture.controller.axEventHandler.managedWindowIdentityRebindFinalizationProvider = { _, _ in false }
+        await Self.closeFocusedWindow(in: fixture)
+        _ = try Self.observeRemoteFocus(in: fixture)
+
+        let replacementToken = WindowToken(pid: fixture.pid, windowId: 951_108)
+        fixture.controller.axEventHandler.retainPreparedWindowSubscription(
+            UInt32(replacementToken.windowId)
+        )
+        fixture.controller.axEventHandler.enqueueManagedReplacementCreate(
+            .init(
+                windowId: UInt32(replacementToken.windowId),
+                token: replacementToken,
+                axRef: WindowAdmissionTestSupport.axRef(for: replacementToken),
+                ruleEffects: .none,
+                admissionHints: .none,
+                appFullscreen: false,
+                replacementMetadata: fixture.closingMetadata,
+                structuralReplacementMatch: nil
+            )
+        )
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertEqual(fixture.controller.activeWorkspace()?.id, fixture.localWorkspaceId)
+        XCTAssertNotEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.remoteToken)
+        XCTAssertNotNil(fixture.controller.intentLedger.openSameAppCloseProbe())
+        try await Self.waitForAdmissionRetryToFinish(
+            windowId: UInt32(replacementToken.windowId),
+            controller: fixture.controller
+        )
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertEqual(fixture.controller.activeWorkspace()?.id, fixture.localWorkspaceId)
+        XCTAssertNotEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.remoteToken)
+        XCTAssertNil(fixture.controller.intentLedger.openSameAppCloseProbe())
+    }
+
     func testResetCancelsHeldSameAppCloseProbe() async throws {
         let fixture = try Self.makeFixture()
         defer { Self.stop(fixture) }

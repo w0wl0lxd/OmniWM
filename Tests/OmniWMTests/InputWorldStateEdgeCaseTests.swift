@@ -242,6 +242,57 @@ final class InputWorldStateEdgeCaseTests: XCTestCase {
         XCTAssertEqual(updatedProbe.payload.observedToken, newObserved)
     }
 
+    func testFinishManagedWindowIdentityRebindCancelsRekeyedSameAppCloseProbeIntent() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMCloseProbeRebind")
+        defer {
+            controller.eventIntake.close()
+            controller.deadlineWheel.stop()
+        }
+        let workspaceId = try XCTUnwrap(
+            WindowAdmissionTestSupport.workspace(named: "81", layoutType: .niri, controller: controller)
+        )
+        let oldToken = WindowToken(pid: 81_001, windowId: 81_101)
+        let newToken = WindowToken(pid: 81_001, windowId: 81_102)
+        let observedToken = WindowToken(pid: 81_001, windowId: 81_103)
+        let oldAXRef = WindowAdmissionTestSupport.track(oldToken, in: workspaceId, controller: controller)
+        let newAXRef = WindowAdmissionTestSupport.axRef(for: newToken)
+        _ = WindowAdmissionTestSupport.track(observedToken, in: workspaceId, controller: controller)
+
+        let probeIntent = controller.intentLedger.registerSameAppCloseProbe(SameAppCloseProbePayload(
+            focusedToken: oldToken,
+            observedToken: observedToken,
+            source: .focusedWindowChanged,
+            observationGeneration: 1
+        ))
+
+        let rekeyedEntry = try XCTUnwrap(controller.axEventHandler.commitManagedWindowIdentityRebind(
+            from: oldToken,
+            to: newToken,
+            axRef: newAXRef,
+            managedReplacementMetadata: nil
+        ))
+        let rekeyedProbe = try XCTUnwrap(controller.intentLedger.openSameAppCloseProbe())
+        XCTAssertEqual(rekeyedProbe.intent.id, probeIntent.id)
+        XCTAssertEqual(rekeyedProbe.payload.focusedToken, newToken)
+
+        let rebind = ManagedWindowIdentityRebind(
+            oldWindow: AXManagedWindowIdentity(token: oldToken, axRef: oldAXRef),
+            newWindow: AXManagedWindowIdentity(token: newToken, axRef: newAXRef),
+            managedReplacementMetadata: nil,
+            admissionHints: nil,
+            sizeConstraints: nil,
+            minimizedAttribute: nil
+        )
+        controller.axEventHandler.finishManagedWindowIdentityRebind(
+            rebind: rebind,
+            entry: rekeyedEntry,
+            windowId: UInt32(newToken.windowId),
+            directPreparedSubscriptionRetainCount: nil
+        )
+
+        XCTAssertNil(controller.intentLedger.openSameAppCloseProbe())
+    }
+
     func testIntentLedgerRekeyPreservesPendingRequiredDeferredRetryRaise() throws {
         let ledger = IntentLedger()
         let wsID = WorkspaceDescriptor.ID()
