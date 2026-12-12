@@ -142,7 +142,7 @@ final class PersistedRestoreCatalogStore {
     private var buildWasUrgent = false
     private var saveScheduled = false
     private var scheduledDelayNanoseconds: UInt64 = 0
-    private var scheduledTask: Task<Void, Never>?
+    private var scheduledGeneration: UInt64 = 0
     private var buildInFlight = false
     private var revision: UInt64 = 0
     private let immediateSaveDelayNanoseconds: UInt64
@@ -320,8 +320,7 @@ final class PersistedRestoreCatalogStore {
         dirty = false
         urgent = false
         buildWasUrgent = false
-        scheduledTask?.cancel()
-        scheduledTask = nil
+        scheduledGeneration &+= 1
         saveScheduled = false
         save(PersistedWindowRestoreCatalogBuilder.build(from: catalogSnapshot()))
     }
@@ -345,20 +344,20 @@ final class PersistedRestoreCatalogStore {
         let delay = urgent ? immediateSaveDelayNanoseconds : deferredSaveDelayNanoseconds
         if saveScheduled {
             guard delay < scheduledDelayNanoseconds else { return }
-            scheduledTask?.cancel()
         }
         saveScheduled = true
         scheduledDelayNanoseconds = delay
+        scheduledGeneration &+= 1
+        let generation = scheduledGeneration
 
-        scheduledTask = Task { @MainActor [weak self] in
+        Task { @MainActor [weak self] in
             do {
                 try await Task.sleep(nanoseconds: delay)
             } catch {
                 return
             }
-            guard !Task.isCancelled, let self else { return }
+            guard let self, self.scheduledGeneration == generation else { return }
             self.saveScheduled = false
-            self.scheduledTask = nil
             self.startBuildIfNeeded()
         }
     }
