@@ -5,6 +5,21 @@ import AppKit
 import Foundation
 import OmniWMIPC
 
+extension PointerEdgeTopology {
+    static func flipY(
+        for monitors: [Monitor],
+        fallback: @autoclosure () -> CGFloat = ScreenCoordinateSpace.primaryFlipY
+    ) -> CGFloat {
+        if let zeroOrigin = monitors.first(where: { $0.frame.origin == .zero }) {
+            return zeroOrigin.frame.maxY
+        }
+        if let mainMonitor = monitors.first(where: \.isMain) {
+            return mainMonitor.frame.maxY
+        }
+        return fallback()
+    }
+}
+
 extension WMController {
     func shouldUseMouseWarp(for monitors: [Monitor]? = nil) -> Bool {
         let effectiveMonitors = monitors ?? workspaceManager.monitors
@@ -56,7 +71,7 @@ extension WMController {
         }
         topology.margin = CGFloat(settings.pointer.margin)
         topology.alignment = settings.pointer.crossingAlignment
-        topology.flipY = NSScreen.screens.first?.frame.maxY ?? 0
+        topology.flipY = PointerEdgeTopology.flipY(for: monitors)
         topology.monitors = monitors
         if settings.pointer.constrainToArrangement, settings.monitors.routingMode == .custom {
             topology.containment = MouseContainment(

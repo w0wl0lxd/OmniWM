@@ -222,18 +222,40 @@ enum ClipboardHistoryPasteboard {
         return pasteboard.writeObjects(pasteboardItems)
     }
 
+    static let maxTypeIdentifierUTF8Length = 512
+
     static func isValidTypeIdentifier(_ value: String) -> Bool {
-        guard !value.isEmpty, value.count <= 255 else { return false }
-        for scalar in value.unicodeScalars {
-            let code = scalar.value
-            let isASCIIAlpha = (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A)
-            let isASCIIDigit = code >= 0x30 && code <= 0x39
-            let isPunctuation = code == 0x2D || code == 0x2E || code == 0x5F
-            guard isASCIIAlpha || isASCIIDigit || isPunctuation else {
-                return false
+        let utf8 = value.utf8
+        guard !utf8.isEmpty, utf8.count <= maxTypeIdentifierUTF8Length else { return false }
+        var labelStart = utf8.startIndex
+        var labelCount = 0
+        var index = utf8.startIndex
+        while index < utf8.endIndex {
+            if utf8[index] == 0x2E {
+                guard isValidTypeIdentifierLabel(utf8[labelStart ..< index]) else { return false }
+                labelCount += 1
+                labelStart = utf8.index(after: index)
             }
+            index = utf8.index(after: index)
+        }
+        guard labelCount >= 1 else { return false }
+        return isValidTypeIdentifierLabel(utf8[labelStart ..< utf8.endIndex])
+    }
+
+    private static func isValidTypeIdentifierLabel(_ bytes: String.UTF8View.SubSequence) -> Bool {
+        guard let first = bytes.first, let last = bytes.last,
+              isASCIIAlphaNumeric(first), isASCIIAlphaNumeric(last)
+        else { return false }
+        for byte in bytes where !isASCIIAlphaNumeric(byte) && byte != 0x2D {
+            return false
         }
         return true
+    }
+
+    private static func isASCIIAlphaNumeric(_ byte: UInt8) -> Bool {
+        (byte >= 0x41 && byte <= 0x5A)
+            || (byte >= 0x61 && byte <= 0x7A)
+            || (byte >= 0x30 && byte <= 0x39)
     }
 
     private static func fileURLs(from contents: [ClipboardHistoryContent]) -> [URL]? {

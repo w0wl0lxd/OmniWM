@@ -993,6 +993,208 @@ final class MultitouchLifecycleTests: XCTestCase {
         await harness.sleeper.resumeAll()
     }
 
+    func testKnownHIDDeviceArrivalWhileRunningIsIgnoredWithoutReplacementOrBackoff() async throws {
+        let knownHidId: UInt64 = 0x1000_01001
+        let otherHidId: UInt64 = 0x1000_02002
+        let trackedA = FakeMultitouchBackend.device(
+            pointer: 0xA1,
+            registryId: 101,
+            hidDeviceIds: [knownHidId]
+        )
+        let trackedB = FakeMultitouchBackend.device(
+            pointer: 0xB1,
+            registryId: 202,
+            hidDeviceIds: [otherHidId]
+        )
+        let harness = makeHarness([
+            FakeMultitouchBackend.enumeration([trackedA]),
+            FakeMultitouchBackend.enumeration([trackedA, trackedB]),
+            FakeMultitouchBackend.enumeration([trackedA, trackedB])
+        ])
+        harness.source.startLifecycle()
+        try await runNext(harness)
+        let initialGeneration = harness.source.diagnosticsSnapshot().activeGeneration
+        let stopsBefore = harness.backend.callCount(.stop(101))
+        let startsBefore = harness.backend.callCount(.start(101))
+        let sleepRequestsBefore = harness.sleeper.requestedDurations.count
+
+        harness.source.receiveTopologySignal(.arrival(knownHidId))
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().activeGeneration, initialGeneration)
+        XCTAssertEqual(harness.backend.callCount(.stop(101)), stopsBefore)
+        XCTAssertEqual(harness.backend.callCount(.start(101)), startsBefore)
+        XCTAssertEqual(harness.sleeper.requestedDurations.count, sleepRequestsBefore)
+        XCTAssertEqual(harness.sleeper.pendingCount, 0)
+
+        let formatted = harness.source.diagnosticsSnapshot().formatted()
+        XCTAssertTrue(formatted.contains("lastTopologySignal=Optional(\"arrival\")"))
+        XCTAssertFalse(formatted.contains(String(knownHidId)))
+
+        harness.source.receiveTopologySignal(.arrival(otherHidId))
+        try await runNext(harness)
+        XCTAssertEqual(harness.backend.callCount(.stop(101)), stopsBefore + 1)
+        XCTAssertEqual(harness.backend.callCount(.start(202)), 1)
+
+        harness.source.receiveTopologySignal(.arrival)
+        try await harness.sleeper.waitForScheduledSleep(of: harness.source)
+        XCTAssertGreaterThan(harness.sleeper.pendingCount, 0)
+        await shutdown(harness)
+    }
+
+    func testTopologyMonitorDeduplicatesWithinStreamAndClearsAcrossRestartSleepAndExhaustion() async throws {
+        let knownHidId: UInt64 = 0x1000_01001
+        let otherHidId: UInt64 = 0x1000_02002
+        let trackedA = FakeMultitouchBackend.device(
+            pointer: 0xA1,
+            registryId: 101,
+            hidDeviceIds: [knownHidId]
+        )
+        let backend = FakeMultitouchBackend()
+        backend.enumerations = [
+            FakeMultitouchBackend.enumeration([trackedA]),
+            FakeMultitouchBackend.enumeration([trackedA]),
+            FakeMultitouchBackend.enumeration([trackedA])
+        ]
+        let lifecycleSleeper = ManualMultitouchSleeper()
+        let topologyMonitor = FakeTopologyMonitor()
+        topologyMonitor.signalsByStream = [
+            [.arrival(otherHidId), .arrival(otherHidId)],
+            [.arrival(knownHidId), .arrival(otherHidId)],
+            [.removal(otherHidId), .arrival(otherHidId)]
+        ]
+        let source = MultitouchGestureSource(
+            operations: backend.operations(sleeper: lifecycleSleeper),
+            topologyMonitoringEnabled: true,
+            topologyMonitoringOperations: topologyMonitor.operations(),
+            retryDelays: [.milliseconds(10)]
+        )
+        addTeardownBlock { @MainActor in
+            source.shutdown()
+            await lifecycleSleeper.resumeAll()
+            await topologyMonitor.sleeper.resumeAll()
+        }
+
+        source.startLifecycle()
+        try await topologyMonitor.sleeper.waitForRequests(1)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
+        let formatted = source.diagnosticsSnapshot().formatted()
+        XCTAssertFalse(formatted.contains(String(otherHidId)))
+
+        try await lifecycleSleeper.waitForScheduledSleep(of: source)
+        try await lifecycleSleeper.resumeNext()
+        XCTAssertEqual(source.diagnosticsSnapshot().state, .running)
+        let stopsBeforeReplay = backend.callCount(.stop(101))
+
+        source.receiveTopologySignal(.removal)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .removal)
+
+        try await topologyMonitor.sleeper.resumeNext()
+        try await topologyMonitor.sleeper.waitForRequests(2)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
+
+        try await topologyMonitor.sleeper.resumeNext()
+        try await topologyMonitor.sleeper.waitForRequests(3)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
+
+        try await topologyMonitor.sleeper.resumeNext()
+        try await topologyMonitor.sleeper.waitForRequests(4)
+        try await topologyMonitor.sleeper.resumeNext()
+        await drainMultitouchTasks()
+        XCTAssertEqual(source.diagnosticsSnapshot().topologyObserverState, .exhausted)
+
+        try await lifecycleSleeper.waitForScheduledSleep(of: source)
+        try await lifecycleSleeper.resumeNext()
+        if lifecycleSleeper.pendingCount > 0 {
+            try await lifecycleSleeper.resumeNext()
+        }
+        let stopsBeforeExhaustedRearm = backend.callCount(.stop(101))
+
+        topologyMonitor.signalsByStream = [[.arrival(knownHidId)]]
+        source.requestRevalidation(.unlock)
+        try await topologyMonitor.sleeper.waitForRequests(5)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(knownHidId))
+        XCTAssertFalse(source.diagnosticsSnapshot().retryReasons.contains(.arrival))
+        XCTAssertEqual(backend.callCount(.stop(101)), stopsBeforeExhaustedRearm)
+
+        source.suspendForSleep()
+        XCTAssertEqual(source.diagnosticsSnapshot().state, .suspended)
+        XCTAssertEqual(source.diagnosticsSnapshot().topologyObserverState, .stopped)
+
+        topologyMonitor.signalsByStream = [[.arrival(otherHidId)]]
+        source.requestRevalidation(.wake)
+        try await topologyMonitor.sleeper.waitForRequests(6)
+        XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
+        XCTAssertTrue(source.diagnosticsSnapshot().retryReasons.contains(.arrival))
+        XCTAssertEqual(stopsBeforeReplay, 0)
+
+        source.shutdown()
+        await lifecycleSleeper.resumeAll()
+        await topologyMonitor.sleeper.resumeAll()
+    }
+
+    func testSystemWakeSkipsMultitouchRevalidationWhileLockedAndRevalidatesOnUnlock() async throws {
+        let harness = makeHarness([
+            FakeMultitouchBackend.enumeration([deviceA]),
+            FakeMultitouchBackend.enumeration([deviceA]),
+            FakeMultitouchBackend.enumeration([deviceA])
+        ])
+        let controller = WindowAdmissionTestSupport.controller(prefix: "MultitouchLockedWake")
+        controller.mouseEventHandler.installMultitouchSource(harness.source)
+        try await runNext(harness)
+        let initialGeneration = harness.source.diagnosticsSnapshot().activeGeneration
+
+        controller.eventInterpreter.handleIntakeEvent(StampedIntakeEvent(seq: 1, event: .systemSleep))
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
+
+        controller.isLockScreenActive = true
+        controller.serviceLifecycleManager.handleSystemWake()
+        XCTAssertEqual(harness.sleeper.pendingCount, 0)
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
+
+        controller.isLockScreenActive = false
+        let lockTask = controller.lockScreenObserver.enqueueLockEventForTests()
+        await lockTask.value
+        controller.isLockScreenActive = false
+        XCTAssertTrue(controller.isFrontmostAppLockScreen())
+        controller.serviceLifecycleManager.handleSystemWake()
+        XCTAssertEqual(harness.sleeper.pendingCount, 0)
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
+
+        controller.lockScreenObserver.handleUnlockEvent()
+        controller.serviceLifecycleManager.handleUnlockDetected()
+        try await harness.sleeper.waitForScheduledSleep(of: harness.source)
+        XCTAssertEqual(harness.sleeper.requestedDurations.last, .seconds(1))
+        try await harness.sleeper.resumeNext()
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .running)
+        XCTAssertNotEqual(harness.source.diagnosticsSnapshot().activeGeneration, initialGeneration)
+        XCTAssertEqual(harness.backend.callCount(.start(101)), 2)
+
+        var liveSessionLocked = false
+        controller.lockScreenObserver.screenLockedProvider = { liveSessionLocked }
+        controller.serviceLifecycleManager.startLockScreenObserver()
+        controller.eventInterpreter.handleIntakeEvent(StampedIntakeEvent(seq: 2, event: .systemSleep))
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
+
+        liveSessionLocked = true
+        controller.serviceLifecycleManager.handleSystemWake()
+        XCTAssertTrue(controller.isLockScreenActive)
+        XCTAssertTrue(controller.isFrontmostAppLockScreen())
+        XCTAssertEqual(harness.sleeper.pendingCount, 0)
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
+
+        liveSessionLocked = false
+        controller.lockScreenObserver.handleUnlockEvent()
+        try await harness.sleeper.waitForScheduledSleep(of: harness.source)
+        try await harness.sleeper.resumeNext()
+        XCTAssertFalse(controller.isLockScreenActive)
+        XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .running)
+        XCTAssertEqual(harness.backend.callCount(.start(101)), 3)
+
+        controller.lockScreenObserver.cleanup()
+        controller.layoutRefreshController.resetState()
+        controller.mouseEventHandler.cleanup()
+        await harness.sleeper.resumeAll()
+    }
+
     private func contacts(_ count: Int) -> [(x: Float, y: Float)] {
         Array(repeating: (x: Float(0.5), y: Float(0.5)), count: count)
     }

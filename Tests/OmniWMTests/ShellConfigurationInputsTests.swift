@@ -204,6 +204,62 @@ final class ShellConfigurationInputsTests: XCTestCase {
         XCTAssertNil(coordinator.metadataError)
     }
 
+    func testExcludedStoreLinkedShellPopulatesContentWhileFilteringWatchedPaths() throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storeRoot = root.appendingPathComponent("fake-store", isDirectory: true)
+        let storeShell = storeRoot.appendingPathComponent("hash-shell", isDirectory: true)
+        let storeHelper = storeRoot.appendingPathComponent("hash-helper/shared.luau")
+        try write("return {}", to: "shell.luau", in: storeShell)
+        try write("return { options = {} }", to: "widgets/clock/settings.luau", in: storeShell)
+        try write("function render(ctx) return ui.box{} end", to: "widgets/clock/init.luau", in: storeShell)
+        try write("return {}", to: "shared.luau", in: storeHelper.deletingLastPathComponent())
+
+        let configDir = root.appendingPathComponent("config", isDirectory: true)
+        try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+        let linkedShell = configDir.appendingPathComponent("shell", isDirectory: true)
+        let linkedHelper = configDir.appendingPathComponent("helper.luau")
+        try FileManager.default.createSymbolicLink(at: linkedShell, withDestinationURL: storeShell)
+        try FileManager.default.createSymbolicLink(at: linkedHelper, withDestinationURL: storeHelper)
+
+        var config = ShellConfig()
+        config.directories = [linkedShell]
+        config.helperFiles = [linkedHelper]
+
+        let inputs = try ShellConfigurationInputs(directory: linkedShell, config: config, excludedRoot: storeRoot)
+        XCTAssertEqual(inputs.widgets, ["clock"])
+        XCTAssertFalse(inputs.files.isEmpty)
+        XCTAssertFalse(inputs.metadata.isEmpty)
+        XCTAssertFalse(inputs.paths.isEmpty)
+        XCTAssertTrue(inputs.paths.contains { $0.path == configDir.path })
+        XCTAssertTrue(inputs.paths.contains { $0.path == linkedShell.path })
+        XCTAssertTrue(inputs.paths.contains { $0.path == linkedHelper.path })
+        XCTAssertFalse(inputs.paths.contains {
+            SettingsFileObservationDirectories.isExcludedLocation($0, excludedRoot: storeRoot)
+        })
+        XCTAssertFalse(inputs.paths.contains {
+            $0.path == storeRoot.path || $0.path.hasPrefix(storeRoot.path + "/")
+        })
+        XCTAssertTrue(inputs.recursivePaths.contains { $0.path == linkedShell.path })
+        XCTAssertTrue(inputs.recursivePaths.contains { $0.path == linkedHelper.path })
+
+        let updated = inputs.updatingConfiguration()
+        XCTAssertFalse(updated.paths.contains {
+            $0.path == storeRoot.path || $0.path.hasPrefix(storeRoot.path + "/")
+        })
+
+        let recovery = ShellConfigurationInputs.recoveryPaths(
+            linkedShell,
+            config: config,
+            previous: inputs,
+            excludedRoot: storeRoot
+        )
+        XCTAssertFalse(recovery.paths.isEmpty)
+        XCTAssertFalse(recovery.paths.contains {
+            $0.path == storeRoot.path || $0.path.hasPrefix(storeRoot.path + "/")
+        })
+    }
+
     private func fixture() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(

@@ -14,6 +14,7 @@ final class MultitouchTopologyMonitor {
     private let topologyMonitoringOperations: TopologyMonitoringOperations?
     private let retryDelays: [Duration]
     private var topologyTask: Task<Void, Never>?
+    private var matchedDeviceIds: Set<UInt64> = []
     private(set) var topologyObserverState: MultitouchGestureSource.TopologyObserverState = .stopped
 
     init(operations: MultitouchGestureSource.TopologyMonitoringOperations?, retryDelays: [Duration]) {
@@ -28,9 +29,11 @@ final class MultitouchTopologyMonitor {
     func cancel() {
         topologyTask?.cancel()
         topologyTask = nil
+        matchedDeviceIds.removeAll(keepingCapacity: false)
     }
 
     func finishStop() {
+        matchedDeviceIds.removeAll(keepingCapacity: false)
         topologyObserverState = .stopped
     }
 
@@ -60,10 +63,10 @@ final class MultitouchTopologyMonitor {
                 do {
                     for try await notification in notifications {
                         switch notification {
-                        case .deviceMatched:
-                            continuation.yield(.arrival)
-                        case .deviceRemoved:
-                            continuation.yield(.removal)
+                        case let .deviceMatched(reference):
+                            continuation.yield(.arrival(reference.deviceID))
+                        case let .deviceRemoved(reference):
+                            continuation.yield(.removal(reference.deviceID))
                         @unknown default:
                             break
                         }
@@ -79,43 +82,69 @@ final class MultitouchTopologyMonitor {
 
     func start(source: MultitouchGestureSource) {
         guard let topologyMonitoringOperations, topologyTask == nil else { return }
+        matchedDeviceIds.removeAll(keepingCapacity: false)
         let observerRetryDelays = retryDelays
         topologyObserverState = .monitoring
         topologyTask = Task { @MainActor [weak self, weak source] in
             var failures = 0
             while !Task.isCancelled {
-                do {
-                    let notifications = await topologyMonitoringOperations.notifications()
-                    for try await signal in notifications {
-                        guard !Task.isCancelled, let self, let source else { return }
-                        failures = 0
-                        topologyObserverState = .monitoring
-                        source.receiveTopologySignal(signal)
-                    }
-                    guard !Task.isCancelled else { return }
-                } catch {
-                    guard !Task.isCancelled else { return }
-                }
+                let cancelled = await self?.consumeNotificationStream(
+                    operations: topologyMonitoringOperations,
+                    source: source,
+                    failures: &failures
+                ) ?? true
+                guard !cancelled else { return }
 
                 failures += 1
-                let retryDelay: Duration
-                do {
-                    guard let self, let source else { return }
-                    source.requestRevalidation(.observerRecovery)
-                    guard failures <= observerRetryDelays.count else {
-                        self.topologyObserverState = .exhausted
-                        self.topologyTask = nil
-                        return
-                    }
-                    self.topologyObserverState = .retrying(failures)
-                    retryDelay = observerRetryDelays[failures - 1]
+                guard let self, let source else { return }
+                matchedDeviceIds.removeAll(keepingCapacity: false)
+                source.requestRevalidation(.observerRecovery)
+                guard failures <= observerRetryDelays.count else {
+                    matchedDeviceIds.removeAll(keepingCapacity: false)
+                    topologyObserverState = .exhausted
+                    topologyTask = nil
+                    return
                 }
+                topologyObserverState = .retrying(failures)
                 do {
-                    try await topologyMonitoringOperations.sleep(retryDelay)
+                    try await topologyMonitoringOperations.sleep(observerRetryDelays[failures - 1])
                 } catch {
                     return
                 }
             }
+        }
+    }
+
+    private func consumeNotificationStream(
+        operations: TopologyMonitoringOperations,
+        source: MultitouchGestureSource?,
+        failures: inout Int
+    ) async -> Bool {
+        matchedDeviceIds.removeAll(keepingCapacity: false)
+        defer { matchedDeviceIds.removeAll(keepingCapacity: false) }
+        do {
+            let notifications = await operations.notifications()
+            for try await signal in notifications {
+                guard !Task.isCancelled, let source else { return true }
+                failures = 0
+                topologyObserverState = .monitoring
+                guard source.canAcceptTopologySignal, shouldForward(signal) else { continue }
+                source.receiveTopologySignal(signal)
+            }
+            return Task.isCancelled
+        } catch {
+            return Task.isCancelled
+        }
+    }
+
+    private func shouldForward(_ signal: MultitouchGestureSource.TopologySignal) -> Bool {
+        guard let hidDeviceId = signal.hidDeviceId else { return true }
+        switch signal.kind {
+        case .arrival:
+            return matchedDeviceIds.insert(hidDeviceId).inserted
+        case .removal:
+            matchedDeviceIds.remove(hidDeviceId)
+            return true
         }
     }
 }

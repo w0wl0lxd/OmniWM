@@ -198,6 +198,134 @@ final class SpaceTopologyTests: XCTestCase {
         }
     }
 
+    func testNormalizingDoesNotCollideStaleMainEntryWithExistingActiveVirtualDisplayUUID() throws {
+        let virtualUUID = "44444444-4444-4444-8444-444444444444"
+        let virtualMonitor = Monitor(
+            id: .init(displayId: 99),
+            displayId: 99,
+            frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            hasNotch: false,
+            name: "Virtual",
+            isMain: true,
+            displayUUID: virtualUUID
+        )
+        let raw = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: "Main", spaceIds: [10], currentSpaceId: 10),
+                .init(displayIdentifier: virtualUUID.lowercased(), spaceIds: [20, 21], currentSpaceId: 20)
+            ],
+            activeSpaceId: 20,
+            fullscreenSpaceIds: [10, 21],
+            windowSpace: [:]
+        )
+
+        let normalized = raw.normalizingDisplayIdentifiers(using: [virtualMonitor])
+        XCTAssertEqual(normalized.displays.map(\.displayIdentifier), ["Main", virtualUUID])
+
+        let filtered = raw.normalizedAndFilteredToActiveDisplays(using: [virtualMonitor])
+        XCTAssertEqual(filtered.displays.map(\.displayIdentifier), [virtualUUID])
+        XCTAssertEqual(filtered.fullscreenSpaceIds, [21])
+        let sample = try XCTUnwrap(NativeSpaceTopologySample(topology: filtered))
+        XCTAssertTrue(sample.matchesExpectedDisplays(count: 1, displayUUIDs: [virtualUUID]))
+    }
+
+    @MainActor
+    func testSpaceTrackerNormalizesAndFiltersInactiveDisplaysInSampleAndRefreshedTopology() throws {
+        let virtualUUID = "55555555-5555-4555-8555-555555555555"
+        let staleUUID = "66666666-6666-4666-8666-666666666666"
+        let virtualMonitor = Monitor(
+            id: .init(displayId: 77),
+            displayId: 77,
+            frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            hasNotch: false,
+            name: "Virtual",
+            isMain: true,
+            displayUUID: virtualUUID
+        )
+        let controller = WindowAdmissionTestSupport.controller(prefix: "SpaceTrackerScreenSharing")
+        defer { controller.layoutRefreshController.resetState() }
+        controller.workspaceManager.applyMonitorConfigurationChange([virtualMonitor])
+
+        let tracker = controller.spaceTracker
+        tracker.managedSpacesProvider = {
+            [
+                ManagedDisplaySpaces(
+                    displayIdentifier: "Main",
+                    spaceIds: [101],
+                    currentSpaceId: 101,
+                    fullscreenSpaceIds: [101]
+                ),
+                ManagedDisplaySpaces(
+                    displayIdentifier: staleUUID,
+                    spaceIds: [102],
+                    currentSpaceId: 102,
+                    fullscreenSpaceIds: [102]
+                ),
+                ManagedDisplaySpaces(
+                    displayIdentifier: virtualUUID.lowercased(),
+                    spaceIds: [201, 202],
+                    currentSpaceId: 201,
+                    fullscreenSpaceIds: [202]
+                )
+            ]
+        }
+        tracker.activeSpaceProvider = { 201 }
+
+        let sample = try XCTUnwrap(tracker.currentTopologySample())
+        XCTAssertEqual(sample.displays.map(\.displayIdentifier), [virtualUUID])
+        XCTAssertEqual(sample.activeSpaceId, 201)
+        XCTAssertEqual(sample.fullscreenSpaceIds, [202])
+
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.activeWorkspaceOrFirst(on: virtualMonitor.id)?.id)
+        let token = WindowToken(pid: 500, windowId: 8001)
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token),
+            pid: token.pid,
+            windowId: token.windowId,
+            to: workspaceId
+        )
+
+        tracker.noteWindowSpace(windowId: token.windowId, spaceId: 202)
+        let committed = controller.workspaceManager.spaceTopology
+        XCTAssertEqual(committed.displays.map(\.displayIdentifier), [virtualUUID])
+        XCTAssertEqual(committed.fullscreenSpaceIds, [202])
+        XCTAssertEqual(committed.windowSpace[token.windowId], 202)
+
+        tracker.activeSpaceProvider = { 102 }
+        tracker.noteWindowSpace(windowId: token.windowId, spaceId: 999)
+        let afterTransientStaleActive = controller.workspaceManager.spaceTopology
+        XCTAssertEqual(afterTransientStaleActive.displays.map(\.displayIdentifier), [virtualUUID])
+        XCTAssertEqual(afterTransientStaleActive.activeSpaceId, 201)
+        XCTAssertEqual(afterTransientStaleActive.fullscreenSpaceIds, [202])
+        XCTAssertEqual(afterTransientStaleActive.windowSpace[token.windowId], 999)
+
+        tracker.managedSpacesProvider = {
+            [
+                ManagedDisplaySpaces(
+                    displayIdentifier: "Main",
+                    spaceIds: [101],
+                    currentSpaceId: 101,
+                    fullscreenSpaceIds: [101]
+                ),
+                ManagedDisplaySpaces(
+                    displayIdentifier: staleUUID,
+                    spaceIds: [102],
+                    currentSpaceId: 102,
+                    fullscreenSpaceIds: [102]
+                )
+            ]
+        }
+        tracker.activeSpaceProvider = { 101 }
+        tracker.noteWindowSpace(windowId: token.windowId, spaceId: 1000)
+        let afterMissingActiveDisplay = controller.workspaceManager.spaceTopology
+        XCTAssertEqual(afterMissingActiveDisplay.displays.map(\.displayIdentifier), [virtualUUID])
+        XCTAssertEqual(afterMissingActiveDisplay.activeSpaceId, 201)
+        XCTAssertEqual(afterMissingActiveDisplay.fullscreenSpaceIds, [202])
+        XCTAssertEqual(afterMissingActiveDisplay.windowSpace[token.windowId], 1000)
+    }
+
     private func makeMonitor(
         displayId: CGDirectDisplayID,
         frame: CGRect,

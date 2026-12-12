@@ -29,7 +29,33 @@ final class ShellClipboardTests: XCTestCase {
             .data(Data(repeating: 0, count: (16 << 20) + 1), uti: "public.data"),
             to: pasteboard
         ))
+        for invalidUTI in [
+            "",
+            "foo",
+            "a_1.b2",
+            "com.example.foo_bar",
+            "com.example.foo+xml",
+            ".foo",
+            "foo.",
+            "a..b",
+            "-foo.bar",
+            "a-.b",
+            "a.b-",
+            "a.béc",
+            "a." + String(repeating: "b", count: 511)
+        ] {
+            XCTAssertFalse(
+                ShellClipboard.copy(.data(Data([9, 9]), uti: invalidUTI), to: pasteboard),
+                "Expected ShellClipboard.copy to reject invalid UTI \(invalidUTI)"
+            )
+        }
         XCTAssertEqual(pasteboard.data(forType: .png), bytes)
+        let longValidUTI = "a." + String(repeating: "b", count: 254)
+        XCTAssertTrue(ShellClipboard.copy(.data(Data([4, 5]), uti: longValidUTI), to: pasteboard))
+        XCTAssertEqual(pasteboard.data(forType: NSPasteboard.PasteboardType(longValidUTI)), Data([4, 5]))
+        let longDynamicUTI = "dyn." + String(repeating: "a", count: 300)
+        XCTAssertTrue(ShellClipboard.copy(.data(Data([6, 7]), uti: longDynamicUTI), to: pasteboard))
+        XCTAssertEqual(pasteboard.data(forType: NSPasteboard.PasteboardType(longDynamicUTI)), Data([6, 7]))
         pasteboard.clearContents()
         XCTAssertTrue(try ShellClipboard.read(from: pasteboard).isEmpty)
     }

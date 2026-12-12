@@ -86,7 +86,9 @@ final class ShellFilePromiseBatch: Sendable {
             for (receiver, names) in names.enumerated() {
                 for (index, name) in names.enumerated() {
                     let uti = types[receiver].indices.contains(index) ? types[receiver][index] : "public.data"
-                    guard !name.isEmpty, name.utf8.count <= 1024, !name.contains("\0"), uti.utf8.count <= 256 else {
+                    guard !name.isEmpty, name.utf8.count <= 1024, !name.contains("\0"),
+                          uti.utf8.count <= ClipboardHistoryPasteboard.maxTypeIdentifierUTF8Length
+                    else {
                         state.error = "invalid promised file metadata"
                         return .failure(ShellResourceFailure(state.error!))
                     }

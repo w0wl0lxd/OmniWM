@@ -127,20 +127,55 @@ enum ScreenCoordinateSpace {
 
     private struct CacheState {
         var transforms: [ScreenTransform]?
+        var lastKnownTransforms: [ScreenTransform] = []
         var globalFrame: CGRect?
+        var lastKnownGlobalFrame: CGRect?
+        var primaryFlipY: CGFloat?
+        var lastKnownPrimaryFlipY: CGFloat = 0
+        var invalidationCount: UInt64 = 0
     }
 
     private static let cache = Mutex(CacheState())
 
-    static func invalidateCache() {
-        cache.withLock { $0 = CacheState() }
+    static var cacheInvalidationCount: UInt64 {
+        cache.withLock { $0.invalidationCount }
     }
 
-    private static func transforms() -> [ScreenTransform] {
-        if let cached = cache.withLock({ $0.transforms }) {
-            return cached
+    static func invalidateCache() {
+        cache.withLock { state in
+            state = CacheState(
+                lastKnownTransforms: state.lastKnownTransforms,
+                lastKnownGlobalFrame: state.lastKnownGlobalFrame,
+                lastKnownPrimaryFlipY: state.lastKnownPrimaryFlipY,
+                invalidationCount: state.invalidationCount &+ 1
+            )
         }
-        let transforms = NSScreen.screens.compactMap { screen -> ScreenTransform? in
+    }
+
+    @MainActor
+    static func refreshCache() {
+        let screens = NSScreen.screens
+        let primaryMaxY = primaryScreenMaxY(in: screens)
+        let sampledTransforms = makeTransforms(from: screens)
+        let sampledGlobalFrame = makeGlobalFrame(from: screens)
+        cache.withLock { state in
+            if !sampledTransforms.isEmpty {
+                state.transforms = sampledTransforms
+                state.lastKnownTransforms = sampledTransforms
+            }
+            if !sampledGlobalFrame.isNull {
+                state.globalFrame = sampledGlobalFrame
+                state.lastKnownGlobalFrame = sampledGlobalFrame
+            }
+            if let primaryMaxY {
+                state.primaryFlipY = primaryMaxY
+                state.lastKnownPrimaryFlipY = primaryMaxY
+            }
+        }
+    }
+
+    private static func makeTransforms(from screens: [NSScreen]) -> [ScreenTransform] {
+        screens.compactMap { screen -> ScreenTransform? in
             guard let displayId = screen.displayId else { return nil }
             let quartzFrame = CGDisplayBounds(displayId)
             let appKitFrame = screen.frame
@@ -154,19 +189,87 @@ enum ScreenCoordinateSpace {
                 scaleY: scaleY
             )
         }
-        cache.withLock { $0.transforms = transforms }
-        return transforms
+    }
+
+    private static func makeGlobalFrame(from screens: [NSScreen]) -> CGRect {
+        screens.reduce(into: CGRect.null) { result, screen in
+            result = result.union(screen.frame)
+        }
+    }
+
+    private static func transforms() -> [ScreenTransform] {
+        if let cached = cache.withLock({ $0.transforms }) {
+            return cached
+        }
+        guard Thread.isMainThread else {
+            return cache.withLock { $0.transforms ?? $0.lastKnownTransforms }
+        }
+        let sampled: ([ScreenTransform], CGFloat?) = MainActor.assumeIsolated {
+            let screens = NSScreen.screens
+            return (makeTransforms(from: screens), primaryScreenMaxY(in: screens))
+        }
+        return cache.withLock { state in
+            if let primaryMaxY = sampled.1 {
+                state.primaryFlipY = primaryMaxY
+                state.lastKnownPrimaryFlipY = primaryMaxY
+            }
+            if !sampled.0.isEmpty {
+                state.transforms = sampled.0
+                state.lastKnownTransforms = sampled.0
+                return sampled.0
+            }
+            return state.lastKnownTransforms
+        }
+    }
+
+    static var primaryFlipY: CGFloat {
+        if let cached = cache.withLock({ $0.primaryFlipY }) {
+            return cached
+        }
+        guard Thread.isMainThread else {
+            let fallback = cache.withLock { state -> CGFloat? in
+                if let cached = state.primaryFlipY { return cached }
+                return state.lastKnownPrimaryFlipY > 0 ? state.lastKnownPrimaryFlipY : nil
+            }
+            return fallback ?? CGDisplayBounds(CGMainDisplayID()).height
+        }
+        let primaryMaxY: CGFloat? = MainActor.assumeIsolated {
+            primaryScreenMaxY(in: NSScreen.screens)
+        }
+        return cache.withLock { state in
+            if let primaryMaxY {
+                state.primaryFlipY = primaryMaxY
+                state.lastKnownPrimaryFlipY = primaryMaxY
+                return primaryMaxY
+            }
+            return state.lastKnownPrimaryFlipY
+        }
     }
 
     static var globalFrame: CGRect {
         if let cached = cache.withLock({ $0.globalFrame }) {
             return cached
         }
-        let frame = NSScreen.screens.reduce(into: CGRect.null) { result, screen in
-            result = result.union(screen.frame)
+        guard Thread.isMainThread else {
+            return cache.withLock { $0.globalFrame ?? $0.lastKnownGlobalFrame ?? .null }
         }
-        cache.withLock { $0.globalFrame = frame }
-        return frame
+        let frame: CGRect = MainActor.assumeIsolated {
+            makeGlobalFrame(from: NSScreen.screens)
+        }
+        return cache.withLock { state in
+            if !frame.isNull {
+                state.globalFrame = frame
+                state.lastKnownGlobalFrame = frame
+                return frame
+            }
+            return state.lastKnownGlobalFrame ?? .null
+        }
+    }
+
+    private static func primaryScreenMaxY(in screens: [NSScreen]) -> CGFloat? {
+        let primary = screens.first(where: { $0.frame.origin == .zero }) ?? screens.first
+        guard let maxY = primary?.frame.maxY, maxY.isFinite, maxY > 0 else { return nil }
+        return maxY
     }
 
     private static func transformForQuartz(point: CGPoint) -> ScreenTransform? {
@@ -199,16 +302,14 @@ enum ScreenCoordinateSpace {
         if let transform = transformClosestToQuartz(point: point) {
             return transform.toAppKit(point: point)
         }
-        let global = globalFrame
-        return CGPoint(x: point.x, y: global.maxY - point.y)
+        return CGPoint(x: point.x, y: primaryFlipY - point.y)
     }
 
     static func toAppKit(rect: CGRect) -> CGRect {
         if let transform = transformClosestToQuartz(point: rect.center) {
             return transform.toAppKit(rect: rect)
         }
-        let global = globalFrame
-        let flippedY = global.maxY - (rect.origin.y + rect.size.height)
+        let flippedY = primaryFlipY - (rect.origin.y + rect.size.height)
         return CGRect(origin: CGPoint(x: rect.origin.x, y: flippedY), size: rect.size)
     }
 
@@ -224,14 +325,20 @@ enum ScreenCoordinateSpace {
         if let transform = transformClosestToAppKit(point: point) {
             return transform.toWindowServer(point: point)
         }
-        let global = globalFrame
-        return CGPoint(x: point.x, y: global.maxY - point.y)
+        return CGPoint(x: point.x, y: primaryFlipY - point.y)
     }
 
     static func toWindowServerIfCached(rect: CGRect) -> CGRect? {
         let center = rect.center
         return cache.withLock { state -> CGRect? in
-            guard let transforms = state.transforms else { return nil }
+            let transforms: [ScreenTransform]
+            if let current = state.transforms {
+                transforms = current
+            } else if !state.lastKnownTransforms.isEmpty {
+                transforms = state.lastKnownTransforms
+            } else {
+                return nil
+            }
             var closest: ScreenTransform?
             var closestDistance = CGFloat.infinity
             for transform in transforms {
@@ -247,8 +354,9 @@ enum ScreenCoordinateSpace {
             if let closest {
                 return closest.toWindowServer(rect: rect)
             }
-            guard let global = state.globalFrame else { return nil }
-            return CGRect(x: rect.minX, y: global.maxY - rect.maxY, width: rect.width, height: rect.height)
+            let flipY = state.primaryFlipY ?? state.lastKnownPrimaryFlipY
+            guard flipY > 0 else { return nil }
+            return CGRect(x: rect.minX, y: flipY - rect.maxY, width: rect.width, height: rect.height)
         }
     }
 
@@ -256,8 +364,7 @@ enum ScreenCoordinateSpace {
         if let transform = transformClosestToAppKit(point: rect.center) {
             return transform.toWindowServer(rect: rect)
         }
-        let global = globalFrame
-        let flippedY = global.maxY - (rect.origin.y + rect.size.height)
+        let flippedY = primaryFlipY - (rect.origin.y + rect.size.height)
         return CGRect(origin: CGPoint(x: rect.origin.x, y: flippedY), size: rect.size)
     }
 }

@@ -106,25 +106,72 @@ struct SpaceTopology: Equatable, Sendable {
     func normalizingDisplayIdentifiers(using monitors: [Monitor]) -> SpaceTopology {
         var topology = self
         let mainMonitor = monitors.first(where: \.isMain) ?? monitors.first
+        let mainTarget = mainMonitor.map { $0.displayUUID ?? String($0.displayId) }
+        var nonMainIdentifiers: Set<String> = []
+        var mainIndices: [Int] = []
+
         for index in topology.displays.indices {
             let identifier = topology.displays[index].displayIdentifier
             if let canonical = DisplayUUID.canonical(identifier) {
                 topology.displays[index].displayIdentifier = canonical
+                nonMainIdentifiers.insert(canonical)
                 continue
             }
-            let monitor: Monitor?
             if identifier.caseInsensitiveCompare("Main") == .orderedSame {
-                monitor = mainMonitor
-            } else if let displayId = UInt32(identifier) {
-                monitor = monitors.first { $0.displayId == displayId }
-            } else {
-                monitor = nil
+                mainIndices.append(index)
+                continue
             }
-            if let monitor {
-                topology.displays[index].displayIdentifier = monitor.displayUUID ?? String(monitor.displayId)
+            if let displayId = UInt32(identifier),
+               let monitor = monitors.first(where: { $0.displayId == displayId })
+            {
+                let resolved = monitor.displayUUID ?? String(monitor.displayId)
+                topology.displays[index].displayIdentifier = resolved
+                nonMainIdentifiers.insert(resolved)
+            } else {
+                nonMainIdentifiers.insert(identifier)
             }
         }
+
+        if let mainTarget,
+           mainIndices.count == 1,
+           !nonMainIdentifiers.contains(mainTarget)
+        {
+            topology.displays[mainIndices[0]].displayIdentifier = mainTarget
+        }
         return topology
+    }
+
+    func normalizedAndFilteredToActiveDisplays(using monitors: [Monitor]) -> SpaceTopology {
+        let normalized = normalizingDisplayIdentifiers(using: monitors)
+        let expectedDisplayUUIDs = Set(monitors.compactMap(\.displayUUID))
+        guard expectedDisplayUUIDs.count == monitors.count,
+              !expectedDisplayUUIDs.isEmpty,
+              normalized.displays.count > monitors.count
+        else {
+            return normalized
+        }
+
+        let matchedDisplays = normalized.displays.filter {
+            expectedDisplayUUIDs.contains($0.displayIdentifier)
+        }
+        let matchedIdentifiers = Set(matchedDisplays.map(\.displayIdentifier))
+        guard matchedDisplays.count == monitors.count,
+              matchedIdentifiers == expectedDisplayUUIDs
+        else {
+            return normalized
+        }
+
+        let keptSpaceIds = matchedDisplays.reduce(into: Set<UInt64>()) { result, display in
+            result.formUnion(display.spaceIds)
+        }
+        guard normalized.activeSpaceId == 0 || keptSpaceIds.contains(normalized.activeSpaceId) else {
+            return normalized
+        }
+
+        var filtered = normalized
+        filtered.displays = matchedDisplays
+        filtered.fullscreenSpaceIds = normalized.fullscreenSpaceIds.intersection(keptSpaceIds)
+        return filtered
     }
 
     func isWindowOnFullscreenSpace(_ windowId: Int) -> Bool {

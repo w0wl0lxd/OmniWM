@@ -164,12 +164,14 @@ final class FakeMultitouchBackend {
         pointer: UInt,
         registryId: UInt64,
         senderId: UInt64? = nil,
+        hidDeviceIds: Set<UInt64> = [],
         surfaceAspectRatio: CGFloat = 1
     ) -> MultitouchBinding.Device {
         MultitouchBinding.Device(
             ref: OpaquePointer(bitPattern: pointer)!,
             registryId: registryId,
             senderId: senderId,
+            hidDeviceIds: hidDeviceIds,
             surfaceAspectRatio: surfaceAspectRatio
         )
     }
