@@ -724,6 +724,88 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         swipe.cancelAll(reason: "test-complete")
     }
 
+    func testKeyboardSlideIgnoresTrackpadAxisConflictWhenTrackpadWorkspaceSwipeIsDisabled() throws {
+        let (controller, swipe, monitor, source) = try fixture()
+        defer { swipe.cancelAll(reason: "test-complete") }
+        controller.niriLayoutHandler.enableNiriLayout()
+        controller.settings.gestures.scrollEnabled = true
+        controller.settings.gestures.fingerCount = .three
+        controller.settings.gestures.workspaceSwipeEnabled = false
+        controller.settings.gestures.workspaceSwipeFingerCount = .three
+        controller.settings.gestures.workspaceSwipeAxis = .horizontal
+        let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
+            on: monitor.id, from: source, wrapAround: true
+        ))
+
+        XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+        XCTAssertEqual(swipe.flights[monitor.id]?.axis, .horizontal)
+    }
+
+    func testChainedKeyboardSlideAcrossDwindleAndNiriPreservesAxisAndDoesNotCarryCrossAxisResidual() throws {
+        var mediaTime = 0.0
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let duration = slideDuration(controller)
+        let manager = controller.workspaceManager
+        controller.niriLayoutHandler.enableNiriLayout()
+        controller.settings.gestures.scrollEnabled = true
+        controller.settings.gestures.fingerCount = .three
+        controller.settings.gestures.workspaceSwipeEnabled = true
+        controller.settings.gestures.workspaceSwipeFingerCount = .three
+        controller.settings.gestures.workspaceSwipeAxis = .horizontal
+        controller.settings.workspaces.configurations = [
+            WorkspaceConfiguration(name: "1", layoutType: .dwindle),
+            WorkspaceConfiguration(name: "2", layoutType: .niri),
+            WorkspaceConfiguration(name: "3", layoutType: .dwindle)
+        ]
+        manager.applySettings()
+        let second = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        let third = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
+        manager.assignWorkspaceToMonitor(second, monitorId: monitor.id)
+        manager.assignWorkspaceToMonitor(third, monitorId: monitor.id)
+
+        XCTAssertTrue(swipe.animateSwitch(to: second, on: monitor.id, isNext: true))
+        let first = try XCTUnwrap(swipe.flights[monitor.id])
+        XCTAssertEqual(first.axis, .horizontal)
+
+        mediaTime = duration / 2
+        swipe.tick(displayId: monitor.displayId, timestamp: mediaTime)
+        XCTAssertTrue(swipe.animateSwitch(to: third, on: monitor.id, isNext: true))
+        let chained = try XCTUnwrap(swipe.flights[monitor.id])
+        XCTAssertEqual(chained.axis, .horizontal)
+        XCTAssertEqual(chained.offset(destination: false).dy, 0)
+    }
+
+    func testInstallDoesNotCarryResidualAcrossOrthogonalAxes() throws {
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { 0.05 })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let second = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "2", createIfMissing: true))
+        let prep1 = WorkspaceSwipePresentation.Preparation(
+            monitor: monitor, frame: monitor.visibleFrame,
+            source: .init(id: source, items: []), previous: nil, next: .init(id: second, items: [])
+        )
+        let first = WorkspaceSwipePresentation.Flight(
+            preparation: prep1, destination: .init(id: second, items: []),
+            axis: .horizontal, cumulative: 1, isNext: true, timestamp: 0, recognitionMovement: nil
+        )
+        first.motion.animateToDestination(startTime: 0, motion: controller.motionPolicy.snapshot())
+
+        let prep2 = WorkspaceSwipePresentation.Preparation(
+            monitor: monitor, frame: monitor.visibleFrame,
+            source: .init(id: second, items: []), previous: .init(id: source, items: []), next: nil
+        )
+        let secondFlight = WorkspaceSwipePresentation.Flight(
+            preparation: prep2, destination: .init(id: source, items: []),
+            axis: .vertical, cumulative: 1, isNext: false, timestamp: 0.05, recognitionMovement: nil
+        )
+        swipe.install(secondFlight, after: first, tracksGesture: false)
+
+        XCTAssertNil(secondFlight.carry)
+        swipe.present(secondFlight, at: 0.05)
+        XCTAssertEqual(secondFlight.carried, .zero)
+        XCTAssertEqual(secondFlight.offset(destination: false).dx, 0)
+    }
+
     func testShortcutDuringSettlingSwipeCountsFromTheSwipeOnlyWhileSlidesAreOn() throws {
         for slides in [false, true] {
             let (controller, swipe, monitor, source) = try fixture()
@@ -1831,6 +1913,73 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             11: Self.windowInfo(id: 11, appKitFrame: Self.parkedFrame),
             12: Self.windowInfo(id: 12, appKitFrame: edgeSliver)
         ]).isEmpty)
+    }
+
+    func testHandoffTreatsMissingIncomingWindowAsShortfall() {
+        let monitor = makeMonitor(1, x: 0, y: 0)
+        let incoming = WorkspaceSwipePreview.Item(
+            handle: WindowHandle(id: WindowToken(pid: 764_962, windowId: 21)), frame: Self.sourceFrame
+        )
+        let source = WorkspaceSwipePresentation.Workspace(id: UUID(), items: [])
+        let destination = WorkspaceSwipePresentation.Workspace(id: UUID(), items: [incoming])
+        let flight = WorkspaceSwipePresentation.Flight(
+            preparation: WorkspaceSwipePresentation.Preparation(
+                monitor: monitor, frame: monitor.visibleFrame,
+                source: source,
+                previous: destination, next: destination
+            ),
+            destination: destination, axis: .vertical, cumulative: 20, isNext: true, timestamp: 1,
+            recognitionMovement: nil
+        )
+        let handoff = WorkspaceSwipePresentation.Handoff(flight: flight)
+
+        XCTAssertFalse(handoff.shortfalls(in: [:]).isEmpty)
+        XCTAssertTrue(handoff.shortfalls(in: [
+            21: Self.windowInfo(id: 21, appKitFrame: Self.sourceFrame)
+        ]).isEmpty)
+    }
+
+    func testWaitingForPlacementTimesOutWhenPlacementCallbackNeverArrives() async throws {
+        let fixture = try previewFixture()
+        defer { fixture.swipe.cancel(reason: "test") }
+        try await cachePreviewThroughContact(fixture)
+        let sleeper = ManualSleeper()
+        let waiting = expectation(description: "Placement deadline entered the controlled sleep")
+        fixture.swipe.placementSleep = {
+            waiting.fulfill()
+            try await sleeper.sleep(for: $0)
+        }
+        commitSwipe(fixture)
+
+        let flight = try XCTUnwrap(fixture.swipe.flight)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        await fulfillment(of: [waiting], timeout: failureBound)
+        XCTAssertEqual(sleeper.pendingCount, 1)
+
+        sleeper.resumeNext()
+        await Task.yield()
+        await Task.yield()
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+    }
+
+    func testLockScreenCancelsCommittedFlightWaitingForPlacement() async throws {
+        let fixture = try previewFixture()
+        defer {
+            fixture.controller.isLockScreenActive = false
+            fixture.swipe.cancelAll(reason: "test")
+        }
+        try await cachePreviewThroughContact(fixture)
+        commitSwipe(fixture)
+
+        let flight = try XCTUnwrap(fixture.swipe.flight)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+
+        fixture.controller.isLockScreenActive = true
+
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+        XCTAssertFalse(fixture.preview.isVisible)
     }
 
     func testHandoffWithoutWindowServerAccessRemovesTheOverlayAtSettlement() async throws {

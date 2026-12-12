@@ -64,9 +64,11 @@ extension WorkspaceNavigationHandler {
             )
         }
         transferNiriWindow(transfer, controller: controller, progress: &progress)
-        detachTransferredWindow(transfer, controller: controller, progress: &progress)
         let succeeded = progress.movedWithNiri || sourceWsId == nil || transfer.sourceIsDwindle || transfer
             .targetIsDwindle
+        if succeeded, !progress.movedWithNiri {
+            detachTransferredWindow(transfer, controller: controller, progress: &progress)
+        }
         if succeeded {
             if !progress.movedWithNiri {
                 controller.reassignManagedWindow(token, to: targetWsId)

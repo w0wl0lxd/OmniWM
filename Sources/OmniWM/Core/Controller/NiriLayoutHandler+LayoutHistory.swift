@@ -295,7 +295,7 @@ extension NiriLayoutHandler {
         let span = engine.findColumn(containing: window, in: context.workspaceId)
             .flatMap { engine.columnScreenSpan($0, context: context, state: state) }
         let shown = span.map {
-            $0.lowerBound >= context.workingFrame.minX - 0.5 && $0.upperBound <= context.workingFrame.maxX + 0.5
+            $0.lowerBound >= context.primaryOrigin - 0.5 && $0.upperBound <= context.primaryEnd + 0.5
         } ?? false
         if !shown {
             engine.ensureSelectionVisible(node: window, context: context, state: &state)

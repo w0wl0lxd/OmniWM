@@ -141,6 +141,65 @@ final class IPCNoChangeRoutingTests: XCTestCase {
         XCTAssertEqual(controller.activeWorkspace()?.id, source.id)
     }
 
+    func testSelectWorkspaceSlotAndBackAndForthHonorPendingSwitchTarget() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let swipe = controller.layoutRefreshController.workspaceSwipe
+        let monitor = fixture.monitor
+        defer { controller.layoutRefreshController.resetState() }
+        controller.settings.slideWorkspaceSwitches = true
+        controller.motionPolicy.animationsEnabled = false
+
+        func installPendingFlightToWorkspace2() {
+            let source = WorkspaceSwipePresentation.Workspace(id: fixture.workspace1, items: [])
+            let destination = WorkspaceSwipePresentation.Workspace(id: fixture.workspace2, items: [])
+            let flight = WorkspaceSwipePresentation.Flight(
+                preparation: .init(
+                    monitor: monitor,
+                    frame: monitor.visibleFrame,
+                    source: source,
+                    previous: nil,
+                    next: destination
+                ),
+                destination: destination, axis: .vertical, cumulative: .zero, isNext: true, timestamp: .zero,
+                recognitionMovement: nil
+            )
+            swipe.install(flight, after: nil)
+            flight.motion.animateToDestination(startTime: .zero, motion: controller.motionPolicy.snapshot())
+            XCTAssertEqual(swipe.pendingSwitchTarget(on: monitor.id), fixture.workspace2)
+        }
+
+        // Pressing workspace 2 while an uncommitted flight is already heading to workspace 2 returns .noChange.
+        installPendingFlightToWorkspace2()
+        XCTAssertEqual(controller.workspaceNavigationHandler.switchWorkspace(index: 1), .noChange)
+        XCTAssertEqual(
+            controller.workspaceNavigationHandler.switchWorkspaceSlotResult(2, autoBackAndForth: false),
+            .noChange
+        )
+
+        // Pressing workspace 1 while heading to workspace 2 executes (reversing back to workspace 1)
+        // instead of treating workspace 1 as current and returning .noChange.
+        XCTAssertEqual(controller.workspaceNavigationHandler.switchWorkspace(index: 0), .executed)
+        XCTAssertNil(swipe.flights[monitor.id])
+        XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspace1)
+
+        // Same for switchWorkspaceSlotResult back to slot 1 while heading to workspace 2.
+        installPendingFlightToWorkspace2()
+        XCTAssertEqual(
+            controller.workspaceNavigationHandler.switchWorkspaceSlotResult(1, autoBackAndForth: false),
+            .executed
+        )
+        XCTAssertNil(swipe.flights[monitor.id])
+        XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspace1)
+
+        // workspaceBackAndForth while heading to workspace 2 returns to workspace 1 even with no prior history.
+        installPendingFlightToWorkspace2()
+        let origin = controller.workspaceNavigationHandler.workspaceBackAndForth()
+        XCTAssertEqual(origin?.id, fixture.workspace2)
+        XCTAssertNil(swipe.flights[monitor.id])
+        XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspace1)
+    }
+
     func testSequentialWorkspaceCommandsReportNoChangeAtBoundariesWhenWrappingIsOff() throws {
         let fixture = try makeFixture()
         defer { fixture.controller.layoutRefreshController.resetState() }

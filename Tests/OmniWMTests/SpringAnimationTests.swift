@@ -89,4 +89,52 @@ final class SpringAnimationTests: XCTestCase {
         XCTAssertEqual(badEndpoints.value(at: 0), 50)
         XCTAssertTrue(badEndpoints.isComplete(at: 0))
     }
+
+    func testZeroDisplacementImpulseWithVelocityAnimatesAndSettlesAcrossDampingRegimes() {
+        let configs = [
+            SpringConfig(dampingRatio: 0.7, stiffness: 800, epsilon: 0.0001, velocityEpsilon: 0.01),
+            SpringConfig(dampingRatio: 1.0, stiffness: 800, epsilon: 0.0001, velocityEpsilon: 0.01),
+            SpringConfig(dampingRatio: 1.6, stiffness: 800, epsilon: 0.0001, velocityEpsilon: 0.01)
+        ]
+
+        for config in configs {
+            let animation = SpringAnimation(
+                from: 100,
+                to: 100,
+                initialVelocity: 500,
+                startTime: 0,
+                config: config
+            )
+            XCTAssertGreaterThan(animation.duration, 0, "damping=\(config.dampingRatio)")
+            XCTAssertFalse(animation.isComplete(at: 0), "damping=\(config.dampingRatio)")
+            XCTAssertGreaterThan(animation.value(at: 0.01), 100, "damping=\(config.dampingRatio)")
+            XCTAssertEqual(animation.value(at: animation.duration), 100, "damping=\(config.dampingRatio)")
+            XCTAssertTrue(animation.isComplete(at: animation.duration), "damping=\(config.dampingRatio)")
+        }
+    }
+
+    func testSmallDisplacementWithHighInitialVelocityIsNotOverClamped() {
+        let animation = SpringAnimation(
+            from: 0,
+            to: 0.001,
+            initialVelocity: 100,
+            startTime: 0,
+            config: .default
+        )
+        XCTAssertGreaterThan(animation.duration, 0)
+        XCTAssertGreaterThan(animation.value(at: 0.02), 0.5)
+    }
+
+    func testZeroDisplacementWithNegligibleVelocitySettlesImmediately() {
+        let animation = SpringAnimation(
+            from: 42,
+            to: 42,
+            initialVelocity: 0.001,
+            startTime: 0,
+            config: .default
+        )
+        XCTAssertEqual(animation.duration, 0)
+        XCTAssertTrue(animation.isComplete(at: 0))
+        XCTAssertEqual(animation.value(at: 0), 42)
+    }
 }

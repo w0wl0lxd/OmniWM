@@ -649,4 +649,79 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
             fixture.column(1).cachedWidth = 0
         }
     }
+
+    func testUndoOnVerticalMonitorUsesVerticalPrimaryAxisForVisibilityCheck() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "NiriLayoutHistoryVerticalTests")
+        addTeardownBlock { @MainActor [controller] in
+            controller.hasStartedServices = false
+            controller.layoutRefreshController.resetState()
+            controller.mouseEventHandler.cleanup()
+            controller.surfaceReconciler.cleanup()
+            controller.axManager.cleanup()
+        }
+        // Portrait monitor placed at high X offset (x: 3000..4000, y: 0..1800) so vertical span
+        // (y in 0..1800) never overlaps horizontal workingFrame.minX..maxX (3000..4000).
+        let frame = CGRect(x: 3_000, y: 0, width: 1_000, height: 1_800)
+        let monitor = Monitor(
+            id: .init(displayId: 83_499),
+            displayId: 83_499,
+            frame: frame,
+            visibleFrame: frame,
+            hasNotch: false,
+            name: "Portrait Undo Test"
+        )
+        XCTAssertEqual(monitor.autoOrientation, .vertical)
+        controller.settings.workspaces.configurations = [
+            WorkspaceConfiguration(
+                name: "1",
+                monitorAssignment: .specificDisplay(OutputId(from: monitor)),
+                layoutType: .niri
+            )
+        ]
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        controller.workspaceManager.applySettings()
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(named: "1"))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+        let tokens = (0 ..< 2).map { WindowToken(pid: 834_991, windowId: 834_991 + $0) }
+        for token in tokens {
+            _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+        }
+        controller.enableNiriLayout()
+        let engine = try XCTUnwrap(controller.niriEngine)
+        var previous: NodeId?
+        for token in tokens {
+            previous = engine.addWindow(token: token, to: workspaceId, afterSelection: previous).id
+        }
+        for column in engine.columns(in: workspaceId) {
+            column.width = .fixed(600)
+            column.cachedWidth = 600
+        }
+        controller.motionPolicy.animationsEnabled = false
+        controller.layoutRefreshController.resetState()
+        controller.layoutRefreshController.displayLinkActivationForTests = { _ in true }
+
+        let window0 = try XCTUnwrap(engine.findNode(for: tokens[0], in: workspaceId))
+        let window1 = try XCTUnwrap(engine.findNode(for: tokens[1], in: workspaceId))
+        _ = controller.workspaceManager.commitWorkspaceSelection(
+            nodeId: window0.id, focusedToken: tokens[0], in: workspaceId, onMonitor: monitor.id
+        )
+        controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
+            state.viewOffset = 100
+        }
+        let initialOffset = controller.workspaceManager.niriViewportState(for: workspaceId).viewOffset
+
+        let start = controller.niriLayoutHandler.layoutChangeStart(in: workspaceId)
+        controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
+            engine.root(for: workspaceId)?.insertChild(engine.findColumn(containing: window1, in: workspaceId)!, at: 0)
+        }
+        controller.niriLayoutHandler.recordLayoutChange(since: start)
+
+        XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.undo, in: workspaceId))
+        // Column 0's vertical span is fully within [0, 1800], so undo must NOT spuriously scroll viewOffset.
+        XCTAssertEqual(
+            controller.workspaceManager.niriViewportState(for: workspaceId).viewOffset,
+            initialOffset,
+            accuracy: 0.5
+        )
+    }
 }

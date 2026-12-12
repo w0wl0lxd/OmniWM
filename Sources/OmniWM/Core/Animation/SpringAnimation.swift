@@ -148,15 +148,12 @@ final class SpringAnimation {
             config: config
         )
         guard value.isFinite else { return target }
-        let range = (target - from) * 10.0
-        let fromLimit = from - range
-        let targetLimit = target + range
-
-        if from <= target {
-            return value.clamped(to: fromLimit ... targetLimit)
-        } else {
-            return value.clamped(to: targetLimit ... fromLimit)
-        }
+        let (_, omega0) = Self.params(config)
+        let velocityExcursion = omega0 > Double.ulpOfOne ? abs(initialVelocity) / omega0 : 0
+        let excursion = max(abs(target - from), velocityExcursion) * 10.0
+        let lowerLimit = min(from, target) - excursion
+        let upperLimit = max(from, target) + excursion
+        return value.clamped(to: lowerLimit ... upperLimit)
     }
 
     func isComplete(at time: TimeInterval) -> Bool {
@@ -284,16 +281,46 @@ final class SpringAnimation {
             return 0
         }
 
-        if abs(target - from) <= Double.ulpOfOne {
+        let epsilon = max(config.epsilon, Double.leastNonzeroMagnitude)
+        let velocityEpsilon = max(config.velocityEpsilon, Double.leastNonzeroMagnitude)
+        let displacement = abs(target - from)
+        let speed = abs(initialVelocity)
+
+        if displacement <= Double.ulpOfOne, speed <= velocityEpsilon {
             return 0
         }
 
-        let epsilon = max(config.epsilon, Double.leastNonzeroMagnitude)
-        let estimate = -log(epsilon) / beta
+        let estimate: TimeInterval
+        if displacement <= Double.ulpOfOne {
+            let velocityExcursion = omega0 > Double.ulpOfOne ? speed / omega0 : 0
+            let positionFactor = max(1.0, velocityExcursion / epsilon)
+            let velocityFactor = max(1.0, speed / velocityEpsilon)
+            estimate = max(-log(epsilon), log(positionFactor), log(velocityFactor)) / beta
+        } else {
+            estimate = -log(epsilon) / beta
+        }
         guard estimate.isFinite, estimate >= 0 else { return 0 }
 
         if abs(beta - omega0) <= Double(Float.ulpOfOne) || beta < omega0 {
             return estimate
+        }
+
+        var overdampedEstimate = estimate
+        if displacement <= Double.ulpOfOne {
+            let omega2 = sqrt(beta * beta - omega0 * omega0)
+            if omega2 > Double.ulpOfOne {
+                let ratio = min(omega2 / beta, 1.0 - Double.ulpOfOne)
+                let peakTime = atanh(ratio) / omega2
+                let slowRate = max(beta - omega2, Double.leastNonzeroMagnitude)
+                let tailFactor = max(1.0, speed / (2.0 * omega2 * epsilon))
+                let tailEstimate = log(tailFactor) / slowRate
+                if peakTime.isFinite {
+                    overdampedEstimate = max(overdampedEstimate, peakTime + 0.001)
+                }
+                if tailEstimate.isFinite {
+                    overdampedEstimate = max(overdampedEstimate, tailEstimate)
+                }
+            }
         }
 
         return overdampedDuration(
@@ -301,7 +328,7 @@ final class SpringAnimation {
             target: target,
             initialVelocity: initialVelocity,
             config: config,
-            estimate: estimate
+            estimate: overdampedEstimate
         )
     }
 

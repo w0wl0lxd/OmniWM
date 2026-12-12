@@ -5,6 +5,22 @@ import AppKit
 import Foundation
 import QuartzCore
 
+private final class DisplayLinkWeakTarget: NSObject {
+    weak var controller: LayoutRefreshController?
+
+    init(_ controller: LayoutRefreshController) {
+        self.controller = controller
+    }
+
+    @MainActor @objc func displayLinkFired(_ displayLink: CADisplayLink) {
+        guard let controller else {
+            displayLink.invalidate()
+            return
+        }
+        controller.handleDisplayLinkFired(displayLink)
+    }
+}
+
 extension LayoutRefreshController {
     enum DisplayLinkStopReason {
         case idle
@@ -60,7 +76,8 @@ extension LayoutRefreshController {
         guard let screen = NSScreen.screens.first(where: { $0.displayId == displayId }) else {
             return nil
         }
-        let link = screen.displayLink(target: self, selector: #selector(displayLinkFired(_:)))
+        let target = DisplayLinkWeakTarget(self)
+        let link = screen.displayLink(target: target, selector: #selector(DisplayLinkWeakTarget.displayLinkFired(_:)))
         layoutState.displayLinksByDisplay[displayId] = link
         if var counters = performanceCounters {
             counters.displayLinksCreated &+= 1
@@ -75,8 +92,15 @@ extension LayoutRefreshController {
     }
 
     private func handleScreenParametersChanged() {
+        if case .workspaceSwitch = controller?.mouseEventHandler.state.activeGestureMode {
+            controller?.mouseEventHandler.abortActiveGestureIfNeeded()
+        }
         workspaceSwipe.cancelAll(reason: "display-change")
         workspaceSwipe.invalidateBackdrops()
+        let activeDisplayIds = Set(NSScreen.screens.compactMap(\.displayId))
+        for displayId in Array(layoutState.displayLinksByDisplay.keys) where !activeDisplayIds.contains(displayId) {
+            cleanupForMonitorDisconnect(displayId: displayId, migrateAnimations: false)
+        }
         detectRefreshRates()
         controller?.syncMonitorsToNiriEngine()
         controller?.surfaceReconciler.noteWorldChanged()
@@ -93,6 +117,9 @@ extension LayoutRefreshController {
                 for: workspaceId,
                 disposition: .settleLiveOffset
             )
+        }
+        if controller?.mouseEventHandler.state.lockedGestureContext?.monitorId.displayId == displayId {
+            controller?.mouseEventHandler.abortActiveGestureIfNeeded()
         }
         invalidateDisplayLink(for: displayId, reason: .monitorDisconnect)
 
@@ -123,7 +150,7 @@ extension LayoutRefreshController {
         layoutState.backingScaleByDisplay = backingScales
     }
 
-    @objc private func displayLinkFired(_ displayLink: CADisplayLink) {
+    func handleDisplayLinkFired(_ displayLink: CADisplayLink) {
         let entryTime = CACurrentMediaTime()
         guard let displayId = activeDisplayId(for: displayLink) else { return }
 
@@ -391,8 +418,28 @@ extension LayoutRefreshController {
         }
     }
 
+    private func hasPendingModifierResizeWork(for displayId: CGDirectDisplayID) -> Bool {
+        guard layoutState.modifierResizeDisplayId == displayId else { return false }
+        if controller?.mouseEventHandler.state.modifierMouseResize?.monitorId.displayId == displayId,
+           controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation != nil
+        {
+            return true
+        }
+        pauseModifierResizeDisplayLinkIfIdle(on: displayId)
+        return false
+    }
+
+    private func pauseModifierResizeDisplayLinkIfIdle(on displayId: CGDirectDisplayID) {
+        guard layoutState.modifierResizeDisplayId == displayId else { return }
+        if controller?.mouseEventHandler.state.modifierMouseResize?.monitorId.displayId == displayId {
+            guard controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation == nil else { return }
+            controller?.mouseEventHandler.state.modifierMouseResize?.hasDisplayLink = false
+        }
+        layoutState.modifierResizeDisplayId = nil
+    }
+
     private func hasDisplayLinkWork(for displayId: CGDirectDisplayID) -> Bool {
-        layoutState.modifierResizeDisplayId == displayId || hasDisplayAnimationWork(for: displayId)
+        hasPendingModifierResizeWork(for: displayId) || hasDisplayAnimationWork(for: displayId)
     }
 
     private func hasDisplayAnimationWork(for displayId: CGDirectDisplayID) -> Bool {
@@ -449,8 +496,27 @@ extension LayoutRefreshController {
         var surfaceEndTime: CFTimeInterval = 0
 
         if layoutState.modifierResizeDisplayId == displayId {
+            let previousAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
+            let hadPendingLocation = controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation != nil
             controller?.mouseEventHandler.tickModifierMouseResize(on: displayId)
+            let updatedAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
+            let didApplyModifierResize = hadPendingLocation
+                && (updatedAppliedLocation != previousAppliedLocation || updatedAppliedLocation == nil)
+            pauseModifierResizeDisplayLinkIfIdle(on: displayId)
             if !hasDisplayAnimationWork(for: displayId) {
+                if didApplyModifierResize {
+                    SkyLight.shared.withTransactionScope {
+                        controller?.surfaceReconciler.reconcileAnimationTick()
+                        surfaceEndTime = traceActive ? CACurrentMediaTime() : 0
+                    }
+                    let preSurfaceTime = surfaceEndTime
+                    return DisplayAnimationPhaseTiming(
+                        scrollEndTime: preSurfaceTime,
+                        dwindleEndTime: preSurfaceTime,
+                        closingEndTime: preSurfaceTime,
+                        surfaceEndTime: surfaceEndTime
+                    )
+                }
                 let endTime = traceActive ? CACurrentMediaTime() : 0
                 return DisplayAnimationPhaseTiming(
                     scrollEndTime: endTime, dwindleEndTime: endTime, closingEndTime: endTime, surfaceEndTime: endTime

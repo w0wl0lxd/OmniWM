@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
 @testable import OmniWM
 import QuartzCore
@@ -116,6 +117,49 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
 
         XCTAssertNil(controller.dwindleLayoutHandler.dwindleAnimationByDisplay[monitor.displayId])
         XCTAssertFalse(engine.hasActiveAnimations(in: workspaceId, at: CACurrentMediaTime()))
+    }
+
+    func testScreenParametersChangePrunesOrphanedDisplayLinksForDisconnectedDisplays() async throws {
+        guard let screen = NSScreen.screens.first, let activeDisplayId = screen.displayId else {
+            throw MissingTestPrerequisite("No display is available to create a display link")
+        }
+        let controller = WindowAdmissionTestSupport.controller()
+        let refresh = controller.layoutRefreshController
+        defer { refresh.resetState() }
+        refresh.setup()
+        let disconnectedDisplayId: CGDirectDisplayID = activeDisplayId &+ 777_777
+        let orphanLink = try XCTUnwrap(refresh.getOrCreateDisplayLink(for: activeDisplayId))
+        refresh.layoutState.displayLinksByDisplay.removeValue(forKey: activeDisplayId)
+        refresh.layoutState.displayLinksByDisplay[disconnectedDisplayId] = orphanLink
+        refresh.performanceCounters = LayoutRefreshController.PerformanceCounters()
+
+        let handled = expectation(description: "Screen parameters change handled")
+        refresh.screenParametersHandledForTests = { handled.fulfill() }
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await fulfillment(of: [handled], timeout: failureBound)
+
+        XCTAssertNil(refresh.layoutState.displayLinksByDisplay[disconnectedDisplayId])
+        XCTAssertEqual(refresh.performanceCounters?.displayLinksInvalidated, 1)
+        XCTAssertEqual(refresh.performanceCounters?.displayLinkMonitorDisconnectStops, 1)
+    }
+
+    func testDisplayLinkDoesNotRetainLayoutRefreshController() throws {
+        guard let screen = NSScreen.screens.first, let displayId = screen.displayId else {
+            throw MissingTestPrerequisite("No display is available to create a display link")
+        }
+        weak var weakRefresh: LayoutRefreshController?
+        var retainedLink: CADisplayLink?
+        do {
+            let controller = WindowAdmissionTestSupport.controller()
+            let refresh = controller.layoutRefreshController
+            weakRefresh = refresh
+            retainedLink = refresh.getOrCreateDisplayLink(for: displayId)
+            XCTAssertNotNil(retainedLink)
+            retainedLink?.add(to: .main, forMode: .common)
+            refresh.layoutState.displayLinksByDisplay.removeAll()
+        }
+        defer { retainedLink?.invalidate() }
+        XCTAssertNil(weakRefresh)
     }
 
     func testInactiveDwindleStartCancelsUnregisteredEngineMotion() throws {

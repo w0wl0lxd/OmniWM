@@ -45,9 +45,7 @@ extension WorkspaceSwipePresentation {
         let now = mediaTimeProvider()
         let flight = Flight(
             preparation: preparation, destination: destination,
-            axis: controller.workspaceManager.descriptor(for: sourceId)
-                .flatMap { controller.mouseEventHandler.workspaceSwipeAxis(for: $0, on: monitor) }
-                ?? controller.settings.gestures.workspaceSwipeAxis,
+            axis: keyboardSlideAxis(for: sourceId, predecessor: predecessor, on: monitor, controller: controller),
             cumulative: 1, isNext: isNext, timestamp: now, recognitionMovement: nil
         )
         flight.isKeyboard = true
@@ -61,6 +59,20 @@ extension WorkspaceSwipePresentation {
             return false
         }
         return launch(flight, after: predecessor, at: now)
+    }
+
+    private func keyboardSlideAxis(
+        for sourceId: WorkspaceDescriptor.ID,
+        predecessor: Flight?,
+        on monitor: Monitor,
+        controller: WMController
+    ) -> WorkspaceSwipeAxis {
+        if let predecessor { return predecessor.axis }
+        guard controller.settings.gestures.workspaceSwipeEnabled,
+              let descriptor = controller.workspaceManager.descriptor(for: sourceId),
+              let resolved = controller.mouseEventHandler.workspaceSwipeAxis(for: descriptor, on: monitor)
+        else { return controller.settings.gestures.workspaceSwipeAxis }
+        return resolved
     }
 
     private func canAnimateSwitch(to targetId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID) -> Bool {

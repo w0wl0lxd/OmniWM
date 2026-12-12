@@ -27,6 +27,23 @@ extension WorkspaceNavigationHandler {
         selectWorkspace(rawID: rawWorkspaceID, affectedWorkspaces: affectedWorkspaces) == .executed
     }
 
+    private func pendingWorkspaceDescriptor(
+        on monitorId: Monitor.ID,
+        in controller: WMController
+    ) -> WorkspaceDescriptor? {
+        guard controller.settings.slideWorkspaceSwitchesUntracked,
+              let pendingId = controller.layoutRefreshController.workspaceSwipe.pendingSwitchTarget(on: monitorId)
+        else { return nil }
+        return controller.workspaceManager.descriptor(for: pendingId)
+    }
+
+    private func cancelUncommittedFlightIfNeeded(on monitorId: Monitor.ID, in controller: WMController) {
+        let swipe = controller.layoutRefreshController.workspaceSwipe
+        if let existing = swipe.flights[monitorId], !existing.committing {
+            swipe.cancel(existing, reason: "keyboard")
+        }
+    }
+
     private func selectWorkspace(
         rawID: String,
         anywhere: Bool = false,
@@ -36,18 +53,24 @@ extension WorkspaceNavigationHandler {
         guard let controller,
               let targetId = controller.workspaceManager.workspaceId(named: rawID)
         else { return .notFound }
-        let current = controller.activeWorkspace()
-        if let current, current.id == targetId, canSkipSwitch(toVisibleWorkspace: current.id) {
+        let monitorId = interactionMonitorId(for: controller)
+        let activeCurrent = controller.activeWorkspace()
+        let pendingCurrent = monitorId.flatMap { pendingWorkspaceDescriptor(on: $0, in: controller) }
+        let current = pendingCurrent ?? activeCurrent
+        if let current, current.id == targetId,
+           pendingCurrent?.id == targetId || canSkipSwitch(toVisibleWorkspace: current.id)
+        {
             guard autoBackAndForth else { return .noChange }
             workspaceBackAndForth()
             return .executed
         }
         guard let targetMonitor = controller.workspaceManager.monitorForWorkspace(targetId) else { return .notFound }
         if anywhere {
-            return focusWorkspaceAnywhere(targetId, on: targetMonitor, from: current, controller: controller)
+            if let monitorId { cancelUncommittedFlightIfNeeded(on: monitorId, in: controller) }
+            return focusWorkspaceAnywhere(targetId, on: targetMonitor, from: activeCurrent, controller: controller)
         }
         if controller.settings.slideWorkspaceSwitchesUntracked, affectedWorkspaces.isEmpty,
-           let monitorId = interactionMonitorId(for: controller),
+           let monitorId,
            let current,
            controller.workspaceManager.monitor(for: current.id)?.id == monitorId,
            targetMonitor.id == monitorId,
@@ -55,7 +78,8 @@ extension WorkspaceNavigationHandler {
         {
             return .executed
         }
-        if let current { saveNiriViewportState(for: current.id) }
+        if let monitorId { cancelUncommittedFlightIfNeeded(on: monitorId, in: controller) }
+        if let activeCurrent { saveNiriViewportState(for: activeCurrent.id) }
         guard let result = controller.workspaceManager.focusWorkspace(named: rawID) else { return .notFound }
         commitWorkspaceTransitionFocusHandoff(
             targetWorkspaceId: result.workspace.id, monitor: result.monitor, startScrollAnimation: false,
@@ -186,15 +210,19 @@ extension WorkspaceNavigationHandler {
         guard let controller,
               let monitorId = originatingMonitor ?? interactionMonitorId(for: controller),
               let targetWorkspace = workspaceSlot(slot, on: monitorId),
-              let currentWorkspace = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)
+              let activeWorkspace = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)
         else { return .notFound }
-        if currentWorkspace.id == targetWorkspace.id, canSkipSwitch(toVisibleWorkspace: targetWorkspace.id) {
+        let pendingWorkspace = pendingWorkspaceDescriptor(on: monitorId, in: controller)
+        let currentWorkspace = pendingWorkspace ?? activeWorkspace
+        if currentWorkspace.id == targetWorkspace.id,
+           pendingWorkspace?.id == targetWorkspace.id || canSkipSwitch(toVisibleWorkspace: targetWorkspace.id)
+        {
             guard autoBackAndForth else { return .noChange }
             workspaceBackAndForth(on: originatingMonitor)
             return .executed
         }
         return activateWorkspaceInOrder(
-            targetWorkspace, from: currentWorkspace.id, on: monitorId,
+            targetWorkspace, from: activeWorkspace.id, on: monitorId,
             animated: controller.settings.slideWorkspaceSwitchesUntracked
         ) ? .executed : .notFound
     }
@@ -213,6 +241,7 @@ extension WorkspaceNavigationHandler {
         ) {
             return true
         }
+        cancelUncommittedFlightIfNeeded(on: monitorId, in: controller)
         saveNiriViewportState(for: currentWorkspaceId)
         guard controller.workspaceManager.setActiveWorkspace(targetWorkspace.id, on: monitorId) else {
             return false
@@ -281,25 +310,42 @@ extension WorkspaceNavigationHandler {
         guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return nil }
 
-        guard let prevWorkspace = controller.workspaceManager.previousWorkspace(on: currentMonitorId) else {
-            return nil
-        }
-
-        let currentWorkspace = if originatingMonitor != nil {
+        let activeWorkspace = if originatingMonitor != nil {
             controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
         } else {
             controller.activeWorkspace()
         }
+        let pendingWorkspace = pendingWorkspaceDescriptor(on: currentMonitorId, in: controller)
+        let currentWorkspace = pendingWorkspace ?? activeWorkspace
+
+        let prevWorkspace: WorkspaceDescriptor? = if let pendingWorkspace,
+                                                     let activeWorkspace,
+                                                     pendingWorkspace.id != activeWorkspace.id
+        {
+            activeWorkspace
+        } else {
+            controller.workspaceManager.previousWorkspace(on: currentMonitorId)
+        }
+        guard let prevWorkspace else {
+            return nil
+        }
+
         let origin = SwitchOrigin(id: currentWorkspace?.id)
         if controller.settings.slideWorkspaceSwitchesUntracked, let currentWorkspace,
            controller.workspaceManager.monitor(for: currentWorkspace.id)?.id == currentMonitorId,
            controller.workspaceManager.monitor(for: prevWorkspace.id)?.id == currentMonitorId
         {
-            activateWorkspaceInOrder(prevWorkspace, from: currentWorkspace.id, on: currentMonitorId, animated: true)
+            activateWorkspaceInOrder(
+                prevWorkspace,
+                from: activeWorkspace?.id ?? currentWorkspace.id,
+                on: currentMonitorId,
+                animated: true
+            )
             return origin
         }
-        if let currentWorkspace {
-            saveNiriViewportState(for: currentWorkspace.id)
+        cancelUncommittedFlightIfNeeded(on: currentMonitorId, in: controller)
+        if let activeWorkspace {
+            saveNiriViewportState(for: activeWorkspace.id)
         }
 
         guard controller.workspaceManager.setActiveWorkspace(prevWorkspace.id, on: currentMonitorId) else {
