@@ -430,8 +430,10 @@ extension NiriLayoutEngine {
         }
         for projectedColumn in projectedColumns {
             let span = singleWindowScrollRect(
-                in: context.workspaceId, workingFrame: context.workingFrame,
-                gaps: LayoutGaps(horizontal: context.gaps, vertical: context.gaps)
+                in: context.workspaceId,
+                workingFrame: context.workingFrame,
+                gaps: LayoutGaps(horizontal: context.gaps, vertical: context.gaps),
+                workingArea: context.workingArea
             )
             .map { context.orientation == .horizontal ? $0.width : $0.height }
             ?? projectedPrimarySpan(

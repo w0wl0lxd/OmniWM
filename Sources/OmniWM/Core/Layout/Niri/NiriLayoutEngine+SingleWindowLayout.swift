@@ -8,30 +8,36 @@ extension NiriLayoutEngine {
     func singleWindowScrollRect(
         in workspaceId: WorkspaceDescriptor.ID,
         workingFrame: CGRect,
-        gaps: LayoutGaps
+        gaps: LayoutGaps,
+        workingArea: WorkingAreaContext? = nil
     ) -> CGRect? {
         guard effectiveSettings(in: workspaceId).edgeOverscroll != .disabled,
               let single = singleWindowLayoutContext(in: workspaceId)
         else { return nil }
-        let scale = displayScale(in: workspaceId)
+        let scale = workingArea?.scale ?? displayScale(in: workspaceId)
+        let tolerance = max(1.0 / max(scale, 1.0), 1.0)
         let orientation = monitorForWorkspace(workspaceId)?.orientation ?? .horizontal
+        let effectiveArea = resolvedSingleWindowWorkingArea(
+            in: workspaceId,
+            workingFrame: workingFrame,
+            gaps: gaps,
+            workingArea: workingArea,
+            tolerance: tolerance
+        )
         let resolved = resolvedSingleWindowRect(
             for: single,
-            in: workingFrame,
-            scale: scale,
+            in: effectiveArea?.singleWindowFrame ?? workingFrame,
+            borderSafeFillFrame: effectiveArea?.borderSafeFillFrame,
+            fullscreenLayoutFrame: effectiveArea?.fullscreenLayoutFrame,
+            scale: effectiveArea?.scale ?? scale,
             gaps: gaps,
             orientation: orientation
         )
-        // The stored frame is the rendered rect, placed in layout-area frames
-        // that can differ from the interaction working frame (edgeGaps off,
-        // roomGapLimits, or border-safe fill insets). Only trust the stored
-        // frame when it still matches the current working area and single-window
-        // fit geometry.
-        if let stored = single.container.frame {
-            let tolerance = max(1.0 / max(scale, 1.0), 1.0)
-            if stored.approximatelyEqual(to: resolved, tolerance: tolerance) {
-                return stored
-            }
+        guard let stored = single.container.frame else { return resolved }
+        if stored.approximatelyEqual(to: resolved, tolerance: tolerance) {
+            return stored
+        }
+        if effectiveArea == nil {
             let insetWorkingFrame = workingFrame.insetBy(dx: gaps.horizontal, dy: gaps.vertical)
             if insetWorkingFrame.width > 0, insetWorkingFrame.height > 0 {
                 let resolvedInset = resolvedSingleWindowRect(
@@ -45,32 +51,39 @@ extension NiriLayoutEngine {
                     return stored
                 }
             }
-            if single.fit.usesFullscreenLayoutFrame,
-               !single.container.hasManualSingleWindowWidthOverride,
-               !single.container.hasManualSingleWindowHeightOverride,
-               let monitor = monitorForWorkspace(workspaceId)
-            {
-                let maxEdgeDelta = max(gaps.horizontal, gaps.vertical) + 16
-                let insideMonitor = stored.width <= monitor.frame.width + tolerance
-                    && stored.height <= monitor.frame.height + tolerance
-                let matchesWorkingEdges = abs(stored.minX - workingFrame.minX) <= maxEdgeDelta
-                    && abs(stored.maxX - workingFrame.maxX) <= maxEdgeDelta
-                    && abs(stored.minY - workingFrame.minY) <= maxEdgeDelta
-                    && abs(stored.maxY - workingFrame.maxY) <= maxEdgeDelta
-                if insideMonitor, matchesWorkingEdges {
-                    return stored
-                }
-            }
         }
         return resolved
     }
 
+    private func resolvedSingleWindowWorkingArea(
+        in workspaceId: WorkspaceDescriptor.ID,
+        workingFrame: CGRect,
+        gaps: LayoutGaps,
+        workingArea: WorkingAreaContext?,
+        tolerance: CGFloat
+    ) -> WorkingAreaContext? {
+        if let workingArea { return workingArea }
+        guard let recorded = states[workspaceId]?.lastSingleWindowWorkingArea else { return nil }
+        if recorded.workingFrame.approximatelyEqual(to: workingFrame, tolerance: tolerance)
+            || recorded.singleWindowFrame.approximatelyEqual(to: workingFrame, tolerance: tolerance)
+        {
+            return recorded
+        }
+        let insetWorkingFrame = workingFrame.insetBy(dx: gaps.horizontal, dy: gaps.vertical)
+        if insetWorkingFrame.width > 0, insetWorkingFrame.height > 0,
+           recorded.singleWindowFrame.approximatelyEqual(to: insetWorkingFrame, tolerance: tolerance)
+        {
+            return recorded
+        }
+        return nil
+    }
+
     func singleWindowGestureOrigin(context: NiriInteractionContext) -> CGFloat {
         guard let rect = singleWindowScrollRect(
-            in: context.workspaceId, workingFrame: context.workingFrame, gaps: LayoutGaps(
-                horizontal: context.gaps,
-                vertical: context.gaps
-            )
+            in: context.workspaceId,
+            workingFrame: context.workingFrame,
+            gaps: LayoutGaps(horizontal: context.gaps, vertical: context.gaps),
+            workingArea: context.workingArea
         ) else { return 0 }
         return context.orientation == .horizontal
             ? context.workingFrame.minX - rect.minX

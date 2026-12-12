@@ -321,7 +321,8 @@ extension NiriLayoutHandler {
         let context = NiriInteractionContext(
             workspaceId: workspaceId, motion: controller.motionPolicy.snapshot(),
             workingFrame: geometry.workingFrame, gaps: geometry.innerGap,
-            orientation: resolvedOrientation(for: workspaceId, monitor: monitor, engine: engine)
+            orientation: resolvedOrientation(for: workspaceId, monitor: monitor, engine: engine),
+            workingArea: geometry.workingArea
         )
         return controller.workspaceManager.withNiriViewportState(
             for: workspaceId, committingIf: { $0 },
@@ -337,14 +338,15 @@ extension NiriLayoutHandler {
     }
 
     func centerVisibleColumns() {
-        withNiriWorkspaceContext { engine, wsId, motion, state, _, workingFrame, gaps, orientation in
+        withNiriWorkspaceContext { engine, wsId, motion, state, monitor, workingFrame, gaps, orientation in
             guard engine.centerVisibleColumns(
                 context: .init(
                     workspaceId: wsId,
                     motion: motion,
                     workingFrame: workingFrame,
                     gaps: gaps,
-                    orientation: orientation
+                    orientation: orientation,
+                    workingArea: controller?.niriInteractionGeometry(for: monitor).workingArea
                 ),
                 state: &state
             ) else { return }

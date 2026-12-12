@@ -139,7 +139,7 @@ extension NiriLayoutEngine {
         }
         if let single = singleWindowLayoutContext(in: workspaceId, excluding: excludedTokens) {
             layoutSingleWindow(
-                single, context: context, result: &result,
+                single, in: workspaceId, context: context, result: &result,
                 viewportOffset: effectiveSettings(in: workspaceId).edgeOverscroll == .disabled
                     ? 0 : viewOffsetOverride ?? state.viewOffset
             )

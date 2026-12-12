@@ -62,6 +62,7 @@ enum StructuralMutationOutcome: Equatable {
         let monitor: Monitor
         let orientation: Monitor.Orientation
         let insetFrame: CGRect
+        let workingArea: WorkingAreaContext?
         let gap: CGFloat
         let windows: [LayoutWindowSnapshot]
         let windowTokens: [WindowToken]
@@ -69,7 +70,7 @@ enum StructuralMutationOutcome: Equatable {
         var interactionContext: NiriInteractionContext {
             NiriInteractionContext(
                 workspaceId: wsId, motion: motion, workingFrame: insetFrame,
-                gaps: gap, orientation: orientation
+                gaps: gap, orientation: orientation, workingArea: workingArea
             )
         }
 
@@ -277,7 +278,8 @@ struct NodeActivationOptions {
     func interactionContext(motion: MotionSnapshot) -> NiriInteractionContext {
         NiriInteractionContext(
             workspaceId: wsId, motion: motion, workingFrame: workingFrame,
-            gaps: gaps, orientation: orientation
+            gaps: gaps, orientation: orientation,
+            workingArea: controller.niriInteractionGeometry(for: monitor).workingArea
         )
     }
 

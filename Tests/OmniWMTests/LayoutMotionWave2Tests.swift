@@ -186,6 +186,62 @@ final class LayoutMotionWave2Tests: XCTestCase {
         XCTAssertEqual(fillRect, initialFrame)
         XCTAssertTrue(engine.alignColumn(.center, context: resizedContext, state: &state))
         XCTAssertEqual(state.viewOffset, 0, accuracy: 0.001)
+
+        // Large outer gaps (> innerGap + 16) with fullscreenUsesOuterGaps == false:
+        // singleWindowScrollRect and singleWindowGestureOrigin must preserve borderSafeFillFrame.
+        let largeOuterWorkingFrame = CGRect(x: 80, y: 80, width: 840, height: 640)
+        let borderSafeFillFrame = CGRect(x: 4, y: 4, width: 992, height: 792)
+        let largeOuterArea = WorkingAreaContext(
+            workingFrame: largeOuterWorkingFrame,
+            singleWindowFrame: largeOuterWorkingFrame,
+            borderSafeFillFrame: borderSafeFillFrame,
+            fullscreenLayoutFrame: initialFrame,
+            viewFrame: initialFrame,
+            scale: 2.0
+        )
+        _ = engine.calculateCombinedLayoutUsingPools(
+            in: workspaceId,
+            monitor: monitor,
+            gaps: LayoutGaps(horizontal: 10, vertical: 10),
+            state: state,
+            workingArea: largeOuterArea,
+            recordsPresentationGeometry: true
+        )
+        XCTAssertEqual(column.frame, borderSafeFillFrame)
+        let borderSafeRect = try XCTUnwrap(engine.singleWindowScrollRect(
+            in: workspaceId,
+            workingFrame: largeOuterWorkingFrame,
+            gaps: LayoutGaps(horizontal: 10, vertical: 10),
+            workingArea: largeOuterArea
+        ))
+        XCTAssertEqual(borderSafeRect, borderSafeFillFrame)
+        let largeOuterContext = NiriInteractionContext(
+            workspaceId: workspaceId,
+            motion: .disabled,
+            workingFrame: largeOuterWorkingFrame,
+            gaps: 10,
+            orientation: .horizontal,
+            workingArea: largeOuterArea
+        )
+        XCTAssertEqual(
+            engine.singleWindowGestureOrigin(context: largeOuterContext),
+            largeOuterWorkingFrame.minX - borderSafeFillFrame.minX,
+            accuracy: 0.001
+        )
+        // Without explicit workingArea, the recorded WorkingAreaContext still validates matching workingFrame,
+        // while a resized workingFrame recomputes cleanly.
+        let recordedFallbackRect = try XCTUnwrap(engine.singleWindowScrollRect(
+            in: workspaceId,
+            workingFrame: largeOuterWorkingFrame,
+            gaps: LayoutGaps(horizontal: 10, vertical: 10)
+        ))
+        XCTAssertEqual(recordedFallbackRect, borderSafeFillFrame)
+        let resizedAfterFillRect = try XCTUnwrap(engine.singleWindowScrollRect(
+            in: workspaceId,
+            workingFrame: resizedFrame,
+            gaps: LayoutGaps(horizontal: 10, vertical: 10)
+        ))
+        XCTAssertEqual(resizedAfterFillRect, resizedFrame)
     }
 
     // MARK: - W1-D01-LAYOUT-ENGINES-14

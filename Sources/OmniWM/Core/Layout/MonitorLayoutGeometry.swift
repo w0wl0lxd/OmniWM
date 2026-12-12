@@ -14,4 +14,5 @@ struct NiriInteractionGeometry {
     let workingFrame: CGRect
     let innerGap: CGFloat
     let scale: CGFloat
+    var workingArea: WorkingAreaContext?
 }

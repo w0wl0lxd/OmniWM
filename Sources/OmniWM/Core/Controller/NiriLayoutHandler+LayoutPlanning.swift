@@ -370,6 +370,7 @@ extension NiriLayoutHandler {
             monitor: monitor,
             orientation: snapshot.monitor.orientation,
             insetFrame: snapshot.niriWorkingFrame,
+            workingArea: snapshot.workingArea,
             gap: snapshot.gap,
             windows: snapshot.windows,
             windowTokens: snapshot.windows.map(\.token)
@@ -418,14 +419,7 @@ extension NiriLayoutHandler {
             vertical: snapshot.gap
         )
 
-        let area = WorkingAreaContext(
-            workingFrame: snapshot.niriWorkingFrame,
-            singleWindowFrame: snapshot.monitor.workingFrame,
-            borderSafeFillFrame: snapshot.monitor.borderSafeFillFrame,
-            fullscreenLayoutFrame: snapshot.fullscreenLayoutFrame,
-            viewFrame: snapshot.monitor.frame,
-            scale: snapshot.monitor.scale
-        )
+        let area = snapshot.workingArea
 
         let offsets = controller?.workspaceManager.animationDriver.renderOffsets(
             in: snapshot.workspaceId,

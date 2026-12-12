@@ -124,6 +124,7 @@ final class NiriWorkspaceState {
     var shrinkToFitGeometry: NiriShrinkToFitGeometry?
     var autoFitRequested = false
     var autoFitBasis: NiriAutoFitBasis?
+    var lastSingleWindowWorkingArea: WorkingAreaContext?
     var fullSpanViewportRestore: NiriFullSpanViewportRestore?
     var layoutHistory = NiriLayoutHistory()
 
