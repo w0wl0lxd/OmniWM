@@ -330,14 +330,16 @@ final class AppAXShutdownRaceRegressionTests: XCTestCase {
     }
 
     func testWindowEnumerationAndCacheAfterShutdownDoNotCrashOrResurrectState() async throws {
-        let context = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 998_118))
+        let createdContext = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_118)
+        let context = try XCTUnwrap(createdContext)
+        let pid = context.pid
         let worker = try XCTUnwrap(context.axThread)
-        let window = AXWindowRef(element: AXUIElementCreateApplication(context.pid), windowId: 998_218)
+        let window = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 998_218)
 
         let verified: Bool = try await worker.runInLoop { job in
-            let (axApp, state) = Self.makeDestroyedState(pid: context.pid)
+            let (axApp, state) = Self.makeDestroyedState(pid: pid)
             let enumeration = AppAXWindowEnumerationOperation(
-                pid: context.pid,
+                pid: pid,
                 axApp: axApp,
                 state: state,
                 retryRaiseBinding: AppAXRetryRaiseBinding(),
@@ -356,7 +358,7 @@ final class AppAXShutdownRaceRegressionTests: XCTestCase {
                 retryRaiseBinding: AppAXRetryRaiseBinding()
             )
             AppAXContext.appendPendingNotificationRemovals(
-                [.init(element: window.element, notification: .titleChanged)],
+                [.init(element: window.element, notification: .destroyed)],
                 to: state.pendingNotificationRemovals,
                 observerKey: nil
             )
@@ -373,12 +375,14 @@ final class AppAXShutdownRaceRegressionTests: XCTestCase {
     }
 
     func testWindowRebindOperationsAfterShutdownThrowCancellationWithoutCrashing() async throws {
-        let context = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 998_122))
+        let createdContext = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_122)
+        let context = try XCTUnwrap(createdContext)
+        let pid = context.pid
         let worker = try XCTUnwrap(context.axThread)
-        let window = AXWindowRef(element: AXUIElementCreateApplication(context.pid), windowId: 998_222)
+        let window = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 998_222)
 
         let verified: Bool = try await worker.runInLoop { job in
-            let (_, state) = Self.makeDestroyedState(pid: context.pid)
+            let (_, state) = Self.makeDestroyedState(pid: pid)
             let preparation = AppAXWindowRebindPreparation(
                 oldWindowId: window.windowId,
                 newWindow: window,
