@@ -130,4 +130,64 @@ final class RunLoopJobCancellationTests: XCTestCase {
             XCTAssertTrue(error is CancellationError)
         }
     }
+
+    func testRunLoopResumeStateCancelsTimeoutTaskOnCancellationAndPostResumeInstall() async throws {
+        let state = RunLoopResumeState<Int>()
+        let cancelledImmediately = expectation(description: "timeout task cancelled on resume")
+        let timeoutTask = Task.detached {
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                cancelledImmediately.fulfill()
+            }
+        }
+
+        do {
+            let _: Int = try await withCheckedThrowingContinuation { continuation in
+                XCTAssertNil(state.install(continuation))
+                state.installTimeoutTask(timeoutTask)
+                if let taken = state.takeContinuation(orStore: .failure(CancellationError())) {
+                    taken.resume(throwing: CancellationError())
+                }
+            }
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        }
+        await fulfillment(of: [cancelledImmediately], timeout: failureBound)
+
+        let lateCancelled = expectation(description: "late-installed timeout task cancelled immediately")
+        let lateTimeoutTask = Task.detached {
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                lateCancelled.fulfill()
+            }
+        }
+        state.installTimeoutTask(lateTimeoutTask)
+        await fulfillment(of: [lateCancelled], timeout: failureBound)
+    }
+
+    func testRunInLoopRejectsFinishedThreadImmediatelyWithoutStallingForTimeout() async throws {
+        let finished = expectation(description: "worker thread exited")
+        let exitedThread = Thread {
+            finished.fulfill()
+        }
+        exitedThread.start()
+        await fulfillment(of: [finished], timeout: failureBound)
+        let deadline = Date().addingTimeInterval(failureBound)
+        while !exitedThread.isFinished, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(exitedThread.isFinished)
+
+        let start = ContinuousClock.now
+        do {
+            let _: Int = try await exitedThread.runInLoop(timeout: .seconds(10)) { _ in 1 }
+            XCTFail("Expected RunLoopUnavailableError on finished thread")
+        } catch is RunLoopUnavailableError {
+            // Expected.
+        }
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+    }
 }

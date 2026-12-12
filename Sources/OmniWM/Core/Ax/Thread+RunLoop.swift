@@ -11,6 +11,12 @@ struct RunLoopTimeoutError: LocalizedError, Sendable {
     }
 }
 
+struct RunLoopUnavailableError: LocalizedError, Sendable {
+    var errorDescription: String? {
+        "Target run loop thread is no longer running."
+    }
+}
+
 // Coordinates continuation installation and exactly-once resumption across
 // run-loop execution, timeout, and task cancellation.
 final class RunLoopResumeState<T: Sendable>: @unchecked Sendable {
@@ -23,6 +29,7 @@ final class RunLoopResumeState<T: Sendable>: @unchecked Sendable {
 
     private let lock = NSLock()
     private var state: State = .empty
+    private var timeoutTask: Task<Void, Never>?
 
     func install(_ continuation: CheckedContinuation<T, any Error>) -> Result<T, any Error>? {
         lock.lock()
@@ -41,21 +48,49 @@ final class RunLoopResumeState<T: Sendable>: @unchecked Sendable {
         }
     }
 
-    func takeContinuation(orStore result: Result<T, any Error>) -> CheckedContinuation<T, any Error>? {
+    func installTimeoutTask(_ task: Task<Void, Never>) {
+        let shouldCancelImmediately: Bool
         lock.lock()
-        defer { lock.unlock() }
+        switch state {
+        case .waiting:
+            timeoutTask = task
+            shouldCancelImmediately = false
+        case .empty,
+             .pending,
+             .resumed:
+            shouldCancelImmediately = true
+        }
+        lock.unlock()
+        if shouldCancelImmediately {
+            task.cancel()
+        }
+    }
 
+    func takeContinuation(orStore result: Result<T, any Error>) -> CheckedContinuation<T, any Error>? {
+        let taskToCancel: Task<Void, Never>?
+        let continuation: CheckedContinuation<T, any Error>?
+
+        lock.lock()
         switch state {
         case .empty:
             state = .pending(result)
-            return nil
-        case let .waiting(continuation):
+            taskToCancel = timeoutTask
+            timeoutTask = nil
+            continuation = nil
+        case let .waiting(waitingContinuation):
             state = .resumed
-            return continuation
+            taskToCancel = timeoutTask
+            timeoutTask = nil
+            continuation = waitingContinuation
         case .pending,
              .resumed:
-            return nil
+            taskToCancel = nil
+            continuation = nil
         }
+        lock.unlock()
+
+        taskToCancel?.cancel()
+        return continuation
     }
 }
 
@@ -78,6 +113,7 @@ extension Thread {
         _ body: @Sendable @escaping (RunLoopJob) throws -> T
     ) async throws -> T {
         try Task.checkCancellation()
+        if isFinished { throw RunLoopUnavailableError() }
         let job = RunLoopJob()
         let state = RunLoopResumeState<T>()
 
@@ -89,46 +125,31 @@ extension Thread {
                 }
 
                 let timeoutTask = Task.detached(priority: Task.currentPriority) {
-                    do {
-                        try await Task.sleep(for: timeout)
-                    } catch {
-                        return
-                    }
-
+                    guard (try? await Task.sleep(for: timeout)) != nil else { return }
                     job.cancel()
                     let timeoutError = RunLoopTimeoutError(timeout: timeout)
-                    guard let continuation = state.takeContinuation(orStore: .failure(timeoutError)) else {
-                        return
-                    }
-                    continuation.resume(throwing: timeoutError)
+                    state.takeContinuation(orStore: .failure(timeoutError))?.resume(throwing: timeoutError)
                 }
+                state.installTimeoutTask(timeoutTask)
 
                 self.runInLoopAsync(job: job, autoCheckCancelled: false) { job in
                     do {
                         try job.checkCancellation()
                         let value = try body(job)
-                        timeoutTask.cancel()
                         guard let continuation = state.takeContinuation(orStore: .success(value)) else {
                             onUndeliveredSuccess(value)
                             return
                         }
                         continuation.resume(returning: value)
                     } catch {
-                        timeoutTask.cancel()
-                        guard let continuation = state.takeContinuation(orStore: .failure(error)) else {
-                            return
-                        }
-                        continuation.resume(throwing: error)
+                        state.takeContinuation(orStore: .failure(error))?.resume(throwing: error)
                     }
                 }
             }
         } onCancel: {
             job.cancel()
             let cancellationError = CancellationError()
-            guard let continuation = state.takeContinuation(orStore: .failure(cancellationError)) else {
-                return
-            }
-            continuation.resume(throwing: cancellationError)
+            state.takeContinuation(orStore: .failure(cancellationError))?.resume(throwing: cancellationError)
         }
     }
 }

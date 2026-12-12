@@ -46,7 +46,7 @@ extension IPCConnection {
         }
 
         guard let line else {
-            if inputFinished { beginGracefulClose() }
+            if inputFinished, eventTasks.isEmpty { beginGracefulClose() }
             return
         }
 

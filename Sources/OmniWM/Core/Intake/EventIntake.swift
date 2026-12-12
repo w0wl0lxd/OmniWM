@@ -270,7 +270,7 @@ final class EventIntake {
 
         case let .axWindow(.titleChanged(_, windowId, _)):
             state.closeMouseCoalescingWindows()
-            guard state.pendingAXTitleWindowIds.insert(windowId).inserted else { return }
+            if replacePendingAXTitle(windowId: windowId, in: &state, with: event) { return }
 
         case let .cgs(.closed(windowId)),
              let .cgs(.destroyed(windowId, _)):
@@ -313,6 +313,21 @@ final class EventIntake {
         state.nextSeq += 1
     }
 
+    private nonisolated func replacePendingAXTitle(
+        windowId: UInt32,
+        in state: inout Buffer,
+        with event: IntakeEvent
+    ) -> Bool {
+        guard !state.pendingAXTitleWindowIds.insert(windowId).inserted else { return false }
+        if let index = state.orderedEvents.lastIndex(where: {
+            if case let .axWindow(.titleChanged(_, id, _)) = $0.event { return id == windowId }
+            return false
+        }) {
+            state.orderedEvents[index] = state.orderedEvents[index].replacingEvent(with: event)
+        }
+        return true
+    }
+
     private nonisolated func updatePendingEvent(
         seq: UInt64?,
         in state: inout Buffer,
@@ -350,10 +365,12 @@ final class EventIntake {
     private nonisolated func removePendingCGSWindowEvents(windowId: UInt32, state: inout Buffer) {
         let removedFrame = state.pendingCGSFrameWindowIds.remove(windowId) != nil
         let removedTitle = state.pendingCGSTitleWindowIds.remove(windowId) != nil
-        guard removedFrame || removedTitle else { return }
+        let removedAXTitle = state.pendingAXTitleWindowIds.remove(windowId) != nil
+        guard removedFrame || removedTitle || removedAXTitle else { return }
         state.orderedEvents.removeAll { stamped in
             if case let .cgs(.frameChanged(id)) = stamped.event { return removedFrame && id == windowId }
             if case let .cgs(.titleChanged(id)) = stamped.event { return removedTitle && id == windowId }
+            if case let .axWindow(.titleChanged(_, id, _)) = stamped.event { return removedAXTitle && id == windowId }
             return false
         }
     }
@@ -387,7 +404,10 @@ final class EventIntake {
             events.removeAll(keepingCapacity: true)
             recycleDrainedEvents(events)
         }
-        guard let sink else { return }
+        guard let sink else {
+            completeDroppedCommands(events)
+            return
+        }
         let wasDeliveringEvents = isDeliveringEvents
         isDeliveringEvents = true
         defer { isDeliveringEvents = wasDeliveringEvents }

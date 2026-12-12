@@ -91,7 +91,12 @@ extension AXEventHandler {
 
     func refreshWindowSubscriptions() {
         let desiredIds = desiredWindowSubscriptionIds()
-        guard !desiredIds.isEmpty else { return }
+        guard !desiredIds.isEmpty else {
+            lastSuccessfulWindowSubscriptionIds = []
+            lastSuccessfulWindowSubscriptionRevision = nil
+            lastWindowSubscriptionFailureRevision = nil
+            return
+        }
         guard desiredIds != lastSuccessfulWindowSubscriptionIds
             || lastSuccessfulWindowSubscriptionRevision != windowSubscriptionIdentityRevision
         else {

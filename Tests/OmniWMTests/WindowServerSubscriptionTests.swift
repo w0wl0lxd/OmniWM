@@ -201,6 +201,43 @@ final class WindowServerSubscriptionTests: XCTestCase {
         XCTAssertEqual(submissions.last, [UInt32(second.windowId)])
     }
 
+    func testClosingLastManagedWindowClearsStaleSubscriptionIdsAndResubscribesReusedWindowId() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "WindowServerSubscriptionTests")
+        let workspaceId = try XCTUnwrap(
+            controller.workspaceManager.workspaceId(for: "1", createIfMissing: true)
+        )
+        let first = WindowToken(pid: 810_321, windowId: 810_322)
+        _ = WindowAdmissionTestSupport.track(first, in: workspaceId, controller: controller)
+        let handler = controller.axEventHandler
+        var submissions: [[UInt32]] = []
+        handler.windowSubscriptionProvider = {
+            submissions.append($0)
+            return true
+        }
+
+        handler.refreshWindowSubscriptions()
+        XCTAssertTrue(handler.hasSuccessfulWindowSubscription(UInt32(first.windowId)))
+        XCTAssertEqual(submissions, [[UInt32(first.windowId)]])
+
+        XCTAssertNotNil(
+            controller.workspaceManager.removeWindow(pid: first.pid, windowId: first.windowId)
+        )
+        handler.noteManagedWindowSubscriptionIdentityChanged()
+
+        XCTAssertFalse(handler.hasSuccessfulWindowSubscription(UInt32(first.windowId)))
+        XCTAssertTrue(handler.lastSuccessfulWindowSubscriptionIds.isEmpty)
+        XCTAssertNil(handler.lastSuccessfulWindowSubscriptionRevision)
+        XCTAssertNil(handler.lastWindowSubscriptionFailureRevision)
+        XCTAssertEqual(submissions.count, 1)
+
+        let reused = WindowToken(pid: 810_323, windowId: first.windowId)
+        _ = WindowAdmissionTestSupport.track(reused, in: workspaceId, controller: controller)
+        handler.refreshWindowSubscriptions()
+
+        XCTAssertEqual(submissions, [[UInt32(first.windowId)], [UInt32(reused.windowId)]])
+        XCTAssertTrue(handler.hasSuccessfulWindowSubscription(UInt32(reused.windowId)))
+    }
+
     func testAppTerminationAdvancesFailedRevisionOnceAndRetriesRemainingCompleteSet() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "WindowServerSubscriptionTests")
         let workspaceId = try XCTUnwrap(
