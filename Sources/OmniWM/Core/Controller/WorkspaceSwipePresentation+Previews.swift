@@ -59,7 +59,9 @@ extension WorkspaceSwipePresentation {
 
     func present(_ flight: Flight, at timestamp: TimeInterval) {
         flight.progress = flight.motion.progress(at: timestamp)
-        flight.carried = flight.carry?(timestamp) ?? .zero
+        let carryTime = max(timestamp, flight.lastPresentTime)
+        flight.lastPresentTime = carryTime
+        flight.carried = flight.carry?(carryTime) ?? .zero
         if flight.carried == .zero { flight.carry = nil }
         previews[flight.preparation.monitor.id]?.update(
             sourceOffset: flight.offset(destination: false),
