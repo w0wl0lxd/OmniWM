@@ -139,10 +139,7 @@ final class BorderSurfaceApplier {
             ordersAboveTarget: ordersAboveTarget,
             fadeInDuration: fadeInDuration
         ) == true else {
-            applied = nil
-            appliedCornerSample = nil
-            clearCornerState()
-            unregisterSurface()
+            resetAfterFailedUpdate()
             return BorderSurfaceApplyResult(didApply: false, needsWindowLevelRetry: false)
         }
         scaleInvalidated = false
@@ -209,6 +206,7 @@ final class BorderSurfaceApplier {
         }
         applied = nil
         appliedCornerSample = nil
+        appliedOrdersAboveTarget = false
         scaleInvalidated = false
         clearCornerState()
     }
@@ -222,18 +220,22 @@ final class BorderSurfaceApplier {
             cornerQueryGeneration &+= 1
             cornerQueryTask?.cancel()
             cornerDesiredSize = desiredSize
+            wantsCornerQuery = false
         }
-        wantsCornerQuery = false
         if let cachedCornerSample, cachedCornerSample.token == token {
             if !refresh || cachedCornerSample.sample.observedSize.isWithinFrameTolerance(of: desiredSize) {
                 BorderOpMetricsRecorder.shared.noteCornerRadiusHit()
                 if refresh {
+                    wantsCornerQuery = false
                     cornerRetryState = nil
                 }
                 return cachedCornerSample.sample
             }
         }
         guard refresh, !retryIsExhausted(for: token, desiredSize: desiredSize) else {
+            if retryIsExhausted(for: token, desiredSize: desiredSize) {
+                wantsCornerQuery = false
+            }
             return fallbackCornerSample(for: token)
         }
         wantsCornerQuery = true
@@ -333,6 +335,15 @@ final class BorderSurfaceApplier {
 }
 
 extension BorderSurfaceApplier {
+    private func resetAfterFailedUpdate() {
+        borderWindow?.hide()
+        applied = nil
+        appliedCornerSample = nil
+        appliedOrdersAboveTarget = false
+        clearCornerState()
+        unregisterSurface()
+    }
+
     private func clearCornerState() {
         cornerQueryGeneration &+= 1
         cornerQueryTask?.cancel()

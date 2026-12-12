@@ -1816,6 +1816,78 @@ final class FocusWithoutRaiseTests: XCTestCase {
         }
     }
 
+    func testPrimaryNavigationSameAppRollbackIgnoresFFMLeaseAndDoesNotMarkMouseIntent() throws {
+        let fixture = try makeFixture(raiseOnMouseFocus: false)
+        let source = addWindow(
+            pid: 820_022,
+            windowId: 820_122,
+            to: fixture.workspaceId,
+            controller: fixture.controller
+        )
+        let target = addWindow(
+            pid: source.pid,
+            windowId: 820_123,
+            to: fixture.workspaceId,
+            controller: fixture.controller
+        )
+        let floating = addWindow(
+            pid: 820_099,
+            windowId: 820_199,
+            to: fixture.workspaceId,
+            controller: fixture.controller,
+            mode: .floating
+        )
+        _ = floating
+        fixture.recorder.coverage = true
+        setFocused(source, in: fixture.workspaceId, controller: fixture.controller)
+        fixture.recorder.operations.removeAll()
+
+        let request = try XCTUnwrap(fixture.controller.focusWindow(target, origin: .primaryNavigation))
+        XCTAssertEqual(fixture.recorder.operations, [.deactivate(source)])
+
+        fixture.controller.focusPolicyEngine.beginLease(
+            owner: .nativeAppSwitch,
+            reason: "test_ffm_lease",
+            suppressesFocusFollowsMouse: true,
+            duration: nil
+        )
+        _ = fixture.controller.cancelManagedFocusRequestAndRestoreSource(request)
+
+        XCTAssertEqual(
+            fixture.recorder.operations,
+            [.deactivate(source), .activateSameApp(source)]
+        )
+        XCTAssertFalse(fixture.controller.axEventHandler.hasRecentMouseFocusIntent(for: source))
+    }
+
+    func testExpiredManagedFocusIntentRearmsAndExhaustsWhenRetryActivationIsRejected() throws {
+        let fixture = try makeFixture()
+        let target = addWindow(
+            pid: 820_023,
+            windowId: 820_124,
+            to: fixture.workspaceId,
+            controller: fixture.controller
+        )
+        fixture.controller.hasStartedServices = true
+        let request = try XCTUnwrap(fixture.controller.focusWindow(target))
+        XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
+
+        fixture.controller.focusPolicyEngine.beginLease(
+            owner: .nativeMenu,
+            reason: "menu_active",
+            suppressesFocusFollowsMouse: true,
+            duration: nil
+        )
+        for attempt in 1 ... AXEventHandler.activationRetryLimit {
+            fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
+            XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.retryCount, attempt)
+        }
+        fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
+
+        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
+        XCTAssertNil(fixture.controller.workspaceManager.pendingFocusedToken)
+    }
+
     private func makeFixture(
         focusFollowsMouseEnabled: Bool = true,
         raiseOnMouseFocus: Bool = false

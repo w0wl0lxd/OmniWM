@@ -2747,4 +2747,106 @@ extension BorderSurfaceTests {
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
         XCTAssertEqual(invalidationCount, 1)
     }
+
+    @MainActor
+    func testNegativeWindowNumberPanelGuardsWindowServerOperations() throws {
+        final class NegativeWindowNumberPanel: BorderLayerPanel {
+            var overrideWindowNumber: Int?
+            override var windowNumber: Int {
+                overrideWindowNumber ?? super.windowNumber
+            }
+        }
+
+        _ = NSApplication.shared
+        let panel = try XCTUnwrap(NegativeWindowNumberPanel(frame: frame, prefersNativeRim: true))
+        defer { panel.close() }
+        panel.overrideWindowNumber = -1
+
+        XCTAssertFalse(panel.moveInWindowServer(to: frame))
+        XCTAssertFalse(panel.reshapeInWindowServer(to: frame))
+    }
+
+    @MainActor
+    func testFailedWindowServerPlacementUsesAppKitFrameAndRetriesOnFractionalOrigin() throws {
+        final class FailingPlacementPanel: BorderLayerPanel {
+            var failPlacement = true
+            var reshapeAttempts = 0
+
+            override func moveInWindowServer(to target: CGRect) -> Bool {
+                if failPlacement { return false }
+                return super.moveInWindowServer(to: target)
+            }
+
+            override func reshapeInWindowServer(to target: CGRect) -> Bool {
+                reshapeAttempts += 1
+                if failPlacement { return false }
+                return super.reshapeInWindowServer(to: target)
+            }
+        }
+
+        _ = NSApplication.shared
+        let initialFrame = CGRect(x: 100, y: 100, width: 300, height: 200)
+        let movedFrame = CGRect(x: 240, y: 180, width: 320, height: 220)
+        let panel = try XCTUnwrap(FailingPlacementPanel(frame: initialFrame, prefersNativeRim: true))
+        defer { panel.close() }
+
+        panel.applyFrame(targetFrame: movedFrame, surfaceFrame: movedFrame)
+        XCTAssertEqual(panel.reshapeAttempts, 1)
+        XCTAssertEqual(panel.frame, movedFrame)
+        XCTAssertEqual(panel.placedFrame, movedFrame)
+
+        let fractionalFrame = CGRect(x: 240.5, y: 180.5, width: 320, height: 220)
+        panel.failPlacement = false
+        panel.applyFrame(targetFrame: fractionalFrame, surfaceFrame: fractionalFrame, isMoving: true)
+        XCTAssertEqual(panel.reshapeAttempts, 2)
+        XCTAssertEqual(panel.placedFrame?.origin, fractionalFrame.origin)
+    }
+
+    @MainActor
+    func testFailedUpdateHidesPreviouslyVisibleBorderWindow() {
+        let recorder = BorderOperationsRecorder()
+        let applier = makeApplier(recorder)
+        defer { applier.cleanup() }
+
+        XCTAssertTrue(applier.apply(desired(configRed), forceOrdering: false).didApply)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .below)
+
+        let invalidFrame = CGRect(x: 0, y: 0, width: 0, height: 100)
+        let outcome = applier.apply(desired(configRed, frame: invalidFrame), forceOrdering: false)
+
+        XCTAssertFalse(outcome.didApply)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .out)
+        XCTAssertNil(applier.ringWindowId(orderedAbove: UInt32(token().windowId)))
+    }
+
+    @MainActor
+    func testInterveningNonRefreshApplyDoesNotDropQueuedCornerQueryForResizedWindow() async throws {
+        let recorder = BorderOperationsRecorder()
+        let probe = DeferredCornerProbe()
+        let applier = probe.applier(recorder)
+        defer { applier.cleanup() }
+
+        let first = expectation(description: "initial query")
+        probe.onRequest = { first.fulfill() }
+        _ = applier.apply(desired(configRed), forceOrdering: false)
+        await fulfillment(of: [first], timeout: failureBound)
+
+        let resized = frame.insetBy(dx: -24, dy: 0)
+        _ = applier.apply(desired(configRed, frame: resized), forceOrdering: false, refreshCornerRadii: true)
+        _ = applier.apply(desired(configRed, frame: resized), forceOrdering: false, refreshCornerRadii: false)
+
+        let restarted = expectation(description: "queued resized query starts after cancelled read unwinds")
+        probe.onRequest = { restarted.fulfill() }
+        probe.complete(sample(WindowCornerRadii(uniform: 20)))
+        await fulfillment(of: [restarted], timeout: failureBound)
+
+        let resolved = expectation(description: "resized sample resolves")
+        applier.onCornerSampleResolved = { resolved.fulfill() }
+        probe.complete(sample(WindowCornerRadii(uniform: 14), size: resized.size))
+        await fulfillment(of: [resolved], timeout: failureBound)
+
+        _ = applier.apply(desired(configRed, frame: resized), forceOrdering: false)
+        XCTAssertEqual(probe.requests.count, 2)
+        XCTAssertEqual(recorder.orderCalls.last?.order, .above)
+    }
 }

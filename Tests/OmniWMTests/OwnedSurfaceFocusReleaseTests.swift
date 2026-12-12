@@ -56,6 +56,62 @@ final class OwnedSurfaceFocusReleaseTests: XCTestCase {
 
         XCTAssertEqual(focusedTokens, [])
     }
+
+    func testUnregisteringLastOwnedSurfaceReleasesStaleOwnedFocusOnHoverAndRecoveryCheck() throws {
+        var focusedTokens: [WindowToken] = []
+        let fixture = try Fixture { focusedTokens.append($0) }
+        var surfaceVisible = true
+        fixture.registry.registerWindowNumber(
+            surfaceId: "transient-switcher",
+            policy: SurfacePolicy(
+                kind: .utility,
+                hitTestPolicy: .frontmostInteractive,
+                capturePolicy: .included,
+                suppressesManagedFocusRecovery: true
+            ),
+            windowNumber: 912_002,
+            frameProvider: { nil },
+            visibilityProvider: { surfaceVisible }
+        )
+        XCTAssertTrue(fixture.controller.workspaceManager.recordOwnedSurfaceFocus())
+        XCTAssertTrue(fixture.controller.shouldSuppressManagedFocusRecovery)
+
+        surfaceVisible = false
+        fixture.registry.unregister(surfaceId: "transient-switcher")
+
+        XCTAssertFalse(fixture.controller.shouldSuppressManagedFocusRecovery)
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeFocusOwner, NativeFocusOwner.none)
+
+        XCTAssertTrue(fixture.controller.workspaceManager.recordOwnedSurfaceFocus())
+        fixture.controller.mouseEventHandler.dispatchMouseMoved(at: fixture.secondFrame.center)
+
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeFocusOwner, NativeFocusOwner.none)
+        XCTAssertEqual(focusedTokens, [fixture.second])
+    }
+
+    func testOwnPidActivationWithoutOwnedWindowDoesNotBlockFocusFollowsMouse() throws {
+        var focusedTokens: [WindowToken] = []
+        let fixture = try Fixture { focusedTokens.append($0) }
+        fixture.controller.hasStartedServices = true
+        var factReads = 0
+        fixture.controller.factResolver.factProvider = { _ in
+            factReads += 1
+            return nil
+        }
+
+        fixture.controller.workspaceNavigationHandler.clearManagedFocusAfterEmptyWorkspaceSwitch()
+        let dispatched = fixture.controller.axEventHandler.handleAppActivation(
+            pid: getpid(),
+            source: .workspaceDidActivateApplication
+        )
+
+        XCTAssertFalse(dispatched)
+        XCTAssertEqual(factReads, 0)
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeFocusOwner, NativeFocusOwner.none)
+
+        fixture.controller.mouseEventHandler.dispatchMouseMoved(at: fixture.secondFrame.center)
+        XCTAssertEqual(focusedTokens, [fixture.second])
+    }
 }
 
 @MainActor

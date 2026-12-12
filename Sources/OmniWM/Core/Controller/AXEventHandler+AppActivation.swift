@@ -70,6 +70,20 @@ extension AXEventHandler {
     }
 
     private func prepareNativeAppSwitch(pid: pid_t, source: ActivationEventSource, controller: WMController) -> Bool {
+        if pid == getpid(),
+           !controller.shellAppWindowManager.isManagedOwnedFocusTarget(
+               activeRequest: controller.intentLedger.activeManagedRequest
+           ),
+           !(controller.hasFrontmostOwnedWindow || controller.hasVisibleOwnedWindow),
+           !hasActiveOwnAppHideHandoff(controller: controller)
+        {
+            if let activeRequest = controller.intentLedger.activeManagedRequest, activeRequest.token.pid == pid {
+                _ = controller.cancelManagedFocusRequest(activeRequest)
+            }
+            _ = controller.workspaceManager.clearNativeFocusOwner()
+            return false
+        }
+
         if source != .focusedWindowChanged {
             controller.focusPolicyEngine.beginLease(
                 owner: .nativeAppSwitch,
@@ -96,6 +110,16 @@ extension AXEventHandler {
         }
 
         return true
+    }
+
+    private func hasActiveOwnAppHideHandoff(controller: WMController) -> Bool {
+        let ownPid = getpid()
+        guard let intent = controller.intentLedger.lastIntent(where: { $0.kind == .activateApp(pid: ownPid) }),
+              intent.phase == .pending || intent.phase == .confirmed
+        else {
+            return false
+        }
+        return controller.intentLedger.newestFocusIntentId().map { $0 <= intent.id } ?? true
     }
 
     private func recordProvisionalAppActivation(
