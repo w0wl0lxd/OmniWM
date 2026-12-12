@@ -320,8 +320,10 @@ final class PersistedRestoreCatalogStore {
         dirty = false
         urgent = false
         buildWasUrgent = false
-        scheduledGeneration &+= 1
-        saveScheduled = false
+        if saveScheduled, scheduledDelayNanoseconds > immediateSaveDelayNanoseconds {
+            scheduledGeneration &+= 1
+            saveScheduled = false
+        }
         save(PersistedWindowRestoreCatalogBuilder.build(from: catalogSnapshot()))
     }
 

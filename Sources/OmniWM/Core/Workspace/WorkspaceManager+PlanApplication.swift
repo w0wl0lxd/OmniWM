@@ -79,13 +79,14 @@ extension ActionPlan {
     // and leaves placement and restore intent untouched. Terminals animate titles many times per
     // second, so these saves take the long trailing delay instead of rewriting runtime state.
     var isManagedReplacementMetadataOnly: Bool {
-        notes == ["managed_replacement_metadata_changed"]
-            && lifecyclePhase == nil
+        lifecyclePhase == nil
             && restoreIntent == nil
             && focusSession == nil
             && viewport == nil
             && restoreRefresh == nil
             && topologyTransition == nil
             && persistedHydration == nil
+            && notes.count == 1
+            && notes[0] == "managed_replacement_metadata_changed"
     }
 }
