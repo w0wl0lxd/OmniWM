@@ -57,12 +57,14 @@ class PackageUpdateChannelTests(unittest.TestCase):
         path.write_text("#!/bin/bash\nset -eu\n" + source)
         path.chmod(0o755)
 
-    def package(self, tag=None):
+    def package(self, tag=None, mode="true", signing_identity=None):
         environment = dict(self.environment)
         if tag is not None:
             environment["OMNIWM_CANARY_TAG"] = tag
+        if signing_identity is not None:
+            environment["OMNIWM_SIGNING_IDENTITY"] = signing_identity
         return subprocess.run(
-            ["bash", str(self.root / "Scripts/package-app.sh"), "release", "true"],
+            ["bash", str(self.root / "Scripts/package-app.sh"), "release", mode],
             cwd=self.root, env=environment, text=True, capture_output=True,
         )
 
@@ -87,6 +89,52 @@ class PackageUpdateChannelTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid Canary release tag", result.stderr)
         self.assertFalse((self.root / "dist").exists())
+
+    def test_dev_signing_accepts_adhoc_dash_without_querying_security(self):
+        tools = self.root / "tools"
+        self.command(tools / "security", 'echo "security should not be called" >&2; exit 99\n')
+        self.command(
+            tools / "codesign",
+            'printf "%s\\n" "$*" >> "$OMNIWM_TEST_ROOT/codesign.log"\n',
+        )
+        result = self.package(mode="dev", signing_identity="-")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("No '-' certificate found", result.stderr)
+        logged = (self.root / "codesign.log").read_text()
+        self.assertIn("--sign - ", logged)
+
+    def test_dev_signing_uses_exact_identity_match_not_substring(self):
+        tools = self.root / "tools"
+        self.command(
+            tools / "security",
+            'printf \'  1) AAAA1111 "OmniWM Dev 2025"\\n\'\n',
+        )
+        self.command(
+            tools / "codesign",
+            'printf "%s\\n" "$*" >> "$OMNIWM_TEST_ROOT/codesign.log"\n',
+        )
+        result = self.package(mode="dev", signing_identity="OmniWM Dev")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("No 'OmniWM Dev' certificate found", result.stderr)
+        logged = (self.root / "codesign.log").read_text()
+        self.assertIn("--sign - ", logged)
+        self.assertNotIn("--sign OmniWM Dev", logged)
+
+    def test_dev_signing_matches_exact_quoted_identity(self):
+        tools = self.root / "tools"
+        self.command(
+            tools / "security",
+            'printf \'  1) AAAA1111 "OmniWM Dev"\\n\'\n',
+        )
+        self.command(
+            tools / "codesign",
+            'printf "%s\\n" "$*" >> "$OMNIWM_TEST_ROOT/codesign.log"\n',
+        )
+        result = self.package(mode="dev", signing_identity="OmniWM Dev")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("using ad-hoc signing", result.stderr)
+        logged = (self.root / "codesign.log").read_text()
+        self.assertIn("--sign OmniWM Dev ", logged)
 
 
 if __name__ == "__main__":

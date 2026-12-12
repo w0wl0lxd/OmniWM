@@ -3,11 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEV_APP_NAME="${OMNIWM_DEV_APP_NAME:-OmniWM Dev}"
-DEV_BUNDLE_ID="com.barut.OmniWM.dev"
+DEV_BUNDLE_ID="${OMNIWM_DEV_BUNDLE_ID:-com.barut.OmniWM.dev}"
 DEV_IDENTITY="${OMNIWM_SIGNING_IDENTITY:-OmniWM Dev}"
 INSTALL_DIR="${OMNIWM_DEV_INSTALL_DIR:-$HOME/Applications}"
 RELEASE_APP="${OMNIWM_RELEASE_APP:-/Applications/OmniWM.app}"
-RELEASE_BUNDLE_ID="com.barut.OmniWM"
+RELEASE_BUNDLE_ID="${OMNIWM_RELEASE_BUNDLE_ID:-com.barut.OmniWM}"
 DEV_APP="$INSTALL_DIR/$DEV_APP_NAME.app"
 
 fail() {
@@ -38,18 +38,50 @@ if os.path.commonpath([dev, release]) in (dev, release):
 PYTHON
 }
 
+read_plist_bundle_id() {
+  local plist="$1"
+  [ -f "$plist" ] || return 0
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -extract CFBundleIdentifier raw -o - "$plist" 2>/dev/null || true
+  fi
+}
+
+bundle_ids_to_quit() {
+  local seen="" id
+  for id in \
+    "$RELEASE_BUNDLE_ID" \
+    "$DEV_BUNDLE_ID" \
+    "$(read_plist_bundle_id "$RELEASE_APP/Contents/Info.plist")" \
+    "$(read_plist_bundle_id "$DEV_APP/Contents/Info.plist")" \
+    "$(read_plist_bundle_id "$ROOT_DIR/Info.plist")"; do
+    [ -n "$id" ] || continue
+    case "$seen" in
+      *"|$id|"*) ;;
+      *)
+        seen="$seen|$id|"
+        printf '%s\n' "$id"
+        ;;
+    esac
+  done
+}
+
 quit_other_copies() {
-  osascript -l JavaScript - "${1:-}" "$RELEASE_BUNDLE_ID" "$DEV_BUNDLE_ID" <<'JAVASCRIPT'
+  local ids=() id
+  while IFS= read -r id; do
+    [ -n "$id" ] && ids+=("$id")
+  done < <(bundle_ids_to_quit)
+  osascript -l JavaScript - "${1:-}" "${ids[@]}" <<'JAVASCRIPT'
 ObjC.import("AppKit");
 function run(args) {
-    const keepPath = ObjC.unwrap($(args[0]).stringByStandardizingPath.stringByResolvingSymlinksInPath);
+    const keepPath = args[0] ? ObjC.unwrap($(args[0]).stringByStandardizingPath.stringByResolvingSymlinksInPath) : null;
     let keptPID = 0;
     for (const identifier of args.slice(1)) {
         const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(identifier);
         for (let index = 0; index < apps.count; index++) {
             const app = apps.objectAtIndex(index);
-            const appPath = ObjC.unwrap(app.bundleURL.path.stringByResolvingSymlinksInPath);
-            if (args[0] && appPath === keepPath) {
+            const bundleURL = app.bundleURL;
+            const appPath = bundleURL ? ObjC.unwrap(bundleURL.path.stringByResolvingSymlinksInPath) : null;
+            if (keepPath && appPath === keepPath) {
                 keptPID = app.processIdentifier;
             } else if (!app.terminate) {
                 throw new Error("Could not quit " + identifier + "; quit it manually and try again.");
@@ -62,9 +94,10 @@ JAVASCRIPT
 }
 
 wait_for_no_other_omniwm() {
-  local keep_pid="${1:-0}" pids status attempt
+  local keep_pid="${1:-0}" uid pids status attempt
+  uid="$(id -u)"
   for ((attempt = 0; attempt < 40; attempt++)); do
-    if pids="$(pgrep -x OmniWM)"; then
+    if pids="$(pgrep -u "$uid" -x OmniWM)"; then
       [ "$pids" = "$keep_pid" ] && return 0
     else
       status=$?

@@ -114,3 +114,42 @@ class DevInstallTests(unittest.TestCase):
         self.assertTrue(self.dev_config.is_dir())
         self.assertFalse((self.dev_config / "settings.luau").exists())
         self.assertTrue((self.root / "opened").exists())
+
+    def test_quit_passes_discovered_release_bundle_id_and_scopes_pgrep_to_current_user(
+        self,
+    ):
+        import plistlib
+
+        release_app = self.root / "Release.app"
+        plist_path = release_app / "Contents" / "Info.plist"
+        plist_path.parent.mkdir(parents=True)
+        with plist_path.open("wb") as handle:
+            plistlib.dump({"CFBundleIdentifier": "dev.w0wl0lxd.OmniWM"}, handle)
+
+        self.write_command(
+            self.root / "tools" / "osascript",
+            'printf "%s\\n" "$@" > "$OMNIWM_TEST_ROOT/osascript-args.log"\n'
+            'cat > "$OMNIWM_TEST_ROOT/osascript-stdin.js"\n'
+            "printf '0\\n'\n",
+        )
+        self.write_command(
+            self.root / "tools" / "pgrep",
+            'printf "%s\\n" "$@" > "$OMNIWM_TEST_ROOT/pgrep-args.log"\nexit 1\n',
+        )
+
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        osascript_args = (self.root / "osascript-args.log").read_text().splitlines()
+        self.assertIn("com.barut.OmniWM", osascript_args)
+        self.assertIn("com.barut.OmniWM.dev", osascript_args)
+        self.assertIn("dev.w0wl0lxd.OmniWM", osascript_args)
+        jxa = (self.root / "osascript-stdin.js").read_text()
+        self.assertIn("const bundleURL = app.bundleURL;", jxa)
+        self.assertIn(
+            "bundleURL ? ObjC.unwrap(bundleURL.path.stringByResolvingSymlinksInPath) : null",
+            jxa,
+        )
+
+        pgrep_args = (self.root / "pgrep-args.log").read_text().splitlines()
+        self.assertEqual(pgrep_args, ["-u", str(os.getuid()), "-x", "OmniWM"])

@@ -232,7 +232,19 @@ def write_github_output(path, values):
     require(path, "--github-output or GITHUB_OUTPUT is required for check")
     with open(path, "a", encoding="utf-8") as handle:
         for key, value in values.items():
-            handle.write(f"{key}={value}\n")
+            key_text = str(key)
+            require(
+                "\n" not in key_text and "\r" not in key_text and "=" not in key_text,
+                f"invalid GitHub output key: {key_text!r}",
+            )
+            text = str(value)
+            if "\n" in text or "\r" in text:
+                delimiter = "OMNIWM_EOF"
+                while delimiter in text:
+                    delimiter += "_X"
+                handle.write(f"{key_text}<<{delimiter}\n{text}\n{delimiter}\n")
+            else:
+                handle.write(f"{key_text}={text}\n")
 
 
 def main(argv=None):

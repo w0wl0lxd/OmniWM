@@ -11,24 +11,29 @@ SCRIPT_NAME="release-ci-credentials"
 KEYCHAIN_PATH="${RUNNER_TEMP:-}/omniwm-release.keychain-db"
 STATE_FILE="${RUNNER_TEMP:-}/omniwm-release-keychain-state"
 
+restore_keychain_state() {
+  if [ ! -f "$STATE_FILE" ]; then
+    return 0
+  fi
+  local restore=() keychain
+  while IFS= read -r keychain; do
+    if [ -n "$keychain" ]; then
+      restore+=("$keychain")
+    fi
+  done < "$STATE_FILE"
+  # Line 1 is the default keychain; the rest is the search list.
+  if [ "${#restore[@]}" -gt 1 ]; then
+    security list-keychains -d user -s "${restore[@]:1}"
+  fi
+  if [ "${#restore[@]}" -gt 0 ]; then
+    security default-keychain -d user -s "${restore[0]}"
+  fi
+}
+
 case "${1:-store}" in
   cleanup)
     if [ -n "${RUNNER_TEMP:-}" ]; then
-      if [ -f "$STATE_FILE" ]; then
-        RESTORE=()
-        while IFS= read -r keychain; do
-          if [ -n "$keychain" ]; then
-            RESTORE+=("$keychain")
-          fi
-        done < "$STATE_FILE"
-        # Line 1 is the default keychain; the rest is the search list.
-        if [ "${#RESTORE[@]}" -gt 1 ]; then
-          security list-keychains -d user -s "${RESTORE[@]:1}"
-        fi
-        if [ "${#RESTORE[@]}" -gt 0 ]; then
-          security default-keychain -d user -s "${RESTORE[0]}"
-        fi
-      fi
+      restore_keychain_state
       if [ -e "$KEYCHAIN_PATH" ]; then
         security delete-keychain "$KEYCHAIN_PATH"
       fi
@@ -66,7 +71,43 @@ LEAF_PATH="$RUNNER_TEMP/omniwm-signing-leaf.pem"
 INTERMEDIATE="$(dirname "$0")/DeveloperIDG2CA.cer"
 SYSTEM_KEYCHAIN=/Library/Keychains/System.keychain
 
-trap 'rm -f "$CERT_PATH" "$NOTARY_KEY_PATH" "$PROBE_PATH" "$LEAF_PATH"' EXIT
+STORE_COMPLETE=0
+KEYCHAIN_MODIFIED=0
+
+security_quote() {
+  local value="$1"
+  if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+    echo "$SCRIPT_NAME: security interactive argument must not contain newlines" >&2
+    return 1
+  fi
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  printf '"%s"' "$value"
+}
+
+run_security_stdin() {
+  local line="" arg quoted
+  for arg in "$@"; do
+    quoted="$(security_quote "$arg")" || return 1
+    if [ -n "$line" ]; then
+      line+=" $quoted"
+    else
+      line="$quoted"
+    fi
+  done
+  printf '%s\n' "$line" | security -i
+}
+
+on_exit() {
+  local status=$?
+  rm -f "$CERT_PATH" "$NOTARY_KEY_PATH" "$PROBE_PATH" "$LEAF_PATH"
+  if [ "$STORE_COMPLETE" -eq 0 ] && [ "$KEYCHAIN_MODIFIED" -eq 1 ]; then
+    restore_keychain_state >/dev/null 2>&1 || true
+  fi
+  return "$status"
+}
+
+trap on_exit EXIT
 
 umask 077
 printf '%s' "$APPLE_DEVELOPER_ID_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
@@ -97,21 +138,23 @@ if ! security find-certificate -a -Z "$SYSTEM_KEYCHAIN" | grep -xF "SHA-256 hash
   sudo -n security add-certificates -k "$SYSTEM_KEYCHAIN" "$INTERMEDIATE"
 fi
 
-security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+run_security_stdin create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+run_security_stdin unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
-security import "$CERT_PATH" \
+run_security_stdin import "$CERT_PATH" \
   -P "$APPLE_DEVELOPER_ID_CERT_PASSWORD" \
-  -A \
+  -T /usr/bin/codesign \
+  -T /usr/bin/security \
   -t cert \
   -f pkcs12 \
   -k "$KEYCHAIN_PATH"
 
+KEYCHAIN_MODIFIED=1
 security list-keychains -d user -s "$KEYCHAIN_PATH"
 security default-keychain -s "$KEYCHAIN_PATH"
 
-security set-key-partition-list \
+run_security_stdin set-key-partition-list \
   -S apple-tool:,apple:,codesign: \
   -s \
   -k "$KEYCHAIN_PASSWORD" \
@@ -140,3 +183,5 @@ xcrun notarytool store-credentials "$NOTARIZE_PROFILE" \
   --key-id "$APPLE_NOTARY_KEY_ID" \
   --issuer "$APPLE_NOTARY_ISSUER_ID" \
   --keychain "$KEYCHAIN_PATH"
+
+STORE_COMPLETE=1

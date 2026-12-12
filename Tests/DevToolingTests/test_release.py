@@ -554,6 +554,33 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse(self.paths["app"].exists())
         self.assertFalse(self.manager.manifest_path(self.version).exists())
 
+    def test_local_abort_restores_ghostty_pin_files_and_drops_uncommitted_archive(self):
+        previous_url = self.manager.ghostty_release_url("0.7.3")
+        previous_env = (self.root / "Scripts/dev-tools.env").read_text().replace(
+            self.manager.ghostty_release_url(self.version), previous_url
+        )
+        run_command = self.run_command
+
+        def restore_pins(args, **kwargs):
+            result = run_command(args, **kwargs)
+            command = [str(arg) for arg in args]
+            if command[:4] == ["git", "restore", "--staged", "--worktree"] and "Scripts/dev-tools.env" in command:
+                (self.root / "Scripts/dev-tools.env").write_text(previous_env)
+            return result
+
+        self.runner.run.side_effect = restore_pins
+        self.manager.abort(self.version)
+        restore_calls = [
+            command for command in self.commands
+            if command[:4] == ["git", "restore", "--staged", "--worktree"]
+        ]
+        self.assertEqual(len(restore_calls), 1)
+        self.assertIn("Scripts/dev-tools.env", restore_calls[0])
+        self.assertIn("Scripts/build-metadata.env", restore_calls[0])
+        self.assertFalse(self.paths["ghostty"].exists())
+        self.assertFalse(self.paths["app"].exists())
+        self.assertFalse(self.manager.manifest_path(self.version).exists())
+
     def test_schema_three_history_retains_previous_stage_order(self):
         self.manifest["schema"] = 3
         self.manifest["state"] = "published"
