@@ -89,4 +89,19 @@ extension SurfaceReconciler {
         controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
         updateAppliedBarsAndIslands(bars: desired.bars, islands: desired.islands)
     }
+
+    func publishFullSceneWorkspaceDataChanges(
+        to desired: borrowing DesiredSurfaceScene,
+        on controller: WMController
+    ) {
+        let desiredWindowFlags = controller.hasWindowOrLayoutEventSubscribers
+            ? controller.windowFlagSummaries() : nil
+        controller.publishWorkspaceDataChanges(
+            from: appliedScene,
+            to: desired,
+            previousWindowFlags: appliedWindowFlags,
+            desiredWindowFlags: desiredWindowFlags
+        )
+        appliedWindowFlags = desiredWindowFlags
+    }
 }

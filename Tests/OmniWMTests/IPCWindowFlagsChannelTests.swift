@@ -11,13 +11,13 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
     func testWindowFlagChangesPublishWindowsChanged() {
         let token = WindowToken(pid: 801, windowId: 1)
         let workspaceId = WorkspaceDescriptor.ID()
-        func scene(
+        let emptyScene = DesiredSurfaceScene()
+        func flags(
             mode: TrackedWindowMode = .tiling,
             isFullscreen: Bool = false,
             scratchpadIndex: Int? = nil
-        ) -> DesiredSurfaceScene {
-            var scene = DesiredSurfaceScene()
-            scene.windowFlags = [
+        ) -> [WindowToken: DesiredWindowFlags] {
+            [
                 token: DesiredWindowFlags(
                     workspaceId: workspaceId,
                     mode: mode,
@@ -27,18 +27,43 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
                     scratchpadIndex: scratchpadIndex
                 )
             ]
-            return scene
         }
-        let resting = scene()
+        let resting = flags()
 
-        XCTAssertEqual(WMController.workspaceDataChannels(from: resting, to: resting), [])
-        XCTAssertEqual(WMController.workspaceDataChannels(from: resting, to: scene(mode: .floating)), [.windowsChanged])
         XCTAssertEqual(
-            WMController.workspaceDataChannels(from: resting, to: scene(isFullscreen: true)),
+            WMController.workspaceDataChannels(
+                from: emptyScene,
+                to: emptyScene,
+                previousWindowFlags: resting,
+                desiredWindowFlags: resting
+            ),
+            []
+        )
+        XCTAssertEqual(
+            WMController.workspaceDataChannels(
+                from: emptyScene,
+                to: emptyScene,
+                previousWindowFlags: resting,
+                desiredWindowFlags: flags(mode: .floating)
+            ),
             [.windowsChanged]
         )
         XCTAssertEqual(
-            WMController.workspaceDataChannels(from: resting, to: scene(scratchpadIndex: 0)),
+            WMController.workspaceDataChannels(
+                from: emptyScene,
+                to: emptyScene,
+                previousWindowFlags: resting,
+                desiredWindowFlags: flags(isFullscreen: true)
+            ),
+            [.windowsChanged]
+        )
+        XCTAssertEqual(
+            WMController.workspaceDataChannels(
+                from: emptyScene,
+                to: emptyScene,
+                previousWindowFlags: resting,
+                desiredWindowFlags: flags(scratchpadIndex: 0)
+            ),
             [.windowsChanged]
         )
     }
@@ -55,8 +80,7 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
         controller.ipcApplicationBridge = bridge
         let registration = await bridge.registerStream(for: .windowsChanged)
         var iterator = registration.stream.makeAsyncIterator()
-        var changed = DesiredSurfaceScene()
-        changed.windowFlags = [
+        let changedFlags: [WindowToken: DesiredWindowFlags] = [
             WindowToken(pid: 802, windowId: 2): DesiredWindowFlags(
                 workspaceId: WorkspaceDescriptor.ID(),
                 mode: .floating,
@@ -67,7 +91,12 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
             )
         ]
 
-        controller.publishWorkspaceDataChanges(from: DesiredSurfaceScene(), to: changed)
+        controller.publishWorkspaceDataChanges(
+            from: DesiredSurfaceScene(),
+            to: DesiredSurfaceScene(),
+            previousWindowFlags: nil,
+            desiredWindowFlags: changedFlags
+        )
         let event = await iterator.next()
 
         XCTAssertEqual(event?.channel, .windowsChanged)

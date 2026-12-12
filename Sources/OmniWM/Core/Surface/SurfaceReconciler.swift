@@ -31,6 +31,7 @@ final class SurfaceReconciler {
     private let isWindowBelow: @MainActor (CGWindowID, CGWindowID) -> Bool
     let nativeFullscreenState = NativeFullscreenSurfaceState()
     private(set) var appliedScene = DesiredSurfaceScene.empty
+    var appliedWindowFlags: [WindowToken: DesiredWindowFlags]?
 
     func nativeFullscreenDiagnosticsSnapshot() -> FullscreenSurfaceDiagnosticsSnapshot {
         nativeFullscreenState.diagnostics(applied: appliedScene.placeholders, controller: controller)
@@ -279,17 +280,6 @@ final class SurfaceReconciler {
         }
     }
 
-    private func shouldRefreshCornerRadii(
-        for border: DesiredBorderSurface?,
-        controller: WMController
-    ) -> Bool {
-        guard let border, let workspaceId = controller.workspaceManager.workspace(for: border.token) else {
-            return false
-        }
-        return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
-            && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
-    }
-
     private func applyFull(
         _ desired: DesiredSurfaceScene,
         on controller: WMController,
@@ -303,7 +293,11 @@ final class SurfaceReconciler {
                 from: appliedScene.niriColumns, to: desired.niriColumns, controller: controller
             )
         }
-        controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
+        if appliedWindowFlags != nil || controller.ipcApplicationBridge != nil {
+            publishFullSceneWorkspaceDataChanges(to: desired, on: controller)
+        } else {
+            controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
+        }
         let borderOutcome = applyReconciledBorder(
             desired.border,
             forceOrdering: forceOrdering,
@@ -330,6 +324,17 @@ final class SurfaceReconciler {
 }
 
 extension SurfaceReconciler {
+    fileprivate func shouldRefreshCornerRadii(
+        for border: DesiredBorderSurface?,
+        controller: WMController
+    ) -> Bool {
+        guard let border, let workspaceId = controller.workspaceManager.workspace(for: border.token) else {
+            return false
+        }
+        return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
+            && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
+    }
+
     func updateAppliedBarsAndIslands(bars: [DesiredBarSurface], islands: [DesiredIslandSurface]) {
         appliedScene.bars = bars
         appliedScene.islands = islands
@@ -440,6 +445,7 @@ extension SurfaceReconciler {
         parkingEdgeMaskManager.removeAll()
         nativeFullscreenState.cleanup()
         appliedScene = .empty
+        appliedWindowFlags = nil
         controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices
     }
 

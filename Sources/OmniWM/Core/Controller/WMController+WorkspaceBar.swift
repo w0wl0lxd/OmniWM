@@ -285,10 +285,26 @@ extension WMController {
     }
 
     func publishWorkspaceDataChanges(
-        from previous: borrowing DesiredSurfaceScene,
-        to desired: borrowing DesiredSurfaceScene
+        from previous: DesiredSurfaceScene,
+        to desired: DesiredSurfaceScene
     ) {
         publishWorkspaceDataChanges(Self.workspaceDataChannels(from: previous, to: desired))
+    }
+
+    func publishWorkspaceDataChanges(
+        from previous: borrowing DesiredSurfaceScene,
+        to desired: borrowing DesiredSurfaceScene,
+        previousWindowFlags: [WindowToken: DesiredWindowFlags]?,
+        desiredWindowFlags: [WindowToken: DesiredWindowFlags]?
+    ) {
+        publishWorkspaceDataChanges(
+            Self.workspaceDataChannels(
+                from: previous,
+                to: desired,
+                previousWindowFlags: previousWindowFlags,
+                desiredWindowFlags: desiredWindowFlags
+            )
+        )
     }
 
     func publishWorkspaceBarDataChanges(
@@ -317,34 +333,38 @@ extension WMController {
     }
 
     static func workspaceDataChannels(
-        from previous: borrowing DesiredSurfaceScene,
-        to desired: borrowing DesiredSurfaceScene
+        from previous: DesiredSurfaceScene,
+        to desired: DesiredSurfaceScene
     ) -> [IPCSubscriptionChannel] {
         if desired.bars != previous.bars {
             return workspaceBarDataChannels
         }
         let hasPreviousColumns = !previous.niriColumnsAreFlexOnly && !previous.niriColumns.isEmpty
         let hasDesiredColumns = !desired.niriColumnsAreFlexOnly && !desired.niriColumns.isEmpty
-        let hasWindowFlags = desired.windowFlags != nil || previous.windowFlags != nil
-        guard hasPreviousColumns || hasDesiredColumns || hasWindowFlags else { return [] }
-        let columnChannels: [IPCSubscriptionChannel] = if hasPreviousColumns || hasDesiredColumns {
-            if previous.niriColumnsAreFlexOnly {
-                niriColumnDataChannels(from: [:], to: desired.niriColumns)
-            } else if desired.niriColumnsAreFlexOnly {
-                niriColumnDataChannels(from: previous.niriColumns, to: [:])
-            } else {
-                niriColumnDataChannels(from: previous.niriColumns, to: desired.niriColumns)
-            }
-        } else {
-            []
+        guard hasPreviousColumns || hasDesiredColumns else { return [] }
+        if previous.niriColumnsAreFlexOnly {
+            return niriColumnDataChannels(from: [:], to: desired.niriColumns)
         }
-        guard hasWindowFlags,
-              (desired.windowFlags ?? [:]) != (previous.windowFlags ?? [:])
-        else { return columnChannels }
-        if columnChannels.contains(.windowsChanged) {
-            return columnChannels
+        if desired.niriColumnsAreFlexOnly {
+            return niriColumnDataChannels(from: previous.niriColumns, to: [:])
         }
-        return [.windowsChanged] + columnChannels
+        return niriColumnDataChannels(from: previous.niriColumns, to: desired.niriColumns)
+    }
+
+    static func workspaceDataChannels(
+        from previous: borrowing DesiredSurfaceScene,
+        to desired: borrowing DesiredSurfaceScene,
+        previousWindowFlags: [WindowToken: DesiredWindowFlags]?,
+        desiredWindowFlags: [WindowToken: DesiredWindowFlags]?
+    ) -> [IPCSubscriptionChannel] {
+        let baseChannels = workspaceDataChannels(from: previous, to: desired)
+        guard desiredWindowFlags != nil || previousWindowFlags != nil,
+              (desiredWindowFlags ?? [:]) != (previousWindowFlags ?? [:])
+        else { return baseChannels }
+        if baseChannels.contains(.windowsChanged) {
+            return baseChannels
+        }
+        return [.windowsChanged] + baseChannels
     }
 
     private static func niriColumnDataChannels(

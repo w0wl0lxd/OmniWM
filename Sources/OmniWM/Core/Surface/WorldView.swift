@@ -6,7 +6,7 @@ import Foundation
 
 @MainActor
 struct WorldView {
-    let controller: WMController
+    private let controller: WMController
     private let liveBoundsProvider: ((Int) -> CGRect?)?
     private let frameRegistrationsAvailableForTesting: Bool?
 

@@ -31,8 +31,7 @@ enum SurfaceDerivation {
             parkingEdgeMasks: world.parkingEdgeMasks(),
             niriColumns: niriColumnsForIPC || niriColumnsAreFlexOnly
                 ? world.niriColumnSummaries(usesLiveBackingScale: niriColumnsForIPC) : [:],
-            niriColumnsAreFlexOnly: niriColumnsAreFlexOnly,
-            windowFlags: niriColumnsForIPC ? world.controller.windowFlagSummaries() : nil
+            niriColumnsAreFlexOnly: niriColumnsAreFlexOnly
         )
     }
 
