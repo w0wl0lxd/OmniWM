@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
 @testable import OmniWM
 import XCTest
@@ -82,5 +83,42 @@ final class NativeMenuBarOverflowTests: XCTestCase {
 
         XCTAssertTrue(mixed.covers(barLeftOfNotch))
         XCTAssertFalse(mixed.covers(CGRect(x: -939, y: -1440, width: 1712, height: 30)))
+    }
+
+    @MainActor
+    func testWatcherRetriesAttachingWhenAgentLaunchesAfterFirstCheck() async {
+        var agentAvailable = false
+        var observerInstallAttempts = 0
+        var allowObserverInstall = false
+        var teardowns = 0
+        let changed = expectation(description: "overflow published after MenuBarAgent attaches")
+        let expandedFrame = CGRect(x: 120, y: 0, width: 40, height: 33)
+        let watcher = NativeMenuBarOverflowWatcher(
+            lookupAgent: { agentAvailable ? NSRunningApplication.current : nil },
+            installObserver: { _, _ in
+                observerInstallAttempts += 1
+                guard allowObserverInstall else { return nil }
+                return { teardowns += 1 }
+            },
+            readOverflow: { _ in NativeMenuBarOverflow(itemFrames: [expandedFrame]) }
+        )
+        watcher.onChange = { changed.fulfill() }
+        defer { watcher.setActive(false) }
+
+        watcher.setActive(true)
+        XCTAssertEqual(observerInstallAttempts, 0)
+
+        agentAvailable = true
+        watcher.setActive(true)
+        XCTAssertEqual(observerInstallAttempts, 1)
+
+        allowObserverInstall = true
+        watcher.setActive(true)
+        XCTAssertEqual(observerInstallAttempts, 2)
+        await fulfillment(of: [changed], timeout: failureBound)
+        XCTAssertTrue(watcher.overflow.covers(barLeftOfNotch))
+
+        watcher.setActive(false)
+        XCTAssertEqual(teardowns, 1)
     }
 }

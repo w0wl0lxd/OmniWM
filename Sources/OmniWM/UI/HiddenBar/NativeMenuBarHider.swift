@@ -26,12 +26,21 @@ final class NativeMenuBarHider {
     @ObservationIgnored private var ownership: [String: Ownership] = [:]
     @ObservationIgnored private var journalLoaded = false
     @ObservationIgnored private var verifiedVisibility: [String: Bool] = [:]
-    private(set) var available = false
+    @ObservationIgnored private var availabilityChecked = false
+    @ObservationIgnored private var cachedAvailable = false
+    private var availabilityRevision = 0
+
+    var available: Bool {
+        _ = availabilityRevision
+        if !availabilityChecked, preferences != nil {
+            probeAvailability(notifyObservers: false)
+        }
+        return cachedAvailable
+    }
 
     init(preferences: NativeMenuBarPreferences? = nil, journalURL: URL? = nil) {
         self.preferences = preferences
         self.journalURL = journalURL
-        refreshAvailability()
     }
 
     static func live(in stateDirectory: URL) -> NativeMenuBarHider {
@@ -42,13 +51,29 @@ final class NativeMenuBarHider {
     }
 
     func refreshAvailability() {
-        guard let preferences else { return }
+        probeAvailability(notifyObservers: true)
+    }
+
+    private func probeAvailability(notifyObservers: Bool) {
+        guard let preferences else {
+            updateAvailability(false, notifyObservers: notifyObservers)
+            return
+        }
         do {
             _ = try NativeMenuBarApplications(data: preferences.read())
-            available = true
+            updateAvailability(true, notifyObservers: notifyObservers)
         } catch {
-            available = false
+            updateAvailability(false, notifyObservers: notifyObservers)
             Log.hiddenBar.notice("Native menu bar hiding unavailable: \(error.localizedDescription)")
+        }
+    }
+
+    private func updateAvailability(_ next: Bool, notifyObservers: Bool) {
+        let changed = cachedAvailable != next
+        availabilityChecked = true
+        cachedAvailable = next
+        if notifyObservers, changed {
+            availabilityRevision &+= 1
         }
     }
 
@@ -103,7 +128,7 @@ final class NativeMenuBarHider {
                 recovery: recovery,
                 journalURL: journalURL
             )
-            available = true
+            updateAvailability(true, notifyObservers: true)
             return configured.allSatisfy { verifiedVisibility[$0] == !hiddenBundleIDs.contains($0) }
         } catch {
             verifiedVisibility.removeAll(keepingCapacity: true)
@@ -156,11 +181,11 @@ final class NativeMenuBarHider {
         do {
             applications = try NativeMenuBarApplications(data: preferences.read())
         } catch {
-            available = false
+            updateAvailability(false, notifyObservers: true)
             Log.hiddenBar.error("Failed to read Control Center menu bar allowance: \(error.localizedDescription)")
             return [:]
         }
-        available = true
+        updateAvailability(true, notifyObservers: true)
         let bundleIDs = HiddenBarSettingsPolicy.normalizedBundleIDs(
             applications.bundleIDs,
             additionalProtectedBundleIDs: [Bundle.main.bundleIdentifier ?? "com.barut.OmniWM"]

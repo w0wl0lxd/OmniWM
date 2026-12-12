@@ -16,6 +16,7 @@ final class NativeMenuBarHiderTests: XCTestCase {
 
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         var data: Data
+        var reads = 0
         var writes = 0
         var failure: WriteFailure?
         var failRead = false
@@ -47,6 +48,7 @@ final class NativeMenuBarHiderTests: XCTestCase {
 
         func hider() -> NativeMenuBarHider {
             NativeMenuBarHider(preferences: NativeMenuBarPreferences(read: { [self] in
+                reads += 1
                 if failRead { throw NativeMenuBarPreferencesError.unavailable }
                 return data
             }, write: { [self] changed in
@@ -526,5 +528,22 @@ final class NativeMenuBarHiderTests: XCTestCase {
 
         XCTAssertFalse(try NativeMenuBarApplications(data: fixture.data).hasMenuItemLocation("a"))
         XCTAssertEqual(try fixture.allowed("a"), false)
+    }
+
+    func testInitAndDisabledSetupDoNotProbeControlCenterPreferences() throws {
+        let fixture = try fixture()
+        let hider = fixture.hider()
+        XCTAssertEqual(fixture.reads, 0)
+
+        let settings = WindowAdmissionTestSupport.controller(prefix: "HiddenBarLazyInit").settings
+        settings.hiddenBar.enabled = false
+        let controller = HiddenBarController(settings: settings, hider: hider)
+        controller.setup()
+        XCTAssertEqual(fixture.reads, 0)
+        controller.cleanup()
+        XCTAssertEqual(fixture.reads, 0)
+
+        XCTAssertTrue(hider.available)
+        XCTAssertEqual(fixture.reads, 1)
     }
 }

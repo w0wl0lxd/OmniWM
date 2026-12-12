@@ -72,7 +72,7 @@ class TabRailWindow: NSPanel {
         }
         contentView = railView
 
-        accessibilityDisplayObserver = NotificationCenter.default.addObserver(
+        accessibilityDisplayObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object: nil,
             queue: .main
@@ -84,14 +84,13 @@ class TabRailWindow: NSPanel {
         }
     }
 
+    isolated deinit {
+        tearDownSurfaceAndObservers()
+    }
+
     override func close() {
         dismissHover()
-        if let accessibilityDisplayObserver {
-            NotificationCenter.default.removeObserver(accessibilityDisplayObserver)
-            self.accessibilityDisplayObserver = nil
-        }
-        surfaceCoordinator.unregister(id: surfaceID)
-        registeredSurfaceWindowNumber = nil
+        tearDownSurfaceAndObservers()
         super.close()
     }
 
@@ -343,6 +342,16 @@ class TabRailWindow: NSPanel {
 }
 
 extension TabRailWindow {
+    private func tearDownSurfaceAndObservers() {
+        hoverCard.close()
+        if let accessibilityDisplayObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(accessibilityDisplayObserver)
+            self.accessibilityDisplayObserver = nil
+        }
+        surfaceCoordinator.unregister(id: surfaceID)
+        registeredSurfaceWindowNumber = nil
+    }
+
     func dragTarget(at point: CGPoint) -> (token: WindowToken, visualIndex: Int)? {
         guard isOrderedIn else { return nil }
         let frame = appliedFrame
