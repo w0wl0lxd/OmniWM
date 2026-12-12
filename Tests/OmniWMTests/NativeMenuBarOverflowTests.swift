@@ -140,7 +140,14 @@ final class NativeMenuBarOverflowTests: XCTestCase {
             }
         }
 
-        var currentAgent: NSRunningApplication? = FakeRunningApplication(pid: 101)
+        final class AgentBox: @unchecked Sendable {
+            var current: NSRunningApplication?
+            init(_ initial: NSRunningApplication?) {
+                current = initial
+            }
+        }
+
+        let agentBox = AgentBox(FakeRunningApplication(pid: 101))
         var installedPIDs: [pid_t] = []
         var teardowns = 0
         let firstOverflow = expectation(description: "initial agent overflow published")
@@ -150,7 +157,7 @@ final class NativeMenuBarOverflowTests: XCTestCase {
         let frame202 = CGRect(x: 200, y: 0, width: 40, height: 33)
 
         let watcher = NativeMenuBarOverflowWatcher(
-            lookupAgent: { currentAgent },
+            lookupAgent: { agentBox.current },
             installObserver: { pid, _ in
                 installedPIDs.append(pid)
                 return { teardowns += 1 }
@@ -168,7 +175,7 @@ final class NativeMenuBarOverflowTests: XCTestCase {
         XCTAssertEqual(watcher.overflow, NativeMenuBarOverflow(itemFrames: [frame101]))
 
         watcher.onChange = { replacedOverflow.fulfill() }
-        currentAgent = FakeRunningApplication(pid: 202)
+        agentBox.current = FakeRunningApplication(pid: 202)
         watcher.reconcileAgent()
         await fulfillment(of: [replacedOverflow], timeout: failureBound)
         XCTAssertEqual(installedPIDs, [101, 202])
@@ -176,7 +183,7 @@ final class NativeMenuBarOverflowTests: XCTestCase {
         XCTAssertEqual(watcher.overflow, NativeMenuBarOverflow(itemFrames: [frame202]))
 
         watcher.onChange = { clearedOverflow.fulfill() }
-        currentAgent = nil
+        agentBox.current = nil
         watcher.reconcileAgent()
         await fulfillment(of: [clearedOverflow], timeout: failureBound)
         XCTAssertEqual(installedPIDs, [101, 202])
