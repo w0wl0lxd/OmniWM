@@ -75,7 +75,6 @@ extension IntentLedger {
     }
 
     func rekey(from oldToken: WindowToken, to newToken: WindowToken) {
-        cancelDeferredRetryRaiseIfMatching(oldToken)
         var cancelledIntentIds: [IntentID] = []
         for index in entries.indices {
             switch entries[index].rekeyedKind(from: oldToken, to: newToken) {
@@ -89,6 +88,7 @@ extension IntentLedger {
                 cancelledIntentIds.append(intentId)
             }
         }
+        rekeyDeferredRetryRaise(from: oldToken, to: newToken)
         if !cancelledIntentIds.isEmpty {
             trim()
             for intentId in cancelledIntentIds {

@@ -263,9 +263,16 @@ extension HotkeyCenter {
     private func restoreRegistrationsAfterPause() {
         guard isRunning, !commandHotkeysSuspended else { return }
         let plan = commandRegistrationPlan
-        for registration in plan.registrations where !Self.staysRegisteredWhilePaused(registration.command)
-            && isRegistrationAllowed(registration.command) && !yieldsCommandShortcut(registration.binding)
+        let registeredCommands = carbonRegistrations.registeredCommands
+        for registration in plan.registrations where isRegistrationAllowed(registration.command)
+            && !yieldsCommandShortcut(registration.binding)
+            && !registeredCommands.contains(registration.command)
         {
+            if registrationFailures[registration.command] == .systemReserved,
+               plan.failures[registration.command] == nil
+            {
+                registrationFailures.removeValue(forKey: registration.command)
+            }
             carbonRegistrations.register(registration, failures: &registrationFailures)
         }
         if hyperTriggerTap != nil {

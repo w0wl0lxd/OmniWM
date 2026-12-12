@@ -40,7 +40,7 @@ extension AXEventHandler {
             windowId: windowId, directPreparedSubscriptionRetainCount: directPreparedSubscriptionRetainCount
         )
         let closeProbe = cancelSameAppCloseProbe(
-            matchingFocusedToken: oldWindow.token,
+            matchingFocusedTokens: [oldWindow.token, newWindow.token],
             reason: "identity_rebind"
         )
         clearTerminalFrameFailure(windowId: oldWindow.token.windowId)

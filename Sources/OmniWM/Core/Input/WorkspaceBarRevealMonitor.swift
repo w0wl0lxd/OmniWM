@@ -25,6 +25,16 @@ final class WorkspaceBarRevealMonitor {
         self.sleep = sleep
     }
 
+    isolated deinit {
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+        }
+        if let globalMonitor {
+            NSEvent.removeMonitor(globalMonitor)
+        }
+        holdTask?.cancel()
+    }
+
     func start(modifier: ModifierChord, holdMilliseconds: Double) {
         self.modifier = modifier
         self.holdMilliseconds = Self.normalizedHoldMilliseconds(holdMilliseconds)

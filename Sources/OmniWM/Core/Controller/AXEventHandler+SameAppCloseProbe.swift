@@ -160,14 +160,30 @@ extension AXEventHandler {
     @discardableResult
     func cancelSameAppCloseProbe(
         matchingFocusedToken token: WindowToken? = nil,
-        reason _: String = "cancel"
+        reason: String = "cancel"
     ) -> SameAppCloseProbePayload? {
+        if let token {
+            return cancelSameAppCloseProbe(matchingFocusedTokens: [token], reason: reason)
+        }
         guard let controller,
               let open = controller.intentLedger.openSameAppCloseProbe()
         else {
             return nil
         }
-        if let token, open.payload.focusedToken != token {
+        _ = controller.intentLedger.cancel(id: open.intent.id)
+        controller.deadlineWheel.cancel(intentId: open.intent.id)
+        return open.payload
+    }
+
+    @discardableResult
+    func cancelSameAppCloseProbe(
+        matchingFocusedTokens tokens: Set<WindowToken>,
+        reason _: String = "cancel"
+    ) -> SameAppCloseProbePayload? {
+        guard let controller,
+              let open = controller.intentLedger.openSameAppCloseProbe(),
+              tokens.contains(open.payload.focusedToken)
+        else {
             return nil
         }
         _ = controller.intentLedger.cancel(id: open.intent.id)

@@ -23,6 +23,9 @@ extension WorkspaceManager {
         requiresConfiguration: Bool = true
     ) -> WorkspaceDescriptor.ID? {
         guard let rawID = WorkspaceIDPolicy.normalizeRawID(name) else { return nil }
+        if let existing = workspaceCatalog.workspaceId(named: rawID) {
+            return existing
+        }
         guard !requiresConfiguration || configuredWorkspaceNameSet().contains(rawID) else { return nil }
         let workspace = WorkspaceDescriptor(name: rawID, assignedMonitorPoint: assignedMonitorPoint)
         workspaceCatalog.insertWorkspace(workspace)
