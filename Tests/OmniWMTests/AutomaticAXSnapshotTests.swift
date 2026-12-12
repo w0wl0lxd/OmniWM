@@ -5,6 +5,7 @@ import ApplicationServices
 import Dispatch
 import Foundation
 @testable import OmniWM
+import Synchronization
 import XCTest
 
 final class AutomaticAXSnapshotTests: XCTestCase {
@@ -149,6 +150,61 @@ final class AutomaticAXSnapshotTests: XCTestCase {
         XCTAssertEqual(decoded.status, "timed_out")
         XCTAssertEqual(decoded.reason, "timeout_test")
         XCTAssertEqual(decoded.windowId, 91_002)
+    }
+
+    private final class ExecutedReasons: Sendable {
+        private let reasons = Mutex<[String]>([])
+
+        func append(_ reason: String) {
+            reasons.withLock { $0.append(reason) }
+        }
+
+        var snapshot: [String] {
+            reasons.withLock { $0 }
+        }
+    }
+
+    func testQueuedRequestTimedOutWhileSerialQueueIsBlockedSkipsStaleExecution() async {
+        let gate = AutomaticSnapshotCaptureGate()
+        defer { gate.release() }
+        let executedReasons = ExecutedReasons()
+        let firstStarted = expectation(description: "first capture started")
+        let collector = AutomaticAXSnapshotCollector(overallTimeoutSeconds: 0.05) { request in
+            executedReasons.append(request.reason)
+            if request.reason == "wedged" {
+                firstStarted.fulfill()
+                gate.wait()
+            }
+            return AutomaticAXSnapshot(
+                generatedAt: Date().ISO8601Format(),
+                reason: request.reason,
+                pid: request.pid,
+                windowId: request.windowId,
+                status: "captured",
+                app: nil,
+                window: nil
+            )
+        }
+
+        let first = Task {
+            await collector.capture(AutomaticAXSnapshotRequest(reason: "wedged", pid: 91_040, windowId: nil))
+        }
+        await fulfillment(of: [firstStarted], timeout: failureBound)
+
+        let second = await collector.capture(
+            AutomaticAXSnapshotRequest(reason: "queued_behind_wedged", pid: 91_041, windowId: nil)
+        )
+        XCTAssertEqual(second.status, "timed_out")
+
+        gate.release()
+        let firstSnapshot = await first.value
+        XCTAssertEqual(firstSnapshot.status, "timed_out")
+
+        let third = await collector.capture(
+            AutomaticAXSnapshotRequest(reason: "after_unblock", pid: 91_042, windowId: nil)
+        )
+        XCTAssertEqual(third.status, "captured")
+        XCTAssertEqual(executedReasons.snapshot, ["wedged", "after_unblock"])
     }
 
     func testUnavailableTargetStillProducesStructuredEvidence() async throws {

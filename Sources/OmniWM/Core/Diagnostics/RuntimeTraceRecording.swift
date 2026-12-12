@@ -86,7 +86,7 @@ final class SessionTraceRecorder<Record: Sendable>: RuntimeTraceRecording, @unch
 
     private let buffer: LockedRingBuffer<Record>
     private let snapshotState: OSAllocatedUnfairLock<SnapshotState>
-    private let active = Atomic<Bool>(false)
+    private let captureGeneration = Atomic<UInt64>(0)
     private let formatter: @Sendable (Record) -> String
 
     init(sectionTitle: String, capacity: Int, formatter: @escaping @Sendable (Record) -> String) {
@@ -99,7 +99,7 @@ final class SessionTraceRecorder<Record: Sendable>: RuntimeTraceRecording, @unch
     }
 
     var isActive: Bool {
-        active.load(ordering: .relaxed)
+        (captureGeneration.load(ordering: .acquiring) & 1) == 1
     }
 
     var isStoragePrepared: Bool {
@@ -123,32 +123,51 @@ final class SessionTraceRecorder<Record: Sendable>: RuntimeTraceRecording, @unch
     }
 
     func record(_ make: @autoclosure () -> Record) {
-        guard active.load(ordering: .relaxed) else { return }
+        let generation = captureGeneration.load(ordering: .acquiring)
+        guard (generation & 1) == 1 else { return }
         buffer.append(make(), while: {
-            active.load(ordering: .relaxed)
+            self.captureGeneration.load(ordering: .acquiring) == generation
         })
     }
 
     func record(_ value: Record, while condition: @Sendable () -> Bool) {
+        let generation = captureGeneration.load(ordering: .acquiring)
+        guard (generation & 1) == 1 else { return }
         buffer.append(value, while: {
-            active.load(ordering: .relaxed) && condition()
+            self.captureGeneration.load(ordering: .acquiring) == generation && condition()
         })
     }
 
     func beginCapture() {
-        active.store(false, ordering: .relaxed)
-        buffer.removeAll()
+        let inactiveGeneration = deactivateCaptureGeneration()
+        buffer.synchronize()
         snapshotState.withLock { state in
+            buffer.removeAll()
             state.retained.removeAll()
             state.sourceEvictionCount = 0
         }
         buffer.prepareStorage()
-        active.store(true, ordering: .relaxed)
+        captureGeneration.store(inactiveGeneration &+ 1, ordering: .releasing)
     }
 
     func endCapture() {
-        active.store(false, ordering: .relaxed)
+        _ = deactivateCaptureGeneration()
         buffer.synchronize()
+    }
+
+    private func deactivateCaptureGeneration() -> UInt64 {
+        while true {
+            let current = captureGeneration.load(ordering: .acquiring)
+            let next = (current & 1) == 1 ? (current &+ 1) : (current &+ 2)
+            let (exchanged, _) = captureGeneration.compareExchange(
+                expected: current,
+                desired: next,
+                ordering: .acquiringAndReleasing
+            )
+            if exchanged {
+                return next
+            }
+        }
     }
 
     func dump() -> String {
@@ -180,8 +199,8 @@ final class SessionTraceRecorder<Record: Sendable>: RuntimeTraceRecording, @unch
     }
 
     private func captureSnapshot() -> (records: [Record], evictionCount: UInt64) {
-        let drained = buffer.takeSnapshotWithEvictionCount()
-        return snapshotState.withLock { state in
+        snapshotState.withLock { state in
+            let drained = buffer.takeSnapshotWithEvictionCount()
             state.sourceEvictionCount &+= drained.evictionCount
             for record in drained.records {
                 state.retained.append(record)

@@ -74,8 +74,10 @@ final class AppSelfUpdater: AppUpdateInstalling {
     private let processIdentifier: Int32
     private let opener: URL
     private let terminate: () -> Void
+    private let isTerminationDeferred: () -> Bool
     private(set) var relaunchObserver: NSObjectProtocol?
     private(set) var suspendedRelaunch: pid_t = 0
+    private var deferredTerminationWatcher: Timer?
 
     init(
         bundleURL: URL = Bundle.main.bundleURL,
@@ -83,7 +85,8 @@ final class AppSelfUpdater: AppUpdateInstalling {
         requirement: @escaping () throws -> String = AppSelfUpdater.runningAppRequirement,
         processIdentifier: Int32 = ProcessInfo.processInfo.processIdentifier,
         opener: URL = URL(fileURLWithPath: "/usr/bin/open"),
-        terminate: @escaping () -> Void = { NSApplication.shared.terminate(nil) }
+        terminate: @escaping () -> Void = { NSApplication.shared.terminate(nil) },
+        isTerminationDeferred: (() -> Bool)? = nil
     ) {
         self.bundleURL = bundleURL
         self.session = session
@@ -91,6 +94,15 @@ final class AppSelfUpdater: AppUpdateInstalling {
         self.processIdentifier = processIdentifier
         self.opener = opener
         self.terminate = terminate
+        self.isTerminationDeferred = isTerminationDeferred ?? {
+            guard let delegate = NSApp?.delegate as? AppDelegate else { return false }
+            return Mirror(reflecting: delegate).children
+                .first { $0.label == "terminationPending" }?.value as? Bool == true
+        }
+    }
+
+    isolated deinit {
+        abandonRelaunch()
     }
 
     var canInstall: Bool {
@@ -127,6 +139,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
     }
 
     func relaunch() throws {
+        abandonRelaunch()
         suspendedRelaunch = try Self.spawnSuspended(
             opener, arguments: ["-n", bundleURL.path, "--args", AppRelaunch.argument, String(processIdentifier)]
         )
@@ -139,17 +152,29 @@ final class AppSelfUpdater: AppUpdateInstalling {
         }
         scheduleOnMainRunLoop { [self] in
             terminate()
-            abandonRelaunch()
+            guard suspendedRelaunch > 0 else { return }
+            if isTerminationDeferred() {
+                startDeferredTerminationWatcher()
+            } else {
+                abandonRelaunch()
+            }
         }
     }
 
     func resumeRelaunch() {
-        guard suspendedRelaunch > 0 else { return }
-        kill(suspendedRelaunch, SIGCONT)
-        suspendedRelaunch = 0
+        deferredTerminationWatcher?.invalidate()
+        deferredTerminationWatcher = nil
+        if suspendedRelaunch > 0 {
+            kill(suspendedRelaunch, SIGCONT)
+            suspendedRelaunch = 0
+        }
+        relaunchObserver.map(NotificationCenter.default.removeObserver)
+        relaunchObserver = nil
     }
 
-    private func abandonRelaunch() {
+    func abandonRelaunch() {
+        deferredTerminationWatcher?.invalidate()
+        deferredTerminationWatcher = nil
         if suspendedRelaunch > 0 {
             kill(suspendedRelaunch, SIGKILL)
             var status: Int32 = 0
@@ -158,6 +183,27 @@ final class AppSelfUpdater: AppUpdateInstalling {
         }
         relaunchObserver.map(NotificationCenter.default.removeObserver)
         relaunchObserver = nil
+    }
+
+    private func startDeferredTerminationWatcher() {
+        deferredTerminationWatcher?.invalidate()
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+            let shouldInvalidate = MainActor.assumeIsolated {
+                guard let self, self.suspendedRelaunch > 0 else {
+                    return true
+                }
+                if !self.isTerminationDeferred() {
+                    self.abandonRelaunch()
+                    return true
+                }
+                return false
+            }
+            if shouldInvalidate {
+                timer.invalidate()
+            }
+        }
+        deferredTerminationWatcher = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private nonisolated static func spawnSuspended(_ executable: URL, arguments: [String]) throws -> pid_t {
