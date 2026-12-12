@@ -88,19 +88,24 @@ final class MultitouchTopologyMonitor {
         topologyTask = Task { @MainActor [weak self, weak source] in
             var failures = 0
             while !Task.isCancelled {
-                let cancelled = await self?.consumeNotificationStream(
+                self?.matchedDeviceIds.removeAll(keepingCapacity: false)
+                let cancelled = await Self.consumeNotificationStream(
                     operations: topologyMonitoringOperations,
-                    source: source,
                     failures: &failures
-                ) ?? true
+                ) { [weak self, weak source] signal in
+                    guard let self, let source else { return false }
+                    topologyObserverState = .monitoring
+                    guard source.canAcceptTopologySignal, shouldForward(signal) else { return true }
+                    source.receiveTopologySignal(signal)
+                    return true
+                }
+                self?.matchedDeviceIds.removeAll(keepingCapacity: false)
                 guard !cancelled else { return }
 
                 failures += 1
                 guard let self, let source else { return }
-                matchedDeviceIds.removeAll(keepingCapacity: false)
                 source.requestRevalidation(.observerRecovery)
                 guard failures <= observerRetryDelays.count else {
-                    matchedDeviceIds.removeAll(keepingCapacity: false)
                     topologyObserverState = .exhausted
                     topologyTask = nil
                     return
@@ -115,21 +120,17 @@ final class MultitouchTopologyMonitor {
         }
     }
 
-    private func consumeNotificationStream(
+    private static func consumeNotificationStream(
         operations: TopologyMonitoringOperations,
-        source: MultitouchGestureSource?,
-        failures: inout Int
+        failures: inout Int,
+        handleSignal: @MainActor (MultitouchGestureSource.TopologySignal) -> Bool
     ) async -> Bool {
-        matchedDeviceIds.removeAll(keepingCapacity: false)
-        defer { matchedDeviceIds.removeAll(keepingCapacity: false) }
         do {
             let notifications = await operations.notifications()
             for try await signal in notifications {
-                guard !Task.isCancelled, let source else { return true }
+                guard !Task.isCancelled else { return true }
                 failures = 0
-                topologyObserverState = .monitoring
-                guard source.canAcceptTopologySignal, shouldForward(signal) else { continue }
-                source.receiveTopologySignal(signal)
+                guard handleSignal(signal) else { return true }
             }
             return Task.isCancelled
         } catch {
