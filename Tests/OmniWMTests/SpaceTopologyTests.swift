@@ -207,8 +207,8 @@ final class SpaceTopologyTests: XCTestCase {
             visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
             hasNotch: false,
             name: "Virtual",
-            isMain: true,
-            displayUUID: virtualUUID
+            displayUUID: virtualUUID,
+            isMain: true
         )
         let raw = SpaceTopology(
             displays: [
@@ -241,8 +241,8 @@ final class SpaceTopologyTests: XCTestCase {
             visibleFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
             hasNotch: false,
             name: "Virtual",
-            isMain: true,
-            displayUUID: virtualUUID
+            displayUUID: virtualUUID,
+            isMain: true
         )
         let controller = WindowAdmissionTestSupport.controller(prefix: "SpaceTrackerScreenSharing")
         defer { controller.layoutRefreshController.resetState() }
