@@ -302,13 +302,27 @@ extension XCTestCase {
     func applyHosted(_ value: String, to session: ShellAppRuntime) async throws {
         await readyHosted(session)
         let input = try XCTUnwrap(session.surface.textInputs.values.first)
-        await hostedRender(session, after: {
-            input.field?.stringValue = value
-            input.changed()
-        })
+        await hostedSheetEvent(
+            session,
+            description: "Hosted management draft updates to expected value",
+            completed: {
+                session.surface.textInputs.values.first?.text == value
+            },
+            action: {
+                input.field?.stringValue = value
+                input.changed()
+            }
+        )
         let surface = session.surface
         let apply = try hostedSheetAction("Apply", surface: surface)
-        await hostedRender(session, after: apply)
+        await hostedSheetEvent(
+            session,
+            description: "Hosted management apply publishes expected result",
+            completed: {
+                session.surface.text?.strings.contains("You wrote: " + value) == true
+            },
+            action: apply
+        )
     }
 
     func assertHostedContent(_ value: String, in session: ShellAppRuntime) {
