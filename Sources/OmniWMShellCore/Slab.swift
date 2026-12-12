@@ -18,8 +18,14 @@ struct Slab<Element: BitwiseCopyable>: ~Copyable {
     }
 
     subscript(index: Int) -> Element {
-        get { base[index] }
-        nonmutating set { base[index] = newValue }
+        get {
+            precondition(index >= 0 && index < count, "Slab index \(index) out of bounds (count: \(count))")
+            return base[index]
+        }
+        nonmutating set {
+            precondition(index >= 0 && index < count, "Slab index \(index) out of bounds (count: \(count))")
+            base[index] = newValue
+        }
     }
 
     mutating func append(_ element: Element) {
@@ -35,10 +41,12 @@ struct Slab<Element: BitwiseCopyable>: ~Copyable {
     }
 
     mutating func truncate(to newCount: Int) {
+        precondition(newCount >= 0 && newCount <= count, "Slab truncate \(newCount) out of bounds (count: \(count))")
         count = newCount
     }
 
     mutating func removeLast() -> Element {
+        precondition(count >= 1, "Cannot removeLast from empty Slab")
         count -= 1
         return base[count]
     }
@@ -50,6 +58,7 @@ struct Slab<Element: BitwiseCopyable>: ~Copyable {
     }
 
     mutating func fill(count newCount: Int, with element: Element) {
+        precondition(newCount >= 0, "Slab fill count \(newCount) must be non-negative")
         if newCount > capacity {
             var target = capacity
             while target < newCount {

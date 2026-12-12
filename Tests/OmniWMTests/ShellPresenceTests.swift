@@ -244,6 +244,26 @@ final class ShellPresenceTests: XCTestCase {
         })
     }
 
+    func testAbortedPresenceDepartureDoesNotRetainLayerScene() {
+        weak var weakScene: ShellLayerScene?
+        do {
+            let container = CALayer()
+            let scene = ShellLayerScene(container: container, scale: 2)
+            weakScene = scene
+            ShellLayerScene.engineQueue.sync {
+                let layer = CALayer()
+                layer.bounds.size = CGSize(width: 20, height: 20)
+                container.addSublayer(layer)
+                scene.layers[0] = layer
+                scene.setPresence(0, appear: nil, exit: recipe(opacity: 0))
+                scene.retirePresence(0, subtree: layer, animated: true)
+                XCTAssertEqual(scene.presence.retained.count, 1)
+            }
+        }
+        ShellLayerScene.engineQueue.sync {}
+        XCTAssertNil(weakScene)
+    }
+
     private nonisolated func identity(_ key: UInt64, parentGeneration: UInt32 = 1) -> ShellLayerIdentity {
         ShellLayerIdentity(parent: ElementHandle(slot: 9, generation: parentGeneration), key: key, kind: .box)
     }

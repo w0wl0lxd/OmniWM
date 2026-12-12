@@ -7,6 +7,7 @@ import Foundation
 @MainActor
 final class ShellNotificationsController {
     static let dismissalPersistenceGrace: Duration = .seconds(6)
+    static let dismissalConfirmationRetryDelay: Duration = .milliseconds(500)
 
     enum RefreshReason: String {
         case manual
@@ -244,6 +245,14 @@ extension ShellNotificationsController {
         if resolvedDispatches {
             dismissalConfirmationTask?.cancel()
             dismissalConfirmationTask = nil
+        } else if !dispatched.isEmpty, dismissalConfirmationTask == nil, !pending,
+                  let earliest = dispatched.values.min()
+        {
+            let currentTime = now()
+            let nextDeadline = earliest > currentTime
+                ? earliest
+                : currentTime.advanced(by: Self.dismissalConfirmationRetryDelay)
+            scheduleDismissalConfirmation(at: nextDeadline)
         }
         let empty = next.membershipComplete && next.items.isEmpty
         if empty || resolvedDispatches, next.dismissAll?.fields?["active"] != .bool(true) {

@@ -368,4 +368,29 @@ final class ShellThemeTests: XCTestCase {
             }
         }
     }
+
+    func testWideGamutDisplayP3ColorsStayInUnitGamutWhenShifted() throws {
+        let p3Space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.displayP3))
+        let p3Red = try XCTUnwrap(CGColor(colorSpace: p3Space, components: [1, 0, 0, 1]))
+        let rgba = ShellRGBA(p3Red)
+        XCTAssertTrue((0 ... 1).contains(rgba.red))
+        XCTAssertTrue((0 ... 1).contains(rgba.green))
+        XCTAssertTrue((0 ... 1).contains(rgba.blue))
+        XCTAssertEqual(rgba.alpha, 1)
+
+        for degrees in [0.0, 60.0, 120.0, 240.0, 300.0] {
+            for factor in [0.45, 1.0, 1.5] {
+                let shifted = rgba.shifted(hue: degrees, saturation: factor)
+                XCTAssertTrue((0 ... 1).contains(shifted.red), "deg=\(degrees) factor=\(factor)")
+                XCTAssertTrue((0 ... 1).contains(shifted.green), "deg=\(degrees) factor=\(factor)")
+                XCTAssertTrue((0 ... 1).contains(shifted.blue), "deg=\(degrees) factor=\(factor)")
+            }
+        }
+
+        let outOfGamut = ShellRGBA(red: 1.09, green: -0.05, blue: 0.2, alpha: 1)
+        let shiftedOut = outOfGamut.shifted(hue: 60, saturation: 1)
+        XCTAssertTrue((0 ... 1).contains(shiftedOut.red))
+        XCTAssertTrue((0 ... 1).contains(shiftedOut.green))
+        XCTAssertTrue((0 ... 1).contains(shiftedOut.blue))
+    }
 }

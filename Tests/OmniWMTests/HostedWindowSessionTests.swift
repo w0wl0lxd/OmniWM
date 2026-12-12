@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import OmniWMScriptHost
 import OmniWMShellCore
 import XCTest
 
@@ -166,6 +167,98 @@ final class HostedWindowSessionTests: XCTestCase {
         XCTAssertTrue(reopened.closed)
         XCTAssertNil(manager.runtime(for: reopenedPair.key))
         XCTAssertNil(controller.workspaceManager.entry(for: reopenedPair.key))
+    }
+
+    func testEpochRolloverResetsSurfacesAndUpdatesTextWithReusedStringIDs() throws {
+        let definition = try XCTUnwrap(ShellAppDefinition.example)
+        let window = makeWindow(definition)
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let session = ShellAppRuntime(definition: definition, window: window, resources: resources)
+        defer {
+            session.close()
+            window.close()
+        }
+
+        let key = ShellTreeKey(instance: .window(session.id), view: .window)
+        var first = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        first.epoch = 1
+        first.strings = Self.wireString(id: 1, text: "Short")
+        first.stringCount = 1
+        first.trees[key] = .init(nodes: Self.wireLabelTree(epoch: 1, textID: 1), sequence: 1)
+        session.receive(first)
+        let firstSize = session.surface.naturalSize
+        XCTAssertEqual(session.surface.text?.string(1), "Short")
+
+        var rolled = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        rolled.epoch = 2
+        rolled.strings = Self.wireString(id: 1, text: "A Much Longer Rolled Over Label")
+        rolled.stringCount = 1
+        rolled.trees[key] = .init(nodes: Self.wireLabelTree(epoch: 2, textID: 1), sequence: 2)
+        session.receive(rolled)
+
+        XCTAssertEqual(session.surface.text?.string(1), "A Much Longer Rolled Over Label")
+        XCTAssertGreaterThan(session.surface.naturalSize.width, firstSize.width)
+    }
+
+    private static func wireString(id: UInt32, text: String) -> [UInt8] {
+        var bytes: [UInt8] = []
+        var record = omni_wire_string(id: id, length: UInt32(text.utf8.count))
+        withUnsafeBytes(of: &record) { bytes.append(contentsOf: $0) }
+        bytes.append(contentsOf: text.utf8)
+        while bytes.count % 4 != 0 { bytes.append(0) }
+        return bytes
+    }
+
+    private static func wireLabelTree(epoch: UInt32, textID: UInt32) -> [UInt8] {
+        var bytes: [UInt8] = []
+        var header = omni_wire_header(
+            magic: OMNI_WIRE_MAGIC,
+            node_count: 1,
+            string_count: 1,
+            flags: 0,
+            deps: 0,
+            epoch: epoch
+        )
+        var node = omni_wire_node()
+        node.kind = ElementKind.label.rawValue
+        node.subtree_end = 1
+        node.key = 1
+        node.width = -1
+        node.height = -1
+        node.opacity = 1
+        node.scale = 1
+        node.text = textID
+        withUnsafeBytes(of: &header) { bytes.append(contentsOf: $0) }
+        withUnsafeBytes(of: &node) { bytes.append(contentsOf: $0) }
+        return bytes
+    }
+
+    func testRuntimeWiresResourceImagesAndRemovesOwnedTemporaryResourceStoreOnClose() async throws {
+        let definition = try XCTUnwrap(ShellAppDefinition.example)
+        let primaryWindow = makeWindow(definition)
+        let primaryResources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let session = ShellAppRuntime(definition: definition, window: primaryWindow, resources: primaryResources)
+        defer {
+            session.close()
+            primaryWindow.close()
+        }
+
+        XCTAssertNotNil(primaryResources.resourceImages)
+        let storeDirectory = session.package.resourceStore.directory
+        try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: storeDirectory.path))
+
+        let childWindow = makeWindow(definition)
+        defer { childWindow.close() }
+        let childResources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        session.addRoot(id: UUID(), viewName: definition.view, window: childWindow, resources: childResources)
+        XCTAssertTrue(childResources.resourceImages === primaryResources.resourceImages)
+
+        session.close()
+        await ShellWidgetHost.flushRetiredWork()
+        XCTAssertNil(primaryResources.resourceImages)
+        XCTAssertNil(childResources.resourceImages)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: storeDirectory.path))
     }
 
     private func render(

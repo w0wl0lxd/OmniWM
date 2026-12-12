@@ -105,6 +105,41 @@ final class ShellDataFeedEfficiencyTests: XCTestCase {
         XCTAssertFalse(devices.connection.isListening)
     }
 
+    func testDataFeedDeinitReleasesPowerSourceObservationWithoutExplicitStop() {
+        var feed: ShellDataFeed? = ShellDataFeed(deliver: { _ in })
+        feed?.start()
+        let powerKeys = demand([.battery, .power])
+        feed?.setDemand(powerKeys, cadence: .of([(powerKeys, nil)]))
+        XCTAssertEqual(feed?.observesPowerSources, true)
+
+        weak let weakFeed = feed
+        feed = nil
+        XCTAssertNil(weakFeed)
+    }
+
+    func testDiskSamplingScheduleTriggersIndependentlyOfTimerIntervalAndRetriesPending() {
+        XCTAssertTrue(ShellDataFeed.shouldSampleDisk(
+            .init(wantsDisk: true, diskWanted: false, hasDiskBytes: false, pending: false, nextSampleTime: nil),
+            now: 10
+        ))
+        XCTAssertFalse(ShellDataFeed.shouldSampleDisk(
+            .init(wantsDisk: true, diskWanted: true, hasDiskBytes: true, pending: false, nextSampleTime: 40),
+            now: 35
+        ))
+        XCTAssertTrue(ShellDataFeed.shouldSampleDisk(
+            .init(wantsDisk: true, diskWanted: true, hasDiskBytes: true, pending: false, nextSampleTime: 40),
+            now: 42
+        ))
+        XCTAssertTrue(ShellDataFeed.shouldSampleDisk(
+            .init(wantsDisk: true, diskWanted: true, hasDiskBytes: true, pending: true, nextSampleTime: 40),
+            now: 15
+        ))
+        XCTAssertFalse(ShellDataFeed.shouldSampleDisk(
+            .init(wantsDisk: false, diskWanted: false, hasDiskBytes: false, pending: true, nextSampleTime: nil),
+            now: 100
+        ))
+    }
+
     func testMonitorDeinitReleasesResourcesWithoutExplicitStop() {
         var wifi: WiFiMonitor? = WiFiMonitor(read: { _ in ShellWiFi(power: true, location: "denied") })
         wifi?.setListening(true)

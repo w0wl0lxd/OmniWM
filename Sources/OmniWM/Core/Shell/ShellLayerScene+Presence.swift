@@ -274,8 +274,8 @@ extension ShellLayerScene {
         _ token: UInt64, slot: Int32, layer: CALayer, key: String
     ) -> ShellPresenceCompletion? {
         guard let identifier = presence.retained[token]?.nextCompletion else { return nil }
-        let completion = ShellPresenceCompletion { [self] in
-            Self.engineQueue.async { [self] in completePresenceAnimation(token, identifier: identifier) }
+        let completion = ShellPresenceCompletion { [weak self] in
+            Self.engineQueue.async { [weak self] in self?.completePresenceAnimation(token, identifier: identifier) }
         }
         presence.retained[token]?.nextCompletion += 1
         presence.retained[token]?.pending.insert(identifier)
