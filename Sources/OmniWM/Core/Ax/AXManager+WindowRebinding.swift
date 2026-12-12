@@ -84,6 +84,23 @@ extension AXManager {
             && oldContext.callbackGeneration == acknowledgement.oldCallbackGeneration
     }
 
+    private func rollbackCommittedDestinationState(
+        _ acknowledgement: AXManagedWindowRebindAcknowledgement,
+        newWindow: AXManagedWindowIdentity
+    ) async {
+        guard acknowledgement.destinationContext.pid == newWindow.token.pid,
+              AppAXContextRegistry.contexts[newWindow.token.pid] === acknowledgement.destinationContext,
+              acknowledgement.destinationContext.callbackGeneration == acknowledgement.destinationCallbackGeneration
+        else {
+            return
+        }
+        if (try? await acknowledgement.destinationContext.removeWindowStateAsync(
+            expectedWindow: newWindow.axRef
+        )) == nil {
+            acknowledgement.destinationContext.removeWindowState(expectedWindow: newWindow.axRef)
+        }
+    }
+
     func finalizeWindowRebindContextState(
         from oldWindow: AXManagedWindowIdentity,
         to newWindow: AXManagedWindowIdentity,
@@ -110,6 +127,7 @@ extension AXManager {
                 from: oldWindow,
                 to: newWindow
             ) else {
+                await rollbackCommittedDestinationState(acknowledgement, newWindow: newWindow)
                 return false
             }
             if acknowledgement.oldContext !== acknowledgement.destinationContext {
@@ -118,6 +136,7 @@ extension AXManager {
                        expectedWindow: oldWindow.axRef
                    )) == nil
                 {
+                    await rollbackCommittedDestinationState(acknowledgement, newWindow: newWindow)
                     return false
                 }
             }
@@ -126,6 +145,7 @@ extension AXManager {
                 from: oldWindow,
                 to: newWindow
             ) else {
+                await rollbackCommittedDestinationState(acknowledgement, newWindow: newWindow)
                 return false
             }
         }

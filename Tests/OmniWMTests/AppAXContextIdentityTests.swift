@@ -139,4 +139,39 @@ final class AppAXContextIdentityTests: XCTestCase {
             XCTAssertTrue(result.failed)
         }
     }
+
+    func testDestroyedAppAXContextIsNotRetainedByBlockedFrameDrainWorker() async throws {
+        let app = InvalidPIDApplication()
+        let pid: pid_t = 999_710
+        let gate = DispatchSemaphore(value: 0)
+        let workerBlocked = expectation(description: "AX worker thread blocked before frame drain")
+        let window = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 999_711)
+        let request = AXFrameApplicationRequest(
+            requestId: 1,
+            pid: pid,
+            windowId: window.windowId,
+            expectedWindow: window,
+            frame: CGRect(x: 0, y: 0, width: 640, height: 480),
+            currentFrameHint: nil
+        )
+
+        weak var weakContext: AppAXContext?
+        do {
+            let createdContext = await AppAXContextRegistry.getOrCreate(app, pid: pid)
+            let context = try XCTUnwrap(createdContext)
+            weakContext = context
+            let workerThread = try XCTUnwrap(context.axThread)
+            workerThread.runInLoopAsync { _ in
+                workerBlocked.fulfill()
+                gate.wait()
+            }
+            await fulfillment(of: [workerBlocked], timeout: failureBound)
+
+            context.setFramesBatch([request]) { _ in }
+            context.destroy()
+        }
+
+        XCTAssertNil(weakContext)
+        gate.signal()
+    }
 }

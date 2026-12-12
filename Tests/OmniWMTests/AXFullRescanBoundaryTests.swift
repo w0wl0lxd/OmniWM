@@ -1617,6 +1617,33 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         XCTAssertFalse(constraints.isFixed)
     }
 
+    func testBatchedSizeConstraintsReturnUnconstrainedOnAXFailureWithoutEvaluatingFrame() {
+        var evaluatedCurrentSize = false
+        let constraints = AXWindowService.resolvedBatchedSizeConstraints(
+            result: .cannotComplete,
+            values: nil,
+            currentSize: {
+                evaluatedCurrentSize = true
+                return CGSize(width: 800, height: 600)
+            }
+        )
+
+        XCTAssertEqual(constraints, .unconstrained)
+        XCTAssertFalse(evaluatedCurrentSize)
+
+        let missingValues = AXWindowService.resolvedBatchedSizeConstraints(
+            result: .success,
+            values: nil,
+            currentSize: {
+                evaluatedCurrentSize = true
+                return CGSize(width: 800, height: 600)
+            }
+        )
+
+        XCTAssertEqual(missingValues, .unconstrained)
+        XCTAssertFalse(evaluatedCurrentSize)
+    }
+
     func testFullRescanInspectionRequestsTitlesOnlyForMatchingAppRules() {
         let matching = AXWindowInspectionContext.fullRescanInspectionContext(
             activationPolicy: .regular,

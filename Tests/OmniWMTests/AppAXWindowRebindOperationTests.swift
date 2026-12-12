@@ -1,10 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import ApplicationServices
 import Foundation
 @testable import OmniWM
 import XCTest
+
+private final class RebindTestApplication: NSRunningApplication, @unchecked Sendable {
+    override var processIdentifier: pid_t {
+        -1
+    }
+
+    override var activationPolicy: NSApplication.ActivationPolicy {
+        .regular
+    }
+
+    override var isTerminated: Bool {
+        false
+    }
+
+    override var bundleIdentifier: String? {
+        "test.rebind"
+    }
+
+    override var localizedName: String? {
+        "Rebind Test"
+    }
+}
 
 final class AppAXWindowRebindOperationTests: XCTestCase {
     private enum Interposition: CaseIterable {
@@ -85,5 +108,65 @@ final class AppAXWindowRebindOperationTests: XCTestCase {
                 }
             }
         }
+    }
+
+    @MainActor
+    func testFinalizeWindowRebindRollsBackDestinationStateWhenOldContextCleanupFails() async throws {
+        let manager = AXManager()
+        defer { manager.cleanup() }
+        let app = RebindTestApplication()
+        let oldPID: pid_t = 991_510
+        let newPID: pid_t = 991_520
+
+        let createdOldContext = await AppAXContextRegistry.getOrCreate(app, pid: oldPID)
+        let oldContext = try XCTUnwrap(createdOldContext)
+        let createdDestinationContext = await AppAXContextRegistry.getOrCreate(app, pid: newPID)
+        let destinationContext = try XCTUnwrap(createdDestinationContext)
+        defer {
+            oldContext.destroy()
+            destinationContext.destroy()
+        }
+
+        let oldWindowRef = AXWindowRef(element: AXUIElementCreateApplication(oldPID), windowId: 991_511)
+        let newWindowRef = AXWindowRef(element: AXUIElementCreateApplication(newPID), windowId: 991_521)
+        let oldIdentity = AXManagedWindowIdentity(
+            token: WindowToken(pid: oldPID, windowId: oldWindowRef.windowId),
+            axRef: oldWindowRef
+        )
+        let newIdentity = AXManagedWindowIdentity(
+            token: WindowToken(pid: newPID, windowId: newWindowRef.windowId),
+            axRef: newWindowRef
+        )
+
+        let rebindAck = await manager.rebindWindowAsync(
+            from: oldIdentity,
+            to: newIdentity,
+            timeoutSeconds: 0.5
+        )
+        let acknowledgement = try XCTUnwrap(rebindAck)
+
+        let oldThread = try XCTUnwrap(oldContext.axThread)
+        let oldThreadGate = DispatchSemaphore(value: 0)
+        let oldThreadBlocked = expectation(description: "old context thread blocked")
+        oldThread.runInLoopAsync { _ in
+            oldThreadBlocked.fulfill()
+            oldThreadGate.wait()
+        }
+        await fulfillment(of: [oldThreadBlocked], timeout: failureBound)
+
+        let finalized = await manager.finalizeWindowRebindContextState(
+            from: oldIdentity,
+            to: newIdentity,
+            acknowledgement: acknowledgement
+        )
+        oldThreadGate.signal()
+
+        XCTAssertFalse(finalized)
+
+        let removalAfterRollback = try await destinationContext.removeWindowStateAsync(
+            expectedWindow: newWindowRef
+        )
+        XCTAssertFalse(removalAfterRollback.removedCachedWindow)
+        XCTAssertFalse(removalAfterRollback.removedSubscription)
     }
 }

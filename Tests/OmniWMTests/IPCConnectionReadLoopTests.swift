@@ -103,6 +103,34 @@ final class IPCConnectionReadLoopTests: XCTestCase {
         XCTAssertTrue(response.ok)
     }
 
+    func testHalfClosedSubscribeKeepsStreamingEvents() async throws {
+        let harness = try await makeHarness()
+
+        let subscribeLine = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "half-closed-subscribe",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: false),
+                authorizationToken: "token"
+            )
+        )
+        try await harness.write(subscribeLine)
+        harness.closeWrites()
+
+        let responseData = try await harness.readResponseLine()
+        let response = try IPCWire.decodeResponse(from: responseData)
+        XCTAssertEqual(response.id, "half-closed-subscribe")
+        XCTAssertTrue(response.ok)
+
+        await harness.bridge.publishEvent(.displayChanged)
+
+        let eventData = try await harness.readResponseLine()
+        let event = try IPCWire.decodeEvent(from: eventData)
+        XCTAssertEqual(event.channel, .displayChanged)
+        let isClosed = await harness.connection.isClosed
+        XCTAssertFalse(isClosed)
+        await harness.bridge.shutdown()
+    }
+
     private func requestLine(id: String) throws -> Data {
         try IPCWire.encodeRequestLine(
             IPCRequest(
@@ -128,7 +156,7 @@ final class IPCConnectionReadLoopTests: XCTestCase {
             authorizationToken: "token"
         )
         let connection = IPCConnection(handle: serverHandle, bridge: bridge, onClose: { _ in })
-        let harness = Harness(connection: connection, peerHandle: peerHandle)
+        let harness = Harness(connection: connection, bridge: bridge, peerHandle: peerHandle)
         await connection.start()
         addTeardownBlock { @MainActor in
             await harness.stop()
@@ -172,10 +200,12 @@ final class IPCConnectionReadLoopTests: XCTestCase {
         }
 
         let connection: IPCConnection
+        let bridge: IPCApplicationBridge
         private let peerHandle: FileHandle
 
-        init(connection: IPCConnection, peerHandle: FileHandle) {
+        init(connection: IPCConnection, bridge: IPCApplicationBridge, peerHandle: FileHandle) {
             self.connection = connection
+            self.bridge = bridge
             self.peerHandle = peerHandle
         }
 
