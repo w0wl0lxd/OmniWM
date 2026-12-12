@@ -143,12 +143,18 @@ extension SkyLight {
             return nil
         }
 
+        return Self.decodeNativeSpaceWindowIds(windows)
+    }
+
+    nonisolated static func decodeNativeSpaceWindowIds(_ windows: CFArray) -> [UInt32]? {
         var windowIds: [UInt32] = []
         let count = CFArrayGetCount(windows)
         windowIds.reserveCapacity(count)
         for index in 0 ..< count {
-            let pointer = CFArrayGetValueAtIndex(windows, index)
-            let rawWindowId = unsafeBitCast(pointer, to: CFTypeRef.self)
+            guard let pointer = CFArrayGetValueAtIndex(windows, index) else {
+                return nil
+            }
+            let rawWindowId = Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue()
             guard let numericWindowId = Self.numericUInt64(rawWindowId),
                   let windowId = UInt32(exactly: numericWindowId),
                   windowId != 0
