@@ -443,4 +443,31 @@ final class CLIRendererOutputTests: XCTestCase {
         XCTAssertTrue(text.contains("server protocol 99"))
         XCTAssertTrue(text.contains("app 9.9.9"))
     }
+
+    func testMinimalJSONFailureRespectsNDJSONFramingAndEscapesAllControlCharacters() throws {
+        let message = "a\u{0000}b\u{0008}c\u{000C}d\u{001B}e\u{001F}\"\\\n\r\t"
+
+        let compact = CLIRuntimeOutput.minimalJSONFailure(
+            code: .internalError,
+            exitCode: .internalError,
+            message: message,
+            prettyPrinted: false
+        )
+        XCTAssertEqual(compact.filter { $0 == 0x0A }.count, 1)
+        let compactEnvelope = try JSONDecoder().decode(CLILocalFailureEnvelope.self, from: compact)
+        XCTAssertEqual(compactEnvelope.message, message)
+        XCTAssertEqual(compactEnvelope.code, .internalError)
+        XCTAssertEqual(compactEnvelope.exitCode, CLIExitCode.internalError.rawValue)
+
+        let pretty = CLIRuntimeOutput.minimalJSONFailure(
+            code: .transportFailure,
+            exitCode: .transportFailure,
+            message: message,
+            prettyPrinted: true
+        )
+        XCTAssertGreaterThan(pretty.filter { $0 == 0x0A }.count, 1)
+        let prettyEnvelope = try JSONDecoder().decode(CLILocalFailureEnvelope.self, from: pretty)
+        XCTAssertEqual(prettyEnvelope.message, message)
+        XCTAssertEqual(prettyEnvelope.code, .transportFailure)
+    }
 }

@@ -91,6 +91,29 @@ final class CLIWatchChildTests: XCTestCase {
         XCTAssertEqual(result.terminationStatus, 0)
     }
 
+    func testWatchChildDoesNotDeadlockOnLargePayloadWhenChildIgnoresStdin() async throws {
+        let largeTitle = String(repeating: "a", count: 128 * 1024)
+        let event = IPCEventEnvelope.success(
+            id: "event-large-epipe",
+            channel: .windowsChanged,
+            result: IPCResult(
+                windows: IPCWindowsQueryResult(
+                    windows: [IPCWindowQuerySnapshot(id: "ow_large", title: largeTitle)]
+                )
+            )
+        )
+        let state = CLIWatchProcessState()
+
+        let result = try await CLIWatchChild.run(
+            event: event,
+            childArguments: ["/bin/sleep", "0.05"],
+            processState: state
+        )
+
+        XCTAssertEqual(result.terminationReason, .exit)
+        XCTAssertEqual(result.terminationStatus, 0)
+    }
+
     func testWatchProcessStateTerminatesProcessRegisteredAfterTerminateSignal() throws {
         let state = CLIWatchProcessState()
         XCTAssertFalse(state.isTerminated)

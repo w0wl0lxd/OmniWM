@@ -183,6 +183,204 @@ final class IPCResourceOwnershipTests: XCTestCase {
         await connection.close()
     }
 
+    func testClientTruncatedFrameAtEOFReportsTransportError() async throws {
+        let descriptors = try makeSocketPair()
+        let peerDescriptor = descriptors.peer
+        let connection = IPCClientConnection(
+            handle: FileHandle(fileDescriptor: descriptors.connection, closeOnDealloc: true),
+            authorizationToken: nil
+        )
+        let partial = Data(#"{"version":20,"id":"trunc""#.utf8)
+        DispatchQueue.global(qos: .userInitiated).async {
+            partial.withUnsafeBytes { raw in
+                _ = Darwin.write(peerDescriptor, raw.baseAddress, raw.count)
+            }
+            close(peerDescriptor)
+        }
+
+        do {
+            _ = try await connection.readResponse(timeout: .seconds(2))
+            XCTFail("Expected truncated EOF frame to throw connectionClosedUnexpectedly")
+        } catch let error as IPCClientError {
+            XCTAssertEqual(error, .connectionClosedUnexpectedly)
+            XCTAssertTrue(CLIRuntimeOutput.isTransportError(error))
+        }
+        await connection.close()
+    }
+
+    func testClientReadEventRejectsOversizedFrameAndReportsTransportError() async throws {
+        let descriptors = try makeSocketPair()
+        let peerDescriptor = descriptors.peer
+        let limit = 128
+        let connection = IPCClientConnection(
+            handle: FileHandle(fileDescriptor: descriptors.connection, closeOnDealloc: true),
+            authorizationToken: nil,
+            maxFrameBytes: limit
+        )
+        let oversized = Data(repeating: UInt8(ascii: "x"), count: limit + 16)
+        DispatchQueue.global(qos: .userInitiated).async {
+            oversized.withUnsafeBytes { raw in
+                _ = Darwin.write(peerDescriptor, raw.baseAddress, raw.count)
+            }
+            close(peerDescriptor)
+        }
+
+        do {
+            _ = try await connection.readEvent()
+            XCTFail("Expected oversized frame to throw frameTooLarge")
+        } catch let error as IPCClientError {
+            XCTAssertEqual(error, .frameTooLarge(limit))
+            XCTAssertTrue(CLIRuntimeOutput.isTransportError(error))
+        }
+        await connection.close()
+    }
+
+    func testClientInterruptAfterCloseDoesNotShutdownRecycledDescriptor() async throws {
+        let descriptors = try makeSocketPair()
+        defer { close(descriptors.peer) }
+        let recycledCandidate = descriptors.connection
+        let connection = IPCClientConnection(
+            handle: FileHandle(fileDescriptor: recycledCandidate, closeOnDealloc: true),
+            authorizationToken: nil
+        )
+
+        await connection.close()
+
+        let replacement = try makeSocketPair()
+        defer {
+            close(replacement.connection)
+            close(replacement.peer)
+        }
+
+        connection.interrupt()
+
+        let probe = Data("ok".utf8)
+        let written = probe.withUnsafeBytes { raw in
+            Darwin.write(replacement.connection, raw.baseAddress, raw.count)
+        }
+        XCTAssertEqual(written, probe.count)
+        var received = [UInt8](repeating: 0, count: probe.count)
+        let readCount = received.withUnsafeMutableBytes { raw in
+            Darwin.read(replacement.peer, raw.baseAddress, raw.count)
+        }
+        XCTAssertEqual(readCount, probe.count)
+        XCTAssertEqual(Data(received), probe)
+    }
+
+    func testLauncherHelperRejectsOversizedRequestPayload() throws {
+        let path = "/tmp/omniwm-launcher-cap-\(UUID().uuidString.prefix(12)).sock"
+        let listener = try IPCServer.makeListeningSocket(at: path)
+        defer { unlink(path) }
+        let listenFD = listener.relinquish()
+        defer { close(listenFD) }
+        let limit = 64
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var descriptor = pollfd(fd: listenFD, events: Int16(POLLIN), revents: 0)
+            guard Darwin.poll(&descriptor, 1, 2_000) > 0 else { return }
+            let client = accept(listenFD, nil, nil)
+            guard client >= 0 else { return }
+            defer { close(client) }
+            let oversized = Data(repeating: UInt8(ascii: "a"), count: limit + 16)
+            oversized.withUnsafeBytes { raw in
+                _ = Darwin.write(client, raw.baseAddress, raw.count)
+            }
+        }
+
+        XCTAssertThrowsError(try CLILauncherHelper.readRequest(from: path, maxBytes: limit)) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .EMSGSIZE)
+        }
+    }
+
+    @MainActor
+    func testIPCServerWritesSecretBeforeListeningAndCleansUpOnStop() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OmniWMIPCServerStart-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let socketPath = "/tmp/omniwm-srv-\(UUID().uuidString.prefix(12)).sock"
+        let secretPath = IPCSocketPath.secretPath(forSocketPath: socketPath)
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("config", isDirectory: true),
+                startWatching: false,
+                deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(
+                directory: root.appendingPathComponent("state", isDirectory: true),
+                deferSaves: false
+            ),
+            autosaveEnabled: false
+        )
+        let controller = WMController(
+            settings: settings,
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { _, _, _ in },
+                raiseWindow: { _ in }
+            )
+        )
+        let token = "token-\(UUID().uuidString)"
+        let server = IPCServer(
+            controller: controller,
+            socketPath: socketPath,
+            authorizationToken: token
+        )
+        try server.start()
+        defer { server.stop() }
+
+        XCTAssertTrue(try IPCServer.isActiveSocket(at: socketPath))
+        let storedToken = try String(contentsOfFile: secretPath, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        XCTAssertEqual(storedToken, token)
+
+        server.stop()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: socketPath))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secretPath))
+    }
+
+    func testActiveSocketProbeReturnsTrueWithoutBlockingWhenBacklogIsFull() throws {
+        let path = "/tmp/omniwm-backlog-\(UUID().uuidString.prefix(12)).sock"
+        let rawFD = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard rawFD >= 0 else { throw POSIXError(.EIO) }
+        let listener = OwnedFileDescriptor(rawValue: rawFD)
+        IPCServer.configureSocket(listener.rawValue, nonBlocking: true)
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let utf8Path = Array(path.utf8)
+        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            buffer.initializeMemory(as: UInt8.self, repeating: 0)
+            for (index, byte) in utf8Path.enumerated() {
+                buffer[index] = byte
+            }
+        }
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener.rawValue, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        XCTAssertEqual(bound, 0)
+        defer { unlink(path) }
+        XCTAssertEqual(listen(listener.rawValue, 1), 0)
+
+        var pendingClients: [Int32] = []
+        defer { pendingClients.forEach { close($0) } }
+        for _ in 0 ..< 4 {
+            let clientFD = socket(AF_UNIX, SOCK_STREAM, 0)
+            guard clientFD >= 0 else { break }
+            IPCServer.configureSocket(clientFD, nonBlocking: true)
+            _ = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    connect(clientFD, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
+            }
+            pendingClients.append(clientFD)
+        }
+
+        XCTAssertTrue(try IPCServer.isActiveSocket(at: path))
+    }
+
     private func makeHighDescriptor() throws -> Int32 {
         let source = socket(AF_UNIX, SOCK_STREAM, 0)
         guard source >= 0 else { throw POSIXError(.EIO) }

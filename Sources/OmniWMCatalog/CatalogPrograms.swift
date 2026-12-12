@@ -40,22 +40,50 @@ package enum CatalogPrograms {
 
     package static let manifestName = "component.manifest.luau"
     package static let argumentLimit = 64
+    private static let widgetsDirectoryKey = CatalogVerification.pathKey("widgets")
+    private static let manifestKey = CatalogVerification.pathKey(manifestName)
 
     package static func componentFolders(in paths: some Sequence<String>, kind: CatalogKind) -> [String] {
-        let all = Set(paths)
+        var seen: Set<String> = []
         var folders: [String] = []
-        if kind == .widget || kind == .app, all.contains(manifestName) { folders.append("") }
-        guard kind == .style || kind == .app else { return folders }
-        for path in all.sorted() {
-            let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count == 3, parts[0] == "widgets", parts[2] == Substring(manifestName) else { continue }
-            folders.append("widgets/\(parts[1])")
+        for entry in componentManifests(in: paths, kind: kind) {
+            let folderKey = CatalogVerification.pathKey(entry.folder)
+            if seen.insert(folderKey).inserted {
+                folders.append(entry.folder)
+            }
         }
         return folders
     }
 
+    package static func componentManifests(
+        in paths: some Sequence<String>,
+        kind: CatalogKind
+    ) -> [(folder: String, path: String)] {
+        let all = Set(paths).sorted()
+        var manifests: [(folder: String, path: String)] = []
+        if kind == .widget || kind == .app {
+            for path in all where CatalogVerification.pathKey(path) == manifestKey {
+                manifests.append((folder: "", path: path))
+            }
+        }
+        guard kind == .style || kind == .app else { return manifests }
+        for path in all {
+            let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 3,
+                  CatalogVerification.pathKey(String(parts[0])) == widgetsDirectoryKey,
+                  CatalogVerification.pathKey(String(parts[2])) == manifestKey
+            else { continue }
+            let folder = "\(parts[0])/\(parts[1])"
+            manifests.append((folder: folder, path: path))
+        }
+        return manifests
+    }
+
     package static func validate(_ declarations: [Declaration], files: [File]) throws -> [CatalogProgram] {
-        let byPath = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let byPathKey = Dictionary(
+            files.map { (CatalogVerification.pathKey($0.path), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var declared: Set<String> = []
         var programs: [CatalogProgram] = []
         for declaration in declarations {
@@ -64,15 +92,16 @@ package enum CatalogPrograms {
                   declaration.argv.count <= argumentLimit, declaration.argv.allSatisfy({ !$0.contains("\0") })
             else { throw Failure("\(place) provider command must name a program inside its package") }
             let path = declaration.folder.isEmpty ? command : "\(declaration.folder)/\(command)"
-            guard let file = byPath[path], file.executable else {
+            let pathKey = CatalogVerification.pathKey(path)
+            guard let file = byPathKey[pathKey], file.executable else {
                 throw Failure("\(place) declares \(command), which isn't an executable file in it")
             }
-            declared.insert(path)
+            declared.insert(pathKey)
             programs.append(CatalogProgram(
-                path: path, argv: declaration.argv, sha256: CatalogVerification.sha256(file.data)
+                path: file.path, argv: declaration.argv, sha256: CatalogVerification.sha256(file.data)
             ))
         }
-        for file in files where file.executable && !declared.contains(file.path) {
+        for file in files where file.executable && !declared.contains(CatalogVerification.pathKey(file.path)) {
             throw Failure("\(file.path) is executable, but no provider declares it")
         }
         return programs.sorted { ($0.path, $0.argv.joined(separator: "\u{0}")) < (

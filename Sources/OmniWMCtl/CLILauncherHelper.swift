@@ -6,6 +6,8 @@ import Foundation
 import OmniWMIPC
 
 enum CLILauncherHelper {
+    static let maxRequestBytes = 4 * 1024 * 1024
+
     static func launch(socket path: String) throws -> Int32 {
         let request = try readRequest(from: path)
         try validate(request)
@@ -30,18 +32,35 @@ enum CLILauncherHelper {
         return 0
     }
 
-    private static func readRequest(from path: String) throws -> LauncherHelperRequest {
+    static func readRequest(from path: String, maxBytes: Int = maxRequestBytes) throws -> LauncherHelperRequest {
         let descriptor = try connectSocket(path: path)
         defer { close(descriptor) }
+        try verifyPeerMatchesCurrentUser(descriptor)
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 8192)
         while true {
             let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
-            if count > 0 { data.append(contentsOf: buffer.prefix(count)) }
-            else if count == 0 { break }
-            else if errno != EINTR { throw posixError() }
+            if count > 0 {
+                guard data.count + count <= maxBytes else { throw POSIXError(.EMSGSIZE) }
+                data.append(contentsOf: buffer.prefix(count))
+            } else if count == 0 {
+                break
+            } else if errno != EINTR {
+                throw posixError()
+            }
         }
         return try JSONDecoder().decode(LauncherHelperRequest.self, from: data)
+    }
+
+    private static func verifyPeerMatchesCurrentUser(_ descriptor: Int32) throws {
+        var peerUserID: uid_t = 0
+        var peerGroupID: gid_t = 0
+        guard getpeereid(descriptor, &peerUserID, &peerGroupID) == 0 else {
+            throw posixError()
+        }
+        guard peerUserID == geteuid() else {
+            throw POSIXError(.EACCES)
+        }
     }
 
     private static func connectSocket(path: String) throws -> Int32 {

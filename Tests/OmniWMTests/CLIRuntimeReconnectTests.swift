@@ -103,6 +103,23 @@ final class CLIRuntimeReconnectTests: XCTestCase {
         XCTAssertTrue(server.sleeps.isEmpty)
     }
 
+    func testSubscribeReconnectsAfterTruncatedFrameEOF() async {
+        let server = ScriptedIPCServer(steps: [
+            .truncatedEvent,
+            .accept(events: 1),
+            .reject(.unauthorized)
+        ])
+
+        let exitCode = await CLIRuntime.run(
+            arguments: ["omniwmctl", "subscribe", "focus", "--reconnect", "--format", "ndjson"],
+            environment: server.environment
+        )
+
+        XCTAssertEqual(exitCode, CLIExitCode.rejected.rawValue)
+        XCTAssertEqual(server.openAttempts, 3)
+        XCTAssertEqual(server.sleeps, [.milliseconds(500), .milliseconds(500)])
+    }
+
     func testCancellationDuringReconnectBackoffExitsSuccessfully() async {
         let server = ScriptedIPCServer(steps: [.accept(events: 1), .refuse, .refuse, .refuse])
         let runtimeTask = LockedValue<Task<Int32, Never>?>(nil)
@@ -153,6 +170,7 @@ private final class ScriptedIPCServer: @unchecked Sendable {
     enum Step: Sendable {
         case refuse
         case accept(events: Int)
+        case truncatedEvent
         case reject(IPCErrorCode)
     }
 
@@ -210,20 +228,31 @@ private final class ScriptedIPCServer: @unchecked Sendable {
         case .refuse:
             throw POSIXError(.ECONNREFUSED)
         case let .accept(events):
-            return try serve(failureCode: nil, events: events)
+            return try serve(failureCode: nil, events: events, truncateEvent: false)
+        case .truncatedEvent:
+            return try serve(failureCode: nil, events: 0, truncateEvent: true)
         case let .reject(code):
-            return try serve(failureCode: code, events: 0)
+            return try serve(failureCode: code, events: 0, truncateEvent: false)
         }
     }
 
-    private func serve(failureCode: IPCErrorCode?, events: Int) throws -> IPCClientConnection {
+    private func serve(
+        failureCode: IPCErrorCode?,
+        events: Int,
+        truncateEvent: Bool
+    ) throws -> IPCClientConnection {
         var sockets: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0 else {
             throw POSIXError(.EIO)
         }
         let serverDescriptor = sockets[1]
         DispatchQueue.global(qos: .userInitiated).async {
-            self.handleSession(on: serverDescriptor, failureCode: failureCode, events: events)
+            self.handleSession(
+                on: serverDescriptor,
+                failureCode: failureCode,
+                events: events,
+                truncateEvent: truncateEvent
+            )
         }
         return IPCClientConnection(
             handle: FileHandle(fileDescriptor: sockets[0], closeOnDealloc: true),
@@ -231,7 +260,12 @@ private final class ScriptedIPCServer: @unchecked Sendable {
         )
     }
 
-    private func handleSession(on descriptor: Int32, failureCode: IPCErrorCode?, events: Int) {
+    private func handleSession(
+        on descriptor: Int32,
+        failureCode: IPCErrorCode?,
+        events: Int,
+        truncateEvent: Bool
+    ) {
         defer { close(descriptor) }
         guard let line = Self.readLine(from: descriptor),
               let request = try? IPCWire.decodeRequest(from: line),
@@ -260,6 +294,10 @@ private final class ScriptedIPCServer: @unchecked Sendable {
             )
             guard let eventLine = try? IPCWire.encodeEventLine(event) else { return }
             Self.writeAll(eventLine, to: descriptor)
+        }
+
+        if truncateEvent {
+            Self.writeAll(Data(#"{"version":20,"id":"truncated-evt""#.utf8), to: descriptor)
         }
     }
 

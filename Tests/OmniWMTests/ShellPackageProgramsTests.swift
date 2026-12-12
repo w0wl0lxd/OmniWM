@@ -62,6 +62,41 @@ final class ShellPackageProgramsTests: XCTestCase {
         ]))
     }
 
+    func testMixedCaseManifestAndWidgetsDirectoryStillInspectProviderDeclarations() throws {
+        let widget = payload([
+            file(
+                "Component.Manifest.luau",
+                Data("return { views = { 'bar' }, provider = { command = { '\(tool)' } } }".utf8)
+            ),
+            file(ShellComponentCatalog.sourceName),
+            file(tool, toolBytes, executable: true)
+        ])
+        XCTAssertEqual(try ShellPackagePrograms.validate(widget, kind: .widget), [
+            CatalogProgram(path: tool, argv: [tool], sha256: ShellStyleInstaller.digest(toolBytes))
+        ])
+
+        let style = payload([
+            file(
+                "Widgets/probe/Component.Manifest.luau",
+                Data("return { views = { 'bar' }, provider = { command = { '\(tool)' } } }".utf8)
+            ),
+            file("Widgets/probe/\(ShellComponentCatalog.sourceName)"),
+            file("Widgets/probe/\(tool)", toolBytes, executable: true)
+        ])
+        XCTAssertEqual(try ShellPackagePrograms.validate(style, kind: .style), [
+            CatalogProgram(path: "Widgets/probe/\(tool)", argv: [tool], sha256: ShellStyleInstaller.digest(toolBytes))
+        ])
+
+        let invalidProvider = payload([
+            file(
+                "Component.Manifest.luau",
+                Data("return { views = { 'bar' }, provider = { command = { '../\(tool)' } } }".utf8)
+            ),
+            file(ShellComponentCatalog.sourceName)
+        ])
+        XCTAssertThrowsError(try ShellPackagePrograms.validate(invalidProvider, kind: .widget))
+    }
+
     private func payload(_ files: [ShellStyleFile]) -> ShellStylePayload {
         ShellStylePayload(name: "probe", source: "github:example/probe@main", files: files)
     }

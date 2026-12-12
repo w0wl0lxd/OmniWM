@@ -83,38 +83,65 @@ enum CLIWatchChild {
         let payload = try IPCWire.encodeEventLine(event)
         try Task.checkCancellation()
         if processState.isTerminated {
+            try? stdinPipe.fileHandleForReading.close()
+            try? stdinPipe.fileHandleForWriting.close()
             throw CancellationError()
         }
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            try? stdinPipe.fileHandleForReading.close()
+            try? stdinPipe.fileHandleForWriting.close()
+            throw error
+        }
+        try? stdinPipe.fileHandleForReading.close()
         processState.set(process)
         defer {
             processState.clear(process)
         }
 
-        var writeError: Error?
-        do {
-            try stdinPipe.fileHandleForWriting.write(contentsOf: payload)
-        } catch {
-            writeError = error
-        }
-        try? stdinPipe.fileHandleForWriting.close()
+        async let writeError = writePayload(payload, to: stdinPipe.fileHandleForWriting)
+        let result = await waitForTermination(of: process)
+        process.terminationHandler = nil
+        processState.clear(process)
 
-        let result: WatchChildResult
-        if let writeError, !isBrokenPipeError(writeError) {
-            if process.isRunning {
-                process.terminate()
-            }
-            _ = await waitForTermination(of: process)
-            process.terminationHandler = nil
-            processState.clear(process)
-            throw writeError
-        } else {
-            result = await waitForTermination(of: process)
-            process.terminationHandler = nil
-            processState.clear(process)
+        if let error = await writeError, !isBrokenPipeError(error) {
+            throw error
         }
 
         return result
+    }
+
+    private static func writePayload(_ payload: Data, to handle: FileHandle) async -> Error? {
+        await withCheckedContinuation { continuation in
+            let queue = DispatchQueue(label: "com.barut.OmniWM.cli.watch.stdin", qos: .userInitiated)
+            queue.async {
+                let fd = handle.fileDescriptor
+                _ = fcntl(fd, F_SETNOSIGPIPE, 1)
+                var failure: Error?
+                payload.withUnsafeBytes { bytes in
+                    var offset = 0
+                    while offset < bytes.count {
+                        let written = Darwin.write(
+                            fd,
+                            bytes.baseAddress?.advanced(by: offset),
+                            bytes.count - offset
+                        )
+                        if written > 0 {
+                            offset += written
+                        } else if written < 0, errno == EINTR {
+                            continue
+                        } else {
+                            let code = written < 0 ? (POSIXErrorCode(rawValue: errno) ?? .EIO) : .EIO
+                            failure = POSIXError(code)
+                            break
+                        }
+                    }
+                }
+                try? handle.close()
+                continuation.resume(returning: failure)
+            }
+        }
     }
 
     private static func isBrokenPipeError(_ error: Error) -> Bool {
