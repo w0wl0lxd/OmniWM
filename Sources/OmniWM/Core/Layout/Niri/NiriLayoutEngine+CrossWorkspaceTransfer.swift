@@ -83,6 +83,7 @@ extension NiriLayoutEngine {
         cancelInteractions(for: Set([window.id]), in: sourceWorkspaceId)
         let sizing = containerSizingState(for: sourceColumn)
 
+        sourceColumn.adjustActiveTileIdxForRemoval(of: window)
         window.detach()
         sourceWorkspaceState.unindex(window)
 
@@ -92,6 +93,8 @@ extension NiriLayoutEngine {
             adjustActiveColumnIndexAfterRemoval(
                 of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
             )
+        } else if sourceColumn.parent != nil, !sourceColumn.windowNodes.isEmpty {
+            updateTabbedColumnVisibility(column: sourceColumn)
         }
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
@@ -220,9 +223,14 @@ extension NiriLayoutEngine {
     ) {
         assertSanctionedMutation()
         guard let workspaceState = states[workspaceId],
-              let column = findColumn(containing: partner, in: workspaceId),
-              let slotIndex = column.children.firstIndex(where: { $0 === partner }),
-              incoming.indices.contains(activeIndex)
+              incoming.indices.contains(activeIndex),
+              findColumn(containing: partner, in: workspaceId) != nil
+        else {
+            return
+        }
+        removeStaleNodes(for: incoming, excluding: partner, in: workspaceId)
+        guard let column = findColumn(containing: partner, in: workspaceId),
+              let slotIndex = column.children.firstIndex(where: { $0 === partner })
         else {
             return
         }
@@ -230,7 +238,6 @@ extension NiriLayoutEngine {
         let slot = NiriWindowSlotSizing(partner)
         partner.detach()
         workspaceState.unindex(partner)
-        removeStaleNodes(for: incoming, in: workspaceId)
 
         for (offset, window) in incoming.enumerated() {
             column.insertChild(window, at: slotIndex + offset)
@@ -240,16 +247,23 @@ extension NiriLayoutEngine {
             slot.apply(to: incoming[0])
         } else {
             column.displayMode = .tabbed
-            column.setActiveTileIdx(activeIndex)
+            column.setActiveTileIdx(slotIndex + activeIndex)
         }
         updateTabbedColumnVisibility(column: column)
         state.selectedNodeId = incoming[activeIndex].id
     }
 
-    private func removeStaleNodes(for windows: [NiriWindow], in workspaceId: WorkspaceDescriptor.ID) {
+    private func removeStaleNodes(
+        for windows: [NiriWindow],
+        excluding excluded: NiriWindow? = nil,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) {
         guard let workspaceState = states[workspaceId] else { return }
         for window in windows {
-            if let stale = workspaceState.nodesByToken[window.token], stale !== window {
+            if let stale = workspaceState.nodesByToken[window.token],
+               stale !== window,
+               stale !== excluded
+            {
                 removeWindow(token: window.token, in: workspaceId)
             }
         }

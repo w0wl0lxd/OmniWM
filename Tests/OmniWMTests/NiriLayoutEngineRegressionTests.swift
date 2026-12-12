@@ -241,6 +241,7 @@ final class NiriLayoutEngineRegressionTests: XCTestCase {
         col1.displayMode = .tabbed
         col1.setActiveTileIdx(0)
         engine.updateTabbedColumnVisibility(column: col1)
+        let originalSizing = engine.containerSizingState(for: col1)
         _ = engine.calculateLayout(
             state: state,
             workspaceId: ws,
@@ -259,6 +260,7 @@ final class NiriLayoutEngineRegressionTests: XCTestCase {
         let slot = LiveColumnMove.LandingSlot(columnId: col2.id, targetWindowId: w3.id, above: false)
         XCTAssertTrue(engine.placeLiveLanding(slot, move: &move, context: ctx, state: &state))
         engine.liveColumnMove = move
+        XCTAssertTrue(col1.isLiveHomeSpot)
 
         // Simulate abrupt teardown via endLiveColumnMove (as in failed liveColumnMoveCancel)
         engine.endLiveColumnMove()
@@ -266,6 +268,8 @@ final class NiriLayoutEngineRegressionTests: XCTestCase {
         XCTAssertNil(w1.liveSpanOverride)
         XCTAssertNil(w3.liveSpanOverride)
         XCTAssertFalse(w2.isHiddenInTabbedMode)
+        XCTAssertFalse(col1.isLiveHomeSpot)
+        XCTAssertEqual(engine.containerSizingState(for: col1), originalSizing)
     }
 
     // W1-D01-LAYOUT-ENGINES-21
@@ -298,5 +302,80 @@ final class NiriLayoutEngineRegressionTests: XCTestCase {
         XCTAssertNil(col1.fittedHeight)
         XCTAssertEqual(engine.ensureState(for: ws).manualHeightColumnCount, 2)
         XCTAssertNotNil(w2)
+    }
+}
+
+extension NiriLayoutEngineRegressionTests {
+    func testDetachWindowForTransferAdjustsActiveTabAndRefreshesVisibility() throws {
+        let engine = NiriLayoutEngine()
+        let ws = WorkspaceDescriptor.ID()
+
+        let w1 = engine.addWindow(token: WindowToken(pid: 207, windowId: 1), to: ws, afterSelection: nil)
+        let w2 = engine.addWindow(token: WindowToken(pid: 207, windowId: 2), to: ws, afterSelection: w1.id)
+        let w3 = engine.addWindow(token: WindowToken(pid: 207, windowId: 3), to: ws, afterSelection: w2.id)
+        let col = try XCTUnwrap(engine.findColumn(containing: w1, in: ws))
+        XCTAssertTrue(engine.stackWindow(w2, beside: w1, position: .after, in: ws))
+        XCTAssertTrue(engine.stackWindow(w3, beside: w2, position: .after, in: ws))
+        col.displayMode = .tabbed
+        col.setActiveTileIdx(1) // w2 active; w1 and w3 hidden
+        engine.updateTabbedColumnVisibility(column: col)
+
+        var state = ViewportState(selectedNodeId: w2.id)
+
+        // Detach inactive tab before activeTileIdx: active tab stays w2 (now index 0).
+        XCTAssertNotNil(engine.detachWindowForTransfer(w1, from: ws, sourceState: &state))
+        XCTAssertEqual(col.windowNodes.map(\.token), [w2.token, w3.token])
+        XCTAssertEqual(col.activeTileIdx, 0)
+        XCTAssertFalse(w2.isHiddenInTabbedMode)
+        XCTAssertTrue(w3.isHiddenInTabbedMode)
+
+        // Detach active tab: remaining tab w3 becomes visible.
+        XCTAssertNotNil(engine.detachWindowForTransfer(w2, from: ws, sourceState: &state))
+        XCTAssertEqual(col.windowNodes.map(\.token), [w3.token])
+        XCTAssertEqual(col.activeTileIdx, 0)
+        XCTAssertFalse(w3.isHiddenInTabbedMode)
+    }
+
+    func testReplaceWindowInSlotRemovesStaleDuplicatesBeforeLookupAndOffsetsActiveTab() throws {
+        let engine = NiriLayoutEngine()
+        let ws = WorkspaceDescriptor.ID()
+        let incomingTokenA = WindowToken(pid: 208, windowId: 10)
+        let incomingTokenB = WindowToken(pid: 208, windowId: 11)
+
+        // Case 1: stale duplicate in same column as partner (only remaining sibling).
+        let partner1 = engine.addWindow(token: WindowToken(pid: 208, windowId: 1), to: ws, afterSelection: nil)
+        let stale1 = engine.addWindow(token: incomingTokenA, to: ws, afterSelection: partner1.id)
+        let col1 = try XCTUnwrap(engine.findColumn(containing: partner1, in: ws))
+        XCTAssertTrue(engine.stackWindow(stale1, beside: partner1, position: .before, in: ws))
+
+        let replacement1 = NiriWindow(token: incomingTokenA)
+        var state = ViewportState(selectedNodeId: partner1.id)
+        engine.replaceWindowInSlot(partner1, with: [replacement1], activeIndex: 0, in: ws, state: &state)
+
+        XCTAssertTrue(col1.parent === engine.root(for: ws))
+        XCTAssertEqual(col1.windowNodes.map(\.token), [incomingTokenA])
+        XCTAssertTrue(engine.findNode(for: incomingTokenA, in: ws) === replacement1)
+
+        // Case 2: multi-window incoming replacing partner at slotIndex > 0 offsets activeTileIdx by slotIndex.
+        let sibling = engine.addWindow(
+            token: WindowToken(pid: 208, windowId: 2),
+            to: ws,
+            afterSelection: replacement1.id
+        )
+        let partner2 = engine.addWindow(token: WindowToken(pid: 208, windowId: 3), to: ws, afterSelection: sibling.id)
+        let col2 = try XCTUnwrap(engine.findColumn(containing: sibling, in: ws))
+        XCTAssertTrue(engine.stackWindow(partner2, beside: sibling, position: .after, in: ws))
+
+        let incomingA = NiriWindow(token: WindowToken(pid: 208, windowId: 12))
+        let incomingB = NiriWindow(token: incomingTokenB)
+        engine.replaceWindowInSlot(partner2, with: [incomingA, incomingB], activeIndex: 1, in: ws, state: &state)
+
+        XCTAssertEqual(col2.windowNodes.map(\.token), [sibling.token, incomingA.token, incomingB.token])
+        XCTAssertEqual(col2.displayMode, .tabbed)
+        XCTAssertEqual(col2.activeTileIdx, 2)
+        XCTAssertTrue(sibling.isHiddenInTabbedMode)
+        XCTAssertTrue(incomingA.isHiddenInTabbedMode)
+        XCTAssertFalse(incomingB.isHiddenInTabbedMode)
+        XCTAssertEqual(state.selectedNodeId, incomingB.id)
     }
 }

@@ -228,11 +228,18 @@ extension NiriLayoutEngine {
             {
                 clearLiveSpanOverrides(in: [landingColumn])
             }
-            if !previous.heldTabs.isEmpty,
-               let home = liveColumn(withId: previous.homeColumnId, in: previous.workspaceId)
+            if let home = liveColumn(withId: previous.homeColumnId, in: previous.workspaceId),
+               !home.windowNodes.isEmpty
             {
-                home.invalidateAxisSolveInputs()
-                updateTabbedColumnVisibility(column: home)
+                let wasLiveHomeSpot = home.isLiveHomeSpot
+                if wasLiveHomeSpot {
+                    home.isLiveHomeSpot = false
+                    restoreLiveSizing(previous.ownSizing, to: home)
+                }
+                if wasLiveHomeSpot || !previous.heldTabs.isEmpty {
+                    home.invalidateAxisSolveInputs()
+                    updateTabbedColumnVisibility(column: home)
+                }
             }
             if let kept = previous.keptWidths {
                 kept.restore(in: ensureState(for: previous.workspaceId))
