@@ -144,8 +144,8 @@ final class ShellPopoutShapeTests: XCTestCase {
         }
         XCTAssertNil(droppedPopout)
         if let droppedPanel {
+            XCTAssertFalse(droppedPanel.isVisible)
             XCTAssertFalse(OwnedWindowRegistry.shared.contains(windowNumber: droppedPanel.windowNumber))
-            droppedPanel.orderOut(nil)
         }
     }
 

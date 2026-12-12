@@ -5,34 +5,12 @@ import AppKit
 import CoreAudio
 import IOKit.ps
 
-private struct ShellDiskSampleState {
-    weak var feed: ShellDataFeed?
-    var nextSampleTime: TimeInterval?
-    var pending = false
-}
-
 extension ShellDataFeed {
     static let diskSampleInterval: TimeInterval = 30
-    private static var diskSampleStates: [ObjectIdentifier: ShellDiskSampleState] = [:]
 
-    private static func pruneDiskSampleStates() {
-        diskSampleStates = diskSampleStates.filter { $0.value.feed != nil }
-    }
-
-    private func diskSampleState() -> ShellDiskSampleState {
-        Self.diskSampleStates[ObjectIdentifier(self)] ?? ShellDiskSampleState(feed: self)
-    }
-
-    private func setDiskSampleState(_ state: ShellDiskSampleState?) {
-        let key = ObjectIdentifier(self)
-        if let state {
-            if Self.diskSampleStates[key] == nil, Self.diskSampleStates.count >= 16 {
-                Self.pruneDiskSampleStates()
-            }
-            Self.diskSampleStates[key] = state
-        } else {
-            Self.diskSampleStates.removeValue(forKey: key)
-        }
+    private func resetDiskSampleSchedule() {
+        diskSampleNextTime = nil
+        diskSamplePending = false
     }
 
     func updateBattery() {
@@ -73,35 +51,29 @@ extension ShellDataFeed {
         let wantsDisk = demands(.disk) || demands(.system)
         let readsDisk: Bool
         if wantsDisk {
-            let state = diskSampleState()
             readsDisk = Self.shouldSampleDisk(
                 DiskSampleDecisionInput(
                     wantsDisk: wantsDisk,
                     diskWanted: diskWanted,
                     hasDiskBytes: diskBytes != nil,
-                    pending: state.pending,
-                    nextSampleTime: state.nextSampleTime
+                    pending: diskSamplePending,
+                    nextSampleTime: diskSampleNextTime
                 ),
                 now: now
             )
         } else {
             readsDisk = false
             diskWanted = false
-            setDiskSampleState(nil)
+            resetDiskSampleSchedule()
         }
         if sampleSlowly(gpu: demands(.gpu), disk: readsDisk) {
             if readsDisk {
                 diskWanted = true
-                setDiskSampleState(ShellDiskSampleState(
-                    feed: self,
-                    nextSampleTime: now + Self.diskSampleInterval,
-                    pending: false
-                ))
+                diskSampleNextTime = now + Self.diskSampleInterval
+                diskSamplePending = false
             }
         } else if readsDisk {
-            var state = diskSampleState()
-            state.pending = true
-            setDiskSampleState(state)
+            diskSamplePending = true
         }
     }
 
@@ -150,7 +122,7 @@ extension ShellDataFeed {
     private func finishSlowSample(gpu sampledGPU: Bool, usage: Double?, disk: (used: Int64, total: Int64)?) {
         slowSampling = false
         guard started else {
-            setDiskSampleState(nil)
+            resetDiskSampleSchedule()
             return
         }
         let previous = data
@@ -169,18 +141,15 @@ extension ShellDataFeed {
             publish()
         }
         let wantsDisk = !paused && (demands(.disk) || demands(.system))
-        if wantsDisk, diskSampleState().pending {
+        if wantsDisk, diskSamplePending {
             let now = ProcessInfo.processInfo.systemUptime
             if sampleSlowly(gpu: false, disk: true) {
                 diskWanted = true
-                setDiskSampleState(ShellDiskSampleState(
-                    feed: self,
-                    nextSampleTime: now + Self.diskSampleInterval,
-                    pending: false
-                ))
+                diskSampleNextTime = now + Self.diskSampleInterval
+                diskSamplePending = false
             }
         } else if !wantsDisk {
-            setDiskSampleState(nil)
+            resetDiskSampleSchedule()
         }
     }
 

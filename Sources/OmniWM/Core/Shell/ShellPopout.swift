@@ -141,6 +141,8 @@ final class ShellPopout {
     isolated deinit {
         dismissal.stop()
         removePointerMonitors()
+        let panel = self.panel
+        panel.orderOut(nil)
         OwnedWindowRegistry.shared.unregister(panel)
     }
 

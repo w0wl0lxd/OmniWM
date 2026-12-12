@@ -140,6 +140,19 @@ final class ShellDataFeedEfficiencyTests: XCTestCase {
         ))
     }
 
+    func testStopClearsDiskSampleSchedule() {
+        let feed = ShellDataFeed(deliver: { _ in })
+        feed.diskWanted = true
+        feed.diskSampleNextTime = 123
+        feed.diskSamplePending = true
+
+        feed.stop()
+
+        XCTAssertFalse(feed.diskWanted)
+        XCTAssertNil(feed.diskSampleNextTime)
+        XCTAssertFalse(feed.diskSamplePending)
+    }
+
     func testMonitorDeinitReleasesResourcesWithoutExplicitStop() {
         var wifi: WiFiMonitor? = WiFiMonitor(read: { _ in ShellWiFi(power: true, location: "denied") })
         wifi?.setListening(true)
