@@ -306,6 +306,23 @@ class CanaryReleaseTests(unittest.TestCase):
         self.assertIn("should_skip=true", content)
         self.assertIn("skip_reason=HEAD ", content)
 
+    def test_write_github_output_uses_heredoc_for_multiline_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "github-output.txt"
+            canary_release.write_github_output(
+                str(output),
+                {
+                    "single": "ok",
+                    "multi": "line one\nshould_skip=false\nOMNIWM_EOF",
+                },
+            )
+            content = output.read_text(encoding="utf-8")
+        self.assertIn("single=ok\n", content)
+        self.assertIn(
+            "multi<<OMNIWM_EOF_X\nline one\nshould_skip=false\nOMNIWM_EOF\nOMNIWM_EOF_X\n",
+            content,
+        )
+
 
 class CanaryCITests(unittest.TestCase):
     def setUp(self):

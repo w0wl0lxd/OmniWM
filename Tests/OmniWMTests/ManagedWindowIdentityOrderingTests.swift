@@ -615,6 +615,62 @@ final class ManagedWindowIdentityOrderingTests: XCTestCase {
         XCTAssertFalse(fixture.controller.axManager.isWindowNativeSuppressed(replacement))
     }
 
+    func testResetCreatedWindowRetryStateClearsActiveIdentityRebindsAndDoesNotWedgeSubsequentRebind() async throws {
+        let fixture = try await makeFixture(suffix: 15)
+        let acknowledgement = IdentityOrderingGate()
+        defer {
+            acknowledgement.release()
+            fixture.stop()
+        }
+        fixture.handler.managedWindowIdentityRebindAcknowledgementProvider = { _, _ in
+            await acknowledgement.wait()
+            return true
+        }
+
+        fixture.handler.activeIdentityRebindsByHandle[fixture.handle] = 999
+        fixture.handler.resetCreatedWindowRetryState()
+        XCTAssertTrue(fixture.handler.activeIdentityRebindsByHandle.isEmpty)
+
+        try enqueue(fixture.predecessor, from: fixture.original, fixture: fixture)
+        await fulfillment(of: [acknowledgement.reached], timeout: failureBound)
+        acknowledgement.release()
+        try await waitUntilSettled(fixture.predecessor, fixture: fixture)
+        assertCanonical(fixture, token: fixture.predecessor)
+        XCTAssertNil(fixture.handler.activeIdentityRebindsByHandle[fixture.handle])
+    }
+
+    func testInvalidWindowIdIdentityRebindDoesNotLeakActiveHandleEntry() async throws {
+        let fixture = try await makeFixture(suffix: 16)
+        defer { fixture.stop() }
+        let handler = fixture.handler
+        let originalRef = try XCTUnwrap(fixture.refs[fixture.original])
+        let invalidTarget = WindowToken(pid: fixture.original.pid, windowId: -1)
+        let invalidRef = AXWindowRef(element: originalRef.element, windowId: -1)
+        let slotWindowId = UInt32(fixture.predecessor.windowId)
+        handler.admissionRetryStateByWindowId[slotWindowId] = AdmissionRetryState(
+            expectedToken: invalidTarget,
+            axRef: invalidRef,
+            reason: .factsDeferred,
+            attempt: 1,
+            generation: 1,
+            trigger: .identityRebind(
+                oldWindow: AXManagedWindowIdentity(token: fixture.original, axRef: originalRef),
+                newWindow: AXManagedWindowIdentity(token: invalidTarget, axRef: invalidRef),
+                managedReplacementMetadata: fixture.metadata,
+                admissionHints: .none,
+                sizeConstraints: .unconstrained,
+                minimizedAttribute: false
+            ),
+            identityRebindSource: ManagedWindowIdentityRebindSource(handle: fixture.handle, requestOrder: 1),
+            focusedAdmissionContinuation: nil,
+            exhausted: false
+        )
+
+        XCTAssertTrue(handler.dispatchAdmissionRetry(windowId: slotWindowId))
+        XCTAssertNil(handler.activeIdentityRebindsByHandle[fixture.handle])
+        XCTAssertNil(handler.admissionRetryStateByWindowId[slotWindowId])
+    }
+
     private func makeFixture(suffix: Int) async throws -> Fixture {
         let controller = WindowAdmissionTestSupport.controller(prefix: "ManagedIdentityOrdering")
         let manager = controller.workspaceManager

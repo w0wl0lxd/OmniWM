@@ -369,6 +369,69 @@ class TestShardsTests(unittest.TestCase):
         self.assertEqual(lock.parent, Path(tempfile.gettempdir()))
         self.assertEqual(lock.name, str(scratch).replace("/", "_") + ".lock")
 
+    def test_failed_run_does_not_overwrite_recorded_suite_seconds(self):
+        with tempfile.TemporaryDirectory() as raw:
+            scratch = Path(raw)
+            timings = scratch / "test-shards" / "suite-seconds.json"
+            timings.parent.mkdir(parents=True)
+            previous = {"AlphaTests": 12.5}
+            timings.write_text(json.dumps(previous) + "\n")
+            failing_xctest = (
+                "import sys\n"
+                "print(\"Test Suite 'AlphaTests' failed at 2026-11-29 15:00:01.000.\")\n"
+                "print(\"\\t Executed 1 test, with 1 failure (0 unexpected) in 0.1 (0.1) seconds\")\n"
+                "print(\"Test Case '-[OmniWMTests.AlphaTests testOne]' failed (0.100 seconds).\")\n"
+                "sys.exit(1)\n"
+            )
+            with patch.object(shards, "hold_build", lambda *_: __import__("contextlib").nullcontext()), \
+                 patch.object(shards, "discover", lambda *_: [ALPHA_ONE]), \
+                 patch.object(
+                     shards,
+                     "xctest_launch",
+                     lambda *_: (
+                         [sys.executable, "-c", failing_xctest],
+                         {"OmniWMTests": scratch / "OmniWMTests.xctest"},
+                         dict(os.environ),
+                     ),
+                 ), \
+                 patch.object(sys, "argv", ["test_shards.py", "--prebuilt", "--shards", "1", "--scratch-path", str(scratch)]):
+                self.assertEqual(shards.main(), 1)
+            self.assertEqual(json.loads(timings.read_text()), previous)
+
+    def test_signal_handler_does_not_acquire_queue_lock_synchronously(self):
+        queue = shards.SuiteQueue([([ALPHA_SUITE], shards.MIN_BATCH_SECONDS)], 1)
+        with tempfile.TemporaryDirectory() as raw:
+            work = Path(raw)
+            started = __import__("threading").Event()
+            canceled = __import__("threading").Event()
+            original_cancel = queue.cancel
+
+            def tracked_cancel():
+                original_cancel()
+                canceled.set()
+
+            def fake_run_shard(*_args):
+                started.set()
+                canceled.wait(timeout=PROCESS_TIMEOUT_SECONDS)
+                return []
+
+            queue.cancel = tracked_cancel
+            with patch.object(shards, "run_shard", side_effect=fake_run_shard):
+                def trigger_signal():
+                    started.wait(timeout=PROCESS_TIMEOUT_SECONDS)
+                    # Hold queue.lock while delivering SIGTERM; the signal handler must not block on queue.lock.
+                    with queue.lock:
+                        os.kill(os.getpid(), signal.SIGTERM)
+                        # Give the signal handler a moment to execute on the main thread before releasing.
+                        __import__("time").sleep(0.05)
+
+                sender = __import__("threading").Thread(target=trigger_signal, daemon=True)
+                sender.start()
+                _, interruption = shards.run_shards(1, queue, ["xctest"], {"OmniWMTests": work}, dict(os.environ), work)
+                sender.join(timeout=PROCESS_TIMEOUT_SECONDS)
+            self.assertEqual(interruption, signal.SIGTERM)
+            self.assertTrue(queue.cancelled)
+
     def test_holding_a_build_uses_the_lock_swiftpm_created_and_never_creates_it(self):
         with tempfile.TemporaryDirectory() as raw:
             scratch = Path(raw) / ".build"

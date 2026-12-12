@@ -312,6 +312,7 @@ extension AXEventHandler {
             cancelSameAppCloseProbe(for: state.trigger, reason: "identity_rebind_retry_reset")
         }
         admissionRetryStateByWindowId.removeAll()
+        activeIdentityRebindsByHandle.removeAll()
         deferredReplacementProtectionsByWindowId.removeAll()
         cancelFocusLossRescans()
     }
