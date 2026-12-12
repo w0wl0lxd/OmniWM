@@ -15,12 +15,14 @@ extension AXEventHandler {
         focusedAdmissionRetryExecution: AdmissionRetryExecution? = nil
     ) -> Bool {
         guard let controller else { return false }
+        guard controller.hasStartedServices else { return false }
         guard acceptsActivationEvent(
             pid: pid,
             source: source,
             origin: origin,
             causalObservationGeneration: causalObservationGeneration,
-            callbackGeneration: callbackGeneration
+            callbackGeneration: callbackGeneration,
+            controller: controller
         ) else {
             return false
         }
@@ -69,11 +71,10 @@ extension AXEventHandler {
         source: ActivationEventSource,
         origin: ActivationCallOrigin,
         causalObservationGeneration: UInt64?,
-        callbackGeneration: UInt64?
+        callbackGeneration: UInt64?,
+        controller: WMController
     ) -> Bool {
-        guard let controller,
-              controller.hasStartedServices,
-              !controller.workspaceManager.isAppHidden(pid: pid),
+        guard !controller.workspaceManager.isAppHidden(pid: pid),
               acceptsActivationObservation(
                   pid: pid,
                   source: source,
