@@ -108,6 +108,53 @@ final class IPCCommandBoundaryTests: XCTestCase {
         )
     }
 
+    func testSizeChangeAndStrictDecimalArgumentParsingRejectMalformedTokens() {
+        XCTAssertEqual(IPCSizeChange(token: "100"), .setFixed(100))
+        XCTAssertEqual(IPCSizeChange(token: "50%"), .setProportion(50))
+        XCTAssertEqual(IPCSizeChange(token: "+10"), .adjustFixed(10))
+        XCTAssertEqual(IPCSizeChange(token: "-10%"), .adjustProportion(-10))
+        XCTAssertEqual(IPCSizeChange(token: "+0"), .adjustFixed(0))
+        XCTAssertEqual(IPCSizeChange(token: "-0%"), .adjustProportion(0))
+        XCTAssertEqual(IPCSizeChange(token: " 25.5% "), .setProportion(25.5))
+
+        for invalid in [
+            "", "   ", "%", "+", "-", "+%", "-%", "0", "0%", "0.0", "0.0%",
+            "0x10", "0x10%", "+0x10", "-0x10%", "1_000", "1_000%",
+            "nan", "NaN", "inf", "+inf", "-inf", "infinity", "1e999", "+1e999%"
+        ] {
+            XCTAssertNil(IPCSizeChange(token: invalid), invalid)
+        }
+
+        for kind: IPCCommandArgumentKind in [
+            .workspaceNumber, .columnIndex, .windowIndex, .scratchpadIndex, .visibleContainerCount
+        ] {
+            for malformed in ["+1", "01", "00", " 1", "1 ", "-1", String(Int.max) + "0"] {
+                XCTAssertNil(IPCCommandArgumentValue(token: malformed, kind: kind), "\(kind): \(malformed)")
+            }
+        }
+        XCTAssertEqual(IPCCommandArgumentValue(token: "0", kind: .visibleContainerCount), .integer(0))
+        XCTAssertEqual(IPCCommandArgumentValue(token: "5", kind: .visibleContainerCount), .integer(5))
+        XCTAssertEqual(IPCCommandArgumentValue(token: "1", kind: .scratchpadIndex), .integer(1))
+        XCTAssertEqual(IPCCommandArgumentValue(token: "10", kind: .scratchpadIndex), .integer(10))
+        XCTAssertNil(IPCCommandArgumentValue(token: "0", kind: .scratchpadIndex))
+        XCTAssertNil(IPCCommandArgumentValue(token: "11", kind: .scratchpadIndex))
+
+        for nonFinite in [Double.nan, .infinity, -.infinity] {
+            for commandName: IPCCommandName in [
+                .sizing(.setContainerPrimarySpan),
+                .sizing(.setWindowPrimarySpan),
+                .sizing(.setWindowSecondarySpan)
+            ] {
+                XCTAssertThrowsError(try IPCCommandRequest(
+                    name: commandName,
+                    argumentValues: [.sizeChange(.setFixed(nonFinite))]
+                )) { error in
+                    XCTAssertEqual(error as? IPCCommandRequestConstructionError, .invalidArgumentType)
+                }
+            }
+        }
+    }
+
     private func baselineOrder(_ name: String) throws -> [String] {
         let resources = try XCTUnwrap(Bundle.module.resourceURL)
         let url = resources.appendingPathComponent("Fixtures/IPCCommands/\(name).txt")

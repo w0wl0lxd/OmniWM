@@ -19,13 +19,19 @@ struct CompiledWindowRule {
     let hidesFocusBorder: Bool
 
     init(
-        rule: AppRule, source: Source, titleRegex: NSRegularExpression?, order: Int, hidesFocusBorder: Bool = false
+        rule: AppRule,
+        source: Source,
+        titleRegex: NSRegularExpression?,
+        order: Int,
+        hidesFocusBorder: Bool = false
     ) {
-        self.rule = rule
+        var normalizedRule = rule
+        normalizedRule.bundleId = rule.bundleId.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.rule = normalizedRule
         self.source = source
         self.titleRegex = titleRegex
         self.order = order
-        specificity = rule.specificity
+        specificity = normalizedRule.specificity
         self.hidesFocusBorder = hidesFocusBorder
     }
 

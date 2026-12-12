@@ -7,26 +7,29 @@ import Foundation
 final class SettingsFilePersistence {
     nonisolated static let defaultDirectoryURL = OmniWMStoragePaths.live.configDirectory
     nonisolated static let fileName = "settings.luau"
+    static let maxDebounceRestarts = 6
 
     let directoryURL: URL
     let fileURL: URL
 
+    let writeCounter = PersistenceWriteCounter()
     private let deferSaves: Bool
+    let debounce: SaveDebounce
     private let monitorProvider: () -> [Monitor]
     let confirmation = SettingsFormulaConfirmation()
     let observation: SettingsFileObservation
-    private struct Save {
+    struct Save {
         let revision: UInt64
         let export: SettingsExport
         let prepared: SettingsFileEdit?
         let origins: SettingsListOrigins
     }
 
-    private var saveRevision: UInt64 = 0
-    private var pendingSave: Save?
+    var saveRevision: UInt64 = 0
+    var pendingSave: Save?
     private var activeOrigins: SettingsListOrigins?
-    private var formulaAfterSave: (export: SettingsExport, origins: SettingsListOrigins)?
-    private var saveTask: Task<Void, Never>?
+    var formulaAfterSave: (export: SettingsExport, origins: SettingsListOrigins)?
+    var saveTask: Task<Void, Never>?
     private var observeTask: Task<Void, Never>?
     private var readingFiles: SettingsFileVersions?
     private var files: SettingsFileVersions = [:]
@@ -50,12 +53,14 @@ final class SettingsFilePersistence {
         directory: URL = SettingsFilePersistence.defaultDirectoryURL,
         startWatching: Bool = true,
         deferSaves: Bool = true,
+        debounce: SaveDebounce = .settings,
         monitorProvider: @escaping () -> [Monitor] = Monitor.current,
         tomlImportFailure: String? = nil
     ) {
         directoryURL = directory
         fileURL = directory.appendingPathComponent(Self.fileName, isDirectory: false)
         self.deferSaves = deferSaves
+        self.debounce = debounce
         self.monitorProvider = monitorProvider
         writeBlockNotice = tomlImportFailure.map { .tomlImportFailed(reason: $0) }
         observation = SettingsFileObservation(directoryURL: directoryURL, fileURL: fileURL)
@@ -226,7 +231,7 @@ extension SettingsFilePersistence {
         scheduleSave(export(), originsSincePending: activeOrigins ?? [:])
     }
 
-    private func scheduleSave(_ desired: SettingsExport, originsSincePending: SettingsListOrigins) {
+    func scheduleSave(_ desired: SettingsExport, originsSincePending: SettingsListOrigins) {
         let pending = pendingSave?.prepared?.patch.question == nil ? pendingSave?.origins : nil
         let origins = SettingsListIdentity.composing(pending ?? [:], with: originsSincePending)
         if formulaAfterSave != nil, desired == pendingSave?.export { return }
@@ -313,7 +318,7 @@ extension SettingsFilePersistence {
 
     private func writePendingEdits() async {
         defer { if !Task.isCancelled { saveTask = nil } }
-        while let save = pendingSave, !Task.isCancelled {
+        while let save = await nextDebouncedPendingSave() {
             do {
                 if let edit = try save.prepared ?? prepareEdit(save.export, origins: save.origins) {
                     let result = try await SettingsLuauEvaluator.shared.evaluate(edit.patch.source, at: fileURL)
@@ -327,13 +332,7 @@ extension SettingsFilePersistence {
                 rejectEdit(error, restore: save.prepared?.patch.question == nil)
                 if save.prepared?.patch.question != nil { handlePossibleSettingsFileChange() }
             }
-            if save.revision == pendingSave?.revision {
-                pendingSave = nil
-                if let desired = formulaAfterSave {
-                    formulaAfterSave = nil
-                    scheduleSave(desired.export, originsSincePending: desired.origins)
-                }
-            }
+            finishPendingSaveCycle(save)
         }
     }
 
@@ -487,6 +486,7 @@ extension SettingsFilePersistence {
         } else {
             try SettingsFileAccess.writeAtomically(candidate.source, at: targetURL)
         }
+        writeCounter.record()
         writeBlockNotice = nil
         document = candidate
         files = candidate.modules
