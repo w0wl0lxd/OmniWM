@@ -61,7 +61,7 @@ final class Wave2UISurfacesMiscRegressionTests: XCTestCase {
         defer { rig.swipe.cancelAll(reason: "test-complete") }
 
         rig.controller.settings.gestures.workspaceSwipeEnabled = true
-        rig.controller.settings.slideWorkspaceSwitchesUntracked = true
+        rig.controller.settings.slideWorkspaceSwitches = true
 
         _ = rig.swipe.prepare(monitorId: rig.monitor.id, timestamp: 1.0)
         XCTAssertNotNil(rig.swipe.preparation)
