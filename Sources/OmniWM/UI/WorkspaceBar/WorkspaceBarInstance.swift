@@ -6,6 +6,11 @@ import SwiftUI
 
 @MainActor
 final class WorkspaceBarInstance {
+    private struct MeasuredLength {
+        let key: WorkspaceBarMeasurementKey
+        let length: CGFloat
+    }
+
     let monitorId: Monitor.ID
     private let measurementView: NSHostingView<WorkspaceBarMeasurementView>
     let model: WorkspaceBarModel
@@ -13,7 +18,7 @@ final class WorkspaceBarInstance {
     var primary: WorkspaceBarIslandPanel
     var secondary: WorkspaceBarIslandPanel?
     var monitor: Monitor
-    private var measuredLengths: [WorkspaceBarIslandSlice: CGFloat] = [:]
+    private var measuredLengths: [WorkspaceBarIslandSlice: MeasuredLength] = [:]
     var screenDisplayId: CGDirectDisplayID?
 
     init(
@@ -77,15 +82,16 @@ final class WorkspaceBarInstance {
     }
 
     func measuredLength(for snapshot: WorkspaceBarSnapshot, slice: WorkspaceBarIslandSlice) -> CGFloat {
-        if let cached = measuredLengths[slice] {
-            return cached
+        let key = WorkspaceBarMeasurementKey(snapshot: snapshot, slice: slice)
+        if let cached = measuredLengths[slice], cached.key == key {
+            return cached.length
         }
         measurementView.rootView = WorkspaceBarMeasurementView(snapshot: snapshot, slice: slice)
         measurementView.layoutSubtreeIfNeeded()
         let length = snapshot.orientation.isVertical
             ? measurementView.fittingSize.height
             : measurementView.fittingSize.width
-        measuredLengths[slice] = length
+        measuredLengths[slice] = MeasuredLength(key: key, length: length)
         return length
     }
 
@@ -98,8 +104,7 @@ final class WorkspaceBarInstance {
     }
 
     func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) {
-        guard model.updateSnapshot(snapshot) else { return }
-        measuredLengths = [:]
+        _ = model.updateSnapshot(snapshot)
     }
 
     func updateMonitor(_ monitor: Monitor, screen: NSScreen?) -> Bool {

@@ -6,45 +6,90 @@ import Foundation
 extension AXEventHandler {
     func handleWindowTitleChanged(windowId: UInt32, pid: pid_t? = nil) {
         guard let controller else { return }
-        let token: WindowToken
-        let windowServerTitle: String?
-        let surfaceScope: SessionSurfaceInvalidationScope
-        if let axToken = pid.map({ WindowToken(pid: $0, windowId: Int(windowId)) }),
-           let scope = Self.titleSurfaceScope(for: axToken, controller: controller)
-        {
-            token = axToken
-            windowServerTitle = nil
-            surfaceScope = scope
-        } else {
-            guard case let .exact(resolvedToken, windowInfo) = resolveWindowServerIdentity(windowId),
-                  let scope = Self.titleSurfaceScope(for: resolvedToken, controller: controller)
-            else {
-                return
-            }
-            token = resolvedToken
-            windowServerTitle = windowInfo.title
-            surfaceScope = scope
+        guard let resolved = resolveTitleEventTarget(windowId: windowId, pid: pid, controller: controller) else {
+            return
         }
         AXWindowService.invalidateCachedTitle(windowId: windowId)
-        controller.surfaceReconciler.noteInvalidation(surfaceScope)
-        if let title = windowServerTitle ?? windowTitleProvider(windowId) {
+        let appInfo = controller.appInfoCache.hasCachedInfo(for: resolved.token.pid)
+            ? controller.appInfoCache.info(for: resolved.token.pid) : nil
+        let bundleId = appInfo?.bundleId
+            ?? controller.workspaceManager.managedReplacementMetadata(for: resolved.token)?.bundleId
+        let needsRuleReevaluation = controller.windowRuleEngine.needsTitleReevaluation(
+            for: bundleId, appName: appInfo?.name
+        )
+        let effectiveScope = Self.resolvedTitleSurfaceScope(
+            resolved.surfaceScope,
+            for: resolved.token,
+            needsRuleReevaluation: needsRuleReevaluation,
+            controller: controller
+        )
+        if let title = resolved.windowServerTitle ?? windowTitleProvider(windowId) {
             let changed = controller.workspaceManager.updateManagedReplacementTitle(
-                title, for: token, barsOnly: surfaceScope == .bars
+                title, for: resolved.token, barsOnly: resolved.surfaceScope == .bars
             )
             func publish(_ observer: ConfigScriptEventObservers) {
-                observer.titleChanged(title, for: token, metadataChanged: changed, controller: controller)
+                observer.titleChanged(title, for: resolved.token, metadataChanged: changed, controller: controller)
             }
             if let client = ConfigScriptEventObservers.borrowRegistration(&scriptWindowTitleObserver, publish) {
                 publish(client)
             }
         }
-        let appInfo = controller.appInfoCache.hasCachedInfo(for: token.pid)
-            ? controller.appInfoCache.info(for: token.pid) : nil
-        let bundleId = appInfo?.bundleId
-            ?? controller.workspaceManager.managedReplacementMetadata(for: token)?.bundleId
-        if controller.windowRuleEngine.needsTitleReevaluation(for: bundleId, appName: appInfo?.name) {
-            scheduleWindowRuleReevaluationIfNeeded(targets: [.window(token)])
+        if effectiveScope == .full {
+            controller.surfaceReconciler.noteInvalidation(.full)
+        } else {
+            controller.surfaceReconciler.noteTitleInvalidation(effectiveScope)
         }
+        if needsRuleReevaluation {
+            scheduleWindowRuleReevaluationIfNeeded(targets: [.window(resolved.token)])
+        }
+    }
+
+    private struct ResolvedTitleTarget {
+        let token: WindowToken
+        let windowServerTitle: String?
+        let surfaceScope: SessionSurfaceInvalidationScope
+    }
+
+    private func resolveTitleEventTarget(
+        windowId: UInt32,
+        pid: pid_t?,
+        controller: WMController
+    ) -> ResolvedTitleTarget? {
+        if let axToken = pid.map({ WindowToken(pid: $0, windowId: Int(windowId)) }),
+           let scope = Self.titleSurfaceScope(for: axToken, controller: controller)
+        {
+            return ResolvedTitleTarget(token: axToken, windowServerTitle: nil, surfaceScope: scope)
+        }
+        guard case let .exact(resolvedToken, windowInfo) = resolveWindowServerIdentity(windowId),
+              let scope = Self.titleSurfaceScope(for: resolvedToken, controller: controller)
+        else {
+            return nil
+        }
+        return ResolvedTitleTarget(token: resolvedToken, windowServerTitle: windowInfo.title, surfaceScope: scope)
+    }
+
+    private static func resolvedTitleSurfaceScope(
+        _ baseScope: SessionSurfaceInvalidationScope,
+        for token: WindowToken,
+        needsRuleReevaluation: Bool,
+        controller: borrowing WMController
+    ) -> SessionSurfaceInvalidationScope {
+        guard baseScope == .full else { return baseScope }
+        guard !needsRuleReevaluation else { return .full }
+        let manager = controller.workspaceManager
+        guard let workspaceId = manager.workspace(for: token),
+              manager.hiddenState(for: token)?.workspaceInactive != true,
+              !manager.animationDriver.hasMotion(in: workspaceId),
+              manager.nativeFullscreenOriginalToken(forCurrentToken: token) == nil,
+              !controller.axManager.hasLedgerFrameWrite(for: token.windowId),
+              !manager.monitors.isEmpty,
+              manager.monitor(for: workspaceId) != nil
+        else { return .full }
+        let refresh = controller.layoutRefreshController
+        guard !refresh.isRefreshQueued, !refresh.workspaceSwipe.hasPresentation,
+              !refresh.hasPendingRevealTransaction(for: token.windowId)
+        else { return .full }
+        return .border
     }
 
     private static func titleSurfaceScope(

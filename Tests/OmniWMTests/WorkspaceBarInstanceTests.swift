@@ -24,7 +24,7 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         let measurementView: MeasurementView
     }
 
-    func testRepeatedSnapshotReusesMeasurementAndChangedSnapshotInvalidatesIt() {
+    func testSnapshotChangeOutsideTheWidthKeyKeepsTheMeasurement() {
         let fixture = makeFixture()
         let instance = fixture.instance
         let snapshot = instance.model.snapshot
@@ -40,15 +40,80 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             projection: WorkspaceBarProjection(items: snapshot.items, scratchpads: [
                 WorkspaceBarScratchpadItem(index: 1, label: "Terminal", windows: [], isVisible: false)
             ]),
-            backgroundOpacity: snapshot.backgroundOpacity,
+            backgroundOpacity: 0.6,
             barHeight: snapshot.barHeight,
-            secureInputActive: true
+            secureInputActive: true,
+            keyboardMode: .prefix
         )
-        XCTAssertEqual(changed.replacingShellWidgets([]), changed)
+        XCTAssertNotEqual(changed, snapshot)
         instance.updateSnapshot(changed)
         XCTAssertEqual(instance.measuredLength(for: changed, slice: .all), 120)
-        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
         XCTAssertEqual(instance.model.snapshot, changed)
+    }
+
+    func testWidthKeyChangesRemeasureOnlyTheAffectedSlice() {
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let base = instance.model.snapshot
+        defer { instance.primary.panel.close() }
+        let widget = WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 60, height: 20), lane: .leading)
+        let secondary = WorkspaceBarShellWidget(
+            id: "stats", size: CGSize(width: 40, height: 20), lane: .trailing, island: .secondary
+        )
+        let first = base.replacingShellWidgets([widget, secondary])
+
+        XCTAssertEqual(instance.measuredLength(for: first, slice: .all), 120)
+        XCTAssertEqual(instance.measuredLength(for: first, slice: .secondary), 120)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+
+        let widerSecondary = WorkspaceBarShellWidget(
+            id: "stats", size: CGSize(width: 90, height: 20), lane: .trailing, island: .secondary
+        )
+        let second = base.replacingShellWidgets([widget, widerSecondary])
+        instance.updateSnapshot(second)
+        XCTAssertEqual(instance.measuredLength(for: second, slice: .all), 120)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+        XCTAssertEqual(instance.measuredLength(for: second, slice: .secondary), 120)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 3)
+
+        var failing = widget
+        failing.failure = ShellWidgetFailure(message: "boom", source: URL(fileURLWithPath: "/tmp/widget.luau"))
+        let third = base.replacingShellWidgets([failing, widerSecondary])
+        XCTAssertEqual(instance.measuredLength(for: third, slice: .all), 120)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 4)
+    }
+
+    func testMeasurementKeyIgnoresPaintAndTracksLayoutInputs() {
+        let widget = WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 60, height: 20), lane: .leading)
+        func key(
+            opacity: Double = 0.1,
+            height: CGFloat = 24,
+            orientation: WorkspaceBarOrientation = .horizontal,
+            solidBlack: Bool = false,
+            widgets: [WorkspaceBarShellWidget] = [widget]
+        ) -> WorkspaceBarMeasurementKey {
+            WorkspaceBarMeasurementKey(
+                snapshot: WorkspaceBarSnapshot(
+                    projection: WorkspaceBarProjection(items: [], scratchpads: []),
+                    backgroundOpacity: opacity,
+                    solidBlackBackground: solidBlack,
+                    barHeight: height,
+                    orientation: orientation,
+                    shellWidgets: widgets
+                ),
+                slice: .all
+            )
+        }
+
+        XCTAssertEqual(key(), key(opacity: 0.9))
+        XCTAssertNotEqual(key(), key(height: 32))
+        XCTAssertNotEqual(key(), key(orientation: .vertical))
+        XCTAssertNotEqual(key(), key(solidBlack: true))
+        XCTAssertNotEqual(
+            key(),
+            key(widgets: [WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 61, height: 20), lane: .leading)])
+        )
     }
 
     func testSnapshotObservationFiresOnlyForChangedInput() {

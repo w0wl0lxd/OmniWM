@@ -195,9 +195,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     func show(wmController: WMController, mode: CommandPaletteMode? = nil) {
         if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         actionExecutor.cancelPendingCommand()
-        if isVisible {
-            dismiss(reason: .superseded)
-        }
+        presentation.cancelPendingDismissal()
+        if isVisible { dismiss(reason: .superseded) }
 
         guard let initialMode = beginFocusSession(wmController: wmController, requestedMode: mode) else { return }
         windows = CommandPaletteSearch.buildWindowItems(
@@ -385,6 +384,7 @@ extension CommandPaletteController {
                     self?.clearPresentedContent()
                 }
             } else {
+                presentation.cancelPendingDismissal()
                 panel.orderOut(nil)
                 isExpanded = false
             }
@@ -394,8 +394,6 @@ extension CommandPaletteController {
         let restoresFocus = reason == .cancel || (reason == .failure && wasVisible)
         let restoreTarget = restoresFocus ? focusSession.restoreFocusTarget : nil
 
-        focusSession.clear()
-        wmController = nil
         if !defersContentClear {
             clearPresentedContent()
         }
@@ -403,6 +401,8 @@ extension CommandPaletteController {
         if let restoreTarget {
             _ = focusSession.focus(target: restoreTarget)
         }
+        focusSession.clear()
+        wmController = nil
     }
 
     private func claimPaletteInput(_ wmController: WMController) {

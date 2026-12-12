@@ -302,7 +302,7 @@ final class SurfaceReconcileScopeTests: XCTestCase {
         XCTAssertEqual(fixture.presentedTitle, fixture.newTitle)
     }
 
-    func testVisibleWorkspaceTitleRefreshKeepsFullScene() throws {
+    func testVisibleWorkspaceTitleRefreshNarrowsToBordersAndBarsWithoutTitleConsumers() throws {
         let fixture = try parkedTitleFixture()
         let reconciler = fixture.controller.surfaceReconciler
         _ = try XCTUnwrap(fixture.controller.workspaceManager.focusWorkspace(id: fixture.workspaceId))
@@ -310,7 +310,7 @@ final class SurfaceReconcileScopeTests: XCTestCase {
 
         fixture.sendTitleEvent()
 
-        XCTAssertEqual(reconciler.pendingReconcileScope, .fullScene)
+        XCTAssertEqual(reconciler.pendingReconcileScope, .bordersAndBars)
     }
 
     func testParkedTitleRefreshDuringWorkspaceMotionKeepsFullScene() throws {

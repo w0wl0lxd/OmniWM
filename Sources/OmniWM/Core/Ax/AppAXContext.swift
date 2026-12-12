@@ -89,17 +89,14 @@ final class AppAXContext {
     func registerCallbacks(serviceGeneration: UInt64) -> Bool {
         let observerRegistered = axObserverCallbackKey.map {
             appAXCallbackGenerationRegistry.register(
-                observerKey: $0,
-                serviceGeneration: serviceGeneration,
-                callbackGeneration: callbackGeneration,
-                windowSubscriptions: subscribedWindows
+                observerKey: $0, serviceGeneration: serviceGeneration,
+                callbackGeneration: callbackGeneration, pid: pid, windowSubscriptions: subscribedWindows
             )
         } ?? true
         let focusedObserverRegistered = focusedWindowObserverCallbackKey.map {
             appAXCallbackGenerationRegistry.register(
-                observerKey: $0,
-                serviceGeneration: serviceGeneration,
-                callbackGeneration: callbackGeneration
+                observerKey: $0, serviceGeneration: serviceGeneration,
+                callbackGeneration: callbackGeneration, pid: pid
             )
         } ?? true
         return observerRegistered && focusedObserverRegistered
@@ -245,6 +242,7 @@ final class AppAXContext {
         }
         if let focusedWindowObserverCallbackKey {
             appAXCallbackGenerationRegistry.unregister(observerKey: focusedWindowObserverCallbackKey)
+            appAXTitleEventThrottle.removeAll(observerKey: focusedWindowObserverCallbackKey)
         }
 
         AppAXContextRegistry.remove(self)

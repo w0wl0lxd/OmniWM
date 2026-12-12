@@ -30,7 +30,7 @@ final class WorkspaceBarHoverPreviewController {
         case closing(WorkspaceBarHoverTarget, cancel: () -> Void)
     }
 
-    static let openDelay: Duration = .milliseconds(500)
+    static let openDelay: Duration = .milliseconds(220)
     static let closeGrace: Duration = .milliseconds(150)
     static let maximumTiles = 4
 

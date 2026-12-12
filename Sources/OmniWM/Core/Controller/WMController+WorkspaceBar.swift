@@ -134,6 +134,10 @@ extension WMController {
         surfaceReconciler.noteWorldChanged()
     }
 
+    func requestWorkspaceBarTitleRefresh() {
+        surfaceReconciler.noteTitleChanged()
+    }
+
     func updateWorkspaceBarNotificationBadgeSettings() {
         workspaceBarManager.syncNotificationBadges()
     }
@@ -261,8 +265,46 @@ extension WMController {
         return toggleScratchpad(index, on: monitorId, focusOrigin: .pointerSelection)
     }
 
-    func publishWorkspaceDataChanges(from previous: DesiredSurfaceScene, to desired: DesiredSurfaceScene) {
+    func windowFlagSummaries() -> [WindowToken: DesiredWindowFlags] {
+        guard hasWindowOrLayoutEventSubscribers else { return [:] }
+        var flags: [WindowToken: DesiredWindowFlags] = [:]
+        for workspace in workspaceManager.workspaces {
+            let topology = workspaceManager.layoutTopology(for: workspace.id)
+            for entry in workspaceManager.entries(in: workspace.id) {
+                flags[entry.token] = DesiredWindowFlags(
+                    workspaceId: workspace.id,
+                    mode: entry.mode,
+                    layoutReason: entry.layoutReason,
+                    isFullscreen: topology.isFullscreen(entry.token),
+                    isHidden: workspaceManager.hiddenState(for: entry.token) != nil,
+                    scratchpadIndex: workspaceManager.scratchpadIndex(for: entry.token)?.rawValue
+                )
+            }
+        }
+        return flags
+    }
+
+    func publishWorkspaceDataChanges(
+        from previous: DesiredSurfaceScene,
+        to desired: DesiredSurfaceScene
+    ) {
         publishWorkspaceDataChanges(Self.workspaceDataChannels(from: previous, to: desired))
+    }
+
+    func publishWorkspaceDataChanges(
+        from previous: borrowing DesiredSurfaceScene,
+        to desired: borrowing DesiredSurfaceScene,
+        previousWindowFlags: [WindowToken: DesiredWindowFlags]?,
+        desiredWindowFlags: [WindowToken: DesiredWindowFlags]?
+    ) {
+        publishWorkspaceDataChanges(
+            Self.workspaceDataChannels(
+                from: previous,
+                to: desired,
+                previousWindowFlags: previousWindowFlags,
+                desiredWindowFlags: desiredWindowFlags
+            )
+        )
     }
 
     func publishWorkspaceBarDataChanges(
@@ -277,10 +319,7 @@ extension WMController {
     ]
 
     func publishManagedFullscreenChange() {
-        guard let ipcApplicationBridge, ipcApplicationBridge.hasSubscribers(for: .windowsChanged) else { return }
-        Task {
-            await ipcApplicationBridge.publishEvent(.windowsChanged)
-        }
+        ipcApplicationBridge?.enqueueEvent(.windowsChanged)
     }
 
     private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
@@ -288,10 +327,8 @@ extension WMController {
             refreshStatusBar()
         }
         guard !channels.isEmpty, let ipcApplicationBridge else { return }
-        Task { [channels = consume channels] in
-            for channel in channels {
-                await ipcApplicationBridge.publishEvent(channel)
-            }
+        for channel in channels {
+            ipcApplicationBridge.enqueueEvent(channel)
         }
     }
 
@@ -312,6 +349,22 @@ extension WMController {
             return niriColumnDataChannels(from: previous.niriColumns, to: [:])
         }
         return niriColumnDataChannels(from: previous.niriColumns, to: desired.niriColumns)
+    }
+
+    static func workspaceDataChannels(
+        from previous: borrowing DesiredSurfaceScene,
+        to desired: borrowing DesiredSurfaceScene,
+        previousWindowFlags: [WindowToken: DesiredWindowFlags]?,
+        desiredWindowFlags: [WindowToken: DesiredWindowFlags]?
+    ) -> [IPCSubscriptionChannel] {
+        let baseChannels = workspaceDataChannels(from: previous, to: desired)
+        guard desiredWindowFlags != nil || previousWindowFlags != nil,
+              (desiredWindowFlags ?? [:]) != (previousWindowFlags ?? [:])
+        else { return baseChannels }
+        if baseChannels.contains(.windowsChanged) {
+            return baseChannels
+        }
+        return [.windowsChanged] + baseChannels
     }
 
     private static func niriColumnDataChannels(

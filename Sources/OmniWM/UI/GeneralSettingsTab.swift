@@ -35,6 +35,7 @@ struct GeneralSettingsTab: View {
                     SettingsCaption("Could not update the login item: \(loginItemError)")
                 }
                 SettingsCaption("Launches OmniWM automatically when you log in.")
+                Button("Relaunch OmniWM") { AppRelauncher.relaunch() }
             }
             .id("Startup")
 
