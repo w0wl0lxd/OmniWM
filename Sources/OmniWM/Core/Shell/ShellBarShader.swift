@@ -75,6 +75,7 @@ final class ShellBarShaderView: NSView {
     private var program: ShellShaderProgram?
     private(set) var input: ShellShaderInput?
     private var paused = false
+    private var observingWindow = false
 
     override var isFlipped: Bool {
         true
@@ -92,13 +93,21 @@ final class ShellBarShaderView: NSView {
         nil
     }
 
+    isolated deinit {
+        stopObservingWindow()
+    }
+
     func update(program: ShellShaderProgram, input: ShellShaderInput, paused: Bool) {
         self.program = program
         self.input = input
         self.paused = paused
+        if !observingWindow, window != nil {
+            startObservingWindow()
+        }
         refreshVisibility()
-        updateGeometry()
-        scene?.submit([.shader(slot: 0, program: program, input: input)], animated: false)
+        if !updateGeometry() {
+            scene?.submit([.shader(slot: 0, program: program, input: input)], animated: false)
+        }
     }
 
     func setPaused(_ paused: Bool) {
@@ -107,10 +116,15 @@ final class ShellBarShaderView: NSView {
     }
 
     func stop() {
+        stopObservingWindow()
         program = nil
         input = nil
         visible = false
         scene?.submit([.visibility(false), .remove(slot: 0)], animated: false)
+        scene?.container.removeFromSuperlayer()
+        scene = nil
+        renderScale = 0
+        renderedSize = .zero
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -125,13 +139,9 @@ final class ShellBarShaderView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        let center = NotificationCenter.default
-        center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
-        if let window {
-            center.addObserver(
-                self, selector: #selector(refreshVisibility),
-                name: NSWindow.didChangeOcclusionStateNotification, object: window
-            )
+        stopObservingWindow()
+        if window != nil, program != nil {
+            startObservingWindow()
         }
         refreshVisibility()
         updateGeometry()
@@ -139,6 +149,25 @@ final class ShellBarShaderView: NSView {
 
     override func hitTest(_: NSPoint) -> NSView? {
         nil
+    }
+
+    private func startObservingWindow() {
+        guard let window else { return }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshVisibility),
+            name: NSWindow.didChangeOcclusionStateNotification, object: window
+        )
+        observingWindow = true
+    }
+
+    private func stopObservingWindow() {
+        guard observingWindow else { return }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        observingWindow = false
+    }
+
+    var isObservingWindowOcclusion: Bool {
+        observingWindow
     }
 
     @objc private func refreshVisibility() {
@@ -154,8 +183,9 @@ final class ShellBarShaderView: NSView {
         return min(backingScale, CGFloat(ShellShaderDrawer.maximumPixels).nextDown / longest)
     }
 
-    private func updateGeometry() {
-        guard let layer, let program, let input, bounds.width > 0, bounds.height > 0 else { return }
+    @discardableResult
+    private func updateGeometry() -> Bool {
+        guard let layer, let program, let input, bounds.width > 0, bounds.height > 0 else { return false }
         let scale = Self.scale(for: bounds.size, backingScale: window?.backingScaleFactor ?? 2)
         if scene == nil || scale != renderScale {
             scene?.submit([.visibility(false), .remove(slot: 0)], animated: false)
@@ -174,11 +204,13 @@ final class ShellBarShaderView: NSView {
                 .frame(slot: 0, rect: CGRect(origin: .zero, size: bounds.size), animation: nil),
                 .shader(slot: 0, program: program, input: input)
             ], animated: false)
+            return true
         } else if renderedSize != bounds.size {
             renderedSize = bounds.size
             scene?.submit([
                 .frame(slot: 0, rect: CGRect(origin: .zero, size: bounds.size), animation: nil)
             ], animated: false)
         }
+        return false
     }
 }

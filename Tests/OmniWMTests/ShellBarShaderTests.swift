@@ -216,6 +216,31 @@ final class ShellBarShaderTests: XCTestCase {
         XCTAssertFalse(first.isDescendant(of: view))
         XCTAssertEqual(second.frame.size, CGSize(width: 1000, height: 40))
     }
+
+    func testStopUnregistersWindowOcclusionObserverAndReattachesOnNextUpdate() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 40),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        let view = ShellBarShaderView()
+        view.setFrameSize(CGSize(width: 400, height: 40))
+        window.contentView = view
+        XCTAssertFalse(view.isObservingWindowOcclusion)
+
+        let shader = try program()
+        view.update(program: shader, input: input, paused: false)
+        XCTAssertTrue(view.isObservingWindowOcclusion)
+
+        view.stop()
+        XCTAssertFalse(view.isObservingWindowOcclusion)
+        XCTAssertFalse(view.visible)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        XCTAssertFalse(view.visible)
+
+        view.update(program: shader, input: input, paused: false)
+        XCTAssertTrue(view.isObservingWindowOcclusion)
+        view.stop()
+    }
 }
 
 @MainActor

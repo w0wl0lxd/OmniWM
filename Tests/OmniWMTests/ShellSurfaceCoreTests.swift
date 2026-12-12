@@ -492,4 +492,92 @@ final class ShellSurfaceCoreTests: XCTestCase {
         XCTAssertEqual(Paint(opacity: -0.5).opacity, 0)
         XCTAssertEqual(Paint(opacity: .nan).opacity, 1)
     }
+
+    func testHitPathSkipsClippedAndNonMatchingOverlappingOverlaySiblings() throws {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply([
+            TreeNode(kind: .group, subtreeEnd: 5, layout: LayoutStyle(axis: .overlay, width: 100, height: 100)),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 2,
+                key: 1,
+                layout: LayoutStyle(width: 80, height: 80, align: 5),
+                content: Content(hover: Color(packed: 0xFF00_00FF), action: 1)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 3,
+                key: 2,
+                layout: LayoutStyle(width: 100, height: 100, align: 5),
+                content: Content(hover: Color(packed: 0x00FF_00FF), action: 2)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 4,
+                key: 3,
+                layout: LayoutStyle(width: 100, height: 100, align: 5)
+            ),
+            TreeNode(
+                kind: .box,
+                subtreeEnd: 5,
+                key: 4,
+                layout: LayoutStyle(width: 100, height: 100, align: 5),
+                content: Content(action: 4)
+            )
+        ], to: &core, patches: &patches)
+        let first = try XCTUnwrap(core.elements { $0.action == 1 }.first)
+        let clipped = try XCTUnwrap(core.elements { $0.action == 2 }.first)
+        let path = core.hitPath(
+            x: 20,
+            y: 20,
+            matching: { $0.hasHoverEffect },
+            clip: { handle, _, _ in handle != clipped }
+        )
+        XCTAssertEqual(path, [first])
+    }
+
+    func testTogglingScrollsMarksLayoutDirtyAndUpdatesScrollLimit() throws {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        let item = LayoutStyle(width: 20, height: 30)
+        func makeTree(scrolls: Bool) -> [TreeNode] {
+            [
+                TreeNode(
+                    kind: .group,
+                    subtreeEnd: 4,
+                    key: 1,
+                    layout: LayoutStyle(axis: .column, height: 50),
+                    content: Content(scrolls: scrolls)
+                ),
+                TreeNode(kind: .box, subtreeEnd: 2, key: 2, layout: item),
+                TreeNode(kind: .box, subtreeEnd: 3, key: 3, layout: item),
+                TreeNode(kind: .box, subtreeEnd: 4, key: 4, layout: item)
+            ]
+        }
+
+        apply(makeTree(scrolls: false), to: &core, patches: &patches)
+        let container = core.rootHandle
+        XCTAssertEqual(core.scrollLimit(of: container), 0)
+
+        apply(makeTree(scrolls: true), to: &core, patches: &patches)
+        XCTAssertEqual(core.scrollLimit(of: container), 40)
+
+        apply(makeTree(scrolls: false), to: &core, patches: &patches)
+        XCTAssertEqual(core.scrollLimit(of: container), 0)
+    }
+
+    func testDuplicateSiblingKeysReconcileWithoutRecreating() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply(row(keys: [7, 7, 8]), to: &core, patches: &patches)
+        let initialHandles = core.elements { $0.text != 0 }
+        XCTAssertEqual(initialHandles.count, 3)
+
+        apply(row(keys: [7, 7, 8]), to: &core, patches: &patches)
+        let result = counts(patches)
+        XCTAssertEqual(result.inserts, 0)
+        XCTAssertEqual(result.removes, 0)
+        XCTAssertEqual(core.elements { $0.text != 0 }, initialHandles)
+    }
 }

@@ -53,6 +53,8 @@ final class ThawMonitor: ShellDeviceSource {
     struct Source: Sendable {
         var processIdentifiers: @Sendable () -> [pid_t]
         var windows: @Sendable ([pid_t]) -> [ThawWindow]
+        var canReadWindowTitles: @Sendable () -> Bool = { true }
+        var performsWindowQueryAsynchronously: Bool = false
 
         static let live = Source(
             processIdentifiers: {
@@ -60,7 +62,9 @@ final class ThawMonitor: ShellDeviceSource {
                     .filter { !$0.isTerminated }
                     .map(\.processIdentifier)
             },
-            windows: { ThawMonitor.liveWindows(of: Set($0)) }
+            windows: { ThawMonitor.liveWindows(of: Set($0)) },
+            canReadWindowTitles: { CGPreflightScreenCaptureAccess() },
+            performsWindowQueryAsynchronously: true
         )
     }
 
@@ -73,6 +77,7 @@ final class ThawMonitor: ShellDeviceSource {
     private let center: NotificationCenter
     private var observers: [any NSObjectProtocol] = []
     private var timer: DispatchSourceTimer?
+    private var refreshGeneration: UInt64 = 0
     private var pollingGeneration: UInt64 = 0
 
     init(source: Source = .live, notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter) {
@@ -96,6 +101,7 @@ final class ThawMonitor: ShellDeviceSource {
     func setListening(_ listening: Bool) {
         guard listening != isObserving else { return }
         guard listening else {
+            refreshGeneration &+= 1
             for observer in observers { center.removeObserver(observer) }
             observers = []
             stopPolling()
@@ -117,13 +123,33 @@ final class ThawMonitor: ShellDeviceSource {
 
     func refresh() {
         guard isObserving else { return }
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
         let processes = source.processIdentifiers()
-        let reading = ShellThaw.resolve(
-            running: !processes.isEmpty,
-            windows: processes.isEmpty ? [] : source.windows(processes)
-        )
+        guard !processes.isEmpty else {
+            received(ShellThaw())
+            stopPolling()
+            return
+        }
+        if source.performsWindowQueryAsynchronously {
+            let source = source
+            Self.queue.async { [weak self] in
+                let windows = source.canReadWindowTitles() ? source.windows(processes) : []
+                let reading = ShellThaw.resolve(running: true, windows: windows)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, self.isObserving, self.refreshGeneration == generation else { return }
+                        self.received(reading)
+                        if reading.running { self.startPolling() } else { self.stopPolling() }
+                    }
+                }
+            }
+            return
+        }
+        let windows = source.canReadWindowTitles() ? source.windows(processes) : []
+        let reading = ShellThaw.resolve(running: true, windows: windows)
         received(reading)
-        if reading.running { startPolling() } else { stopPolling() }
+        startPolling()
     }
 
     private func received(_ reading: ShellThaw) {
@@ -149,10 +175,8 @@ final class ThawMonitor: ShellDeviceSource {
         let source = source
         timer.setEventHandler { @Sendable [weak self] in
             let processes = source.processIdentifiers()
-            let reading = ShellThaw.resolve(
-                running: !processes.isEmpty,
-                windows: processes.isEmpty ? [] : source.windows(processes)
-            )
+            let windows = !processes.isEmpty && source.canReadWindowTitles() ? source.windows(processes) : []
+            let reading = ShellThaw.resolve(running: !processes.isEmpty, windows: windows)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self, self.isPolling, self.pollingGeneration == generation else { return }
