@@ -162,35 +162,53 @@ extension SurfaceCore {
         clip: (ElementHandle, Float, Float) -> Bool,
         into path: inout [ElementHandle]
     ) {
-        var slot = root
-        var localX = x
-        var localY = y
-        while slot >= 0 {
-            let local = enter(slot, x: localX, y: localY, presentation)
-            guard !content[Int(slot)].decorative, local.inside, clip(handle(slot), local.x, local.y) else {
-                break
-            }
-            if predicate(content[Int(slot)]) {
-                path.append(handle(slot))
-            }
-            let shift = scrollShift(slot)
-            localX = local.x + shift.x
-            localY = local.y + shift.y
-            var top: Int32 = -1
-            var raised = false
-            var child = firstChild[Int(slot)]
-            while child >= 0 {
-                if !content[Int(child)].decorative, enter(child, x: localX, y: localY, presentation).inside {
-                    let lifted = presentation?.raises(handle(child)) == true
-                    if top < 0 || lifted || !raised {
-                        top = child
-                        raised = lifted
-                    }
-                }
-                child = nextSibling[Int(child)]
-            }
-            slot = top
+        guard root >= 0 else { return }
+        _ = appendHitPath(
+            root,
+            at: (x, y),
+            presentation: presentation,
+            filter: (predicate, clip),
+            into: &path
+        )
+    }
+
+    @discardableResult
+    private func appendHitPath(
+        _ slot: Int32,
+        at point: (x: Float, y: Float),
+        presentation: SurfacePresentation?,
+        filter: (matching: (Content) -> Bool, clip: (ElementHandle, Float, Float) -> Bool),
+        into path: inout [ElementHandle]
+    ) -> Bool {
+        let local = enter(slot, x: point.x, y: point.y, presentation)
+        guard !content[Int(slot)].decorative, local.inside, filter.clip(handle(slot), local.x, local.y) else {
+            return false
         }
+        let selfMatched = filter.matching(content[Int(slot)])
+        if selfMatched {
+            path.append(handle(slot))
+        }
+        let branchStart = path.count
+        let shift = scrollShift(slot)
+        let childPoint = (x: local.x + shift.x, y: local.y + shift.y)
+        var matchedChild = false
+        var raised = false
+        var child = firstChild[Int(slot)]
+        while child >= 0 {
+            let lifted = presentation?.raises(handle(child)) == true
+            if lifted || !raised {
+                let candidateStart = path.count
+                if appendHitPath(child, at: childPoint, presentation: presentation, filter: filter, into: &path) {
+                    if matchedChild {
+                        path.removeSubrange(branchStart ..< candidateStart)
+                    }
+                    matchedChild = true
+                    raised = lifted
+                }
+            }
+            child = nextSibling[Int(child)]
+        }
+        return matchedChild || selfMatched
     }
 
     public func covers(

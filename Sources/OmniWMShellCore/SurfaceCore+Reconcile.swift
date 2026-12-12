@@ -137,13 +137,12 @@ extension SurfaceCore {
         while hashValues[probe] != -1 {
             if hashKeys[probe] == matchValue, hashValues[probe] >= 0 {
                 let candidate = hashValues[probe]
-                guard kind[Int(oldChildren[ranges.oldBase + Int(candidate)])] == nodeKind,
-                      marks[ranges.claimedBase + Int(candidate)] == 0
-                else {
-                    return -1
+                if kind[Int(oldChildren[ranges.oldBase + Int(candidate)])] == nodeKind,
+                   marks[ranges.claimedBase + Int(candidate)] == 0
+                {
+                    marks[ranges.claimedBase + Int(candidate)] = 1
+                    return candidate
                 }
-                marks[ranges.claimedBase + Int(candidate)] = 1
-                return candidate
             }
             probe = (probe + 1) & mask
         }

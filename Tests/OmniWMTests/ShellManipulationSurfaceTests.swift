@@ -450,4 +450,44 @@ final class ShellManipulationSurfaceTests: XCTestCase {
             XCTAssertNil(surface.manipulation)
         }
     }
+
+    func testDegenerateZeroWidthScaleManipulationProducesFiniteScale() throws {
+        let body = """
+        local vars = ctx.data.vars or {}
+        local width = vars.collapsed and 0 or 100
+        return ui.stack{w=600,h=400,
+            ui.stack{key='widget',align='topLeading',dx=80,dy=70,w=width,h=80,fill='surface',
+                ui.box{key='scale',align='topLeading',w=20,h=20,onGesture=function() end,
+                    gesture={axis='free',track={mode='scale',target='widget',edge='se',bounds={w=600,h=400},
+                        min={w=50,h=40},max={w=200,h=160}}}}}}
+        """
+        let fixture = try Fixture(body)
+        let surface = fixture.surface
+        let target = try fixture.target()
+        surface.press(at: CGPoint(x: 90, y: 80), timestamp: 0)
+        surface.drag(to: CGPoint(x: 130, y: 110), screen: .zero, timestamp: 0.01)
+        let active = try XCTUnwrap(surface.manipulation)
+        XCTAssertEqual(active.target, target)
+
+        // Collapse the target width to 0 while scale manipulation is active.
+        var writer = ShellValueWriter()
+        writer.map(1)
+        writer.key("collapsed")
+        writer.bool(true)
+        _ = writer.bytes.withUnsafeBufferPointer {
+            omni_instance_set_value(fixture.script.instance, "vars", $0.baseAddress, $0.count)
+        }
+        fixture.render()
+
+        let current = try XCTUnwrap(surface.manipulation)
+        let presentation = try XCTUnwrap(surface.placementPresentation?.placement(of: target))
+        XCTAssertTrue(presentation.scale.isFinite)
+        XCTAssertEqual(presentation.scale, 1)
+        if case let .still(_, scale, _) = surface.stillPresentation(current) {
+            XCTAssertTrue(scale.isFinite)
+            XCTAssertEqual(scale, 1)
+        } else {
+            XCTFail("expected still manipulation presentation")
+        }
+    }
 }

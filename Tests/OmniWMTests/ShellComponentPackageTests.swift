@@ -99,6 +99,43 @@ final class ShellComponentPackageTests: XCTestCase {
         await package.close()
     }
 
+    func testSubsequentRootEditReRequestsReloadAfterFirstReloadWasRejected() async {
+        let firstReload = expectation(description: "First root edit requests reload")
+        let secondReload = expectation(description: "Subsequent root edit re-requests reload")
+        var reloads = 0
+        let package = ShellWidgetPackage(name: "lake", generation: 4, outbox: ShellWidgetOutbox { deliveries in
+            if deliveries["lake"]?.reload == true {
+                reloads += 1
+                if reloads == 1 {
+                    firstReload.fulfill()
+                } else if reloads == 2 {
+                    secondReload.fulfill()
+                }
+            }
+        })
+        let original = source(width: 10)
+        let failure = await package.load(original)
+        XCTAssertNil(failure)
+
+        let brokenEdit = ShellWidgetSource(
+            chunk: original.chunk, main: "function render(ctx) return ui.box{w=77,h=10",
+            modules: original.modules, moduleLimit: original.moduleLimit, components: original.components
+        )
+        await package.receive(.components(brokenEdit))
+        await fulfillment(of: [firstReload], timeout: failureBound)
+        XCTAssertEqual(reloads, 1)
+
+        // Simulate host rejecting the broken reload so the original package stays live, then user fixes the file.
+        let fixedEdit = ShellWidgetSource(
+            chunk: original.chunk, main: "function render(ctx) return ui.box{w=88,h=10} end",
+            modules: original.modules, moduleLimit: original.moduleLimit, components: original.components
+        )
+        await package.receive(.components(fixedEdit))
+        await fulfillment(of: [secondReload], timeout: failureBound)
+        XCTAssertEqual(reloads, 2)
+        await package.close()
+    }
+
     func testProfileChangeReplacesTheRootEvenWithTheSameOverrideSources() async {
         let package = ShellWidgetPackage(name: "lake", generation: 1, outbox: ShellWidgetOutbox { _ in })
         var original = source(width: 10)

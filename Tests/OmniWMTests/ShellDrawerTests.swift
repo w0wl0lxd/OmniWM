@@ -294,4 +294,26 @@ final class ShellDrawerTests: XCTestCase {
             CGRect(x: 8, y: 48, width: 984, height: 584)
         )
     }
+
+    func testSectionLimitsConstrainOverflowingSectionsWithoutCappingFittingOnes() {
+        let single = ShellEdgeDrawer.sectionLimits(
+            naturalSizes: [CGSize(width: 300, height: 900)],
+            available: CGSize(width: 400, height: 500)
+        )
+        XCTAssertEqual(single, [CGSize(width: .infinity, height: 500)])
+
+        let fits = ShellEdgeDrawer.sectionLimits(
+            naturalSizes: [CGSize(width: 200, height: 100), CGSize(width: 250, height: 150)],
+            available: CGSize(width: 400, height: 500),
+            spacing: 12
+        )
+        XCTAssertEqual(fits, [nil, nil])
+
+        let mixed = ShellEdgeDrawer.sectionLimits(
+            naturalSizes: [CGSize(width: 200, height: 80), CGSize(width: 450, height: 900)],
+            available: CGSize(width: 400, height: 500),
+            spacing: 12
+        )
+        XCTAssertEqual(mixed, [nil, CGSize(width: 400, height: 408)])
+    }
 }

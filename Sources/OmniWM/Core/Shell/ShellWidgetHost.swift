@@ -244,6 +244,8 @@ final class ShellWidgetHost {
         }
 
         func reset(text: ShellTextStore) {
+            nodes.removeAll(keepingCapacity: true)
+            sequences = InlineArray(repeating: 0)
             if let surface {
                 surface.reset(text: text)
             } else {

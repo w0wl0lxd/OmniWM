@@ -1,13 +1,52 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
 import OmniWMScriptHost
+import Synchronization
+
+private struct ShellReloadRequestKey: Equatable, Sendable {
+    let chunk: String
+    let main: String
+    let profile: String
+    let consent: ShellConsentIdentity?
+    let networkSubject: ShellNetworkSubject?
+    let fonts: ShellFontSet
+    let modules: [Module]
+    let descriptors: [ShellComponentDescriptor]
+
+    struct Module: Equatable, Sendable {
+        let path: String
+        let source: String
+    }
+
+    init(_ source: ShellWidgetSource, fonts: ShellFontSet) {
+        chunk = source.chunk
+        main = source.main
+        profile = source.profile
+        consent = source.consent
+        networkSubject = source.effectiveNetworkSubject
+        self.fonts = fonts
+        modules = source.modules.map { Module(path: $0.path, source: $0.source) }
+        descriptors = source.componentDescriptors
+    }
+}
+
+private struct ShellReloadRequestEntry: Sendable {
+    weak var package: ShellWidgetPackage?
+    var key: ShellReloadRequestKey
+}
+
+private enum ShellReloadRequestTracker {
+    static let lastRequested = Mutex<[ObjectIdentifier: ShellReloadRequestEntry]>([:])
+}
 
 extension ShellWidgetPackage {
     func updateComponents(_ source: ShellWidgetSource, in script: ShellScript) async {
+        let fonts = ShellFontLibrary.shared.fonts(in: source.fontFolders)
         guard source.profile == storeProfile, source.consent == rootConsent,
               source.effectiveNetworkSubject == rootNetworkSubject,
-              ShellFontLibrary.shared.fonts(in: source.fontFolders) == loadedFonts,
+              fonts == loadedFonts,
               let plan = ShellComponentReloadPlan.make(
                   source: source, loaded: .init(chunk: loadedChunk, main: loadedMain, modules: loadedModules),
                   previousDescriptors: componentDescriptors,
@@ -18,12 +57,13 @@ extension ShellWidgetPackage {
                   }
               )
         else {
-            requestReload()
+            requestReload(for: ShellReloadRequestKey(source, fonts: fonts))
             return
         }
         if !plan.widgets.isEmpty || !plan.modules.isEmpty {
-            guard await reloadComponents(plan, source: source, in: script) else { return }
+            guard await reloadComponents(plan, source: source, fonts: fonts, in: script) else { return }
         }
+        clearReloadRequest()
         guard await retireChangedComponentOwners(source, in: script) else { return }
         await seedComponents(source, in: script)
         guard !closing, self.script === script else { return }
@@ -40,11 +80,12 @@ extension ShellWidgetPackage {
     private func reloadComponents(
         _ plan: ShellComponentReloadPlan,
         source: ShellWidgetSource,
+        fonts: ShellFontSet,
         in script: ShellScript
     ) async -> Bool {
         let status = replaceModules(plan, in: script.vm)
         if status == OMNI_ERR_RELOAD_REQUIRED {
-            requestReload()
+            requestReload(for: ShellReloadRequestKey(source, fonts: fonts))
             return false
         }
         guard status == OMNI_OK || status == OMNI_ERR_COMPONENT else {
@@ -99,10 +140,28 @@ extension ShellWidgetPackage {
         return !closing && self.script === script
     }
 
-    private func requestReload() {
-        guard !reloadRequested else { return }
+    private func requestReload(for key: ShellReloadRequestKey) {
+        let id = ObjectIdentifier(self)
+        let shouldEmit = ShellReloadRequestTracker.lastRequested.withLock { tracker in
+            tracker = tracker.filter { $0.value.package != nil }
+            if reloadRequested, let existing = tracker[id], existing.package === self, existing.key == key {
+                return false
+            }
+            tracker[id] = ShellReloadRequestEntry(package: self, key: key)
+            return true
+        }
+        guard shouldEmit else { return }
         reloadRequested = true
         outbox.reload(name: name, generation: generation)
+    }
+
+    private func clearReloadRequest() {
+        guard reloadRequested else { return }
+        reloadRequested = false
+        let id = ObjectIdentifier(self)
+        ShellReloadRequestTracker.lastRequested.withLock { tracker in
+            tracker.removeValue(forKey: id)
+        }
     }
 
     private func replaceModules(_ plan: ShellComponentReloadPlan, in vm: OpaquePointer) -> omni_status {

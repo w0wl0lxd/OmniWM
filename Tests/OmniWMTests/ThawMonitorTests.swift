@@ -188,4 +188,46 @@ final class ThawMonitorTests: XCTestCase {
         center.post(name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         XCTAssertEqual(fake.lookups, lookupsAfterDeinit)
     }
+
+    func testAsyncRefreshQueriesWindowsOffMainThreadAndSkipsWindowListWithoutScreenRecordingAccess() async {
+        let queriedOnMain = Mutex<Bool?>(nil)
+        let windowQueries = Mutex(0)
+        let allowed = Mutex(true)
+        let source = ThawMonitor.Source(
+            processIdentifiers: { [99] },
+            windows: { _ in
+                queriedOnMain.withLock { $0 = Thread.isMainThread }
+                windowQueries.withLock { $0 += 1 }
+                return [ThawWindow(title: ShellThaw.hiddenItemTitle, width: 22, onScreen: true)]
+            },
+            canReadWindowTitles: { allowed.withLock { $0 } },
+            performsWindowQueryAsynchronously: true
+        )
+        let monitor = ThawMonitor(source: source, notificationCenter: NotificationCenter())
+        defer { monitor.setListening(false) }
+
+        let updated = expectation(description: "async thaw refresh")
+        monitor.onChange = { reading in
+            if reading?.hiddenExpanded == true {
+                updated.fulfill()
+            }
+        }
+        monitor.setListening(true)
+        await fulfillment(of: [updated], timeout: 5)
+        XCTAssertEqual(queriedOnMain.withLock { $0 }, false)
+        XCTAssertEqual(monitor.value, ShellThaw(running: true, hiddenExpanded: true, thawBarOpen: false))
+        XCTAssertTrue(monitor.isPolling)
+
+        let queriesBeforeDeny = windowQueries.withLock { $0 }
+        allowed.withLock { $0 = false }
+        let degraded = expectation(description: "denied screen recording refresh")
+        monitor.onChange = { reading in
+            if reading == ShellThaw(running: true, hiddenExpanded: false, thawBarOpen: false) {
+                degraded.fulfill()
+            }
+        }
+        monitor.refresh()
+        await fulfillment(of: [degraded], timeout: 5)
+        XCTAssertEqual(windowQueries.withLock { $0 }, queriesBeforeDeny)
+    }
 }

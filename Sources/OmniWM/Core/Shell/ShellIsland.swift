@@ -87,10 +87,10 @@ final class ShellIsland {
     var onInputChange: (() -> Void)?
     private let registry: OwnedWindowRegistry
     private let surfaceID: String
-    private var outsidePresses: [OutsidePress] = []
+    private var hasOutsidePressTargets = false
 
     var hasOutsidePress: Bool {
-        !outsidePresses.isEmpty
+        hasOutsidePressTargets
     }
 
     init(
@@ -166,7 +166,7 @@ final class ShellIsland {
         let point = geometry.localPoint(screenPoint)
         var event = event
         event.claimed = contains(screenPoint: screenPoint) && surface.hasAction(at: point)
-        for press in outsidePresses where !press.rect.contains(point) {
+        for press in activeOutsidePresses() where !press.rect.contains(point) {
             surface.emit(press.capture.content.outsidePressAction, capture: press.capture, point: point, event: event)
         }
     }
@@ -202,15 +202,17 @@ final class ShellIsland {
         ))
     }
 
-    private func updateRegions() {
-        regions = surface.islandRegions().map(geometry.screenRect)
-        let hadOutsidePress = hasOutsidePress
+    private func activeOutsidePresses() -> [OutsidePress] {
         let presentation = surface.presentation
-        outsidePresses = surface.outsidePressTargets.compactMap { handle in
+        return surface.outsidePressTargets.compactMap { handle in
+            guard surface.layout.core.contains(handle) else { return nil }
             var rect = CGRect(surface.presentedFrame(of: handle, in: presentation)).intersection(surface.view.bounds)
             var opacity: Float = 1
             var current = handle
             while surface.layout.core.contains(current) {
+                if presentation?.placement(of: current)?.visible == false {
+                    return nil
+                }
                 opacity *= surface.layout.core.paint(of: current).opacity
                 if surface.layout.core.content(of: current).scrolls || surface.isManipulationClip(current) {
                     rect = rect.intersection(CGRect(surface.presentedFrame(of: current, in: presentation)))
@@ -220,6 +222,30 @@ final class ShellIsland {
             guard opacity > 0, !rect.isNull, !rect.isEmpty else { return nil }
             return OutsidePress(capture: surface.capture(handle), rect: rect)
         }
+    }
+
+    private func hasPotentialOutsidePressTargets() -> Bool {
+        let bounds = surface.view.bounds
+        return surface.outsidePressTargets.contains { handle in
+            guard surface.layout.core.contains(handle) else { return false }
+            var rect = CGRect(surface.layout.core.absoluteFrame(of: handle)).intersection(bounds)
+            var opacity: Float = 1
+            var current = handle
+            while surface.layout.core.contains(current) {
+                opacity *= surface.layout.core.paint(of: current).opacity
+                if surface.layout.core.content(of: current).scrolls {
+                    rect = rect.intersection(CGRect(surface.layout.core.absoluteFrame(of: current)))
+                }
+                current = surface.layout.core.parent(of: current)
+            }
+            return opacity > 0 && !rect.isNull && !rect.isEmpty
+        }
+    }
+
+    private func updateRegions() {
+        regions = surface.islandRegions().map(geometry.screenRect)
+        let hadOutsidePress = hasOutsidePress
+        hasOutsidePressTargets = hasPotentialOutsidePressTargets() || !activeOutsidePresses().isEmpty
         if hadOutsidePress != hasOutsidePress { onInputChange?() }
     }
 
@@ -231,7 +257,7 @@ final class ShellIsland {
         surface.onMove = nil
         panel.onBlur = nil
         surface.setVisible(false)
-        outsidePresses.removeAll()
+        hasOutsidePressTargets = false
         registry.unregister(panel)
         panel.close()
         onInputChange?()
