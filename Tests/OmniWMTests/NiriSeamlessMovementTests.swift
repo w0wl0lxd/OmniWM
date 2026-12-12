@@ -97,6 +97,7 @@ final class NiriSeamlessMovementTests: XCTestCase {
             for: workspaceId
         )
 
+        controller.layoutRefreshController.resetState()
         let blocker = try LayoutRefreshTestSupport.block(controller, in: workspaceId, reason: .workspaceTransition)
         defer { LayoutRefreshTestSupport.unblock(controller, blocker: blocker) }
 
