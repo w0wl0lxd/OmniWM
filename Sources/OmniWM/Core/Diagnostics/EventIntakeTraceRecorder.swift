@@ -23,10 +23,12 @@ enum EventIntakeTrace {
         sectionTitle: "Event Intake Timing",
         capacity: 16_384
     ) { record in
-        let queued = record.enqueuedNs.map {
-            String(format: "%.1f", Double(record.startedNs - $0) / 1_000)
+        let queued = record.enqueuedNs.map { enqueuedNs in
+            let delta = record.startedNs >= enqueuedNs ? record.startedNs - enqueuedNs : 0
+            return String(format: "%.1f", Double(delta) / 1_000)
         } ?? "unknown"
-        let work = String(format: "%.1f", Double(record.endedNs - record.startedNs) / 1_000)
+        let workDelta = record.endedNs >= record.startedNs ? record.endedNs - record.startedNs : 0
+        let work = String(format: "%.1f", Double(workDelta) / 1_000)
         return "seq=\(record.sequence) kind=\(record.identity.kind)"
             + " pid=\(record.identity.pid) win=\(record.identity.windowId)"
             + " enqueued_ns=\(record.enqueuedNs.map(String.init) ?? "unknown")"

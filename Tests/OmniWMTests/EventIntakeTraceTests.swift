@@ -34,6 +34,23 @@ final class EventIntakeTraceTests: XCTestCase {
         XCTAssertTrue(dump.contains("queue_us=3000.0 handler_us=8000.0"), dump)
     }
 
+    func testOutOfOrderTimestampsClampToZeroWithoutUnderflow() {
+        let trace = EventIntakeTrace.shared
+        trace.beginCapture()
+        defer { trace.endCapture() }
+        trace.record(EventIntakeTrace.Record(
+            sequence: 8,
+            enqueuedNs: 9_000_000,
+            startedNs: 4_000_000,
+            endedNs: 2_000_000,
+            identity: .init(kind: "hotkey")
+        ))
+
+        let dump = trace.dump()
+        XCTAssertTrue(dump.contains("seq=8 kind=hotkey"), dump)
+        XCTAssertTrue(dump.contains("queue_us=0.0 handler_us=0.0"), dump)
+    }
+
     func testCapturePreservesCoalescingAndOriginalEnqueueTime() throws {
         let trace = EventIntakeTrace.shared
         trace.endCapture()

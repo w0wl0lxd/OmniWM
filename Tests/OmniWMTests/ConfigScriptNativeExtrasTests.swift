@@ -111,4 +111,50 @@ final class ConfigScriptNativeExtrasTests: XCTestCase {
         try await task.value
         try FileHandle(forWritingTo: fifo).close()
     }
+
+    func testStartDetachesLongLivedStdoutWriterWithoutPipeRetentionOrBlock() async throws {
+        let script = FileManager.default.temporaryDirectory
+            .appendingPathComponent("launcher-start-stdout-\(UUID().uuidString).sh")
+        let done = FileManager.default.temporaryDirectory
+            .appendingPathComponent("launcher-start-done-\(UUID().uuidString)")
+        try """
+        #!/bin/sh
+        i=0
+        while [ "$i" -lt 256 ]; do
+            printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n'
+            i=$((i + 1))
+        done
+        printf 'ok' > "\(done.path)"
+        """.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        defer {
+            try? FileManager.default.removeItem(at: script)
+            try? FileManager.default.removeItem(at: done)
+        }
+
+        try await LauncherProcess.start([script.path])
+
+        let deadline = Date().addingTimeInterval(failureBound)
+        while !FileManager.default.fileExists(atPath: done.path), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: done.path))
+    }
+
+    func testRunCancelledBeforeLaunchDoesNotCrash() async throws {
+        let task = Task {
+            try await LauncherProcess.run(
+                executable: "/bin/sleep",
+                arguments: ["5"],
+                environment: ProcessInfo.processInfo.environment
+            )
+        }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancelled LauncherProcess.run to throw")
+        } catch is CancellationError {
+            // Expected.
+        }
+    }
 }

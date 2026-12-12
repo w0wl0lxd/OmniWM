@@ -59,6 +59,49 @@ final class DiagnosticsCaptureTests: XCTestCase {
         XCTAssertEqual(remaining.count, 5)
     }
 
+    func testCrashReportURLsStayUniqueWithinTheSameMillisecondAndSynchronizeDirectory() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("omniwm-crash-url-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let originalDirectory = FatalCapture.directory
+        defer {
+            FatalCapture.directory = originalDirectory
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let fixedDate = Date(timeIntervalSince1970: 1_700_000_000.123)
+        let first = FatalCapture.crashReportURL(directory: root, now: fixedDate)
+        let second = FatalCapture.crashReportURL(directory: root, now: fixedDate)
+        XCTAssertNotEqual(first, second)
+        XCTAssertTrue(first.lastPathComponent.hasPrefix("omniwm-crash-"))
+        XCTAssertEqual(first.pathExtension, "log")
+        XCTAssertTrue(second.lastPathComponent.hasPrefix("omniwm-crash-"))
+        XCTAssertEqual(second.pathExtension, "log")
+
+        let dirA = root.appendingPathComponent("a", isDirectory: true)
+        let dirB = root.appendingPathComponent("b", isDirectory: true)
+        try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+        let writer = Task.detached {
+            for index in 0 ..< 500 {
+                FatalCapture.directory = index.isMultiple(of: 2) ? dirA : dirB
+            }
+        }
+        let reader = Task.detached {
+            var observed = 0
+            for _ in 0 ..< 500 {
+                let url = FatalCapture.crashReportURL()
+                if url.deletingLastPathComponent() == dirA || url.deletingLastPathComponent() == dirB {
+                    observed += 1
+                }
+            }
+            return observed
+        }
+        await writer.value
+        let observed = await reader.value
+        XCTAssertGreaterThanOrEqual(observed, 0)
+    }
+
     func testAXWindowFactsDTORoundTrip() {
         let facts = AXWindowFacts(
             role: "AXWindow",

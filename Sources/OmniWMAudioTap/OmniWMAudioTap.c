@@ -135,7 +135,7 @@ void omni_audio_ring_destroy(omni_audio_ring *ring) {
 void omni_audio_ring_write(omni_audio_ring *ring, const float *samples, UInt32 frames) {
     UInt64 position = atomic_load_explicit(&ring->committed, memory_order_relaxed);
     atomic_store_explicit(&ring->claimed, position + frames, memory_order_relaxed);
-    atomic_thread_fence(memory_order_release);
+    atomic_thread_fence(memory_order_seq_cst);
     UInt32 channels = ring->source_channels;
     for (UInt32 frame = 0; frame < frames; frame++) {
         const float *row = samples + (size_t)frame * channels;
@@ -162,7 +162,7 @@ bool omni_audio_ring_read(const omni_audio_ring *ring, UInt64 start, float *samp
     for (UInt32 index = 0; index < count; index++) {
         samples[index] = atomic_load_explicit(&ring->samples[(start + index) & ring->mask], memory_order_relaxed);
     }
-    atomic_thread_fence(memory_order_acquire);
+    atomic_thread_fence(memory_order_seq_cst);
     UInt64 claimed = atomic_load_explicit(&ring->claimed, memory_order_relaxed);
     return claimed >= start && claimed - start <= capacity;
 }

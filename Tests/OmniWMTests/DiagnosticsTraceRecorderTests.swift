@@ -69,6 +69,51 @@ final class DiagnosticsTraceRecorderTests: XCTestCase {
         XCTAssertEqual(recorder.dump(), "none", "beginCapture resets the ring")
     }
 
+    func testSessionTraceRecorderConcurrentDumpAndRecordPreservesMonotonicOrder() async {
+        let recorder = SessionTraceRecorder<Int>(sectionTitle: "Order", capacity: 2_048) { "\($0)" }
+        recorder.beginCapture()
+        defer { recorder.endCapture() }
+
+        let total = 1_500
+        let writer = Task.detached(priority: .userInitiated) {
+            for index in 1 ... total {
+                recorder.record(index)
+            }
+        }
+        let dumperA = Task.detached(priority: .userInitiated) {
+            for _ in 0 ..< 150 {
+                _ = recorder.dump()
+            }
+        }
+        let dumperB = Task.detached(priority: .userInitiated) {
+            for _ in 0 ..< 150 {
+                recorder.forEachLine { _ in true }
+            }
+        }
+
+        await writer.value
+        await dumperA.value
+        await dumperB.value
+
+        let values = recorder.dump().split(separator: "\n").compactMap { Int($0) }
+        XCTAssertEqual(values, Array(1 ... total))
+    }
+
+    func testSessionTraceRecorderRejectsStaleRecordEvaluatedAcrossRestart() {
+        let recorder = SessionTraceRecorder<String>(sectionTitle: "Restart", capacity: 8) { $0 }
+        recorder.beginCapture()
+        defer { recorder.endCapture() }
+
+        recorder.record({
+            recorder.beginCapture()
+            return "stale-from-previous-capture"
+        }())
+
+        XCTAssertEqual(recorder.dump(), "none")
+        recorder.record("fresh-in-new-capture")
+        XCTAssertEqual(recorder.dump(), "fresh-in-new-capture")
+    }
+
     func testSessionTraceRecorderDoesNotEvaluateWhenInactive() {
         let recorder = SessionTraceRecorder<Int>(sectionTitle: "Nums", capacity: 4) { "\($0)" }
         var evaluations = 0

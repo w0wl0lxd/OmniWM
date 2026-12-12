@@ -19,8 +19,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <map>
+#include <random>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -98,16 +98,20 @@ QuantizerResult QuantizeWsmeans(const std::vector<Argb>& input_pixels,
     clusters.push_back(LabFromInt(argb));
   }
 
-  srand(42688);
+  constexpr uint32_t kWsmeansSeed = 42688;
   int additional_clusters_needed = cluster_count - static_cast<int>(clusters.size());
   if (starting_clusters.empty() && additional_clusters_needed > 0) {
+    std::minstd_rand0 cluster_rng(kWsmeansSeed);
+    const double rng_max = static_cast<double>(std::minstd_rand0::max());
     for (int i = 0; i < additional_clusters_needed; i++) {
       // Adds a random Lab color to clusters.
-      double l = rand() / (static_cast<double>(RAND_MAX)) * (100.0) + 0.0;
+      double l = static_cast<double>(cluster_rng()) / rng_max * (100.0) + 0.0;
       double a =
-          rand() / (static_cast<double>(RAND_MAX)) * (100.0 - -100.0) - 100.0;
+          static_cast<double>(cluster_rng()) / rng_max * (100.0 - -100.0) -
+          100.0;
       double b =
-          rand() / (static_cast<double>(RAND_MAX)) * (100.0 - -100.0) - 100.0;
+          static_cast<double>(cluster_rng()) / rng_max * (100.0 - -100.0) -
+          100.0;
       clusters.push_back({l, a, b});
     }
   }
@@ -115,9 +119,10 @@ QuantizerResult QuantizeWsmeans(const std::vector<Argb>& input_pixels,
   std::vector<int> cluster_indices;
   cluster_indices.reserve(points.size());
 
-  srand(42688);
+  std::minstd_rand0 index_rng(kWsmeansSeed);
   for (size_t i = 0; i < points.size(); i++) {
-    cluster_indices.push_back(rand() % cluster_count);
+    cluster_indices.push_back(
+        static_cast<int>(index_rng() % static_cast<uint32_t>(cluster_count)));
   }
 
   std::vector<std::vector<int>> index_matrix(

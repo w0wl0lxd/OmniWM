@@ -384,6 +384,30 @@ final class UpdateCoordinatorTests: XCTestCase {
         XCTAssertNil(window.configuration)
     }
 
+    func testAutomaticNotNowAndCloseDoNotPermanentlySkipTheRelease() async throws {
+        for action in ["not now", "close"] {
+            let window = WindowStub()
+            let shown = expectation(description: "Automatic update shown (\(action))")
+            window.onEvent = { shown.fulfill() }
+            let (coordinator, runtime) = makeCoordinator(window: window, canary: true)
+
+            await coordinator.startAutomaticChecks { _ in }?.value
+            await fulfillment(of: [shown], timeout: failureBound)
+
+            let configuration = try XCTUnwrap(window.configuration)
+            if action == "not now" {
+                configuration.notNow()
+            } else {
+                window.onWindowClosedWithoutAction?()
+            }
+
+            XCTAssertNil(
+                runtime.updaterSkippedReleaseTag,
+                "\(action) must not permanently skip the release like Skip This Version"
+            )
+        }
+    }
+
     func testAutomaticChecksRunTheOtherCheckOnceWithTheirStateStore() async {
         let (coordinator, runtime) = makeCoordinator(window: WindowStub(), canary: false, noRelease: true)
         let checks = Mutex<[ObjectIdentifier]>([])

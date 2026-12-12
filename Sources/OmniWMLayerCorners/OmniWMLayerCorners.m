@@ -93,25 +93,46 @@ BOOL omniwm_layer_border_available(void) {
 }
 
 NSObject *omniwm_layer_context_create(uint32_t connection, CALayer *layer) {
-    Class contextClass = NSClassFromString(@"CAContext");
-    if (![contextClass respondsToSelector:@selector(contextWithCGSConnection:options:)] ||
-        ![contextClass instancesRespondToSelector:@selector(setLayer:)] ||
-        ![contextClass instancesRespondToSelector:@selector(setColorSpace:)] ||
-        ![contextClass instancesRespondToSelector:@selector(invalidate)]) {
+    @try {
+        Class contextClass = NSClassFromString(@"CAContext");
+        if (![contextClass respondsToSelector:@selector(contextWithCGSConnection:options:)] ||
+            ![contextClass instancesRespondToSelector:@selector(setLayer:)] ||
+            ![contextClass instancesRespondToSelector:@selector(setColorSpace:)] ||
+            ![contextClass instancesRespondToSelector:@selector(invalidate)]) {
+            return nil;
+        }
+        id<OmniWMLayerContext> context =
+            [(Class<OmniWMLayerContext>)contextClass contextWithCGSConnection:connection options:nil];
+        if (context == nil) {
+            return nil;
+        }
+        context.layer = layer;
+        return (NSObject *)context;
+    } @catch (NSException *exception) {
         return nil;
     }
-    id<OmniWMLayerContext> context =
-        [(Class<OmniWMLayerContext>)contextClass contextWithCGSConnection:connection options:nil];
-    context.layer = layer;
-    return (NSObject *)context;
 }
 
 void omniwm_layer_context_set_color_space(NSObject *context, CGColorSpaceRef colorSpace) {
-    ((id<OmniWMLayerContext>)context).colorSpace = colorSpace;
+    if (context == nil || ![context respondsToSelector:@selector(setColorSpace:)]) {
+        return;
+    }
+    @try {
+        ((id<OmniWMLayerContext>)context).colorSpace = colorSpace;
+    } @catch (NSException *exception) {
+        // Ignore private CAContext SPI exceptions so callers degrade cleanly.
+    }
 }
 
 void omniwm_layer_context_invalidate(NSObject *context) {
-    [(id<OmniWMLayerContext>)context invalidate];
+    if (context == nil || ![context respondsToSelector:@selector(invalidate)]) {
+        return;
+    }
+    @try {
+        [(id<OmniWMLayerContext>)context invalidate];
+    } @catch (NSException *exception) {
+        // Ignore private CAContext SPI exceptions during teardown.
+    }
 }
 
 void omniwm_window_manager_begin_coordinator_capture(void) {
@@ -177,23 +198,46 @@ static NSString *OmniWMWindowManagerIdentifier(NSWindow *window) {
 }
 
 BOOL omniwm_window_manager_order(NSWindow *window, NSWindowOrderingMode place, uint32_t otherWindowID) {
-    Class infoClass = NSClassFromString(@"WMWindowOrderingInfo");
-    Class actionClass = NSClassFromString(@"WMWindowTransactionAction");
-    void *coordinator = atomic_load_explicit(&OmniWMCapturedWindowCoordinator, memory_order_acquire);
-    NSString *identifier = OmniWMWindowManagerIdentifier(window);
-    if (coordinator == NULL || identifier == nil ||
-        ![infoClass respondsToSelector:@selector(infoWithWindow:positioned:relativeTo:)] ||
-        ![infoClass instancesRespondToSelector:@selector(setCGOtherWindowID:)] ||
-        ![actionClass respondsToSelector:@selector(actionForOrderingWindowWithInfo:fences:)]) {
+    if (window == nil || (place != NSWindowAbove && place != NSWindowBelow)) {
         return NO;
     }
-    const NSUInteger position = place == NSWindowAbove ? 1 : 2;
-    id<OmniWMWindowOrderingInfo> info =
-        [(Class<OmniWMWindowOrderingInfo>)infoClass infoWithWindow:identifier positioned:position relativeTo:nil];
-    [info setCGOtherWindowID:otherWindowID];
-    id action = [(Class<OmniWMWindowTransactionAction>)actionClass actionForOrderingWindowWithInfo:info fences:nil];
-    [(__bridge id<OmniWMWindowManagerCoordinator>)coordinator performTransactionUsingBlock:^(id transaction) {
-        [(id<OmniWMWindowManagerTransaction>)transaction addAction:action];
-    }];
-    return YES;
+    @try {
+        Class infoClass = NSClassFromString(@"WMWindowOrderingInfo");
+        Class actionClass = NSClassFromString(@"WMWindowTransactionAction");
+        void *coordinator = atomic_load_explicit(&OmniWMCapturedWindowCoordinator, memory_order_acquire);
+        NSString *identifier = OmniWMWindowManagerIdentifier(window);
+        if (coordinator == NULL || identifier == nil ||
+            ![infoClass respondsToSelector:@selector(infoWithWindow:positioned:relativeTo:)] ||
+            ![infoClass instancesRespondToSelector:@selector(setCGOtherWindowID:)] ||
+            ![actionClass respondsToSelector:@selector(actionForOrderingWindowWithInfo:fences:)]) {
+            return NO;
+        }
+        id<OmniWMWindowManagerCoordinator> manager =
+            (__bridge id<OmniWMWindowManagerCoordinator>)coordinator;
+        if (![manager respondsToSelector:@selector(performTransactionUsingBlock:)]) {
+            return NO;
+        }
+        const NSUInteger position = place == NSWindowAbove ? 1 : 2;
+        id<OmniWMWindowOrderingInfo> info =
+            [(Class<OmniWMWindowOrderingInfo>)infoClass infoWithWindow:identifier positioned:position relativeTo:nil];
+        if (info == nil) {
+            return NO;
+        }
+        [info setCGOtherWindowID:otherWindowID];
+        id action =
+            [(Class<OmniWMWindowTransactionAction>)actionClass actionForOrderingWindowWithInfo:info fences:nil];
+        if (action == nil) {
+            return NO;
+        }
+        __block BOOL applied = NO;
+        [manager performTransactionUsingBlock:^(id transaction) {
+            if ([transaction respondsToSelector:@selector(addAction:)]) {
+                [(id<OmniWMWindowManagerTransaction>)transaction addAction:action];
+                applied = YES;
+            }
+        }];
+        return applied;
+    } @catch (NSException *exception) {
+        return NO;
+    }
 }

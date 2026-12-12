@@ -58,14 +58,12 @@ enum LauncherProcess {
     static func start(_ argv: [String], environment: [String: String]? = nil) async throws {
         let request = try resolve(argv, environment: environment)
         try Task.checkCancellation()
-        try await withCheckedThrowingContinuation { (started: CheckedContinuation<Void, Error>) in
-            do {
-                let operation = try Operation(request: request, outputLimit: 0)
-                operation.start(deadline: nil, captureStandardError: true, started: started)
-            } catch {
-                started.resume(throwing: error)
-            }
-        }
+        let process = Process()
+        configure(process, for: request)
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
     }
 
     static func resolve(
@@ -136,6 +134,7 @@ enum LauncherProcess {
         var output = Data()
         var truncated = false
         var reachedEOF = false
+        var started = false
         var finished = false
         var cancelled = false
         var failure: Error?
@@ -147,10 +146,10 @@ enum LauncherProcess {
         private let process = Process()
         private let pipe: Pipe
         private let queue: DispatchQueue
-        private let reader: DispatchSourceRead
-        private let timer: DispatchSourceTimer
         private let descriptor: Int32
         private let outputLimit: Int
+        private nonisolated(unsafe) var reader: DispatchSourceRead?
+        private nonisolated(unsafe) var timer: DispatchSourceTimer?
 
         init(request: LauncherLaunchRequest, outputLimit: Int) throws {
             let pipe = Pipe()
@@ -164,32 +163,33 @@ enum LauncherProcess {
             self.pipe = pipe
             self.queue = queue
             self.outputLimit = outputLimit
-            reader = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-            timer = DispatchSource.makeTimerSource(queue: queue)
             LauncherProcess.configure(process, for: request)
+        }
+
+        deinit {
+            if !state.withLock({ $0.started }) {
+                try? pipe.fileHandleForReading.close()
+                try? pipe.fileHandleForWriting.close()
+            }
         }
 
         func start(
             deadline: TimeInterval?, expiry: LauncherExpiry? = nil, captureStandardError: Bool,
-            continuation: CheckedContinuation<LauncherProcessResult, Error>? = nil,
-            started: CheckedContinuation<Void, Error>? = nil
+            continuation: CheckedContinuation<LauncherProcessResult, Error>
         ) {
             queue.async { [self] in
                 guard prepareStart(
                     deadline: deadline,
                     captureStandardError: captureStandardError,
-                    continuation: continuation,
-                    started: started
+                    continuation: continuation
                 ) else { return }
                 do {
                     try process.run()
                 } catch {
                     try? pipe.fileHandleForWriting.close()
                     finish(failure: LauncherFailure(error.localizedDescription))
-                    started?.resume(throwing: error)
                     return
                 }
-                started?.resume()
                 expiry?.register { [weak self] in
                     guard let self else { return }
                     queue.async { self.expire() }
@@ -208,22 +208,24 @@ enum LauncherProcess {
         private func prepareStart(
             deadline: TimeInterval?,
             captureStandardError: Bool,
-            continuation: CheckedContinuation<LauncherProcessResult, Error>?,
-            started: CheckedContinuation<Void, Error>?
+            continuation: CheckedContinuation<LauncherProcessResult, Error>
         ) -> Bool {
             let cancelledBeforeStart = state.withLock { state in
+                state.started = true
                 state.continuation = continuation
                 return state.cancelled
             }
-            reader.setCancelHandler { [pipe] in try? pipe.fileHandleForReading.close() }
             guard !cancelledBeforeStart else {
                 try? pipe.fileHandleForWriting.close()
-                reader.resume()
-                timer.resume()
+                try? pipe.fileHandleForReading.close()
                 finish(failure: CancellationError())
-                started?.resume(throwing: CancellationError())
                 return false
             }
+            let reader = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            self.reader = reader
+            self.timer = timer
+            reader.setCancelHandler { [pipe] in try? pipe.fileHandleForReading.close() }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
             process.standardError = captureStandardError ? pipe : FileHandle.nullDevice
@@ -269,7 +271,7 @@ enum LauncherProcess {
                     }
                 } else if count == 0 {
                     state.withLock { $0.reachedEOF = true }
-                    reader.cancel()
+                    reader?.cancel()
                     return
                 } else if errno == EINTR {
                     continue
@@ -302,7 +304,9 @@ enum LauncherProcess {
         }
 
         private func finish(status: Int32? = nil, failure: Error? = nil) {
-            drain()
+            if reader != nil {
+                drain()
+            }
             let completion: (
                 CheckedContinuation<LauncherProcessResult, Error>?,
                 Result<LauncherProcessResult, Error>
@@ -321,10 +325,12 @@ enum LauncherProcess {
                     )))
                 }
             guard let (continuation, result) = completion else { return }
-            timer.cancel()
-            timer.setEventHandler(handler: nil)
-            reader.setEventHandler(handler: nil)
-            reader.cancel()
+            timer?.cancel()
+            timer?.setEventHandler(handler: nil)
+            timer = nil
+            reader?.setEventHandler(handler: nil)
+            reader?.cancel()
+            reader = nil
             process.terminationHandler = nil
             continuation?.resume(with: result)
         }
