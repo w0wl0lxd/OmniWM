@@ -184,9 +184,13 @@ enum KeySymbolMapper {
         modifierSymbols(modifiers, sides: sides) + keySymbol(keyCode)
     }
 
-    static func modifierNames(_ modifiers: UInt32, sides: SidedModifiers = .none) -> String {
-        let useHyperSugar = sides.isEmpty && modifiers & hyperModifiers == hyperModifiers
-        let plainModifiers = useHyperSugar ? modifiers & ~hyperModifiers : modifiers
+    static func modifierNames(
+        _ modifiers: UInt32,
+        sides: SidedModifiers = .none,
+        hyperMask: UInt32 = hyperModifiers
+    ) -> String {
+        let useHyperSugar = sides.isEmpty && modifiers & hyperMask == hyperMask
+        let plainModifiers = useHyperSugar ? modifiers & ~hyperMask : modifiers
         var names: [String] = useHyperSugar ? ["Hyper"] : []
         for modifier in orderedModifiers where plainModifiers & modifier.carbon != 0 {
             switch sides.side(for: modifier.carbon) {
@@ -203,8 +207,13 @@ enum KeySymbolMapper {
         keyDescriptors[keyCode]?.name ?? "?"
     }
 
-    static func humanReadableString(keyCode: UInt32, modifiers: UInt32, sides: SidedModifiers = .none) -> String {
-        let mods = modifierNames(modifiers, sides: sides)
+    static func humanReadableString(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        sides: SidedModifiers = .none,
+        hyperMask: UInt32 = hyperModifiers
+    ) -> String {
+        let mods = modifierNames(modifiers, sides: sides, hyperMask: hyperMask)
         let key = keyName(keyCode)
         return mods.isEmpty ? key : mods + "+" + key
     }
@@ -239,8 +248,14 @@ enum KeySymbolMapper {
     static func fromHumanReadable(_ string: String, hyperMask: UInt32 = hyperModifiers) -> KeyBinding? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.localizedCaseInsensitiveCompare("Unassigned") == .orderedSame { return .unassigned }
-        let parts = trimmed.components(separatedBy: "+").map {
+        var parts = trimmed.components(separatedBy: "+").map {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if parts.count >= 2, parts.last?.isEmpty == true,
+           parts[parts.count - 2].caseInsensitiveCompare("KP") == .orderedSame
+        {
+            parts.removeLast()
+            parts[parts.count - 1] += "+"
         }
         guard let keyPart = parts.last, let keyCode = keyCode(named: keyPart) else { return nil }
         var modifiers: UInt32 = 0
@@ -301,5 +316,27 @@ enum KeySymbolMapper {
             .replacingOccurrences(of: " ", with: "")
             .replacingOccurrences(of: "-", with: "")
             .lowercased()
+    }
+}
+
+extension KeySymbolMapper {
+    final class HyperModifiersCodingContext: @unchecked Sendable {
+        var carbonMask: UInt32
+
+        init(carbonMask: UInt32) {
+            self.carbonMask = carbonMask
+        }
+    }
+
+    static let hyperModifiersCodingUserInfoKey = CodingUserInfoKey(rawValue: "omniwm.hyperKeyModifiers")!
+
+    static func hyperModifiers(from userInfo: [CodingUserInfoKey: Any]) -> UInt32 {
+        if let context = userInfo[hyperModifiersCodingUserInfoKey] as? HyperModifiersCodingContext {
+            return context.carbonMask
+        }
+        if let modifiers = userInfo[hyperModifiersCodingUserInfoKey] as? HyperKeyModifiers {
+            return modifiers.carbonMask
+        }
+        return hyperModifiers
     }
 }

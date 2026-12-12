@@ -40,10 +40,19 @@ struct ReplacementFocusPayload: Equatable, Sendable {
 }
 
 struct SameAppCloseProbePayload: Equatable, Sendable {
-    let focusedToken: WindowToken
-    let observedToken: WindowToken
+    var focusedToken: WindowToken
+    var observedToken: WindowToken
     let source: ActivationEventSource
     var observationGeneration: UInt64
+
+    mutating func rekey(from oldToken: WindowToken, to newToken: WindowToken) {
+        if focusedToken == oldToken {
+            focusedToken = newToken
+        }
+        if observedToken == oldToken {
+            observedToken = newToken
+        }
+    }
 }
 
 enum AppTerminationFocusRecoveryPhase: Equatable, Sendable {

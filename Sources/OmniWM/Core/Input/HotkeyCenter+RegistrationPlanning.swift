@@ -26,11 +26,18 @@ extension HotkeyCenter {
     }
 
     nonisolated static func bindingFacts(for bindings: [HotkeyBinding]) -> [HotkeyBindingFact] {
-        let failures = registrationPlan(for: bindings).failures
+        let plan = registrationPlan(for: bindings)
+        let plannedSided = Set(plan.sideSpecificRegistrations.map(\.command))
         return bindings.compactMap { binding in
             let trigger = binding.binding
             guard !binding.command.isPresentationLocal, !trigger.isUnassigned else { return nil }
-            let route = failures[binding.command].map { "unregistered(\($0))" } ?? registeredRoute(for: trigger)
+            let route: String = if let failure = plan.failures[binding.command] {
+                "unregistered(\(failure))"
+            } else if trigger.chordBinding?.sidedModifiers.isEmpty == false, !plannedSided.contains(binding.command) {
+                "unregistered(unsupportedKeyCode)"
+            } else {
+                registeredRoute(for: trigger)
+            }
             return HotkeyBindingFact(command: binding.command.displayName, display: trigger.displayString, route: route)
         }
     }
@@ -83,7 +90,7 @@ extension HotkeyCenter {
                 )
                 if binding.sidedModifiers.isEmpty {
                     registrations.append(registration)
-                } else {
+                } else if binding.keyCode < UInt32(HeldTapKeys.slotCapacity) {
                     sideSpecific.append(registration)
                 }
             case let .mouseButton(binding):

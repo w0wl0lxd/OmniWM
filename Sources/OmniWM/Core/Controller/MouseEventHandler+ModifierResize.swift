@@ -56,6 +56,7 @@ extension MouseEventHandler {
             token: token, workspaceId: workspace.id, monitorId: monitor.id, monitorRevision: manager.monitorRevision,
             layout: layout, appliedLocation: location
         )
+        inputTapThread.updateFilterSnapshot { $0.ownsRightResizePress = true }
         return true
     }
 

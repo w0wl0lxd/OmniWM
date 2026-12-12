@@ -46,7 +46,10 @@ struct KeyBinding: Equatable, Hashable {
     init(keyCode: UInt32, modifiers: UInt32, sidedModifiers: SidedModifiers = .none) {
         self.keyCode = keyCode
         self.modifiers = modifiers
-        self.sidedModifiers = sidedModifiers
+        self.sidedModifiers = SidedModifiers(
+            left: sidedModifiers.left & modifiers,
+            right: sidedModifiers.right & modifiers
+        )
     }
 
     var isUnassigned: Bool {
@@ -79,10 +82,19 @@ struct KeyBinding: Equatable, Hashable {
     }
 
     var humanReadableString: String {
+        humanReadableString(hyperMask: KeySymbolMapper.hyperModifiers)
+    }
+
+    func humanReadableString(hyperMask: UInt32) -> String {
         if isUnassigned {
             return "Unassigned"
         }
-        return KeySymbolMapper.humanReadableString(keyCode: keyCode, modifiers: modifiers, sides: sidedModifiers)
+        return KeySymbolMapper.humanReadableString(
+            keyCode: keyCode,
+            modifiers: modifiers,
+            sides: sidedModifiers,
+            hyperMask: hyperMask
+        )
     }
 
     func conflicts(with other: KeyBinding) -> Bool {
@@ -106,26 +118,29 @@ extension KeyBinding: Codable {
     }
 
     init(from decoder: Decoder) throws {
+        let hyperMask = KeySymbolMapper.hyperModifiers(from: decoder.userInfo)
         if let container = try? decoder.singleValueContainer(),
            let string = try? container.decode(String.self),
-           let binding = KeySymbolMapper.fromHumanReadable(string)
+           let binding = KeySymbolMapper.fromHumanReadable(string, hyperMask: hyperMask)
         {
             self = binding
             return
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        keyCode = try container.decode(UInt32.self, forKey: .keyCode)
-        modifiers = try container.decode(UInt32.self, forKey: .modifiers)
-        sidedModifiers = SidedModifiers(
+        let keyCode = try container.decode(UInt32.self, forKey: .keyCode)
+        let modifiers = try container.decode(UInt32.self, forKey: .modifiers)
+        let sidedModifiers = SidedModifiers(
             left: try container.decodeIfPresent(UInt32.self, forKey: .left) ?? 0,
             right: try container.decodeIfPresent(UInt32.self, forKey: .right) ?? 0
         )
+        self.init(keyCode: keyCode, modifiers: modifiers, sidedModifiers: sidedModifiers)
     }
 
     func encode(to encoder: Encoder) throws {
         if isUnassigned || KeySymbolMapper.keyName(keyCode) != "?" {
             var container = encoder.singleValueContainer()
-            try container.encode(humanReadableString)
+            let hyperMask = KeySymbolMapper.hyperModifiers(from: encoder.userInfo)
+            try container.encode(humanReadableString(hyperMask: hyperMask))
         } else {
             var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode(keyCode, forKey: .keyCode)
@@ -250,15 +265,19 @@ enum HotkeyTrigger: Equatable, Hashable {
     }
 
     var humanReadableString: String {
+        humanReadableString(hyperMask: KeySymbolMapper.hyperModifiers)
+    }
+
+    func humanReadableString(hyperMask: UInt32) -> String {
         switch self {
         case .unassigned:
             return "Unassigned"
         case .presentationDefault:
             return "Default"
         case let .chord(binding):
-            return binding.humanReadableString
+            return binding.humanReadableString(hyperMask: hyperMask)
         case let .mouseButton(binding):
-            return binding.humanReadableString
+            return binding.humanReadableString(hyperMask: hyperMask)
         }
     }
 
@@ -284,22 +303,26 @@ enum HotkeyTrigger: Equatable, Hashable {
         }
     }
 
-    static func fromHumanReadable(_ string: String) -> HotkeyTrigger? {
+    static func fromHumanReadable(
+        _ string: String,
+        hyperMask: UInt32 = KeySymbolMapper.hyperModifiers
+    ) -> HotkeyTrigger? {
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "Unassigned" { return .unassigned }
         if trimmed == "Default" { return .presentationDefault }
-        if let binding = KeySymbolMapper.fromHumanReadable(trimmed) {
+        if let binding = KeySymbolMapper.fromHumanReadable(trimmed, hyperMask: hyperMask) {
             return binding.isUnassigned ? .unassigned : .chord(binding)
         }
-        return MouseButtonBinding.fromHumanReadable(trimmed).map(HotkeyTrigger.mouseButton)
+        return MouseButtonBinding.fromHumanReadable(trimmed, hyperMask: hyperMask).map(HotkeyTrigger.mouseButton)
     }
 }
 
 extension HotkeyTrigger: Codable {
     init(from decoder: Decoder) throws {
+        let hyperMask = KeySymbolMapper.hyperModifiers(from: decoder.userInfo)
         if let container = try? decoder.singleValueContainer(),
            let string = try? container.decode(String.self),
-           let trigger = HotkeyTrigger.fromHumanReadable(string)
+           let trigger = HotkeyTrigger.fromHumanReadable(string, hyperMask: hyperMask)
         {
             self = trigger
             return
@@ -309,12 +332,13 @@ extension HotkeyTrigger: Codable {
     }
 
     func encode(to encoder: Encoder) throws {
+        let hyperMask = KeySymbolMapper.hyperModifiers(from: encoder.userInfo)
         switch self {
         case .unassigned,
              .presentationDefault,
              .mouseButton:
             var container = encoder.singleValueContainer()
-            try container.encode(humanReadableString)
+            try container.encode(humanReadableString(hyperMask: hyperMask))
         case let .chord(binding):
             try binding.encode(to: encoder)
         }

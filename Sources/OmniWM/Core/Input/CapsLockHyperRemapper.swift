@@ -58,26 +58,49 @@ enum CapsLockHyperMapping {
 }
 
 final class CapsLockHyperRemapper {
-    private let readUserKeyMapping: () -> Any?
+    enum ReadResult {
+        case value(Any?)
+        case failure
+    }
+
+    private let readUserKeyMapping: () -> ReadResult
     private let writeUserKeyMapping: (CFArray) -> Bool
     private var originalMappings: [HIDKeyboardModifierMapping]?
 
+    convenience init(
+        readUserKeyMapping: @escaping () -> Any?,
+        writeUserKeyMapping: @escaping (CFArray) -> Bool
+    ) {
+        self.init(
+            readUserKeyMappingResult: { .value(readUserKeyMapping()) },
+            writeUserKeyMapping: writeUserKeyMapping
+        )
+    }
+
     init(
-        readUserKeyMapping: @escaping () -> Any? = {
-            IOHIDEventSystemClientCopyProperty(
-                IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault),
+        readUserKeyMappingResult: @escaping () -> ReadResult = {
+            let client: IOHIDEventSystemClient? = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
+            guard let client else {
+                return .failure
+            }
+            return .value(IOHIDEventSystemClientCopyProperty(
+                client,
                 CapsLockHyperMapping.userKeyMappingKey as CFString
-            )
+            ))
         },
         writeUserKeyMapping: @escaping (CFArray) -> Bool = {
-            IOHIDEventSystemClientSetProperty(
-                IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault),
+            let client: IOHIDEventSystemClient? = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
+            guard let client else {
+                return false
+            }
+            return IOHIDEventSystemClientSetProperty(
+                client,
                 CapsLockHyperMapping.userKeyMappingKey as CFString,
                 $0
             )
         }
     ) {
-        self.readUserKeyMapping = readUserKeyMapping
+        readUserKeyMapping = readUserKeyMappingResult
         self.writeUserKeyMapping = writeUserKeyMapping
     }
 
@@ -90,16 +113,19 @@ final class CapsLockHyperRemapper {
         return true
     }
 
-    func restore() {
-        guard let originalMappings,
-              let currentMappings = readMappings(),
+    @discardableResult
+    func restore() -> Bool {
+        guard let originalMappings else { return true }
+        guard let currentMappings = readMappings(),
               writeMappings(CapsLockHyperMapping.restoring(current: currentMappings, original: originalMappings))
-        else { return }
+        else { return false }
         self.originalMappings = nil
+        return true
     }
 
     private func readMappings() -> [HIDKeyboardModifierMapping]? {
-        CapsLockHyperMapping.mappings(fromPropertyValue: readUserKeyMapping())
+        guard case let .value(propertyValue) = readUserKeyMapping() else { return nil }
+        return CapsLockHyperMapping.mappings(fromPropertyValue: propertyValue)
     }
 
     private func writeMappings(_ mappings: [HIDKeyboardModifierMapping]) -> Bool {
