@@ -118,8 +118,10 @@ final class AppAXWindowRebindOperationTests: XCTestCase {
         let oldPID: pid_t = 991_510
         let newPID: pid_t = 991_520
 
-        let oldContext = try XCTUnwrap(await AppAXContextRegistry.getOrCreate(app, pid: oldPID))
-        let destinationContext = try XCTUnwrap(await AppAXContextRegistry.getOrCreate(app, pid: newPID))
+        let createdOldContext = await AppAXContextRegistry.getOrCreate(app, pid: oldPID)
+        let oldContext = try XCTUnwrap(createdOldContext)
+        let createdDestinationContext = await AppAXContextRegistry.getOrCreate(app, pid: newPID)
+        let destinationContext = try XCTUnwrap(createdDestinationContext)
         defer {
             oldContext.destroy()
             destinationContext.destroy()
@@ -136,11 +138,12 @@ final class AppAXWindowRebindOperationTests: XCTestCase {
             axRef: newWindowRef
         )
 
-        let acknowledgement = try XCTUnwrap(await manager.rebindWindowAsync(
+        let rebindAck = await manager.rebindWindowAsync(
             from: oldIdentity,
             to: newIdentity,
             timeoutSeconds: 0.5
-        ))
+        )
+        let acknowledgement = try XCTUnwrap(rebindAck)
 
         let oldThread = try XCTUnwrap(oldContext.axThread)
         let oldThreadGate = DispatchSemaphore(value: 0)
