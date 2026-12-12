@@ -36,6 +36,11 @@ final class FallbackFiringRecorder: @unchecked Sendable {
         }
     }
 
+    func count(_ category: FallbackCategory, _ key: String) -> Int {
+        let fullKey = "\(category.rawValue)/\(RuntimeTraceLimits.boundedString(key, maxBytes: 128))"
+        return counts.withLock { $0[fullKey] ?? 0 }
+    }
+
     func dump() -> String {
         let snapshot = counts.withLock { $0 }
         guard !snapshot.isEmpty else { return "none — no fallback/failure has fired since launch" }

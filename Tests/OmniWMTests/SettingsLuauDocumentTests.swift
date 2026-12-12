@@ -140,7 +140,8 @@ final class SettingsLuauDocumentTests: XCTestCase {
         let settings = SettingsStore(persistence: storage, runtimeState: RuntimeStateStore(directory: root))
         XCTAssertTrue(settings.ipcEnabled)
         settings.recordFailedIPCStart()
-        XCTAssertFalse(settings.ipcEnabled)
+        XCTAssertTrue(settings.ipcStartFailed)
+        XCTAssertTrue(settings.ipcEnabled)
         let changed = settings.gaps.size + 1
         settings.gaps.size = changed
         XCTAssertNil(settings.configNotice)
@@ -148,7 +149,7 @@ final class SettingsLuauDocumentTests: XCTestCase {
             try String(contentsOf: storage.fileURL, encoding: .utf8),
             source.replacingOccurrences(of: "size = 5", with: "size = \(Int(changed))")
         )
-        XCTAssertFalse(settings.ipcEnabled)
+        XCTAssertTrue(settings.ipcEnabled)
     }
 
     func testExternalRevisionWinsOverAnUnflushedGUIEdit() throws {

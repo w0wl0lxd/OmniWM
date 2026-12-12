@@ -85,15 +85,69 @@ protocol OverviewPreviewStreamControl: AnyObject {
     func stop()
 }
 
+final class OneShotStartContinuation: Sendable {
+    private let state: Mutex<CheckedContinuation<Void, any Error>?>
+
+    init(_ continuation: CheckedContinuation<Void, any Error>) {
+        state = Mutex(continuation)
+    }
+
+    deinit {
+        resume(throwing: CancellationError())
+    }
+
+    func resume(with error: (any Error)?) {
+        if let error {
+            resume(throwing: error)
+        } else {
+            resume()
+        }
+    }
+
+    func resume() {
+        let continuation = state.withLock { slot in
+            let current = slot
+            slot = nil
+            return current
+        }
+        continuation?.resume()
+    }
+
+    func resume(throwing error: any Error) {
+        let continuation = state.withLock { slot in
+            let current = slot
+            slot = nil
+            return current
+        }
+        continuation?.resume(throwing: error)
+    }
+}
+
 @MainActor
 final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
+    private enum State {
+        case idle
+        case starting(stopRequested: Bool)
+        case running
+        case stopped
+    }
+
     private let stream: SCStream
+    private let gate: ScreenCaptureStreamGate
+    private var state = State.idle
 
     convenience init(window: SCWindow, request: OverviewPreviewRequest, output: OverviewPreviewStream) throws {
         try self.init(window: window, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output)
     }
 
-    init(window: SCWindow, pixelWidth: Int, pixelHeight: Int, output: OverviewPreviewStream) throws {
+    init(
+        window: SCWindow,
+        pixelWidth: Int,
+        pixelHeight: Int,
+        output: OverviewPreviewStream,
+        gate: ScreenCaptureStreamGate = .shared
+    ) throws {
+        self.gate = gate
         let config = SCStreamConfiguration()
         config.width = pixelWidth
         config.height = pixelHeight
@@ -120,19 +174,74 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
     }
 
     func start() async throws {
+        guard case .idle = state else { throw CancellationError() }
+        state = .starting(stopRequested: false)
+        do {
+            try await gate.start { [stream] in
+                try await Self.awaitStart { completion in
+                    stream.startCapture { error in
+                        completion(error)
+                    }
+                }
+            }
+        } catch {
+            state = .stopped
+            throw error
+        }
+        var stopRequested = false
+        if case .starting(stopRequested: true) = state { stopRequested = true }
+        state = .running
+        guard !stopRequested, !gate.isClosed else {
+            stop()
+            throw CancellationError()
+        }
+        gate.register(self) { [weak self] in self?.stop() }
+    }
+
+    // Wraps a ScreenCaptureKit-style start callback in a one-shot box whose deinit resumes with
+    // CancellationError if the framework drops the completion block without invoking it.
+    static func awaitStart(
+        _ begin: (@escaping @Sendable ((any Error)?) -> Void) -> Void
+    ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            stream.startCapture { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            let box = OneShotStartContinuation(continuation)
+            begin { error in
+                box.resume(with: error)
             }
         }
     }
 
+    // SCStreamError -3808 (attemptToStopStreamState) means the stream was not running, and
+    // -3817 (userStopped) means it already ended. Both are a normal end, not a failure.
+    nonisolated static func isStopFailure(_ error: (any Error)?) -> Bool {
+        guard let error else { return false }
+        switch (error as? SCStreamError)?.code {
+        case .attemptToStopStreamState,
+             .userStopped:
+            return false
+        default:
+            return true
+        }
+    }
+
     func stop() {
-        stream.stopCapture { [self] error in
-            withExtendedLifetime(self) {}
-            if let error, (error as? SCStreamError)?.code != .attemptToStopStreamState {
-                FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
+        switch state {
+        case .idle:
+            state = .stopped
+        case .starting:
+            state = .starting(stopRequested: true)
+        case .running:
+            state = .stopped
+            gate.unregister(self)
+            gate.beginCall()
+            stream.stopCapture { [self] error in
+                if Self.isStopFailure(error) {
+                    FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
+                }
+                Task { @MainActor in self.gate.endCall() }
             }
+        case .stopped:
+            return
         }
     }
 }

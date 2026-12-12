@@ -122,6 +122,8 @@ enum PersistedWindowRestoreCatalogBuilder {
 final class PersistedRestoreCatalogStore {
     static let departedWindowGracePeriod: Duration = .seconds(5)
     nonisolated static let relaunchClaimPeriod: Duration = .seconds(120)
+    static let defaultImmediateSaveDelayNanoseconds: UInt64 = 75_000_000
+    static let defaultDeferredSaveDelayNanoseconds: UInt64 = 15_000_000_000
 
     let bootCatalog: PersistedWindowRestoreCatalog
     private(set) var consumedBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
@@ -136,18 +138,28 @@ final class PersistedRestoreCatalogStore {
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
 
     private var dirty = false
+    private var urgent = false
+    private var buildWasUrgent = false
     private var saveScheduled = false
+    private var scheduledDelayNanoseconds: UInt64 = 0
+    private var scheduledGeneration: UInt64 = 0
     private var buildInFlight = false
     private var revision: UInt64 = 0
+    private let immediateSaveDelayNanoseconds: UInt64
+    private let deferredSaveDelayNanoseconds: UInt64
     private let buildSnapshot: @MainActor () -> RestoreCatalogBuildSnapshot
     private let save: @MainActor (PersistedWindowRestoreCatalog) -> Void
 
     init(
         bootCatalog: PersistedWindowRestoreCatalog,
+        immediateSaveDelayNanoseconds: UInt64 = PersistedRestoreCatalogStore.defaultImmediateSaveDelayNanoseconds,
+        deferredSaveDelayNanoseconds: UInt64 = PersistedRestoreCatalogStore.defaultDeferredSaveDelayNanoseconds,
         buildSnapshot: @escaping @MainActor () -> RestoreCatalogBuildSnapshot,
         save: @escaping @MainActor (PersistedWindowRestoreCatalog) -> Void
     ) {
         self.bootCatalog = bootCatalog
+        self.immediateSaveDelayNanoseconds = immediateSaveDelayNanoseconds
+        self.deferredSaveDelayNanoseconds = deferredSaveDelayNanoseconds
         self.buildSnapshot = buildSnapshot
         self.save = save
     }
@@ -294,12 +306,24 @@ final class PersistedRestoreCatalogStore {
 
     func scheduleSave() {
         markDirty()
+        urgent = true
+        enqueueSave()
+    }
+
+    func scheduleDeferredSave() {
+        markDirty()
         enqueueSave()
     }
 
     func flushNow() {
         markDirty()
         dirty = false
+        urgent = false
+        buildWasUrgent = false
+        if saveScheduled, scheduledDelayNanoseconds > immediateSaveDelayNanoseconds {
+            scheduledGeneration &+= 1
+            saveScheduled = false
+        }
         save(PersistedWindowRestoreCatalogBuilder.build(from: catalogSnapshot()))
     }
 
@@ -318,16 +342,23 @@ final class PersistedRestoreCatalogStore {
     }
 
     private func enqueueSave() {
-        guard !saveScheduled, !buildInFlight else { return }
+        guard !buildInFlight else { return }
+        let delay = urgent ? immediateSaveDelayNanoseconds : deferredSaveDelayNanoseconds
+        if saveScheduled {
+            guard delay < scheduledDelayNanoseconds else { return }
+        }
         saveScheduled = true
+        scheduledDelayNanoseconds = delay
+        scheduledGeneration &+= 1
+        let generation = scheduledGeneration
 
         Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(nanoseconds: 75_000_000)
+                try await Task.sleep(nanoseconds: delay)
             } catch {
                 return
             }
-            guard let self else { return }
+            guard let self, self.scheduledGeneration == generation else { return }
             self.saveScheduled = false
             self.startBuildIfNeeded()
         }
@@ -336,6 +367,8 @@ final class PersistedRestoreCatalogStore {
     private func startBuildIfNeeded() {
         guard dirty else { return }
         dirty = false
+        buildWasUrgent = urgent
+        urgent = false
         buildInFlight = true
         let revision = revision
         let snapshot = catalogSnapshot()
@@ -351,11 +384,18 @@ final class PersistedRestoreCatalogStore {
     private func completeBuild(_ catalog: PersistedWindowRestoreCatalog, revision: UInt64) {
         buildInFlight = false
         if revision == self.revision, !dirty {
+            buildWasUrgent = false
             save(catalog)
             return
         }
         if dirty {
+            // A deferred (title-only) change that lands mid-build must not push an urgent save
+            // that was already being built back to the long delay.
+            if buildWasUrgent {
+                urgent = true
+            }
             enqueueSave()
         }
+        buildWasUrgent = false
     }
 }

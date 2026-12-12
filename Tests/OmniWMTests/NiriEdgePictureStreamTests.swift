@@ -181,6 +181,19 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         _ = try await driver.running(presenter)
     }
 
+    func testStartDelayDropsSessionsRemovedBeforeTheyStart() async throws {
+        let driver = NiriPictureStreamTestDriver()
+        driver.liveStreamStartDelay = .seconds(30)
+        let presenter = driver.presenter()
+        defer { driver.finish(presenter) }
+        _ = try driver.mount(presenter)
+        _ = try driver.prepared()
+        let task = try XCTUnwrap(presenter.pictures[driver.token]?.stream?.startTask)
+        presenter.remove(driver.token)
+        await task.value
+        XCTAssertTrue(driver.controls.isEmpty)
+    }
+
     func testPermissionAndContextRemovalStopSessionsAndRejectStaleContent() async throws {
         let driver = NiriPictureStreamTestDriver()
         let presenter = driver.presenter()

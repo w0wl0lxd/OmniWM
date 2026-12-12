@@ -232,6 +232,12 @@ final class HostedManagementWindow: NSWindow {
         reportsKey && reportsVisible && !reportsMinimized
     }
 
+    // orderFront never shows the real window, so the WindowServer reports it occluded. A late occlusion
+    // notification would then mark the hosted content hidden while the fake reports it visible.
+    override var occlusionState: NSWindow.OcclusionState {
+        reportsVisible && !reportsMinimized ? [.visible] : []
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {
         frameRect
     }
@@ -315,11 +321,14 @@ extension XCTestCase {
         )
         let surface = session.surface
         let apply = try hostedSheetAction("Apply", surface: surface)
+        // A layout render can come before the program publishes its result, so wait for the label itself.
+        let result = "You wrote: " + value
         await hostedSheetEvent(
             session,
             description: "Hosted management apply publishes expected result",
             completed: {
-                session.surface.text?.strings.contains("You wrote: " + value) == true
+                self.hostedSheetLabels(session.surface).contains(result)
+                    && session.surface.text?.strings.contains(result) == true
             },
             action: apply
         )
