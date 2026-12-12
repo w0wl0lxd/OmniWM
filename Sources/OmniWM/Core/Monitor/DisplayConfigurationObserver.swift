@@ -55,7 +55,14 @@ final class DisplayConfigurationObserver: NSObject {
     }
 
     @objc private nonisolated func screensDidChange() {
+        ScreenCoordinateSpace.invalidateCache()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                ScreenCoordinateSpace.refreshCache()
+            }
+        }
         Task { @MainActor [weak self] in
+            ScreenCoordinateSpace.refreshCache()
             self?.debouncedScreenChange()
         }
     }
@@ -74,6 +81,8 @@ final class DisplayConfigurationObserver: NSObject {
     }
 
     func sampleNow() {
+        ScreenCoordinateSpace.invalidateCache()
+        ScreenCoordinateSpace.refreshCache()
         let currentMonitors = monitorSampler()
         guard Monitor.isUsableConfiguration(currentMonitors) else { return }
         let currentById = Dictionary(uniqueKeysWithValues: currentMonitors.map { ($0.id, $0) })

@@ -51,9 +51,36 @@ extension MultitouchGestureSource {
         case observerRecovery
     }
 
-    enum TopologySignal: String, Sendable {
+    enum TopologySignalKind: String, Equatable, Sendable {
         case arrival
         case removal
+    }
+
+    struct TopologySignal: Equatable, Sendable {
+        typealias Kind = TopologySignalKind
+
+        let kind: Kind
+        let hidDeviceId: UInt64?
+
+        init(kind: Kind, hidDeviceId: UInt64? = nil) {
+            self.kind = kind
+            self.hidDeviceId = hidDeviceId
+        }
+
+        var rawValue: String {
+            kind.rawValue
+        }
+
+        static let arrival = TopologySignal(kind: .arrival)
+        static let removal = TopologySignal(kind: .removal)
+
+        static func arrival(_ hidDeviceId: UInt64?) -> Self {
+            TopologySignal(kind: .arrival, hidDeviceId: hidDeviceId)
+        }
+
+        static func removal(_ hidDeviceId: UInt64?) -> Self {
+            TopologySignal(kind: .removal, hidDeviceId: hidDeviceId)
+        }
     }
 
     enum TopologyObserverState: Equatable, Sendable {

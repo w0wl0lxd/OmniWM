@@ -150,6 +150,8 @@ enum NativeSpaceWindowMembershipUpdate: Equatable, Sendable {
 @MainActor
 final class SpaceTracker {
     weak var controller: WMController?
+    var managedSpacesProvider: @MainActor () -> [ManagedDisplaySpaces] = { SkyLight.shared.managedSpaces() }
+    var activeSpaceProvider: @MainActor () -> UInt64? = { SkyLight.shared.activeSpace() }
 
     init(controller: WMController) {
         self.controller = controller
@@ -167,33 +169,7 @@ final class SpaceTracker {
     }
 
     func currentTopologySample() -> NativeSpaceTopologySample? {
-        guard let controller else { return nil }
-        let managed = SkyLight.shared.managedSpaces()
-        guard !managed.isEmpty else { return nil }
-
-        let monitors = controller.workspaceManager.monitors
-        guard !monitors.isEmpty else { return nil }
-
-        var topology = SpaceTopology()
-        topology.displays = managed.map {
-            SpaceTopology.DisplaySpaces(
-                displayIdentifier: $0.displayIdentifier,
-                spaceIds: $0.spaceIds,
-                currentSpaceId: $0.currentSpaceId
-            )
-        }
-        topology.fullscreenSpaceIds = managed.reduce(into: Set<UInt64>()) { $0.formUnion($1.fullscreenSpaceIds) }
-        topology.activeSpaceId = SkyLight.shared.activeSpace() ?? 0
-        topology = topology.normalizingDisplayIdentifiers(using: monitors)
-        guard let sample = NativeSpaceTopologySample(topology: topology) else { return nil }
-        let displayUUIDs = Set(monitors.compactMap(\.displayUUID))
-        let expectedDisplayUUIDs = displayUUIDs.count == monitors.count
-            ? displayUUIDs
-            : nil
-        return sample.matchesExpectedDisplays(
-            count: monitors.count,
-            displayUUIDs: expectedDisplayUUIDs
-        ) ? sample : nil
+        validatedTopologySample(activeSpaceFallback: 0)
     }
 
     func refresh(
@@ -251,21 +227,56 @@ final class SpaceTracker {
     }
 
     private func refreshedTopology(preserving topology: SpaceTopology) -> SpaceTopology? {
-        let managed = SkyLight.shared.managedSpaces()
+        guard let sample = validatedTopologySample(activeSpaceFallback: topology.activeSpaceId) else {
+            return nil
+        }
+        var refreshed = sample.topology
+        refreshed.windowSpace = topology.windowSpace
+        return refreshed
+    }
+
+    private func validatedTopologySample(activeSpaceFallback: UInt64) -> NativeSpaceTopologySample? {
+        guard let controller else { return nil }
+        let managed = managedSpacesProvider()
         guard !managed.isEmpty else { return nil }
 
-        var refreshed = topology
-        refreshed.displays = managed.map {
+        let monitors = controller.workspaceManager.monitors
+        guard !monitors.isEmpty else { return nil }
+
+        let topology = Self.topology(
+            from: managed,
+            activeSpaceId: activeSpaceProvider() ?? activeSpaceFallback,
+            monitors: monitors
+        )
+        guard let sample = NativeSpaceTopologySample(topology: topology) else { return nil }
+        let displayUUIDs = Set(monitors.compactMap(\.displayUUID))
+        let expectedDisplayUUIDs = displayUUIDs.count == monitors.count
+            ? displayUUIDs
+            : nil
+        return sample.matchesExpectedDisplays(
+            count: monitors.count,
+            displayUUIDs: expectedDisplayUUIDs
+        ) ? sample : nil
+    }
+
+    private static func topology(
+        from managed: [ManagedDisplaySpaces],
+        activeSpaceId: UInt64,
+        monitors: [Monitor]
+    ) -> SpaceTopology {
+        var topology = SpaceTopology()
+        topology.displays = managed.map {
             SpaceTopology.DisplaySpaces(
                 displayIdentifier: $0.displayIdentifier,
                 spaceIds: $0.spaceIds,
                 currentSpaceId: $0.currentSpaceId
             )
         }
-        refreshed.fullscreenSpaceIds = managed.reduce(into: Set<UInt64>()) {
+        topology.fullscreenSpaceIds = managed.reduce(into: Set<UInt64>()) {
             $0.formUnion($1.fullscreenSpaceIds)
         }
-        refreshed.activeSpaceId = SkyLight.shared.activeSpace() ?? topology.activeSpaceId
-        return refreshed
+        topology.activeSpaceId = activeSpaceId
+        guard !monitors.isEmpty else { return topology }
+        return topology.normalizedAndFilteredToActiveDisplays(using: monitors)
     }
 }

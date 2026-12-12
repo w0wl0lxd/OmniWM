@@ -20,6 +20,7 @@ struct ShellConfigurationInputs: Sendable {
     }
 
     private let directory: URL
+    private let excludedRoot: URL
     let files: [String: SettingsFileAccess.Fingerprint]
     let paths: [URL]
     let recursivePaths: [URL]
@@ -31,24 +32,31 @@ struct ShellConfigurationInputs: Sendable {
         files.filter { $0.key != directory.appendingPathComponent("shell.luau").path }
     }
 
-    static func helperPaths(_ files: Set<URL>) -> Set<URL> {
-        files.union(SettingsFileObservationDirectories.linkParents(for: files))
+    static func helperPaths(
+        _ files: Set<URL>,
+        excludedRoot: URL = SettingsFileObservationDirectories.defaultExcludedRoot
+    ) -> Set<URL> {
+        files.union(SettingsFileObservationDirectories.linkParents(for: files, excludedRoot: excludedRoot))
     }
 
-    init(directory: URL, config: ShellConfig) throws {
+    init(
+        directory: URL,
+        config: ShellConfig,
+        excludedRoot: URL = SettingsFileObservationDirectories.defaultExcludedRoot
+    ) throws {
         let recursivePaths = Set([directory] + config.directories)
-        var paths = SettingsFileObservationDirectories.paths(for: directory)
+        var paths = SettingsFileObservationDirectories.paths(for: directory, excludedRoot: excludedRoot)
         paths.insert(directory)
         let directory = try SettingsFileAccess.canonicalURL(for: directory)
         paths.formUnion([directory, directory.deletingLastPathComponent()])
         let prefix = directory.standardizedFileURL.path + "/"
         let directories = try config.directories.compactMap { url -> URL? in
-            paths.formUnion(SettingsFileObservationDirectories.paths(for: url))
+            paths.formUnion(SettingsFileObservationDirectories.paths(for: url, excludedRoot: excludedRoot))
             do { return try SettingsFileAccess.canonicalURL(for: url) }
             catch let error as POSIXError where error.code == .ENOENT { return nil }
         }
         let roots = Set([directory] + directories.filter { !$0.path.hasPrefix(prefix) })
-        var scan = DirectoryScan(paths: paths, recursivePaths: recursivePaths)
+        var scan = DirectoryScan(paths: paths, recursivePaths: recursivePaths, excludedRoot: excludedRoot)
         for root in roots { scan.include(root) }
         for folder in Array(config.directories.dropFirst()) + ShellConfig.widgetFolders(in: directory) {
             let receipt = folder.appendingPathComponent(ShellStyleInstaller.receiptName)
@@ -57,13 +65,14 @@ struct ShellConfigurationInputs: Sendable {
                 scan.paths.insert(receipt)
             }
         }
-        let helpers = Self.helperPaths(config.helperFiles)
+        let helpers = Self.helperPaths(config.helperFiles, excludedRoot: excludedRoot)
         scan.paths.formUnion(helpers)
         scan.recursivePaths.formUnion(helpers)
         for file in config.helperFiles {
             scan.files[file.path] = SettingsFileAccess.currentFingerprint(at: file)
         }
         self.directory = directory
+        self.excludedRoot = excludedRoot
         files = scan.files
         metadata = scan.files.filter {
             let url = URL(fileURLWithPath: $0.key)
@@ -76,7 +85,7 @@ struct ShellConfigurationInputs: Sendable {
                 return url.lastPathComponent == "init.luau" || url.lastPathComponent == "component.luau"
             }
         }
-        self.paths = scan.paths.sorted { $0.path < $1.path }
+        self.paths = Self.filteredPaths(scan.paths, excludedRoot: excludedRoot)
         self.recursivePaths = scan.recursivePaths.sorted { $0.path < $1.path }
         widgets = scan.widgets.sorted()
     }
@@ -84,6 +93,7 @@ struct ShellConfigurationInputs: Sendable {
     private struct DirectoryScan {
         var paths: Set<URL>
         var recursivePaths: Set<URL>
+        let excludedRoot: URL
         var files: [String: SettingsFileAccess.Fingerprint] = [:]
         var widgets: Set<String> = []
 
@@ -107,7 +117,7 @@ struct ShellConfigurationInputs: Sendable {
                 paths.insert(file)
                 if values.isSymbolicLink == true {
                     recursivePaths.insert(file)
-                    paths.formUnion(SettingsFileObservationDirectories.paths(for: file))
+                    paths.formUnion(SettingsFileObservationDirectories.paths(for: file, excludedRoot: excludedRoot))
                     guard let resolved = try? SettingsFileAccess.canonicalURL(for: file),
                           let targetValues = try? resolved.resourceValues(forKeys: [.isDirectoryKey])
                     else { continue }
@@ -137,21 +147,23 @@ struct ShellConfigurationInputs: Sendable {
         }
         let rootFile = directory.appendingPathComponent("shell.luau")
         files[rootFile.path] = SettingsFileAccess.currentFingerprint(at: rootFile)
-        let paths = files[rootFile.path] == nil || paths.contains(rootFile) ? paths : (paths + [rootFile]).sorted {
-            $0.path < $1.path
-        }
+        let shouldAddRootFile = files[rootFile.path] != nil
+            && !paths.contains(rootFile)
+            && !SettingsFileObservationDirectories.isExcludedLocation(rootFile, excludedRoot: excludedRoot)
+        let paths = shouldAddRootFile ? (paths + [rootFile]).sorted { $0.path < $1.path } : paths
         return Self(
-            directory: directory, files: files, metadata: metadata,
+            directory: directory, excludedRoot: excludedRoot, files: files, metadata: metadata,
             paths: paths, recursivePaths: recursivePaths, widgets: widgets
         )
     }
 
     private init(
-        directory: URL, files: [String: SettingsFileAccess.Fingerprint],
+        directory: URL, excludedRoot: URL, files: [String: SettingsFileAccess.Fingerprint],
         metadata: [String: SettingsFileAccess.Fingerprint],
         paths: [URL], recursivePaths: [URL], widgets: [String]
     ) {
         self.directory = directory
+        self.excludedRoot = excludedRoot
         self.files = files
         self.metadata = metadata
         self.paths = paths
@@ -160,21 +172,31 @@ struct ShellConfigurationInputs: Sendable {
     }
 
     static func recoveryPaths(
-        _ directory: URL, config: ShellConfig, previous: Self?, attempted: Set<URL> = []
+        _ directory: URL,
+        config: ShellConfig,
+        previous: Self?,
+        attempted: Set<URL> = [],
+        excludedRoot: URL = SettingsFileObservationDirectories.defaultExcludedRoot
     ) -> (paths: [URL], recursivePaths: [URL]) {
         let profiles = ShellProfiles.names(in: directory).map { directory.appendingPathComponent($0) }
-        let helpers = helperPaths(config.helperFiles.union(attempted))
+        let helpers = helperPaths(config.helperFiles.union(attempted), excludedRoot: excludedRoot)
         let recursivePaths = Set((previous?.recursivePaths ?? []) + [directory] + config.directories + profiles)
         var paths = Set(previous?.paths ?? [])
         for directory in recursivePaths {
             let file = directory.appendingPathComponent("shell.luau")
-            paths.formUnion(SettingsFileObservationDirectories.paths(for: file))
+            paths.formUnion(SettingsFileObservationDirectories.paths(for: file, excludedRoot: excludedRoot))
             paths.formUnion([directory, file])
         }
         return (
-            paths.union(helpers).sorted { $0.path < $1.path },
+            filteredPaths(paths.union(helpers), excludedRoot: excludedRoot),
             recursivePaths.union(helpers).sorted { $0.path < $1.path }
         )
+    }
+
+    private static func filteredPaths(_ paths: Set<URL>, excludedRoot: URL) -> [URL] {
+        paths
+            .filter { !SettingsFileObservationDirectories.isExcludedLocation($0, excludedRoot: excludedRoot) }
+            .sorted { $0.path < $1.path }
     }
 
     static func load(in directory: URL, profile: String? = nil) throws -> Prepared {

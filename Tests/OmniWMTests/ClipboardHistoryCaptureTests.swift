@@ -85,12 +85,48 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         ))
 
         XCTAssertEqual(capture.contents.map(\.type), [NSPasteboard.PasteboardType.string.rawValue])
-        XCTAssertFalse(ClipboardHistoryPasteboard.isValidTypeIdentifier(""))
-        XCTAssertFalse(ClipboardHistoryPasteboard.isValidTypeIdentifier("has space"))
-        XCTAssertFalse(ClipboardHistoryPasteboard.isValidTypeIdentifier("has/slash"))
-        XCTAssertFalse(ClipboardHistoryPasteboard.isValidTypeIdentifier(String(repeating: "a", count: 256)))
-        XCTAssertTrue(ClipboardHistoryPasteboard.isValidTypeIdentifier("public.utf8-plain-text"))
-        XCTAssertTrue(ClipboardHistoryPasteboard.isValidTypeIdentifier("com.apple.flat-rtfd"))
+
+        let invalidUTIs = [
+            "",
+            "has space",
+            "has/slash",
+            "foo",
+            "a_1.b2",
+            "com.example.foo_bar",
+            "com.example.foo+xml",
+            ".foo",
+            "foo.",
+            "a..b",
+            "-foo.bar",
+            "a-.b",
+            "a.b-",
+            "a.béc",
+            String(repeating: "a", count: 513),
+            "a." + String(repeating: "b", count: 511)
+        ]
+        for invalid in invalidUTIs {
+            XCTAssertFalse(
+                ClipboardHistoryPasteboard.isValidTypeIdentifier(invalid),
+                "Expected invalid UTI to be rejected: \(invalid)"
+            )
+        }
+
+        let validUTIs = [
+            "public.utf8-plain-text",
+            "com.apple.flat-rtfd",
+            "com.apple.WebKit.custom-pasteboard-data",
+            "a--b.c",
+            "1a.2b",
+            "dyn.ah62d4rv4ge81n5xpr311s5xftb4dcqvxp7xg853rqmu1e",
+            "a." + String(repeating: "b", count: 254),
+            "dyn." + String(repeating: "a", count: 508)
+        ]
+        for valid in validUTIs {
+            XCTAssertTrue(
+                ClipboardHistoryPasteboard.isValidTypeIdentifier(valid),
+                "Expected valid UTI to be accepted: \(valid)"
+            )
+        }
     }
 
     func testRichOnlyContentHasDerivedSearchText() throws {

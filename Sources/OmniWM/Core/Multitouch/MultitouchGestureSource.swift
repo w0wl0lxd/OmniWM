@@ -9,7 +9,7 @@ import os
 
 @MainActor
 final class MultitouchGestureSource {
-    private enum EpisodeReplacementState {
+    enum EpisodeReplacementState {
         case notRequested
         case pending
         case completed
@@ -21,34 +21,34 @@ final class MultitouchGestureSource {
 
     private static var nextRegistrationGeneration: UInt = 0
     private let operations: LifecycleOperations?
-    private let topologyMonitor: MultitouchTopologyMonitor
+    let topologyMonitor: MultitouchTopologyMonitor
     private let coalescingDelay: Duration
     private let wakeSettlingDelay: Duration
-    private let retryDelays: [Duration]
+    let retryDelays: [Duration]
     nonisolated let rawFrameMailbox = MultitouchFrameMailbox()
 
-    private let devices: MultitouchDeviceRegistration
-    private var activeGeneration: UInt = 0
-    private var previousActiveCount = 0
-    private(set) var revalidationTask: Task<Void, Never>?
-    private var episodeActive = false
-    private var episodeReasons: Set<RevalidationReason> = []
-    private var episodeBaselineDeviceIds: Set<UInt64> = []
-    private var retryEpisode: UInt64 = 0
-    private var retryAttempt = 0
-    private var nextRetryDelay: Duration?
-    private var retryExhausted = false
-    private var wakeSettlingArmed = false
-    private var episodeReplacementState: EpisodeReplacementState = .notRequested
-    private var revalidationSchedule: UInt64 = 0
+    let devices: MultitouchDeviceRegistration
+    var activeGeneration: UInt = 0
+    var previousActiveCount = 0
+    var revalidationTask: Task<Void, Never>?
+    var episodeActive = false
+    var episodeReasons: Set<RevalidationReason> = []
+    var episodeBaselineDeviceIds: Set<UInt64> = []
+    var retryEpisode: UInt64 = 0
+    var retryAttempt = 0
+    var nextRetryDelay: Duration?
+    var retryExhausted = false
+    var wakeSettlingArmed = false
+    var episodeReplacementState: EpisodeReplacementState = .notRequested
+    var revalidationSchedule: UInt64 = 0
 
-    private var state: LifecycleState = .stopped
-    private var lastTopologySignal: TopologySignal?
-    private var lastEnumeration: MultitouchBinding.EnumerationOutcome?
-    private var lastRawCallbackTimestamp: Double?
-    private var lastRawCallbackGeneration: UInt?
-    private var lastAcceptedCallbackTimestamp: Double?
-    private var lastAcceptedCallbackGeneration: UInt?
+    var state: LifecycleState = .stopped
+    var lastTopologySignal: TopologySignal?
+    var lastEnumeration: MultitouchBinding.EnumerationOutcome?
+    var lastRawCallbackTimestamp: Double?
+    var lastRawCallbackGeneration: UInt?
+    var lastAcceptedCallbackTimestamp: Double?
+    var lastAcceptedCallbackGeneration: UInt?
 
     init() {
         let operations = MultitouchBinding().map(LifecycleOperations.init(binding:))
@@ -123,6 +123,8 @@ final class MultitouchGestureSource {
     func suspendForSleep() {
         guard state != .stopped else { return }
         cancelRevalidation()
+        topologyMonitor.cancel()
+        topologyMonitor.finishStop()
         invalidateActiveGeneration()
         _ = teardownRegistrations(resetGestureState: true)
         state = .suspended
@@ -130,47 +132,19 @@ final class MultitouchGestureSource {
 
     func requestRevalidation(_ reason: RevalidationReason) {
         guard operations != nil, state != .stopped, state != .unavailable else { return }
-        if state == .suspended, reason != .wake, reason != .unlock {
+        guard state != .suspended || reason == .wake || reason == .unlock else { return }
+        if state == .suspended, activeGeneration == 0 {
+            state = .waiting
+        }
+        rearmTopologyMonitorIfNeeded(for: reason)
+        beginRevalidationEpisodeIfNeeded()
+        let introducedWakeSettling = recordRevalidationReason(reason)
+        if shouldRescheduleForWakeSettling(introducedWakeSettling) {
+            rescheduleRevalidation(after: wakeSettlingDelay, settlesWake: true)
             return
         }
-        if topologyMonitor.topologyObserverState == .exhausted,
-           reason == .startup || reason == .wake || reason == .unlock
-        {
-            topologyMonitor.start(source: self)
-        }
-        if !episodeActive {
-            episodeActive = true
-            episodeReasons.removeAll(keepingCapacity: true)
-            episodeBaselineDeviceIds = devices.registryIds
-            retryEpisode &+= 1
-            retryAttempt = 0
-            retryExhausted = false
-            episodeReplacementState = .notRequested
-        }
-        let introducedWakeSettling = (reason == .wake || reason == .unlock)
-            && !episodeReasons.contains(.wake)
-            && !episodeReasons.contains(.unlock)
-        episodeReasons.insert(reason)
-        let requestsReplacement = reason == .wake || reason == .unlock || reason == .arrival || reason == .removal
-        if requestsReplacement, episodeReplacementState == .notRequested {
-            episodeReplacementState = .pending
-        }
-        if introducedWakeSettling, retryAttempt == 0, revalidationTask != nil, !wakeSettlingArmed {
-            revalidationTask?.cancel()
-            revalidationTask = nil
-            scheduleRevalidation(after: wakeSettlingDelay, settlesWake: true)
-            return
-        }
-        let isTopologySignal = reason == .arrival || reason == .removal
-        if isTopologySignal,
-           revalidationTask != nil,
-           !wakeSettlingArmed,
-           let nextRetryDelay,
-           nextRetryDelay > coalescingDelay
-        {
-            revalidationTask?.cancel()
-            revalidationTask = nil
-            scheduleRevalidation(after: coalescingDelay)
+        if shouldAccelerateRetry(for: reason) {
+            rescheduleRevalidation(after: coalescingDelay)
             return
         }
         guard revalidationTask == nil else { return }
@@ -206,10 +180,11 @@ final class MultitouchGestureSource {
 
     func receiveTopologySignal(_ signal: TopologySignal) {
         lastTopologySignal = signal
-        requestRevalidation(signal == .arrival ? .arrival : .removal)
+        guard !shouldIgnoreKnownRunningArrival(signal) else { return }
+        requestRevalidation(signal.kind == .arrival ? .arrival : .removal)
     }
 
-    private func scheduleRevalidation(after delay: Duration, settlesWake: Bool = false) {
+    func scheduleRevalidation(after delay: Duration, settlesWake: Bool = false) {
         guard episodeActive, revalidationTask == nil, let operations else { return }
         nextRetryDelay = delay
         wakeSettlingArmed = settlesWake
@@ -301,7 +276,9 @@ final class MultitouchGestureSource {
         guard register(enumeration: enumeration) else { return false }
         return topologyConverged
     }
+}
 
+extension MultitouchGestureSource {
     private func finishRevalidation() {
         episodeActive = false
         retryAttempt = 0
@@ -327,76 +304,6 @@ final class MultitouchGestureSource {
 }
 
 extension MultitouchGestureSource {
-    func diagnosticsSnapshot() -> DiagnosticsSnapshot {
-        DiagnosticsSnapshot(
-            state: state,
-            activeGeneration: activeGeneration == 0 ? nil : activeGeneration,
-            registeredDeviceCount: devices.registeredCount,
-            lastEnumeration: lastEnumeration,
-            lastRegister: devices.lastRegister,
-            lastStart: devices.lastStart,
-            lastRunningCheck: devices.lastRunningCheck,
-            lastStop: devices.lastStop,
-            lastUnregister: devices.lastUnregister,
-            retryReasons: episodeReasons.sorted { $0.rawValue < $1.rawValue },
-            retryEpisode: retryEpisode,
-            retryAttempt: retryAttempt,
-            maximumAttempts: retryDelays.count + 1,
-            nextRetryDelay: nextRetryDelay,
-            retryExhausted: retryExhausted,
-            topologyObserverState: topologyMonitor.topologyObserverState,
-            lastTopologySignal: lastTopologySignal,
-            lastRawCallbackTimestamp: lastRawCallbackTimestamp,
-            lastRawCallbackGeneration: lastRawCallbackGeneration,
-            lastAcceptedCallbackTimestamp: lastAcceptedCallbackTimestamp,
-            lastAcceptedCallbackGeneration: lastAcceptedCallbackGeneration
-        )
-    }
-
-    nonisolated func beginPerformanceCapture() {
-        rawFrameMailbox.beginPerformanceCapture()
-    }
-
-    func recordTraceSnapshot() {
-        guard TrackpadScrollTrace.shared.isActive, activeGeneration != 0 else { return }
-        devices.recordTraceSnapshot(generation: activeGeneration)
-        rawFrameMailbox.recordTraceSnapshot(slotCount: devices.registeredCount)
-    }
-
-    nonisolated func performanceSnapshot() -> MultitouchFrameMailbox.PerformanceSnapshot? {
-        rawFrameMailbox.performanceSnapshot()
-    }
-
-    nonisolated func endPerformanceCapture() -> MultitouchFrameMailbox.PerformanceSnapshot? {
-        rawFrameMailbox.endPerformanceCapture()
-    }
-
-    func handleRawFrame(
-        _ frame: RawFrame,
-        generation: UInt,
-        location: CGPoint,
-        terminalPhase: NSEvent.Phase = .ended,
-        contactSession: MultitouchContactSession? = nil
-    ) {
-        lastRawCallbackTimestamp = frame.timestamp
-        lastRawCallbackGeneration = generation
-        guard state == .running, generation != 0, generation == activeGeneration else { return }
-        lastAcceptedCallbackTimestamp = frame.timestamp
-        lastAcceptedCallbackGeneration = generation
-        let result = Self.makeSnapshot(
-            frame: frame,
-            location: location,
-            previousActiveCount: previousActiveCount,
-            terminalPhase: terminalPhase,
-            contactSession: contactSession
-        )
-        previousActiveCount = result.activeCount
-        if var snapshot = result.snapshot {
-            snapshot.surfaceAspectRatio = contactSession.map { devices.surfaceAspectRatio(at: $0.slot) } ?? 1
-            onSnapshot?(snapshot)
-        }
-    }
-
     private final class WeakSharedRoute: @unchecked Sendable {
         weak var source: MultitouchGestureSource?
     }
@@ -422,45 +329,6 @@ extension MultitouchGestureSource {
             MainActor.assumeIsolated {
                 self?.drainRawFrameMailbox()
             }
-        }
-    }
-
-    func hasSender(_ senderId: UInt64) -> Bool {
-        state == .running && devices.hasSender(senderId)
-    }
-
-    func drainRawFrameMailbox(location: CGPoint? = nil) {
-        let batch = rawFrameMailbox.take()
-        defer { rawFrameMailbox.recycle(batch.deliveries) }
-        guard state == .running, activeGeneration != 0,
-              batch.contacts.generation == activeGeneration
-        else { return }
-        if batch.contactsChanged {
-            onContactSessions?(batch.contacts)
-        }
-        guard !batch.deliveries.isEmpty else { return }
-        let cursorLocation: CGPoint
-        if let location {
-            cursorLocation = location
-        } else {
-            cursorLocation = NSEvent.mouseLocation
-            rawFrameMailbox.recordCursorSample()
-        }
-        for delivery in batch.deliveries {
-            guard delivery.generation == activeGeneration else { continue }
-            let contactSession = MultitouchContactSession(
-                generation: delivery.generation,
-                slot: delivery.slot,
-                session: delivery.contactSession,
-                senderId: devices.senderId(at: delivery.slot)
-            )
-            handleRawFrame(
-                delivery.frame,
-                generation: delivery.generation,
-                location: cursorLocation,
-                terminalPhase: delivery.kind == .cancelled ? .cancelled : .ended,
-                contactSession: contactSession
-            )
         }
     }
 }
@@ -495,5 +363,70 @@ extension MultitouchGestureSource {
     private func invalidateActiveGeneration() {
         activeGeneration = 0
         rawFrameMailbox.invalidate()
+    }
+
+    private func rearmTopologyMonitorIfNeeded(for reason: RevalidationReason) {
+        guard reason == .startup || reason == .wake || reason == .unlock else { return }
+        if topologyMonitor.topologyObserverState == .exhausted
+            || topologyMonitor.topologyObserverState == .stopped
+        {
+            topologyMonitor.start(source: self)
+        }
+    }
+
+    private func beginRevalidationEpisodeIfNeeded() {
+        guard !episodeActive else { return }
+        episodeActive = true
+        episodeReasons.removeAll(keepingCapacity: true)
+        episodeBaselineDeviceIds = devices.registryIds
+        retryEpisode &+= 1
+        retryAttempt = 0
+        retryExhausted = false
+        episodeReplacementState = .notRequested
+    }
+
+    private func recordRevalidationReason(_ reason: RevalidationReason) -> Bool {
+        let isWakeOrUnlock = reason == .wake || reason == .unlock
+        let hadWakeOrUnlock = episodeReasons.contains(.wake) || episodeReasons.contains(.unlock)
+        episodeReasons.insert(reason)
+        if isWakeOrUnlock || reason == .arrival || reason == .removal,
+           episodeReplacementState == .notRequested
+        {
+            episodeReplacementState = .pending
+        }
+        return isWakeOrUnlock && !hadWakeOrUnlock
+    }
+
+    private func shouldRescheduleForWakeSettling(_ introducedWakeSettling: Bool) -> Bool {
+        introducedWakeSettling && retryAttempt == 0 && revalidationTask != nil && !wakeSettlingArmed
+    }
+
+    private func shouldAccelerateRetry(for reason: RevalidationReason) -> Bool {
+        guard reason == .arrival || reason == .removal,
+              revalidationTask != nil,
+              !wakeSettlingArmed,
+              let nextRetryDelay
+        else { return false }
+        return nextRetryDelay > coalescingDelay
+    }
+
+    private func rescheduleRevalidation(after delay: Duration, settlesWake: Bool = false) {
+        revalidationTask?.cancel()
+        revalidationTask = nil
+        scheduleRevalidation(after: delay, settlesWake: settlesWake)
+    }
+
+    var canAcceptTopologySignal: Bool {
+        operations != nil && state != .stopped && state != .unavailable && state != .suspended
+    }
+
+    private func shouldIgnoreKnownRunningArrival(_ signal: TopologySignal) -> Bool {
+        guard signal.kind == .arrival,
+              let hidId = signal.hidDeviceId,
+              state == .running,
+              !episodeActive || (!episodeReasons.contains(.arrival) && !episodeReasons.contains(.removal)),
+              devices.registeredHIDDeviceIds.contains(hidId)
+        else { return false }
+        return devices.allRunning()
     }
 }
