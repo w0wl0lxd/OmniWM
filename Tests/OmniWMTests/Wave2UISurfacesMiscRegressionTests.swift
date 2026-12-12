@@ -304,7 +304,7 @@ final class Wave2UISurfacesMiscRegressionTests: XCTestCase {
                 } catch is CancellationError {
                     operationCancelled.withLock { $0 = true }
                     await cancelledGate.open()
-                }
+                } catch {}
                 return [:]
             },
             sleep: { _ in
