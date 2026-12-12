@@ -281,11 +281,16 @@ struct PersistedWindowRestoreKey: Codable, Equatable, Hashable, Sendable {
     // terminal spinners do not make each frame a distinct restore key.
     static func normalizeTitle(_ title: String?) -> String? {
         guard let trimmed = PersistedWindowRestoreBaseKey.normalizeText(title) else { return nil }
-        let stripped = trimmed.drop { character in
-            character.isWhitespace || character.unicodeScalars.allSatisfy { (0x2800 ... 0x28FF).contains($0.value) }
+        guard let startIndex = trimmed.firstIndex(where: { character in
+            !character.isWhitespace && !character.unicodeScalars.allSatisfy { (0x2800 ... 0x28FF).contains($0.value) }
+        }) else {
+            // A title made only of spinner glyphs keeps its trimmed text; a nil title is a wildcard.
+            return trimmed
         }
-        // A title made only of spinner glyphs keeps its trimmed text; a nil title is a wildcard.
-        return PersistedWindowRestoreBaseKey.normalizeText(String(stripped)) ?? trimmed
+        if startIndex == trimmed.startIndex {
+            return trimmed
+        }
+        return String(trimmed[startIndex...])
     }
 }
 
