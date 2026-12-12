@@ -39,19 +39,4 @@ extension WorkspaceManager {
             resolvePlan: { plan, _, _ in plan }
         )
     }
-
-    func applyWorkspaceMonitorRelocations(
-        _ moves: [WorkspaceMonitorRelocation], sessions: [Monitor.ID: MonitorSession],
-        transferInteraction: Bool
-    ) {
-        world.applyWorkspaceMonitorMoves(
-            moves,
-            monitorSessions: sessions,
-            transferInteraction: transferInteraction,
-            monitors: monitors
-        )
-        for move in moves {
-            world.niriEngine?.moveWorkspace(move.workspaceId, to: move.targetMonitor.id, monitor: move.targetMonitor)
-        }
-    }
 }

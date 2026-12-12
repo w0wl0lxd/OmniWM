@@ -435,13 +435,22 @@ extension WorkspaceManager {
         _ move: WorkspaceMonitorRelocation, sessions: [Monitor.ID: MonitorSession],
         transferInteraction: Bool
     ) {
-        world.applyWorkspaceMonitorMove(
-            move,
+        applyWorkspaceMonitorRelocations([move], sessions: sessions, transferInteraction: transferInteraction)
+    }
+
+    func applyWorkspaceMonitorRelocations(
+        _ moves: [WorkspaceMonitorRelocation], sessions: [Monitor.ID: MonitorSession],
+        transferInteraction: Bool
+    ) {
+        world.applyWorkspaceMonitorMoves(
+            moves,
             monitorSessions: sessions,
             transferInteraction: transferInteraction,
             monitors: monitors
         )
-        world.niriEngine?.moveWorkspace(move.workspaceId, to: move.targetMonitor.id, monitor: move.targetMonitor)
+        for move in moves {
+            world.niriEngine?.moveWorkspace(move.workspaceId, to: move.targetMonitor.id, monitor: move.targetMonitor)
+        }
     }
 
     func applyNiriGather(_ plan: NiriGatherPlan, assignments: StateReducer.GatherAssignmentPlan) {
