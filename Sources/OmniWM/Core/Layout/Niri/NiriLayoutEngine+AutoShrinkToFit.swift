@@ -37,14 +37,17 @@ extension NiriLayoutEngine {
         let tolerance = 1 / displayScale(in: context.workspaceId)
         let fullRun = run.count == min(request.visibleCount, projected.count)
         if excess > tolerance || (!fullRun && abs(excess) > tolerance) {
-            let workspace = ensureState(for: context.workspaceId)
-            switch context.orientation {
-            case .horizontal: workspace.manualWidthColumnCount = projected.count
-            case .vertical: workspace.manualHeightColumnCount = projected.count
-            }
-            if run.count > 1 {
+            if run.count > 1,
+               let resizedIndex = run.firstIndex(where: { $0.column === active.column }),
+               shrinkToFitTargets(run, resizedIndex: resizedIndex, context: context) != nil
+            {
+                let workspace = ensureState(for: context.workspaceId)
+                switch context.orientation {
+                case .horizontal: workspace.manualWidthColumnCount = projected.count
+                case .vertical: workspace.manualHeightColumnCount = projected.count
+                }
                 shrinkVisibleColumnsToFit(around: active.column, onScreen: run, context: context, state: &state)
-            } else {
+            } else if run.count == 1 {
                 alignViewport(toFirstOf: run, context: context, state: &state)
             }
         } else if run.count > 1,

@@ -59,6 +59,11 @@ extension NiriLayoutEngine {
         guard let column = liveColumn(withId: original.columnId, in: move.workspaceId),
               let window = findNode(by: move.windowId, in: move.workspaceId) as? NiriWindow
         else { return }
+        if !move.heldTabs.isEmpty {
+            move.heldTabs = []
+            liveColumnMove?.heldTabs = []
+            column.invalidateAxisSolveInputs()
+        }
         let current = liveDraggedColumn(for: move)
         if window.parent !== column || column.windowNodes.firstIndex(where: { $0 === window }) != original.index {
             column.insertChild(window, at: original.index)

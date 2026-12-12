@@ -9,6 +9,7 @@ struct DwindleInteractiveResize {
         let orientation: DwindleOrientation
         let splitId: DwindleNodeId
         let childId: DwindleNodeId
+        let wantFirstChild: Bool
         let originRatio: CGFloat?
         let length: CGFloat
     }
@@ -164,7 +165,7 @@ extension DwindleLayoutEngine {
               let match = controllingSplit(
                   from: leaf,
                   orientation: axis.orientation,
-                  wantFirstChild: resize.edges.contains(axis.orientation == .horizontal ? .right : .top),
+                  wantFirstChild: axis.wantFirstChild,
                   workspaceId: resize.workspaceId
               ),
               match.split.id == axis.splitId,
@@ -252,6 +253,7 @@ extension DwindleLayoutEngine {
             orientation: orientation,
             splitId: match.split.id,
             childId: match.child.id,
+            wantFirstChild: match.child.isFirstChild(of: match.split),
             originRatio: match.split.splitRatio,
             length: axisLength
         )
