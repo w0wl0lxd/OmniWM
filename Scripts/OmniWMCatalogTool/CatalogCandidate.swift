@@ -190,11 +190,10 @@ struct CatalogCandidate {
     private func programs(in files: [CatalogPayloadFile]) throws -> [CatalogProgram] {
         let byPath = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var declarations: [CatalogPrograms.Declaration] = []
-        for folder in CatalogPrograms.componentFolders(in: byPath.keys, kind: kind) {
-            let path = folder.isEmpty ? CatalogPrograms.manifestName : "\(folder)/\(CatalogPrograms.manifestName)"
-            guard let manifest = byPath[path] else { continue }
-            guard let argv = try CatalogManifest.provider(in: manifest.data, path: path) else { continue }
-            declarations.append(.init(folder: folder, argv: argv))
+        for manifestEntry in CatalogPrograms.componentManifests(in: byPath.keys, kind: kind) {
+            guard let manifest = byPath[manifestEntry.path] else { continue }
+            guard let argv = try CatalogManifest.provider(in: manifest.data, path: manifestEntry.path) else { continue }
+            declarations.append(.init(folder: manifestEntry.folder, argv: argv))
         }
         return try CatalogPrograms.validate(declarations, files: files.map {
             CatalogPrograms.File(path: $0.path, data: $0.data, executable: $0.executable)
