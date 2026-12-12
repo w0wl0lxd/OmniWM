@@ -46,6 +46,12 @@ struct LauncherShortcut: Codable, Equatable, Sendable {
     let lastUsed: Date
 }
 
+struct InactiveDimmingRecord: Codable, Equatable, Sendable {
+    let windowId: UInt32
+    let pid: Int32
+    let start: UInt64
+}
+
 struct RuntimeCommunityUpdates: Codable, Equatable, Sendable {
     let source: String
     let count: Int
@@ -71,6 +77,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
+    var inactiveDimmingRecords: [InactiveDimmingRecord]?
 }
 
 @MainActor
@@ -100,6 +107,8 @@ final class RuntimeStateStore {
     // True while a deferred write runs on the save queue, so lastWrittenState is not final yet.
     private var writeInFlight = false
     private var lastWrittenRevision: UInt64 = 0
+    private(set) var persistedRevision: UInt64 = 0
+    private var urgentSaveRequested = false
     private var saveTask: Task<Void, Never>?
 
     init(
@@ -122,46 +131,32 @@ final class RuntimeStateStore {
         saveTask?.cancel()
     }
 
-    func scheduleSave() {
+    func scheduleSave(immediate: Bool = false) {
         saveRevision &+= 1
         pendingSave = PendingSave(revision: saveRevision, state: state)
         if !deferSaves {
             flushNow()
             return
         }
+        if immediate {
+            urgentSaveRequested = true
+            if !writeInFlight, let existingTask = saveTask {
+                existingTask.cancel()
+                saveTask = nil
+            }
+        }
         guard saveTask == nil else { return }
         saveTask = Task { [weak self] in
             guard let self else { return }
-            defer { if !Task.isCancelled { saveTask = nil } }
-            // Wait first so that setter calls inside the delay share one write.
-            while pendingSave != nil, !Task.isCancelled {
-                do {
-                    try await debounce.sleep(debounce.delay)
-                } catch {
-                    return
-                }
-                guard !Task.isCancelled, let pendingSave else { return }
-                if pendingSave.state == lastWrittenState {
-                    discardUnchanged(pendingSave)
-                    continue
-                }
-                let write = writeState
-                let url = fileURL
-                writeInFlight = true
-                let result: Result<Void, Error> = await withCheckedContinuation { continuation in
-                    saveQueue.async {
-                        continuation.resume(returning: Result { try write(pendingSave.state, url) })
-                    }
-                }
-                writeInFlight = false
-                if !completeSave(pendingSave, result: result), self.pendingSave?.revision == pendingSave.revision {
-                    return
-                }
+            await drainDeferredSaves()
+            if !Task.isCancelled {
+                saveTask = nil
             }
         }
     }
 
     func flushNow() {
+        urgentSaveRequested = false
         if !writeInFlight {
             saveTask?.cancel()
             saveTask = nil
@@ -175,35 +170,6 @@ final class RuntimeStateStore {
         let url = fileURL
         let result = saveQueue.sync { Result { try write(pendingSave.state, url) } }
         _ = completeSave(pendingSave, result: result)
-    }
-
-    func waitForPendingSave() async {
-        await saveTask?.value
-    }
-
-    private func completeSave(_ save: PendingSave, result: Result<Void, Error>) -> Bool {
-        switch result {
-        case .success:
-            writeCounter.record()
-            // An older acknowledgment must not replace the record of a newer flush.
-            if save.revision >= lastWrittenRevision {
-                lastWrittenRevision = save.revision
-                lastWrittenState = save.state
-            }
-            if pendingSave?.revision == save.revision {
-                pendingSave = nil
-            }
-            return true
-        case let .failure(error):
-            Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
-            return false
-        }
-    }
-
-    private func discardUnchanged(_ save: PendingSave) {
-        if pendingSave?.revision == save.revision {
-            pendingSave = nil
-        }
     }
 
     var windowRestoreCatalog: PersistedWindowRestoreCatalog? {
@@ -413,9 +379,93 @@ final class RuntimeStateStore {
 }
 
 extension RuntimeStateStore {
+    func waitForPendingSave() async {
+        while let task = saveTask {
+            await task.value
+            if saveTask == nil { break }
+        }
+    }
+
+    private func drainDeferredSaves() async {
+        // Wait first so that setter calls inside the delay share one write.
+        while pendingSave != nil, !Task.isCancelled {
+            let skipDelay = urgentSaveRequested
+            urgentSaveRequested = false
+            if !skipDelay {
+                do {
+                    try await debounce.sleep(debounce.delay)
+                } catch {
+                    return
+                }
+            }
+            guard !Task.isCancelled, let pendingSave else { return }
+            if pendingSave.state == lastWrittenState {
+                discardUnchanged(pendingSave)
+                continue
+            }
+            let write = writeState
+            let url = fileURL
+            writeInFlight = true
+            let result: Result<Void, Error> = await withCheckedContinuation { continuation in
+                saveQueue.async {
+                    continuation.resume(returning: Result { try write(pendingSave.state, url) })
+                }
+            }
+            writeInFlight = false
+            if !completeSave(pendingSave, result: result), self.pendingSave?.revision == pendingSave.revision {
+                return
+            }
+        }
+    }
+
+    private func completeSave(_ save: PendingSave, result: Result<Void, Error>) -> Bool {
+        switch result {
+        case .success:
+            writeCounter.record()
+            // An older acknowledgment must not replace the record of a newer flush.
+            if save.revision >= lastWrittenRevision {
+                lastWrittenRevision = save.revision
+                lastWrittenState = save.state
+            }
+            if pendingSave?.revision == save.revision {
+                pendingSave = nil
+            }
+            persistedRevision = max(persistedRevision, save.revision)
+            return true
+        case let .failure(error):
+            Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func discardUnchanged(_ save: PendingSave) {
+        if pendingSave?.revision == save.revision {
+            pendingSave = nil
+        }
+        persistedRevision = max(persistedRevision, save.revision)
+    }
+
     nonisolated static func writeState(_ state: RuntimeState, to fileURL: URL) throws {
         let data = try JSONEncoder().encode(state)
         try SettingsFileAccess.replacePrivately(data, at: fileURL)
+    }
+
+    var latestRevision: UInt64 {
+        saveRevision
+    }
+
+    func hasPersisted(through revision: UInt64) -> Bool {
+        persistedRevision >= revision
+    }
+
+    var inactiveDimmingRecords: [InactiveDimmingRecord] {
+        get { state.inactiveDimmingRecords ?? [] }
+        set {
+            let stored = newValue.isEmpty ? nil : newValue
+            guard state.inactiveDimmingRecords != stored else { return }
+            state.inactiveDimmingRecords = stored
+            scheduleSave(immediate: true)
+        }
     }
 
     var screenRecordingPromptDeclined: Bool {
