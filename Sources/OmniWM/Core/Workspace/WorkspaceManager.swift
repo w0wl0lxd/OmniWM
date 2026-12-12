@@ -237,7 +237,7 @@ extension WorkspaceManager {
         preMutate: () -> Void = {},
         resolvePlan: (ActionPlan, WindowToken?, ReconcileSnapshot) -> ActionPlan
     ) -> ReconcileTxn {
-        world.commit(
+        let txn = world.commit(
             event,
             monitors: monitors,
             snapshot: { self.reconcileReductionSnapshot() },
@@ -245,6 +245,13 @@ extension WorkspaceManager {
             preMutate: preMutate,
             resolvePlan: resolvePlan
         )
+        if case let .windowRekeyed(from, to, _, _, _, _, _, _) = event,
+           from != to,
+           quietArrivalTokens.remove(from) != nil
+        {
+            quietArrivalTokens.insert(to)
+        }
+        return txn
     }
 
     func commitWorldScope(
@@ -287,15 +294,23 @@ extension WorkspaceManager {
             return false
         }
 
-        if entry.workspaceId != hydration.workspaceId {
-            world.updateWorkspace(for: token, workspace: hydration.workspaceId, monitors: monitors)
-        }
-
-        let focusChanged = applyWindowModeMutationWithoutReconcile(
+        let oldWorkspaceId = entry.workspaceId
+        let oldMode = entry.mode
+        var focusChanged = reassignHydratedWorkspaceIfNeeded(
+            for: token,
+            from: oldWorkspaceId,
+            to: hydration.workspaceId
+        )
+        focusChanged = applyWindowModeMutationWithoutReconcile(
             hydration.targetMode,
             for: token,
             workspaceId: hydration.workspaceId
-        )
+        ) || focusChanged
+        if oldWorkspaceId != hydration.workspaceId {
+            world.refreshProjectionExclusions(in: [oldWorkspaceId, hydration.workspaceId])
+        } else if oldMode != hydration.targetMode, oldMode == .tiling || hydration.targetMode == .tiling {
+            world.refreshProjectionExclusions(in: [hydration.workspaceId])
+        }
 
         if let entry = windowQueries.entry(for: token) {
             var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
@@ -323,6 +338,35 @@ extension WorkspaceManager {
             notifySessionStateChanged()
         }
         return true
+    }
+
+    private func reassignHydratedWorkspaceIfNeeded(
+        for token: WindowToken,
+        from oldWorkspaceId: WorkspaceDescriptor.ID,
+        to newWorkspaceId: WorkspaceDescriptor.ID
+    ) -> Bool {
+        guard oldWorkspaceId != newWorkspaceId else { return false }
+        world.updateWorkspace(for: token, workspace: newWorkspaceId, monitors: monitors)
+        var focusChanged = false
+        if let reassignedFocus = StateReducer.reassigningFocusState(
+            from: focusSessionSnapshot,
+            token: token,
+            sourceWorkspaceId: oldWorkspaceId,
+            workspaceId: newWorkspaceId
+        ) {
+            let previousWorkspaceId = focusInvalidationWorkspaceId(for: focusSessionSnapshot)
+            world.applyFocusSession(reassignedFocus)
+            noteFocusInvalidation(
+                previousWorkspaceId: previousWorkspaceId,
+                currentWorkspaceId: focusInvalidationWorkspaceId(for: focusSessionSnapshot)
+            )
+            focusChanged = true
+        }
+        noteInvalidation(
+            workspaceIds: [oldWorkspaceId, newWorkspaceId],
+            domains: [.workspace, .layout, .focus]
+        )
+        return focusChanged
     }
 
     @discardableResult

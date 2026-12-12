@@ -418,4 +418,38 @@ final class WindowRelaunchRestoreTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: renamed), fixture.first)
         XCTAssertEqual(fixture.manager.workspace(for: titled), fixture.second)
     }
+
+    func testLatePersistedHydrationAcrossWorkspacesReconcilesFocusSessionAndPendingRequest() throws {
+        let session = try RelaunchFixture(restoresReopenedApps: false)
+        _ = session.admit(pid: 941, windowId: 541, title: "Target Doc", to: session.second)
+        session.manager.flushPersistedWindowRestoreCatalogNow()
+        let catalog = session.controller.settings.loadPersistedWindowRestoreCatalog()
+        XCTAssertFalse(catalog.entries.isEmpty)
+
+        let fixture = try RelaunchFixture(
+            bootRestoreCatalog: catalog,
+            restoresReopenedApps: false
+        )
+        let token = fixture.admit(pid: 942, windowId: 542, title: "Untitled", to: fixture.first)
+        XCTAssertEqual(fixture.manager.workspace(for: token), fixture.first)
+        let monitorId = fixture.manager.monitorId(for: fixture.first)
+        XCTAssertTrue(
+            fixture.manager.beginManagedFocusRequest(
+                token,
+                in: fixture.first,
+                onMonitor: monitorId,
+                requestId: 91
+            )
+        )
+        XCTAssertEqual(fixture.manager.focusSessionSnapshot.lastFocusedByWorkspace[fixture.first], token)
+        XCTAssertEqual(fixture.manager.focusSessionSnapshot.pendingManagedFocus.workspaceId, fixture.first)
+
+        // Updating metadata to match the persisted entry triggers persisted hydration to `second`.
+        XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Target Doc", for: token))
+
+        XCTAssertEqual(fixture.manager.workspace(for: token), fixture.second)
+        XCTAssertNil(fixture.manager.focusSessionSnapshot.lastFocusedByWorkspace[fixture.first])
+        XCTAssertEqual(fixture.manager.focusSessionSnapshot.pendingManagedFocus, .empty)
+        XCTAssertEqual(fixture.manager.invariantViolationCountsDump(), "none")
+    }
 }
