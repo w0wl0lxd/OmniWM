@@ -112,6 +112,110 @@ final class OwnedSurfaceFocusReleaseTests: XCTestCase {
         fixture.controller.mouseEventHandler.dispatchMouseMoved(at: fixture.secondFrame.center)
         XCTAssertEqual(focusedTokens, [fixture.second])
     }
+
+    func testStaleOwnPidActivationPreservesInFlightForeignManagedFocusRequestAndConfirmation() throws {
+        let fixture = try Fixture()
+        fixture.controller.hasStartedServices = true
+        fixture.controller.eventIntake.open(sink: fixture.controller.eventInterpreter)
+        defer { fixture.controller.eventIntake.close() }
+        let secondEntry = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: fixture.second))
+        let secondAxRef = try XCTUnwrap(secondEntry.axRef)
+        fixture.controller.factResolver.factProvider = { pid in
+            guard pid == fixture.second.pid else { return nil }
+            return FocusedWindowFact(axRef: secondAxRef, isFullscreen: false, isSystemModalSurface: false)
+        }
+        fixture.controller.axEventHandler.frontmostApplicationPIDProvider = { fixture.second.pid }
+
+        fixture.controller.workspaceNavigationHandler.clearManagedFocusAfterEmptyWorkspaceSwitch()
+        let request = try XCTUnwrap(fixture.controller.focusWindow(fixture.second))
+
+        let ownDispatched = fixture.controller.axEventHandler.handleAppActivation(
+            pid: getpid(),
+            source: .workspaceDidActivateApplication
+        )
+
+        XCTAssertFalse(ownDispatched)
+        XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
+        XCTAssertTrue(
+            fixture.controller.workspaceManager.pendingManagedFocusMatches(
+                token: fixture.second,
+                workspaceId: secondEntry.workspaceId,
+                requestId: request.requestId
+            )
+        )
+
+        let foreignDispatched = fixture.controller.axEventHandler.handleAppActivation(
+            pid: fixture.second.pid,
+            source: .workspaceDidActivateApplication
+        )
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertTrue(foreignDispatched)
+        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, fixture.second)
+    }
+
+    func testWindowlessOwnPidFocusedWindowChangedAndNonExternalOriginDoNotClearNativeFocus() throws {
+        let fixture = try Fixture()
+        fixture.controller.hasStartedServices = true
+        var factReads = 0
+        fixture.controller.factResolver.factProvider = { _ in
+            factReads += 1
+            return nil
+        }
+
+        XCTAssertFalse(
+            fixture.controller.axEventHandler.handleAppActivation(
+                pid: getpid(),
+                source: .focusedWindowChanged,
+                origin: .external
+            )
+        )
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, fixture.first)
+
+        XCTAssertFalse(
+            fixture.controller.axEventHandler.handleAppActivation(
+                pid: getpid(),
+                source: .workspaceDidActivateApplication,
+                origin: .probe
+            )
+        )
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, fixture.first)
+        XCTAssertEqual(factReads, 0)
+    }
+
+    func testStaleOwnPidActivationDoesNotInvalidateInFlightForeignObservation() throws {
+        let fixture = try Fixture()
+        fixture.controller.hasStartedServices = true
+        fixture.controller.eventIntake.open(sink: fixture.controller.eventInterpreter)
+        defer { fixture.controller.eventIntake.close() }
+        let secondEntry = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: fixture.second))
+        let secondAxRef = try XCTUnwrap(secondEntry.axRef)
+        fixture.controller.factResolver.factProvider = { pid in
+            guard pid == fixture.second.pid else { return nil }
+            return FocusedWindowFact(axRef: secondAxRef, isFullscreen: false, isSystemModalSurface: false)
+        }
+        fixture.controller.axEventHandler.frontmostApplicationPIDProvider = { fixture.second.pid }
+
+        let request = try XCTUnwrap(fixture.controller.focusWindow(fixture.second))
+        let foreignDispatched = fixture.controller.axEventHandler.handleAppActivation(
+            pid: fixture.second.pid,
+            source: .workspaceDidActivateApplication
+        )
+        XCTAssertTrue(foreignDispatched)
+
+        let ownDispatched = fixture.controller.axEventHandler.handleAppActivation(
+            pid: getpid(),
+            source: .workspaceDidActivateApplication
+        )
+        XCTAssertFalse(ownDispatched)
+        XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
+
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, fixture.second)
+    }
 }
 
 @MainActor

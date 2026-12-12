@@ -15,29 +15,24 @@ extension AXEventHandler {
         focusedAdmissionRetryExecution: AdmissionRetryExecution? = nil
     ) -> Bool {
         guard let controller else { return false }
-        guard controller.hasStartedServices else { return false }
-        guard !controller.workspaceManager.isAppHidden(pid: pid) else { return false }
-        guard acceptsActivationObservation(
-            pid: pid,
-            source: source,
-            origin: origin
-        ) else { return false }
-        if handleAppTerminationFocusActivation(
+        guard acceptsActivationEvent(
             pid: pid,
             source: source,
             origin: origin,
+            causalObservationGeneration: causalObservationGeneration,
             callbackGeneration: callbackGeneration
+        ) else {
+            return false
+        }
+        if handleWindowlessOwnAppActivation(
+            pid: pid,
+            source: source,
+            origin: origin,
+            controller: controller
         ) {
             return false
         }
-        if retireStaleActivationObservation(pid: pid, causalObservationGeneration: causalObservationGeneration) {
-            return false
-        }
-        guard controller.focusPolicyEngine.evaluate(
-            .managedAppActivation(source: source)
-        ).allowsFocusChange else {
-            return false
-        }
+
         let observationGeneration = beginActivationObservation(
             pid: pid, source: source, causalGeneration: causalObservationGeneration, controller: controller
         )
@@ -69,21 +64,71 @@ extension AXEventHandler {
         )
     }
 
-    private func prepareNativeAppSwitch(pid: pid_t, source: ActivationEventSource, controller: WMController) -> Bool {
-        if pid == getpid(),
-           !controller.shellAppWindowManager.isManagedOwnedFocusTarget(
-               activeRequest: controller.intentLedger.activeManagedRequest
-           ),
-           !(controller.hasFrontmostOwnedWindow || controller.hasVisibleOwnedWindow),
-           !hasActiveOwnAppHideHandoff(controller: controller)
-        {
-            if let activeRequest = controller.intentLedger.activeManagedRequest, activeRequest.token.pid == pid {
-                _ = controller.cancelManagedFocusRequest(activeRequest)
-            }
-            _ = controller.workspaceManager.clearNativeFocusOwner()
+    private func acceptsActivationEvent(
+        pid: pid_t,
+        source: ActivationEventSource,
+        origin: ActivationCallOrigin,
+        causalObservationGeneration: UInt64?,
+        callbackGeneration: UInt64?
+    ) -> Bool {
+        guard let controller,
+              controller.hasStartedServices,
+              !controller.workspaceManager.isAppHidden(pid: pid),
+              acceptsActivationObservation(
+                  pid: pid,
+                  source: source,
+                  origin: origin
+              )
+        else { return false }
+        if handleAppTerminationFocusActivation(
+            pid: pid,
+            source: source,
+            origin: origin,
+            callbackGeneration: callbackGeneration
+        ) {
+            return false
+        }
+        if retireStaleActivationObservation(pid: pid, causalObservationGeneration: causalObservationGeneration) {
+            return false
+        }
+        return controller.focusPolicyEngine.evaluate(
+            .managedAppActivation(source: source)
+        ).allowsFocusChange
+    }
+
+    private func handleWindowlessOwnAppActivation(
+        pid: pid_t,
+        source: ActivationEventSource,
+        origin: ActivationCallOrigin,
+        controller: WMController
+    ) -> Bool {
+        guard pid == getpid(),
+              !controller.shellAppWindowManager.isManagedOwnedFocusTarget(
+                  activeRequest: controller.intentLedger.activeManagedRequest
+              ),
+              !(controller.hasFrontmostOwnedWindow || controller.hasVisibleOwnedWindow),
+              !hasActiveOwnAppHideHandoff(controller: controller)
+        else {
             return false
         }
 
+        let activeRequest = controller.intentLedger.activeManagedRequest
+        let hasForeignActiveRequest = activeRequest.map {
+            !managedWindowToken($0.token, matchesObservedPid: pid)
+        } ?? false
+        if hasForeignActiveRequest || source == .focusedWindowChanged || origin != .external {
+            return true
+        }
+
+        if let activeRequest {
+            _ = controller.cancelManagedFocusRequest(activeRequest)
+        }
+        invalidateActivationObservations()
+        _ = controller.workspaceManager.clearNativeFocusOwner()
+        return true
+    }
+
+    private func prepareNativeAppSwitch(pid: pid_t, source: ActivationEventSource, controller: WMController) -> Bool {
         if source != .focusedWindowChanged {
             controller.focusPolicyEngine.beginLease(
                 owner: .nativeAppSwitch,
