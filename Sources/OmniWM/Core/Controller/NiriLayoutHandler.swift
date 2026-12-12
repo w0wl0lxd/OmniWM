@@ -62,7 +62,7 @@ enum StructuralMutationOutcome: Equatable {
         let monitor: Monitor
         let orientation: Monitor.Orientation
         let insetFrame: CGRect
-        let workingArea: WorkingAreaContext?
+        var workingArea: WorkingAreaContext? = nil
         let gap: CGFloat
         let windows: [LayoutWindowSnapshot]
         let windowTokens: [WindowToken]
