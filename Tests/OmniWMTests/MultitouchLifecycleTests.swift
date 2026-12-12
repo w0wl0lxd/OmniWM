@@ -1168,20 +1168,23 @@ final class MultitouchLifecycleTests: XCTestCase {
         XCTAssertNotEqual(harness.source.diagnosticsSnapshot().activeGeneration, initialGeneration)
         XCTAssertEqual(harness.backend.callCount(.start(101)), 2)
 
-        var liveSessionLocked = false
-        controller.lockScreenObserver.screenLockedProvider = { liveSessionLocked }
+        final class LockedState: @unchecked Sendable {
+            var value = false
+        }
+        let liveSessionLocked = LockedState()
+        controller.lockScreenObserver.screenLockedProvider = { liveSessionLocked.value }
         controller.serviceLifecycleManager.startLockScreenObserver()
         controller.eventInterpreter.handleIntakeEvent(StampedIntakeEvent(seq: 2, event: .systemSleep))
         XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
 
-        liveSessionLocked = true
+        liveSessionLocked.value = true
         controller.serviceLifecycleManager.handleSystemWake()
         XCTAssertTrue(controller.isLockScreenActive)
         XCTAssertTrue(controller.isFrontmostAppLockScreen())
         XCTAssertEqual(harness.sleeper.pendingCount, 0)
         XCTAssertEqual(harness.source.diagnosticsSnapshot().state, .suspended)
 
-        liveSessionLocked = false
+        liveSessionLocked.value = false
         controller.lockScreenObserver.handleUnlockEvent()
         try await harness.sleeper.waitForScheduledSleep(of: harness.source)
         try await harness.sleeper.resumeNext()
