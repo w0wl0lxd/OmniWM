@@ -145,6 +145,7 @@ final class EventInterpreter: EventIntakeSink {
         case .systemSleep:
             _ = controller.workspaceManager.recordReconcileEvent(.systemSleep(source: .service))
             controller.mouseEventHandler.suspendMultitouchForSleep()
+            controller.settings.flushNow()
             ConfigScriptEventObservers.systemSlept(controller: controller)
 
         case .systemWake:

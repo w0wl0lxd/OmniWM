@@ -61,20 +61,26 @@ extension HotkeyCenter {
     nonisolated static func registrationPlan(for bindings: [HotkeyBinding]) -> HotkeyRegistrationPlan {
         let candidates = bindings.filter { !$0.command.isPresentationLocal && !$0.binding.isUnassigned }
 
+        // The first binding in declaration order keeps a shared chord. Each later binding that
+        // overlaps a kept one fails, and the kept command is reported so the UI can mark it.
         var failures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
-        for index in candidates.indices {
-            let overlaps = candidates.indices.contains { other in
-                other != index && candidates[index].binding.conflicts(with: candidates[other].binding)
-            }
-            if overlaps {
-                failures[candidates[index].command] = .duplicateBinding
+        var clashWinners = Set<HotkeyCommand>()
+        var kept: [HotkeyBinding] = []
+        for candidate in candidates {
+            if let winner = kept.first(where: { candidate.binding.conflicts(with: $0.binding) }) {
+                if winner.command != candidate.command {
+                    failures[candidate.command] = .duplicateBinding
+                    clashWinners.insert(winner.command)
+                }
+            } else {
+                kept.append(candidate)
             }
         }
 
         var registrations: [HotkeyPlannedRegistration] = []
         var sideSpecific: [HotkeyPlannedRegistration] = []
         var mouseButtons: [MouseButtonBinding: HotkeyCommand] = [:]
-        for candidate in candidates where failures[candidate.command] == nil {
+        for candidate in kept {
             switch candidate.binding {
             case let .chord(binding):
                 let registration = HotkeyPlannedRegistration(
@@ -98,7 +104,8 @@ extension HotkeyCenter {
             registrations: registrations,
             sideSpecificRegistrations: sideSpecific,
             mouseButtonRegistrations: mouseButtons,
-            failures: failures
+            failures: failures,
+            clashWinners: clashWinners
         )
     }
 }

@@ -289,4 +289,9 @@ extension WMController {
     var isHyperTriggerActive: Bool {
         hotkeys.isHyperTriggerActive
     }
+
+    var hotkeyClashWinners: Set<HotkeyCommand> {
+        _ = hotkeyRegistrationFailures
+        return hotkeys.registrationClashWinners
+    }
 }
