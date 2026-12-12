@@ -21,10 +21,12 @@ final class DeadlineWheel {
     private var nextGeneration: UInt64 = 0
     private var timerTask: Task<Void, Never>?
     private var armedDeadline: ContinuousClock.Instant?
+    private var timerTaskToken: UInt64 = 0
 
     @discardableResult
     func schedule(intentId: IntentID, after duration: Duration) -> UInt64 {
-        schedule(intentId: intentId, deadline: clock().advanced(by: duration))
+        let clampedDuration = duration < .zero ? .zero : duration
+        return schedule(intentId: intentId, deadline: clock().advanced(by: clampedDuration))
     }
 
     @discardableResult
@@ -32,17 +34,25 @@ final class DeadlineWheel {
         nextGeneration &+= 1
         let generation = nextGeneration
         entries.removeAll { $0.intentId == intentId }
-        entries.append(Entry(intentId: intentId, deadline: deadline, generation: generation))
+        let insertionIndex = entries.firstIndex { $0.deadline > deadline } ?? entries.endIndex
+        entries.insert(
+            Entry(intentId: intentId, deadline: deadline, generation: generation),
+            at: insertionIndex
+        )
         currentGenerationByIntentId[intentId] = generation
-        entries.sort { $0.deadline < $1.deadline }
         rearm()
         return generation
     }
 
     func cancel(intentId: IntentID) {
-        entries.removeAll { $0.intentId == intentId }
+        let removedEntry = entries.firstIndex { $0.intentId == intentId }
+        if let removedEntry {
+            entries.remove(at: removedEntry)
+        }
         currentGenerationByIntentId.removeValue(forKey: intentId)
-        rearm()
+        if removedEntry == 0 {
+            rearm()
+        }
     }
 
     func consumeExpiration(intentId: IntentID, generation: UInt64) -> Bool {
@@ -57,23 +67,27 @@ final class DeadlineWheel {
         timerTask?.cancel()
         timerTask = nil
         armedDeadline = nil
+        timerTaskToken &+= 1
     }
 
     func tick() {
         let now = clock()
-        var due: [Entry] = []
-        entries.removeAll { entry in
-            guard entry.deadline <= now else { return false }
-            due.append(entry)
-            return true
+        let dueEndIndex = entries.firstIndex { $0.deadline > now } ?? entries.endIndex
+        guard dueEndIndex > 0 else {
+            rearm()
+            return
         }
-        for entry in due {
-            EventIntake.post(
-                .intentExpired(
-                    intentId: entry.intentId,
-                    deadlineGeneration: entry.generation
-                )
+        let due = Array(entries[..<dueEndIndex])
+        entries.removeFirst(dueEndIndex)
+        for entry in due where !EventIntake.post(
+            .intentExpired(
+                intentId: entry.intentId,
+                deadlineGeneration: entry.generation
             )
+        ) {
+            if currentGenerationByIntentId[entry.intentId] == entry.generation {
+                currentGenerationByIntentId.removeValue(forKey: entry.intentId)
+            }
         }
         rearm()
     }
@@ -83,21 +97,28 @@ final class DeadlineWheel {
             timerTask?.cancel()
             timerTask = nil
             armedDeadline = nil
+            timerTaskToken &+= 1
             return
         }
         if let armedDeadline, armedDeadline == next.deadline, timerTask != nil {
             return
         }
         timerTask?.cancel()
+        timerTaskToken &+= 1
+        let taskToken = timerTaskToken
         armedDeadline = next.deadline
         timerTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
                 try await sleepUntil(next.deadline)
             } catch {
+                if timerTaskToken == taskToken {
+                    timerTask = nil
+                    armedDeadline = nil
+                }
                 return
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, timerTaskToken == taskToken else { return }
             timerTask = nil
             armedDeadline = nil
             tick()
