@@ -208,7 +208,11 @@ final class Wave2UISurfacesMiscRegressionTests: XCTestCase {
             backing: .buffered,
             defer: false
         )
-        defer { window.close() }
+        window.isReleasedWhenClosed = false
+        defer {
+            window.contentView = nil
+            window.close()
+        }
         let hostingView = NSHostingView(
             rootView: WorkspacesSettingsTab(settings: settings, controller: controller) {
                 box.reads += 1
