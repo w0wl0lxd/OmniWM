@@ -213,7 +213,7 @@ final class ThawMonitorTests: XCTestCase {
             }
         }
         monitor.setListening(true)
-        await fulfillment(of: [updated], timeout: 5)
+        await fulfillment(of: [updated], timeout: failureBound)
         XCTAssertEqual(queriedOnMain.withLock { $0 }, false)
         XCTAssertEqual(monitor.value, ShellThaw(running: true, hiddenExpanded: true, thawBarOpen: false))
         XCTAssertTrue(monitor.isPolling)
@@ -227,7 +227,7 @@ final class ThawMonitorTests: XCTestCase {
             }
         }
         monitor.refresh()
-        await fulfillment(of: [degraded], timeout: 5)
+        await fulfillment(of: [degraded], timeout: failureBound)
         XCTAssertEqual(windowQueries.withLock { $0 }, queriesBeforeDeny)
     }
 }
