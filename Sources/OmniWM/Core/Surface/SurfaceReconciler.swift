@@ -293,7 +293,7 @@ final class SurfaceReconciler {
                 from: appliedScene.niriColumns, to: desired.niriColumns, controller: controller
             )
         }
-        if appliedWindowFlags != nil || controller.ipcApplicationBridge != nil {
+        if appliedWindowFlags != nil || (!desired.niriColumnsAreFlexOnly && !desired.niriColumns.isEmpty) {
             publishFullSceneWorkspaceDataChanges(to: desired, on: controller)
         } else {
             controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
