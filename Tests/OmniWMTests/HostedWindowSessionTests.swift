@@ -244,7 +244,7 @@ final class HostedWindowSessionTests: XCTestCase {
         }
 
         XCTAssertNotNil(primaryResources.resourceImages)
-        let storeDirectory = session.package.resourceStore.directory
+        let storeDirectory = await session.package.resourceStore.directory
         try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: storeDirectory.path))
 
