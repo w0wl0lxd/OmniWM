@@ -142,35 +142,41 @@ struct SpaceTopology: Equatable, Sendable {
     }
 
     func normalizedAndFilteredToActiveDisplays(using monitors: [Monitor]) -> SpaceTopology {
-        let normalized = normalizingDisplayIdentifiers(using: monitors)
         let expectedDisplayUUIDs = Set(monitors.compactMap(\.displayUUID))
         guard expectedDisplayUUIDs.count == monitors.count,
               !expectedDisplayUUIDs.isEmpty,
-              normalized.displays.count > monitors.count
+              displays.count > monitors.count
         else {
-            return normalized
+            return normalizingDisplayIdentifiers(using: monitors)
         }
 
-        let matchedDisplays = normalized.displays.filter {
-            expectedDisplayUUIDs.contains($0.displayIdentifier)
+        let matchedDisplays = displays.compactMap { display -> DisplaySpaces? in
+            guard let canonical = DisplayUUID.canonical(display.displayIdentifier),
+                  expectedDisplayUUIDs.contains(canonical)
+            else {
+                return nil
+            }
+            var normalizedDisplay = display
+            normalizedDisplay.displayIdentifier = canonical
+            return normalizedDisplay
         }
         let matchedIdentifiers = Set(matchedDisplays.map(\.displayIdentifier))
         guard matchedDisplays.count == monitors.count,
               matchedIdentifiers == expectedDisplayUUIDs
         else {
-            return normalized
+            return normalizingDisplayIdentifiers(using: monitors)
         }
 
         let keptSpaceIds = matchedDisplays.reduce(into: Set<UInt64>()) { result, display in
             result.formUnion(display.spaceIds)
         }
-        guard normalized.activeSpaceId == 0 || keptSpaceIds.contains(normalized.activeSpaceId) else {
-            return normalized
+        guard activeSpaceId == 0 || keptSpaceIds.contains(activeSpaceId) else {
+            return normalizingDisplayIdentifiers(using: monitors)
         }
 
-        var filtered = normalized
+        var filtered = self
         filtered.displays = matchedDisplays
-        filtered.fullscreenSpaceIds = normalized.fullscreenSpaceIds.intersection(keptSpaceIds)
+        filtered.fullscreenSpaceIds = fullscreenSpaceIds.intersection(keptSpaceIds)
         return filtered
     }
 
