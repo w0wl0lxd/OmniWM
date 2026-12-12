@@ -18,7 +18,7 @@ struct AppAXWindowRebindCommitOperation: Sendable {
     let state: AppAXWindowOperationState
 
     func perform(job: RunLoopJob) throws -> Bool {
-        let observer = state.axObserver.value
+        guard let observer = state.axObserver.valueIfExists else { throw CancellationError() }
         var additionalUnpublishedSubscriptions: [AppAXWindowSubscription] = []
         var committedCache = false
         defer {
@@ -32,19 +32,19 @@ struct AppAXWindowRebindCommitOperation: Sendable {
                 )
             }
         }
-        guard try validateDestination(observer: observer, job: job) else { return false }
-        guard let destination = try prepareSubscription(
-            observer: observer,
-            additionalUnpublishedSubscriptions: &additionalUnpublishedSubscriptions,
-            job: job
-        ) else { return false }
-        let destinationSubscription = destination.subscription
+        guard try validateDestination(observer: observer, job: job),
+              let destination = try prepareSubscription(
+                  observer: observer,
+                  additionalUnpublishedSubscriptions: &additionalUnpublishedSubscriptions,
+                  job: job
+              )
+        else { return false }
 
         let cleanup = try AppAXContext.commitWindowRebindCache(
             commit: AppAXWindowRebindCommit(
                 oldWindow: oldWindow,
                 newWindow: newWindow,
-                destinationSubscription: destinationSubscription,
+                destinationSubscription: destination.subscription,
                 retireOldWindowState: retireOldWindowState,
                 binding: binding
             ),
@@ -71,14 +71,26 @@ struct AppAXWindowRebindCommitOperation: Sendable {
     }
 
     private func validateDestination(observer: AXObserver?, job: RunLoopJob) throws -> Bool {
+        guard try validatePendingLifecycleRemovals(observer: observer, job: job) else { return false }
+        guard let windows = state.windows.valueIfExists,
+              let subscribedWindows = state.subscribedWindows.valueIfExists
+        else { throw CancellationError() }
+        guard AppAXContext.sameElement(windows[newWindow.windowId], binding.destinationWindowElement),
+              AppAXContext.sameSubscription(subscribedWindows[newWindow.windowId], binding.destinationSubscription)
+        else { return false }
+        let permittedSourceWindowId = binding.requiresRetag ? oldWindow.windowId : nil
+        return !AppAXContext.hasConflictingWindowIdentity(
+            for: newWindow.element,
+            destinationWindowId: newWindow.windowId,
+            permittedSourceWindowId: permittedSourceWindowId,
+            windows: windows,
+            subscriptions: subscribedWindows
+        )
+    }
+
+    private func validatePendingLifecycleRemovals(observer: AXObserver?, job: RunLoopJob) throws -> Bool {
         if binding.hasLifecycleObserver {
-            guard observer != nil else { return false }
-            guard !AppAXContext.hasPendingNotificationRemoval(
-                for: newWindow.element,
-                in: state.pendingNotificationRemovals.value
-            ) else {
-                return false
-            }
+            guard observer != nil, try !hasPendingRemovalForDestination() else { return false }
         }
         if let observer {
             try AppAXContext.drainPendingNotificationRemovals(
@@ -88,34 +100,16 @@ struct AppAXWindowRebindCommitOperation: Sendable {
             )
         }
         if binding.hasLifecycleObserver {
-            guard !AppAXContext.hasPendingNotificationRemoval(
-                for: newWindow.element,
-                in: state.pendingNotificationRemovals.value
-            ) else {
-                return false
-            }
+            return try !hasPendingRemovalForDestination()
         }
-        guard AppAXContext.sameElement(
-            state.windows[newWindow.windowId],
-            binding.destinationWindowElement
-        ), AppAXContext.sameSubscription(
-            state.subscribedWindows[newWindow.windowId],
-            binding.destinationSubscription
-        ) else {
-            return false
-        }
-        let permittedSourceWindowId = binding.requiresRetag ? oldWindow.windowId : nil
-        guard !AppAXContext.hasConflictingWindowIdentity(
-            for: newWindow.element,
-            destinationWindowId: newWindow.windowId,
-            permittedSourceWindowId: permittedSourceWindowId,
-            windows: state.windows.value,
-            subscriptions: state.subscribedWindows.value
-        ) else {
-            return false
-        }
-
         return true
+    }
+
+    private func hasPendingRemovalForDestination() throws -> Bool {
+        guard let pendingRemovals = state.pendingNotificationRemovals.valueIfExists else {
+            throw CancellationError()
+        }
+        return AppAXContext.hasPendingNotificationRemoval(for: newWindow.element, in: pendingRemovals)
     }
 
     private func prepareSubscription(
@@ -167,10 +161,13 @@ struct AppAXWindowRebindCommitOperation: Sendable {
 
     private func retagSourceIfNeeded(observer: AXObserver, job: RunLoopJob) throws -> Bool {
         if binding.requiresRetag {
+            guard let subscribedWindows = state.subscribedWindows.valueIfExists else {
+                throw CancellationError()
+            }
             let sourceSubscription = AppAXContext.ownedSubscription(
                 for: newWindow.element,
                 windowId: oldWindow.windowId,
-                in: state.subscribedWindows.value
+                in: subscribedWindows
             )
             guard let sourceSubscription,
                   sourceSubscription.windowId == oldWindow.windowId
@@ -188,9 +185,12 @@ struct AppAXWindowRebindCommitOperation: Sendable {
                 observer: observer,
                 checkCancellation: { try job.checkCancellation() }
             )
+            guard let pendingRemovals = state.pendingNotificationRemovals.valueIfExists else {
+                throw CancellationError()
+            }
             guard !AppAXContext.hasPendingNotificationRemoval(
                 for: newWindow.element,
-                in: state.pendingNotificationRemovals.value
+                in: pendingRemovals
             ) else {
                 return false
             }

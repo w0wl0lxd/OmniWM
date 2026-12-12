@@ -72,11 +72,46 @@ final class FactResolver {
         let focusedAdmissionRetryExecution: AdmissionRetryExecution?
     }
 
+    private final class ResolverThreadState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stopped = false
+        private var runLoop: CFRunLoop?
+
+        func markStarted(_ runLoop: CFRunLoop) -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !stopped else { return false }
+            self.runLoop = runLoop
+            return true
+        }
+
+        func requestStop() {
+            lock.lock()
+            stopped = true
+            let runLoop = self.runLoop
+            lock.unlock()
+            if let runLoop {
+                CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) {
+                    CFRunLoopStop(runLoop)
+                }
+                CFRunLoopStop(runLoop)
+                CFRunLoopWakeUp(runLoop)
+            }
+        }
+
+        func clearRunLoop() {
+            lock.lock()
+            runLoop = nil
+            lock.unlock()
+        }
+    }
+
     var factProvider: ((pid_t) -> FocusedWindowFact?)?
     var deferredFactProvider: ((pid_t) async -> FocusedWindowFact?)?
     private(set) var deferredFactTask: Task<Void, Never>?
 
     private var resolverThread: Thread?
+    private var resolverThreadState: ResolverThreadState?
     private var inFlightActivationPids: Set<pid_t> = []
     private var pendingActivationRequestsByPid: [pid_t: ActivationFactRequest] = [:]
     private var inFlightConstraintTokens: Set<WindowToken> = []
@@ -196,7 +231,7 @@ final class FactResolver {
         nonisolated(unsafe) let thread = AppAXContextRegistry.contexts[token.pid]?.axThread ?? sharedResolverThread()
         Task { @MainActor in
             let constraints = try? await thread.runInLoop { _ in
-                AXWindowService.sizeConstraints(axRef)
+                Self.readWindowConstraints(axRef)
             }
             guard generation == resolverGeneration else { return }
             inFlightConstraintTokens.remove(token)
@@ -212,26 +247,32 @@ final class FactResolver {
         inFlightActivationPids.removeAll()
         pendingActivationRequestsByPid.removeAll()
         inFlightConstraintTokens.removeAll()
-        guard let thread = resolverThread else { return }
+        let threadState = resolverThreadState
+        resolverThreadState = nil
         resolverThread = nil
-        thread.runInLoopAsync { _ in
-            CFRunLoopStop(CFRunLoopGetCurrent())
-        }
+        threadState?.requestStop()
     }
 
-    private func sharedResolverThread() -> Thread {
+    func sharedResolverThread() -> Thread {
         if let resolverThread {
             return resolverThread
         }
+        let threadState = ResolverThreadState()
         let thread = Thread {
             let port = NSMachPort()
             RunLoop.current.add(port, forMode: .default)
+            defer {
+                threadState.clearRunLoop()
+                port.invalidate()
+            }
+            guard let runLoop = CFRunLoopGetCurrent(), threadState.markStarted(runLoop) else { return }
             CFRunLoopRun()
         }
         thread.name = "OmniWM-FactResolver"
         thread.qualityOfService = .userInitiated
         thread.start()
         resolverThread = thread
+        resolverThreadState = threadState
         return thread
     }
 
@@ -247,18 +288,46 @@ final class FactResolver {
         }
     }
 
-    private nonisolated static func readFocusedWindowFact(pid: pid_t) -> FocusedWindowFact? {
+    nonisolated static func readWindowConstraints(
+        _ axRef: AXWindowRef,
+        setTimeout: (AXUIElement, Float) -> AXError = AXUIElementSetMessagingTimeout,
+        readConstraints: (AXWindowRef) -> WindowSizeConstraints = { AXWindowService.sizeConstraints($0) }
+    ) -> WindowSizeConstraints {
+        _ = setTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
+        defer { _ = setTimeout(axRef.element, 0) }
+        return readConstraints(axRef)
+    }
+
+    nonisolated static func readFocusedWindowFact(
+        pid: pid_t,
+        setTimeout: (AXUIElement, Float) -> AXError = AXUIElementSetMessagingTimeout,
+        copyFocusedWindow: (AXUIElement) -> (AXError, CFTypeRef?) = { appElement in
+            var focusedWindow: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(
+                appElement,
+                kAXFocusedWindowAttribute as CFString,
+                &focusedWindow
+            )
+            return (result, focusedWindow)
+        },
+        makeRef: (AXUIElement) -> AXWindowRef? = { try? AXWindowRef(element: $0) },
+        readRoleAndSubrole: (AXWindowRef) -> (role: String?, subrole: String?) = {
+            AXWindowService.roleAndSubrole($0)
+        },
+        readFullscreen: (AXWindowRef, String?) -> Bool = {
+            AXWindowService.isFullscreen($0, subrole: $1)
+        }
+    ) -> FocusedWindowFact? {
         let appElement = AXUIElementCreateApplication(pid)
-        var focusedWindow: CFTypeRef?
-        let result = AXUIElementCopyAttributeValue(
-            appElement,
-            kAXFocusedWindowAttribute as CFString,
-            &focusedWindow
-        )
+        _ = setTimeout(appElement, AXWindowService.synchronousReadMessagingTimeout)
+        defer { _ = setTimeout(appElement, 0) }
+        let (result, focusedWindow) = copyFocusedWindow(appElement)
         guard result == .success, let focusedWindow else { return nil }
         guard CFGetTypeID(focusedWindow) == AXUIElementGetTypeID() else { return nil }
         let axElement = unsafeDowncast(focusedWindow, to: AXUIElement.self)
-        guard let axRef = try? AXWindowRef(element: axElement) else { return nil }
+        _ = setTimeout(axElement, AXWindowService.synchronousReadMessagingTimeout)
+        defer { _ = setTimeout(axElement, 0) }
+        guard let axRef = makeRef(axElement) else { return nil }
         if let elementPid = AXWindowService.processIdentifier(axRef), elementPid != pid {
             DiagnosticsEventRecorder.shared.recordLifecycle(
                 name: "focusedAX.pidMismatch.expected=\(pid)",
@@ -266,10 +335,10 @@ final class FactResolver {
                 windowId: UInt32(exactly: axRef.windowId)
             )
         }
-        let attributes = AXWindowService.roleAndSubrole(axRef)
+        let attributes = readRoleAndSubrole(axRef)
         return FocusedWindowFact(
             axRef: axRef,
-            isFullscreen: AXWindowService.isFullscreen(axRef, subrole: attributes.subrole),
+            isFullscreen: readFullscreen(axRef, attributes.subrole),
             isSystemModalSurface: AXWindowService.isSystemModalSurface(
                 role: attributes.role,
                 subrole: attributes.subrole

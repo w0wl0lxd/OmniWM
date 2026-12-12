@@ -317,7 +317,10 @@ extension AXEventHandler {
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_placement_external_begin(2)
         #endif
-        let isMinimized = AXWindowService.isMinimized(axRef)
+        let isMinimized = AXWindowService.isMinimized(
+            axRef,
+            messagingTimeout: AXWindowService.synchronousReadMessagingTimeout
+        )
         #if OMNIWM_SCRIPT_ARC_AUDIT
             script_arc_placement_external_end()
         #endif

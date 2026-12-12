@@ -372,7 +372,7 @@ extension AppAXContext {
                 pendingNotificationRemovals
             ] binding in
                 guard let binding,
-                      let observer = axObserver.value
+                      let observer = axObserver.valueIfExists.flatMap({ $0 })
                 else {
                     return
                 }
@@ -401,7 +401,7 @@ extension AppAXContext {
             subscribedWindows,
             pendingNotificationRemovals
         ] _ in
-            guard let observer = axObserver.value else { return }
+            guard let observer = axObserver.valueIfExists.flatMap({ $0 }) else { return }
             AppAXContext.cleanUpUnpublishedWindowRebind(
                 binding,
                 observer: observer,
@@ -448,17 +448,17 @@ extension AppAXContext {
             subscribedWindows,
             pendingNotificationRemovals
         ] job in
+            guard let observer = axObserver.valueIfExists else { throw CancellationError() }
             let outcome = try job.performUnlessCancelled {
-                let outcome = AppAXContext.removeExactWindowState(
+                AppAXContext.removeExactWindowState(
                     expectedWindow: expectedWindow,
                     windows: windows,
                     subscribedWindows: subscribedWindows,
                     pendingNotificationRemovals: pendingNotificationRemovals,
-                    observerKey: axObserver.value.map(axCallbackObserverKey)
+                    observerKey: observer.map(axCallbackObserverKey)
                 )
-                return outcome
             }
-            if let observer = axObserver.value {
+            if let observer {
                 try AppAXContext.drainPendingNotificationRemovals(
                     pendingNotificationRemovals,
                     observer: observer,
@@ -479,14 +479,15 @@ extension AppAXContext {
             subscribedWindows,
             pendingNotificationRemovals
         ] _ in
+            guard let observer = axObserver.valueIfExists else { return }
             _ = AppAXContext.removeExactWindowState(
                 expectedWindow: expectedWindow,
                 windows: windows,
                 subscribedWindows: subscribedWindows,
                 pendingNotificationRemovals: pendingNotificationRemovals,
-                observerKey: axObserver.value.map(axCallbackObserverKey)
+                observerKey: observer.map(axCallbackObserverKey)
             )
-            if let observer = axObserver.value {
+            if let observer {
                 try? AppAXContext.drainPendingNotificationRemovals(
                     pendingNotificationRemovals,
                     observer: observer,

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import ApplicationServices
 import Foundation
 import OmniWMIPC
 
@@ -70,7 +71,7 @@ extension WMController {
         let sizeSettable: Bool? = if let geometry = evaluation.admissionGeometry {
             geometry.isSizeSettable
         } else if requestedMode == .tiling {
-            AXWindowService.sizeSettable(axRef)
+            Self.readAdmissionSizeSettable(axRef)
         } else {
             nil
         }
@@ -85,13 +86,27 @@ extension WMController {
             WindowAdmissionGeometryEvidence.usableFrame(geometry.frame)
         } else {
             WindowAdmissionGeometryEvidence.usableFrame(AXWindowService.framePreferFast(axRef))
-                ?? WindowAdmissionGeometryEvidence.usableFrame(try? AXWindowService.frame(axRef))
+                ?? WindowAdmissionGeometryEvidence.usableFrame(Self.readAdmissionFrame(axRef))
         }
         guard let frame else { return nil }
         return WindowAdmission(
             mode: sizeSettable == false ? .floating : requestedMode,
             geometry: .init(isSizeSettable: sizeSettable, frame: frame)
         )
+    }
+
+    @inline(never)
+    private static func readAdmissionSizeSettable(_ axRef: AXWindowRef) -> Bool? {
+        AXUIElementSetMessagingTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
+        defer { AXUIElementSetMessagingTimeout(axRef.element, 0) }
+        return AXWindowService.sizeSettable(axRef)
+    }
+
+    @inline(never)
+    private static func readAdmissionFrame(_ axRef: AXWindowRef) -> CGRect? {
+        AXUIElementSetMessagingTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
+        defer { AXUIElementSetMessagingTimeout(axRef.element, 0) }
+        return try? AXWindowService.frame(axRef)
     }
 
     static func isMeaningfulAdmissionFrame(_ frame: CGRect) -> Bool {
