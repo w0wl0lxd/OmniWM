@@ -15,6 +15,7 @@ final class LayoutMotionWave2Tests: XCTestCase {
     func testQuietArrivalInsertedBeforeActiveColumnRebasesViewOffset() throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer { controller.layoutRefreshController.resetState() }
+        controller.niriLayoutHandler.enableNiriLayout()
         let monitor = makeMonitor(displayId: 742, size: CGSize(width: 1200, height: 800), name: "Wave2 Quiet Arrival")
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
@@ -67,8 +68,8 @@ final class LayoutMotionWave2Tests: XCTestCase {
 
     // MARK: - W2-W2-LAYOUT-MOTION-RACES-19
 
-    func testOffsetMoveAnimCurrentRejectsNearCompleteSpringAndUsesClock() {
-        let clock = AnimationClock(time: 100.0)
+    func testOffsetMoveAnimCurrentRejectsNearCompleteSpringAndUsesClock() throws {
+        let clock = AnimationClock()
         let container = NiriContainer()
         let config = SpringConfig(dampingRatio: 1.0, stiffness: 800.0, epsilon: 0.0001, velocityEpsilon: 0.01)
         container.animateMoveFrom(
@@ -82,12 +83,29 @@ final class LayoutMotionWave2Tests: XCTestCase {
         XCTAssertTrue(container.offsetMoveAnimCurrent(100, orientation: .horizontal, clock: clock))
         XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
 
-        let nearEndClock = AnimationClock(time: 100.0 + (container.moveAnimation?.animation.duration ?? 0.5) - 0.01)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: nearEndClock))
+        let animation = try XCTUnwrap(container.moveAnimation?.animation)
+        let nearEndAnimation = SpringAnimation(
+            from: 1,
+            to: 0,
+            initialVelocity: 0,
+            startTime: clock.now() - animation.duration + 0.01,
+            config: config,
+            displayRefreshRate: 60.0
+        )
+        container.moveAnimation = MoveAnimation(animation: nearEndAnimation, fromOffset: 300)
+        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: clock))
         XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
 
-        let finishedClock = AnimationClock(time: 102.0)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: finishedClock))
+        let finishedAnimation = SpringAnimation(
+            from: 1,
+            to: 0,
+            initialVelocity: 0,
+            startTime: clock.now() - animation.duration - 0.5,
+            config: config,
+            displayRefreshRate: 60.0
+        )
+        container.moveAnimation = MoveAnimation(animation: finishedAnimation, fromOffset: 300)
+        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: clock))
         XCTAssertNil(container.moveAnimation)
     }
 
