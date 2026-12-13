@@ -78,12 +78,12 @@ extension AXEventHandler {
         guard !needsRuleReevaluation else { return .full }
         let manager = controller.workspaceManager
         guard let workspaceId = manager.workspace(for: token),
-              manager.hiddenState(for: token)?.workspaceInactive != true,
               !manager.animationDriver.hasMotion(in: workspaceId),
               manager.nativeFullscreenOriginalToken(forCurrentToken: token) == nil,
               !controller.axManager.hasLedgerFrameWrite(for: token.windowId),
               !manager.monitors.isEmpty,
-              manager.monitor(for: workspaceId) != nil
+              let monitor = manager.monitor(for: workspaceId),
+              manager.visibleWorkspaceId(on: monitor.id) != nil
         else { return .full }
         let refresh = controller.layoutRefreshController
         guard !refresh.isRefreshQueued, !refresh.workspaceSwipe.hasPresentation,

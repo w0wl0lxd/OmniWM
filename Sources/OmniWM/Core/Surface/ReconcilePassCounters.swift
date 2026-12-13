@@ -70,7 +70,8 @@ extension SurfaceReconciler {
         switch scope {
         case .bars:
             scheduleReconcile(.barsOnly)
-        case .border:
+        case .border,
+             .title:
             noteTitleChanged()
         case .full,
              .layoutEdge:

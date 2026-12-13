@@ -54,7 +54,7 @@ extension WorkspaceManager {
         } else if barsOnly {
             .bars
         } else if titleOnly {
-            .border
+            .title
         } else {
             .full
         }

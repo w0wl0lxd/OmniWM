@@ -487,6 +487,8 @@ extension SurfaceReconciler {
             scheduleReconcile(.barsOnly)
         case .border:
             noteBorderChanged()
+        case .title:
+            noteTitleChanged()
         case .layoutEdge:
             let needsFullScene = !appliedScene.tabRails.isEmpty
                 || controller?.hasNiriColumnSummaryConsumers == true
