@@ -87,14 +87,18 @@ extension WorkspaceManager {
             return nil
         }
         let clearsFocusTarget = clearsNativeFocusOwner && externalFocusToken == record.currentToken
-        let clearsNativeFocus = clearsFocusTarget
         nativeFullscreenOriginalTokenByCurrentToken.removeValue(forKey: record.currentToken)
         cancelNativeFullscreenTransitionTimeout(originalToken: originalToken)
-        if clearsNativeFocus {
-            _ = clearNativeFocusOwner()
-        }
         if clearsFocusTarget {
-            clearExternalFocusIdentity(matching: record.currentToken)
+            if applyFocusReconcileEvent(
+                .nativeFocusOwnerChanged(
+                    owner: .none,
+                    preservePendingManagedFocus: true,
+                    source: .workspaceManager
+                )
+            ) {
+                notifySessionStateChanged(surfaceScope: .border)
+            }
         }
         noteInvalidation(workspaceId: record.workspaceId, domains: [.workspace, .layout, .focus, .fullscreen])
         NativeFullscreenPlaceholderTrace.record(

@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -48,8 +49,10 @@ class GhosttyBuildTests(unittest.TestCase):
         command.assert_not_called()
 
     def test_modified_source_or_wrong_revision_cannot_claim_clean_provenance(self):
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
         def git(*args):
-            return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+            return subprocess.check_output(["git", *args], cwd=self.root, env=env, text=True).strip()
 
         git("init", "--quiet")
         source = self.root / "source.zig"

@@ -238,7 +238,11 @@ enum StructuralMutationOutcome: Equatable {
             shouldRequestRelayout = state.offsetTransition.kind == .jump
         }
 
-        controller.focusWindow(window.token, origin: .focusFollowsMouse)
+        controller.focusWindow(
+            window.token,
+            origin: .focusFollowsMouse,
+            ignoresFocusFollowsMouseWorkspaceAnimation: true
+        )
 
         if shouldStartScrollAnimation {
             startScrollAnimationIfNeeded(

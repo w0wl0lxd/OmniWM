@@ -20,6 +20,8 @@ struct WindowEligibilityPolicy {
     private static let mozillaPictureInPictureTitleRegex = compilePictureInPictureTitle("^Picture-in-Picture$")
     private static let chromiumPictureInPictureTitleRegex = compilePictureInPictureTitle("^Picture-in-picture$")
     private static let edgePictureInPictureTitleRegex = compilePictureInPictureTitle("^Picture in Picture$")
+    private static let chromiumDerivativePictureInPictureTitleRegex =
+        compilePictureInPictureTitle("^Picture[- ]in[- ][Pp]icture$")
 
     let hiddenTitleBarFullscreenButtonOptionalBundleIds: Set<String>
     let hiddenTitleBarNonStandardSubroleBundleIds: Set<String>
@@ -61,11 +63,25 @@ struct WindowEligibilityPolicy {
     private static func pictureInPictureTitleRegex(for bundleId: String?) -> NSRegularExpression? {
         switch bundleId?.lowercased() {
         case "org.mozilla.firefox",
+             "org.mozilla.firefoxdeveloperedition",
+             "org.mozilla.nightly",
              "app.zen-browser.zen",
-             "net.librewolf.librewolf": mozillaPictureInPictureTitleRegex
+             "net.librewolf.librewolf",
+             "one.ablaze.floorp",
+             "net.waterfox.waterfox": mozillaPictureInPictureTitleRegex
         case "com.google.chrome",
              "com.brave.browser": chromiumPictureInPictureTitleRegex
         case "com.microsoft.edgemac": edgePictureInPictureTitleRegex
+        case "company.thebrowser.browser",
+             "com.vivaldi.vivaldi",
+             "com.operasoftware.opera",
+             "org.chromium.chromium",
+             "com.google.chrome.beta",
+             "com.google.chrome.canary",
+             "com.brave.browser.beta",
+             "com.brave.browser.nightly",
+             "com.microsoft.edgemac.beta",
+             "com.microsoft.edgemac.canary": chromiumDerivativePictureInPictureTitleRegex
         default: nil
         }
     }
