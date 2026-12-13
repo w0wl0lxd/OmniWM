@@ -260,7 +260,12 @@ final class InputHotkeyEdgeCaseTests: XCTestCase {
             KeyBinding(keyCode: UInt32(kVK_ANSI_KeypadPlus), modifiers: KeySymbolMapper.hyperModifiers)
         )
 
+        let cmdMinus = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Command+-"))
+        XCTAssertEqual(cmdMinus, KeyBinding(keyCode: UInt32(kVK_ANSI_Minus), modifiers: UInt32(cmdKey)))
+
+        XCTAssertNil(KeySymbolMapper.fromHumanReadable(""))
         XCTAssertNil(KeySymbolMapper.fromHumanReadable("Command+"))
+        XCTAssertNil(KeySymbolMapper.fromHumanReadable("Command+--"))
         XCTAssertNil(KeySymbolMapper.fromHumanReadable("+KP+"))
         XCTAssertNil(KeySymbolMapper.fromHumanReadable("Command++A"))
     }

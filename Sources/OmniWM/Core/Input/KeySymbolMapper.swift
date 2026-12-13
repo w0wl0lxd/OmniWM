@@ -227,11 +227,22 @@ enum KeySymbolMapper {
     }()
 
     private static let normalizedNameToKeyCode: [String: UInt32] = {
-        Dictionary(nameToKeyCode.map { (normalizeName($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            nameToKeyCode.compactMap { key, value in
+                let normalized = normalizeName(key)
+                return normalized.isEmpty ? nil : (normalized, value)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
     }()
 
     static func keyCode(named name: String) -> UInt32? {
-        nameToKeyCode[name] ?? normalizedNameToKeyCode[normalizeName(name)]
+        if let exact = nameToKeyCode[name] {
+            return exact
+        }
+        let normalized = normalizeName(name)
+        guard !normalized.isEmpty else { return nil }
+        return normalizedNameToKeyCode[normalized]
     }
 
     static let nameToModifier: [String: UInt32] = [
