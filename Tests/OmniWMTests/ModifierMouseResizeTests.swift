@@ -174,7 +174,8 @@ final class ModifierMouseResizeTests: XCTestCase {
 
         XCTAssertTrue(fixture.begin(at: start, token: fixture.first))
         let displayId = fixture.monitor.displayId
-        let link = screen.displayLink(target: NSObject(), selector: #selector(getter: NSObject.description))
+        let sink = ModifierResizeDisplayLinkSink()
+        let link = screen.displayLink(target: sink, selector: #selector(ModifierResizeDisplayLinkSink.fire(_:)))
         defer { link.invalidate() }
         refresh.layoutState.displayLinksByDisplay[displayId] = link
         refresh.performanceCounters = LayoutRefreshController.PerformanceCounters()
@@ -194,7 +195,7 @@ final class ModifierMouseResizeTests: XCTestCase {
         XCTAssertNil(refresh.layoutState.displayLinksByDisplay[displayId])
 
         // Moving the pointer again restarts the display link cleanly.
-        let secondLink = screen.displayLink(target: NSObject(), selector: #selector(getter: NSObject.description))
+        let secondLink = screen.displayLink(target: sink, selector: #selector(ModifierResizeDisplayLinkSink.fire(_:)))
         defer { secondLink.invalidate() }
         refresh.layoutState.displayLinksByDisplay[displayId] = secondLink
         let furtherDrag = CGPoint(x: drag.x - frame.width / 8, y: drag.y)
@@ -545,4 +546,8 @@ final class ModifierMouseResizeTests: XCTestCase {
         )
         return try (down, event(.rightMouseDragged), event(.rightMouseUp))
     }
+}
+
+private final class ModifierResizeDisplayLinkSink: NSObject {
+    @objc func fire(_: CADisplayLink) {}
 }
