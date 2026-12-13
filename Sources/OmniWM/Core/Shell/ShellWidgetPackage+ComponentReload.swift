@@ -160,7 +160,7 @@ extension ShellWidgetPackage {
         reloadRequested = false
         let id = ObjectIdentifier(self)
         ShellReloadRequestTracker.lastRequested.withLock { tracker in
-            tracker.removeValue(forKey: id)
+            _ = tracker.removeValue(forKey: id)
         }
     }
 

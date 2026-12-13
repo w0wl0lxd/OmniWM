@@ -18,7 +18,7 @@ actor ShellThumbnailProducer {
 
         static let live = Generator(
             generate: { request, completion in
-                QLThumbnailGenerator.shared.generateBestRepresentation(for: request, completionHandler: completion)
+                QLThumbnailGenerator.shared.generateBestRepresentation(for: request, completion: completion)
             },
             cancel: { request in
                 QLThumbnailGenerator.shared.cancel(request)
