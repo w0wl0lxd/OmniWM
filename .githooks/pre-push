@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+ZERO_OID="0000000000000000000000000000000000000000"
+
+is_zero_oid() {
+  [[ "$1" =~ ^0+$ ]]
+}
+
+check_commits() {
+  local sha shas msg line_num line errors=0
+
+  shas="$(git rev-list --no-merges "$@")" || return 1
+
+  while IFS= read -r sha; do
+    [ -z "$sha" ] && continue
+    msg="$(git log -1 --format=%B "$sha")" || return 1
+    line_num=0
+    while IFS= read -r line; do
+      line_num=$((line_num + 1))
+      if [ "$line_num" -eq 1 ]; then
+        if [ "${#line}" -gt 72 ]; then
+          echo "pre-push: commit ${sha:0:9} subject exceeds 72 chars (${#line}): $line" >&2
+          errors=1
+        fi
+        continue
+      fi
+      if [ "$line_num" -eq 2 ]; then
+        if [ -n "$line" ]; then
+          echo "pre-push: commit ${sha:0:9} must have a blank line after the subject" >&2
+          errors=1
+        fi
+        continue
+      fi
+      if [ "${#line}" -gt 72 ]; then
+        # Allow single-token lines (e.g. URLs, hashes, trailers without spaces).
+        if [[ "$line" != *[[:space:]]* ]]; then
+          continue
+        fi
+        # Allow markdown links or trailers containing a URL.
+        if [[ "$line" == *http://* || "$line" == *https://* ]]; then
+          continue
+        fi
+        echo "pre-push: commit ${sha:0:9} body line $((line_num - 2)) exceeds 72 chars (${#line}): $line" >&2
+        errors=1
+      fi
+    done <<< "$msg"
+  done <<< "$shas"
+
+  return "$errors"
+}
+
+check_new_tip() {
+  local tip="$1"
+  check_commits "$tip" --not --remotes
+}
+
+check_head_commits() {
+  local candidate shas
+  local -a exclude_refs=()
+
+  if [ -n "${OMNIWM_PRE_PUSH_BASE_REF:-}" ]; then
+    if ! git rev-parse --verify --quiet "${OMNIWM_PRE_PUSH_BASE_REF}^{commit}" >/dev/null; then
+      echo "pre-push: invalid OMNIWM_PRE_PUSH_BASE_REF: $OMNIWM_PRE_PUSH_BASE_REF" >&2
+      return 1
+    fi
+    check_commits "${OMNIWM_PRE_PUSH_BASE_REF}..HEAD"
+    return $?
+  fi
+
+  for candidate in origin/w0w/20261210-1-release upstream/main origin/main; do
+    if git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null; then
+      exclude_refs+=("^${candidate}")
+    fi
+  done
+
+  if [ "${#exclude_refs[@]}" -gt 0 ]; then
+    check_commits HEAD "${exclude_refs[@]}"
+    return $?
+  fi
+
+  shas="$(git rev-list --no-merges HEAD --not --remotes)" || return 1
+  if [ -n "$shas" ]; then
+    check_commits HEAD --not --remotes
+  elif git rev-parse --verify --quiet 'HEAD~1^{commit}' >/dev/null; then
+    check_commits HEAD~1..HEAD
+  else
+    check_commits HEAD
+  fi
+}
+
+status=0
+saw_stdin=0
+
+if [ ! -t 0 ]; then
+  while read -r local_ref local_sha _remote_ref remote_sha || [ -n "${local_ref:-}" ]; do
+    [ -z "${local_ref:-}" ] && continue
+    saw_stdin=1
+    if is_zero_oid "${local_sha:-$ZERO_OID}"; then
+      continue
+    fi
+    git cat-file -e "$local_sha^{commit}" 2>/dev/null || continue
+    if is_zero_oid "${remote_sha:-$ZERO_OID}" || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+      if ! check_new_tip "$local_sha"; then
+        status=1
+      fi
+    else
+      if ! check_commits "$local_sha" "^$remote_sha" --not --remotes; then
+        status=1
+      fi
+    fi
+  done
+fi
+
+if [ "$saw_stdin" -eq 0 ] && [ "${OMNIWM_PRE_PUSH_CHECK_HEAD:-0}" = "1" ]; then
+  if git rev-parse --verify --quiet HEAD >/dev/null; then
+    if ! check_head_commits; then
+      status=1
+    fi
+  fi
+fi
+
+exit "$status"
