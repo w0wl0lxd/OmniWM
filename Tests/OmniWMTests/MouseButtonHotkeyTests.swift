@@ -55,9 +55,13 @@ final class MouseButtonHotkeyTests: XCTestCase {
 
         let plan = HotkeyCenter.registrationPlan(for: bindings)
 
-        XCTAssertEqual(plan.mouseButtonRegistrations, [try mouseBinding(3): .workspace(.previous)])
-        XCTAssertEqual(plan.failures[.workspace(.next)], .duplicateBinding)
+        XCTAssertEqual(
+            plan.mouseButtonRegistrations,
+            [try mouseBinding(3): .workspace(.previous), try mouseBinding(4): .workspace(.next)]
+        )
+        XCTAssertNil(plan.failures[.workspace(.next)])
         XCTAssertEqual(plan.failures[.workspace(.backAndForth)], .duplicateBinding)
+        XCTAssertEqual(plan.clashWinners, [.workspace(.next)])
         XCTAssertTrue(plan.registrations.isEmpty)
         XCTAssertTrue(plan.sideSpecificRegistrations.isEmpty)
         XCTAssertEqual(HotkeyCenter.bindingFacts(for: [bindings[0]]).map(\.route), ["mouse"])

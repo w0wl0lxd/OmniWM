@@ -247,9 +247,7 @@ extension SkyLight {
             let cid = getMainConnectionID()
             guard cid != 0 else { return nil }
 
-            var widValue = Int32(windowId)
-            let widNumber = CFNumberCreate(nil, .sInt32Type, &widValue)!
-            let windowArray = [widNumber] as CFArray
+            let windowArray = [NSNumber(value: windowId)] as CFArray
 
             guard let query = queries.windowQueryWindows(cid, windowArray, 0)?.takeRetainedValue() else { return nil }
             guard let iterator = queries.windowQueryResultCopyWindows(query)?.takeRetainedValue() else { return nil }

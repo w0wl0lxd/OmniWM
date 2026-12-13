@@ -6,6 +6,25 @@ import IOSurface
 import QuartzCore
 
 @MainActor
+private final class OverviewDragGhostContentView: NSView {
+    var onBackingScaleChanged: ((CGFloat) -> Void)?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateBackingScale()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateBackingScale()
+    }
+
+    private func updateBackingScale() {
+        onBackingScaleChanged?(window?.backingScaleFactor ?? 1)
+    }
+}
+
+@MainActor
 final class OverviewDragGhost: NSPanel {
     let thumbnail = CALayer()
     private let root = CALayer()
@@ -61,9 +80,12 @@ final class OverviewDragGhost: NSPanel {
     }
 
     private func configureLayers(size: CGSize) {
-        let view = NSView(frame: CGRect(origin: .zero, size: size))
+        let view = OverviewDragGhostContentView(frame: CGRect(origin: .zero, size: size))
         view.wantsLayer = true
         view.layer = root
+        view.onBackingScaleChanged = { [weak self] scale in
+            self?.updateContentsScale(scale)
+        }
         contentView = view
         root.frame = view.bounds
         root.backgroundColor = OverviewRenderStyle.Colors.windowBackground
@@ -74,12 +96,21 @@ final class OverviewDragGhost: NSPanel {
         thumbnail.opacity = 0.5
         root.addSublayer(thumbnail)
         feedback.frame = CGRect(x: 10, y: 7, width: size.width - 20, height: 19)
-        feedback.contentsScale = backingScaleFactor
         feedback.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         feedback.fontSize = 13
         feedback.alignmentMode = .center
         feedback.truncationMode = .end
         root.addSublayer(feedback)
+        updateContentsScale(backingScaleFactor)
+    }
+
+    private func updateContentsScale(_ scale: CGFloat) {
+        let resolvedScale = scale.isFinite && scale > 0 ? scale : 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        root.contentsScale = resolvedScale
+        feedback.contentsScale = resolvedScale
+        CATransaction.commit()
     }
 
     isolated deinit {

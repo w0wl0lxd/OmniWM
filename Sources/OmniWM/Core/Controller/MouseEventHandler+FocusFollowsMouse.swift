@@ -66,13 +66,72 @@ extension MouseEventHandler {
         resetHoveredEdgesIfNeeded()
     }
 
+    private static let focusFollowsMouseKeyboardEscapeDistance: CGFloat = 2.0
+
+    func recordKeyboardFocusPointerAnchor() {
+        focusFollowsMouseKeyboardAnchor = state.latestFocusFollowsMouseSample?.location
+    }
+
+    private func isWithinKeyboardFocusPointerAnchor(at location: CGPoint) -> Bool {
+        guard let anchor = focusFollowsMouseKeyboardAnchor else { return false }
+        return hypot(location.x - anchor.x, location.y - anchor.y) < Self.focusFollowsMouseKeyboardEscapeDistance
+    }
+
+    private func consumesSubPixelJitterAfterKeyboardFocus(at location: CGPoint) -> Bool {
+        guard focusFollowsMouseKeyboardAnchor != nil else { return false }
+        if isWithinKeyboardFocusPointerAnchor(at: location) {
+            return true
+        }
+        focusFollowsMouseKeyboardAnchor = nil
+        return false
+    }
+
+    private func isWorkspaceAnimatingForFocusFollowsMouse(
+        at location: CGPoint,
+        controller: WMController
+    ) -> Bool {
+        if let monitor = location.monitorApproximation(in: controller.workspaceManager.monitors),
+           controller.layoutRefreshController.workspaceSwipe.flights[monitor.id] != nil
+        {
+            return true
+        }
+        guard let workspaceId = workspaceIdForPointer(at: location) else {
+            return false
+        }
+        if controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId)
+            || controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
+        {
+            return true
+        }
+        if let engine = controller.niriEngine,
+           engine.hasAnyWindowAnimationsRunning(in: workspaceId)
+           || engine.hasAnyColumnAnimationsRunning(in: workspaceId)
+        {
+            return true
+        }
+        return false
+    }
+
+    private var transientSurfaceBlocksFocusFollowsMouse: Bool {
+        guard let controller else { return false }
+        if controller.isSystemModalFocusActive {
+            return true
+        }
+        if let focusedToken = controller.workspaceManager.nativeManagedFocusToken,
+           controller.shellAppWindowManager.activeSheet(for: focusedToken) != nil
+        {
+            return true
+        }
+        return false
+    }
+
     private func shouldHandleFocusFollowsMouse(at location: CGPoint) -> Bool {
         guard !state.isMoving, !state.isResizing, !isTrackpadSwipeSessionActive else { return false }
         guard let controller else { return false }
-        guard let workspaceId = workspaceIdForPointer(at: location) else {
-            return true
-        }
-        return !controller.niriLayoutHandler.hasScrollAnimation(for: workspaceId)
+        guard !consumesSubPixelJitterAfterKeyboardFocus(at: location) else { return false }
+        guard !transientSurfaceBlocksFocusFollowsMouse else { return false }
+        guard !isWorkspaceAnimatingForFocusFollowsMouse(at: location, controller: controller) else { return false }
+        return true
     }
 
     func workspaceIdForPointer(at location: CGPoint) -> WorkspaceDescriptor.ID? {
@@ -310,7 +369,7 @@ extension MouseEventHandler {
         }
     }
 
-    func latestFocusFollowsMouseToken() -> WindowToken? {
+    func latestFocusFollowsMouseToken(ignoresWorkspaceAnimation: Bool = false) -> WindowToken? {
         guard let controller,
               let sample = state.latestFocusFollowsMouseSample,
               !isInputSuppressed,
@@ -324,6 +383,12 @@ extension MouseEventHandler {
               !isTrackpadSwipeSessionActive,
               controller.focusPolicyEngine.evaluate(.focusFollowsMouse).allowsFocusChange,
               !externalFocusBlocksFocusFollowsMouse,
+              !isWithinKeyboardFocusPointerAnchor(at: sample.location),
+              !transientSurfaceBlocksFocusFollowsMouse,
+              ignoresWorkspaceAnimation || !isWorkspaceAnimatingForFocusFollowsMouse(
+                  at: sample.location,
+                  controller: controller
+              ),
               !hasPendingNativeFullscreenTransition(at: sample.location),
               !isPointerDisplayShowingFullscreenSpace(at: sample.location),
               let target = resolveFocusFollowsMouseTarget(

@@ -163,7 +163,11 @@ enum MonitorTopologyRestorePlanner {
         }
 
         for monitor in Monitor.sortedByPosition(input.newMonitors) {
-            guard let workspaceId = winnerByFallbackMonitorId[monitor.id] else { continue }
+            guard assignments[monitor.id] == nil,
+                  let workspaceId = winnerByFallbackMonitorId[monitor.id]
+            else {
+                continue
+            }
             assignments[monitor.id] = workspaceId
         }
     }
@@ -290,11 +294,11 @@ private struct MonitorWorkspaceReservations {
               let monitorId,
               workspaceExists(workspaceId),
               validMonitorIds.contains(monitorId),
+              assignments[monitorId] == nil,
               workspaceIds.insert(workspaceId).inserted
         else {
             return
         }
-        guard assignments[monitorId] == nil else { return }
         assignments[monitorId] = workspaceId
     }
 
