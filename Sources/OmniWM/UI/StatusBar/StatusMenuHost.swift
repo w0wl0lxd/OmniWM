@@ -96,6 +96,10 @@ final class StatusMenuHost {
         self.sleep = sleep
     }
 
+    isolated deinit {
+        close()
+    }
+
     func toggle(anchorFrame: CGRect, screen: NSScreen?, edge: PopupAttachment.Edge = .below) {
         if isVisible {
             dismiss()
@@ -135,6 +139,7 @@ final class StatusMenuHost {
     }
 
     func dismiss() {
+        cancelHover()
         guard isVisible else { return }
         isVisible = false
         hosted?.panel.needsFocusSettlement = false
@@ -153,6 +158,22 @@ final class StatusMenuHost {
         model.menuDidClose()
         hosted?.root.view.rootView = AnyView(EmptyView())
         onVisibilityChanged()
+    }
+
+    func close() {
+        dismiss()
+        if let scrollObserver {
+            NotificationCenter.default.removeObserver(scrollObserver)
+            self.scrollObserver = nil
+        }
+        dismissalMonitor.stop()
+        guard let hosted else { return }
+        self.hosted = nil
+        hosted.panel.onFocusSettlement = nil
+        hosted.root.view.rootView = AnyView(EmptyView())
+        hosted.submenu.view.rootView = AnyView(EmptyView())
+        hosted.panel.orderOut(nil)
+        hosted.panel.close()
     }
 
     func openSubmenu(_ page: StatusMenuPage, enterKeyboard: Bool) {

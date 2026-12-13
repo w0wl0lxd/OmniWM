@@ -324,7 +324,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         }
 
         windowController.onWindowClosedWithoutAction = { [weak self] in
-            self?.handleNotNow(for: release, source: source)
+            self?.handleNotNow()
         }
         windowController.show(
             configuration: UpdatePopupConfiguration(
@@ -344,7 +344,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
                     self?.handleSkipThisVersion(for: release)
                 },
                 notNow: { [weak self] in
-                    self?.handleNotNowAndClose(for: release, source: source)
+                    self?.handleNotNowAndClose()
                 },
                 installUpdate: installUpdate
             )
@@ -391,21 +391,13 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         windowController.close(markingActionHandled: true)
     }
 
-    private func handleNotNowAndClose(
-        for release: GitHubRelease,
-        source: AutomaticCheckSource
-    ) {
-        handleNotNow(for: release, source: source)
+    private func handleNotNowAndClose() {
+        handleNotNow()
         windowController.close(markingActionHandled: true)
     }
 
-    private func handleNotNow(
-        for release: GitHubRelease,
-        source: AutomaticCheckSource
-    ) {
+    private func handleNotNow() {
         cancelInstall()
-        guard source == .automatic else { return }
-        runtimeState.updaterSkippedReleaseTag = release.skipKey
     }
 
     private func shouldPerformAutomaticCheck() -> Bool {
