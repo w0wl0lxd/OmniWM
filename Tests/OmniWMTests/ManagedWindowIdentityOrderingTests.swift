@@ -657,7 +657,7 @@ final class ManagedWindowIdentityOrderingTests: XCTestCase {
                 oldWindow: AXManagedWindowIdentity(token: fixture.original, axRef: originalRef),
                 newWindow: AXManagedWindowIdentity(token: invalidTarget, axRef: invalidRef),
                 managedReplacementMetadata: fixture.metadata,
-                admissionHints: .none,
+                admissionHints: ManagedWindowAdmissionHints.none,
                 sizeConstraints: .unconstrained,
                 minimizedAttribute: false
             ),
