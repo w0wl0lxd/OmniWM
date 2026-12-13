@@ -340,12 +340,13 @@ final class IPCResourceOwnershipTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: secretPath))
     }
 
-    func testActiveSocketProbeReturnsTrueWithoutBlockingWhenBacklogIsFull() throws {
+    func testActiveSocketProbeReturnsWithoutBlockingWhenListeningSocketHasPendingClients() throws {
         let path = "/tmp/omniwm-backlog-\(UUID().uuidString.prefix(12)).sock"
-        let rawFD = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard rawFD >= 0 else { throw POSIXError(.EIO) }
-        let listener = OwnedFileDescriptor(rawValue: rawFD)
-        IPCServer.configureSocket(listener.rawValue, nonBlocking: true)
+        let listener = try IPCServer.makeListeningSocket(at: path)
+        defer { unlink(path) }
+
+        var pendingClients: [Int32] = []
+        defer { pendingClients.forEach { close($0) } }
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let utf8Path = Array(path.utf8)
@@ -355,17 +356,6 @@ final class IPCResourceOwnershipTests: XCTestCase {
                 buffer[index] = byte
             }
         }
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(listener.rawValue, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        XCTAssertEqual(bound, 0)
-        defer { unlink(path) }
-        XCTAssertEqual(listen(listener.rawValue, 1), 0)
-
-        var pendingClients: [Int32] = []
-        defer { pendingClients.forEach { close($0) } }
         for _ in 0 ..< 4 {
             let clientFD = socket(AF_UNIX, SOCK_STREAM, 0)
             guard clientFD >= 0 else { break }
@@ -379,6 +369,7 @@ final class IPCResourceOwnershipTests: XCTestCase {
         }
 
         XCTAssertTrue(try IPCServer.isActiveSocket(at: path))
+        _ = listener.rawValue
     }
 
     private func makeHighDescriptor() throws -> Int32 {

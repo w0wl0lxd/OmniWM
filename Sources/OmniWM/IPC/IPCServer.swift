@@ -59,6 +59,7 @@ final class IPCServer: IPCServerLifecycle {
     private let fileManager: FileManager
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
+    private var acceptCancelGroup: DispatchGroup?
 
     @MainActor
     init(
@@ -96,29 +97,12 @@ final class IPCServer: IPCServerLifecycle {
             throw error
         }
 
-        var bindError: Error?
-        queue.sync {
-            do {
-                let listeningSocket = try Self.makeListeningSocket(at: socketPath)
-                let fd = listeningSocket.relinquish()
-                listenFD = fd
-
-                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-                source.setEventHandler(handler: makeAcceptSourceHandler())
-                source.setCancelHandler {
-                    _ = Darwin.close(fd)
-                }
-                acceptSource = source
-                source.resume()
-            } catch {
-                bindError = error
-            }
-        }
-
-        if let bindError {
-            Log.ipc.error("Failed to bind IPC socket at \(socketPath): \(bindError.localizedDescription)")
+        do {
+            try bindAndStartAcceptSource()
+        } catch {
+            Log.ipc.error("Failed to bind IPC socket at \(socketPath): \(error.localizedDescription)")
             stop()
-            throw bindError
+            throw error
         }
 
         controller.ipcApplicationBridge = bridge
@@ -137,13 +121,61 @@ final class IPCServer: IPCServerLifecycle {
             await connectionRegistry.stopAll()
         }
 
+        stopAcceptSourceAndCleanup()
+    }
+
+    private func bindAndStartAcceptSource() throws {
+        var bindError: Error?
         queue.sync {
+            do {
+                let listeningSocket = try Self.makeListeningSocket(at: socketPath)
+                let fd = listeningSocket.relinquish()
+                listenFD = fd
+
+                let cancelGroup = DispatchGroup()
+                cancelGroup.enter()
+                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+                source.setEventHandler(handler: makeAcceptSourceHandler())
+                source.setCancelHandler(handler: Self.makeCancelSourceHandler(fd: fd, cancelGroup: cancelGroup))
+                acceptCancelGroup = cancelGroup
+                acceptSource = source
+                source.resume()
+            } catch {
+                bindError = error
+            }
+        }
+        if let bindError {
+            throw bindError
+        }
+    }
+
+    private func stopAcceptSourceAndCleanup() {
+        let cancelGroup: DispatchGroup? = queue.sync {
             listenFD = -1
-            acceptSource?.cancel()
+            let source = acceptSource
             acceptSource = nil
+            let group = acceptCancelGroup
+            acceptCancelGroup = nil
 
             _ = unlink(socketPath)
             _ = unlink(secretPath)
+
+            guard let source else { return nil }
+            source.cancel()
+            return group
+        }
+        cancelGroup?.wait()
+    }
+
+    private static func makeCancelSourceHandler(
+        fd: Int32,
+        cancelGroup: DispatchGroup
+    ) -> () -> Void {
+        {
+            if fd >= 0 {
+                _ = Darwin.close(fd)
+            }
+            cancelGroup.leave()
         }
     }
 
