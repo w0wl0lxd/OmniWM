@@ -535,7 +535,7 @@ final class TabRailTests: XCTestCase {
         var registeredWindowNumber = 0
         weak var weakWindow: TabRailWindow?
         weak var weakHoverCard: TabRailHoverCardWindow?
-        do {
+        autoreleasepool {
             let window = TabRailWindow(owner: owner, workspaceId: workspaceId, motionPolicy: MotionPolicy())
             weakWindow = window
             weakHoverCard = window.hoverCard
@@ -560,6 +560,9 @@ final class TabRailTests: XCTestCase {
             )
             window.update(info: info, forceOrdering: false)
             registeredWindowNumber = window.windowNumber
+            XCTAssertTrue(SurfaceCoordinator.shared.contains(windowNumber: registeredWindowNumber))
+            // Ordering out releases AppKit's on-screen window list retain so deinit can fire without close().
+            window.orderOut(nil)
             XCTAssertTrue(SurfaceCoordinator.shared.contains(windowNumber: registeredWindowNumber))
         }
 

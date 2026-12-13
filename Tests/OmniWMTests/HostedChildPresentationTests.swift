@@ -149,8 +149,7 @@ final class HostedChildPresentationTests: XCTestCase {
             XCTAssertEqual(animation.config, config)
             XCTAssertEqual(
                 animation.frame,
-                entry.mode == .floating
-                    ? fixture.base.management.manager.windows[entry.token]?.frame ?? frame : frame
+                fixture.base.management.manager.windows[entry.token]?.frame ?? frame
             )
         }
         liveQueries.removeAll()
