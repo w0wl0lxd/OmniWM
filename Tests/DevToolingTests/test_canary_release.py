@@ -17,7 +17,7 @@ SPEC.loader.exec_module(canary_release)
 
 
 def run(args, cwd=None):
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise AssertionError(f"{args} failed: {result.stderr}")
     return result
@@ -28,7 +28,7 @@ class GitRepo:
         self.path = Path(path)
 
     def git(self, *args, date=None):
-        env = dict(os.environ)
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         if date:
             env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = date
         result = subprocess.run(
@@ -36,6 +36,7 @@ class GitRepo:
             capture_output=True,
             text=True,
             env=env,
+            check=False,
         )
         if result.returncode != 0:
             raise AssertionError(f"git {args} failed: {result.stderr}")
@@ -268,9 +269,11 @@ class CanaryReleaseTests(unittest.TestCase):
             ("notes", lambda: canary_release.notes(self.repo.path)),
         )
         for command, operation in operations:
-            with self.subTest(command=command):
-                with self.assertRaisesRegex(canary_release.CanaryError, "merge-base --is-ancestor .* failed"):
-                    operation()
+            with (
+                self.subTest(command=command),
+                self.assertRaisesRegex(canary_release.CanaryError, "merge-base --is-ancestor .* failed"),
+            ):
+                operation()
 
     def test_check_error_does_not_write_a_build_decision(self):
         self.seed_release()
@@ -282,6 +285,7 @@ class CanaryReleaseTests(unittest.TestCase):
              "--repo", str(self.repo.path), "--github-output", str(output)],
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("merge-base --is-ancestor", result.stderr)
@@ -509,11 +513,16 @@ class CanaryCIAPITests(unittest.TestCase):
 
     def test_api_failure_and_invalid_json_are_rejected(self):
         for code, output, errors in ((1, "", "HTTP 403"), (0, "not json", "")):
-            with self.subTest(code=code), patch.object(
-                canary_release.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output, errors)
+            with (
+                self.subTest(code=code),
+                patch.object(
+                    canary_release.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess([], code, output, errors),
+                ),
+                self.assertRaises(canary_release.CanaryError),
             ):
-                with self.assertRaises(canary_release.CanaryError):
-                    canary_release.github_api("repos/owner/repo/actions/runs")
+                canary_release.github_api("repos/owner/repo/actions/runs")
 
 
 if __name__ == "__main__":

@@ -1,14 +1,14 @@
 import importlib.util
 import io
 import json
-from pathlib import Path
+import os
 import plistlib
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 import zipfile
-
+from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("ghostty_build", ROOT / "Scripts/build-ghosttykit.py")
@@ -32,24 +32,30 @@ class GhosttyBuildTests(unittest.TestCase):
 
     def test_unavailable_or_untrusted_compiler_distribution_is_rejected(self):
         for release in ({}, {"tarball": "https://example.com/zig.tar.xz", "shasum": "0" * 64}):
-            with self.subTest(release=release):
-                response = io.BytesIO(json.dumps({"0.16.0": {"aarch64-macos": release}}).encode())
-                with patch.object(BUILDER.urllib.request, "urlopen", return_value=response):
-                    with self.assertRaisesRegex(RuntimeError, "distribution is unavailable"):
-                        BUILDER.zig_distribution("0.16.0")
+            response = io.BytesIO(json.dumps({"0.16.0": {"aarch64-macos": release}}).encode())
+            with (
+                self.subTest(release=release),
+                patch.object(BUILDER.urllib.request, "urlopen", return_value=response),
+                self.assertRaisesRegex(RuntimeError, "distribution is unavailable"),
+            ):
+                BUILDER.zig_distribution("0.16.0")
 
     def test_corrupt_cached_compiler_is_rejected_before_extraction(self):
         pin = {"url": "https://ziglang.org/download/0.16.0/zig-aarch64-macos-0.16.0.tar.xz", "sha256": "0" * 64}
         archive = self.root / pin["url"].rsplit("/", 1)[1]
         archive.write_bytes(b"corrupted compiler")
-        with patch.object(BUILDER, "run") as command:
-            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
-                BUILDER.install_zig(pin, self.root, self.root)
+        with (
+            patch.object(BUILDER, "run") as command,
+            self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"),
+        ):
+            BUILDER.install_zig(pin, self.root, self.root)
         command.assert_not_called()
 
     def test_modified_source_or_wrong_revision_cannot_claim_clean_provenance(self):
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
         def git(*args):
-            return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
+            return subprocess.check_output(["git", *args], cwd=self.root, env=env, text=True).strip()
 
         git("init", "--quiet")
         source = self.root / "source.zig"
