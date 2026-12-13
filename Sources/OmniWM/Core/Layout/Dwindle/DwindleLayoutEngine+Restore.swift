@@ -149,7 +149,7 @@ extension DwindleLayoutEngine {
                     first: DwindleNode(kind: .leaf(tile: nil)),
                     second: DwindleNode(kind: .leaf(tile: nil))
                 )
-            } else if node.splitOrientation != step.orientation || node.splitRatio != step.ratio {
+            } else if node.splitOrientation != step.orientation {
                 return nil
             }
             guard node.children.indices.contains(step.childIndex) else { return nil }

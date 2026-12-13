@@ -112,15 +112,19 @@ final class DwindleLayoutEngineRegressionTests: XCTestCase {
         )
         XCTAssertNotNil(root.edgeExpansion)
 
-        let mismatchedRatio: [WindowToken: PersistedDwindlePlacement] = [
-            first: placement([split(.horizontal, 1.0, 0)]),
-            second: placement([split(.horizontal, 1.4, 1)]),
-            third: placement([split(.horizontal, 1.0, 1)])
+        let resizedSplitRatio: [WindowToken: PersistedDwindlePlacement] = [
+            first: placement([split(.horizontal, 1.3, 0)]),
+            second: placement([split(.horizontal, 1.3, 1)]),
+            third: placement([split(.horizontal, 1.0, 0)])
         ]
-        XCTAssertFalse(
-            engine.restoreInitialPlacements(mismatchedRatio, matching: [first, second, third], in: workspace)
+        XCTAssertTrue(
+            engine.restoreInitialPlacements(resizedSplitRatio, matching: [first, second, third], in: workspace)
         )
-        XCTAssertNotNil(root.edgeExpansion)
+        XCTAssertEqual(engine.root(for: workspace)?.splitRatio, 1.3)
+        XCTAssertIdentical(
+            engine.findNode(for: first, in: workspace),
+            engine.findNode(for: third, in: workspace)
+        )
     }
 
     // W1-D01-LAYOUT-ENGINES-12
