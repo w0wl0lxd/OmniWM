@@ -118,9 +118,9 @@ final class AppAXWindowRebindOperationTests: XCTestCase {
         let oldPID: pid_t = 991_510
         let newPID: pid_t = 991_520
 
-        let createdOldContext = await AppAXContextRegistry.getOrCreate(app, pid: oldPID)
+        let createdOldContext = try await AppAXContextRegistry.getOrCreate(app, pid: oldPID)
         let oldContext = try XCTUnwrap(createdOldContext)
-        let createdDestinationContext = await AppAXContextRegistry.getOrCreate(app, pid: newPID)
+        let createdDestinationContext = try await AppAXContextRegistry.getOrCreate(app, pid: newPID)
         let destinationContext = try XCTUnwrap(createdDestinationContext)
         defer {
             oldContext.destroy()

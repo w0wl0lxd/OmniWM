@@ -157,7 +157,7 @@ final class AppAXContextIdentityTests: XCTestCase {
 
         weak var weakContext: AppAXContext?
         do {
-            let createdContext = await AppAXContextRegistry.getOrCreate(app, pid: pid)
+            let createdContext = try await AppAXContextRegistry.getOrCreate(app, pid: pid)
             let context = try XCTUnwrap(createdContext)
             weakContext = context
             let workerThread = try XCTUnwrap(context.axThread)
