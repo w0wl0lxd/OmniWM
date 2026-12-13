@@ -54,7 +54,10 @@ struct IPCCommandArgumentSource {
     }
 
     func sizeChange() throws(IPCCommandRequestConstructionError) -> IPCSizeChange {
-        guard values.count == 1, case let .sizeChange(value) = values[0] else {
+        guard values.count == 1,
+              case let .sizeChange(value) = values[0],
+              value.value.isFinite
+        else {
             throw .invalidArgumentType
         }
         return value

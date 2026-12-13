@@ -114,6 +114,41 @@ final class NiriFullscreenViewportTests: XCTestCase {
         XCTAssertGreaterThan(abs(fixture.state.viewOffset - original.viewOffset), FrameTolerance.frameWrite)
     }
 
+    func testRekeyWindowPreservesFullscreenViewportRestoreAndQuietArrivalToken() throws {
+        let fixture = try NiriWorkspaceScrollFixture(windowCount: 3)
+        defer { fixture.stop() }
+        fixture.controller.motionPolicy.animationsEnabled = false
+        let window = try alignRight(in: fixture)
+        let before = fixture.state
+        let oldToken = window.token
+        let newToken = WindowToken(pid: oldToken.pid, windowId: oldToken.windowId + 10_000)
+
+        toggleFullscreen(in: fixture)
+        XCTAssertTrue(window.isFullscreen)
+        XCTAssertEqual(fixture.state.fullscreenViewportRestore?.token, oldToken)
+        _ = try fixture.reconcile()
+
+        fixture.manager.quietArrivalTokens.insert(oldToken)
+        XCTAssertNotNil(
+            fixture.manager.rekeyWindow(
+                from: oldToken,
+                to: newToken,
+                newAXRef: WindowAdmissionTestSupport.axRef(for: newToken)
+            )
+        )
+
+        XCTAssertEqual(fixture.state.fullscreenViewportRestore?.token, newToken)
+        XCTAssertEqual(fixture.state.fullscreenViewportRestore?.offset, before.viewOffset)
+        XCTAssertFalse(fixture.manager.quietArrivalTokens.contains(oldToken))
+        XCTAssertTrue(fixture.manager.quietArrivalTokens.contains(newToken))
+
+        toggleFullscreen(in: fixture)
+        _ = try fixture.reconcile()
+        XCTAssertFalse(window.isFullscreen)
+        XCTAssertEqual(fixture.state.viewOffset, before.viewOffset, accuracy: FrameTolerance.frameWrite)
+        XCTAssertNil(fixture.state.fullscreenViewportRestore)
+    }
+
     private func assertRestoresViewport(
         in fixture: NiriWorkspaceScrollFixture, animationsEnabled: Bool
     ) throws {

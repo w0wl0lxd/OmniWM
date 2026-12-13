@@ -70,7 +70,11 @@ final class DwindlePreferences {
     }
 
     func update(_ settings: MonitorDwindleSettings, for monitor: Monitor) {
-        MonitorSettingsStore.update(settings, for: monitor, in: &monitorOverrides)
+        if settings.hasOverrides {
+            MonitorSettingsStore.update(settings, for: monitor, in: &monitorOverrides)
+        } else {
+            MonitorSettingsStore.remove(for: monitor, from: &monitorOverrides)
+        }
     }
 
     func remove(for monitor: Monitor) {

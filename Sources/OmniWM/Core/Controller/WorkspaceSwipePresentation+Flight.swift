@@ -43,6 +43,7 @@ extension WorkspaceSwipePresentation {
         var serial = 0
         var isKeyboard = false
         var motionFinished = false
+        var lastPresentTime = -TimeInterval.infinity
         var deferredHandoffConfirmation: Bool?
 
         init(

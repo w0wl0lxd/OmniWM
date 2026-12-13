@@ -18,6 +18,16 @@ extension WMController {
         frontNativeFullscreenPlaceholder(originalToken)
     }
 
+    func selectOrDeferNativeFullscreenPlaceholder(_ entry: WindowState) {
+        let token = entry.token
+        if let source = workspaceManager.nativeFocusOwner.managedToken, source != token,
+           deferNativeFullscreenFocus(token, leaving: source)
+        {
+            return
+        }
+        selectNativeFullscreenPlaceholder(entry)
+    }
+
     func deferNativeFullscreenFocus(_ token: WindowToken, leaving source: WindowToken) -> Bool {
         let manager = workspaceManager
         let topology = manager.spaceTopology

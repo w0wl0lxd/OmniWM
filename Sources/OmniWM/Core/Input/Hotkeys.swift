@@ -77,6 +77,7 @@ final class HotkeyCenter {
     private(set) var capsLockHyperRemapActive = false
 
     var registrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
+    private(set) var registrationClashWinners: Set<HotkeyCommand> = []
     private(set) var systemHyperTriggerFailure: SystemHyperTriggerFailure?
 
     private static var hyperFlagMask: UInt64 {
@@ -207,6 +208,7 @@ final class HotkeyCenter {
     func refreshCommandHotkeyRegistrations(preservingRegistrations: Bool = false) {
         let plan = commandRegistrationPlan
         registrationFailures = plan.failures
+        registrationClashWinners = plan.clashWinners
         if preservingRegistrations, !commandHotkeysSuspended {
             let bindings = Set(plan.registrations.lazy.filter {
                 !self.yieldsCommandShortcut($0.binding)
@@ -328,22 +330,22 @@ final class HotkeyCenter {
         releaseExternalWindowSwitcherTapIfIdle()
         hyperTrigger.reset()
     }
+}
 
+extension HotkeyCenter {
     func stopHyperTriggerTap() {
         resetTransientInputState()
         tearDownHyperTriggerTap()
     }
 
-    private func tearDownHyperTriggerTap() {
+    func tearDownHyperTriggerTap() {
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
             runLoopSource: &hyperTriggerRunLoopSource,
             operations: tapOverride?.teardown ?? .live
         )
     }
-}
 
-extension HotkeyCenter {
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
            heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))

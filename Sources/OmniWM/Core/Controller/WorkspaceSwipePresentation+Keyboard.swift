@@ -30,7 +30,7 @@ extension WorkspaceSwipePresentation {
             let source = predecessor?.destination ?? makeWorkspace(sourceId, monitor: monitor, active: true),
             let destination = makeWorkspace(targetId, monitor: monitor, active: false)
         else {
-            return predecessor.map { fallBackWithoutAnimation(from: $0) } ?? false
+            return predecessor.map { fallBackWithoutAnimation(from: $0, swallowsGesture: false) } ?? false
         }
         let isNext = explicitIsNext ?? isAfter(targetId, sourceId, on: monitorId)
         let preparation = Preparation(
@@ -39,11 +39,9 @@ extension WorkspaceSwipePresentation {
             source: source,
             previous: isNext ? nil : destination, next: isNext ? destination : nil
         )
-        if let predecessor,
-           let handled = handOff(from: predecessor, into: preparation, toward: destination, using: preview)
-        {
-            return handled
-        }
+        if let predecessor, let handled = handOff(
+            from: predecessor, into: preparation, toward: destination, using: preview, swallowsGesture: false
+        ) { return handled }
         let now = mediaTimeProvider()
         let flight = Flight(
             preparation: preparation, destination: destination,
@@ -54,7 +52,7 @@ extension WorkspaceSwipePresentation {
         )
         flight.isKeyboard = true
         guard participantsAreCurrent(flight) else {
-            if predecessor != nil { preview.stop() }
+            if predecessor != nil { stopDetachedPreview(preview, displayId: monitor.displayId) }
             trace("keyboard-fallback-participants")
             return false
         }

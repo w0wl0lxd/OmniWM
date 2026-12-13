@@ -119,7 +119,9 @@ final class WorkspaceSwipePresentation {
         }
         let preview = previewSurface(controller, for: preparation.monitor.id)
         if let predecessor,
-           let handled = handOff(from: predecessor, into: preparation, toward: destination, using: preview)
+           let handled = handOff(
+               from: predecessor, into: preparation, toward: destination, using: preview, swallowsGesture: true
+           )
         {
             return handled
         }
@@ -131,16 +133,11 @@ final class WorkspaceSwipePresentation {
             )
         }
         let flight = Flight(
-            preparation: preparation,
-            destination: destination,
-            axis: axis,
-            cumulative: cumulative,
-            isNext: isNext,
-            timestamp: timestamp,
-            recognitionMovement: recognitionMovement
+            preparation: preparation, destination: destination, axis: axis, cumulative: cumulative,
+            isNext: isNext, timestamp: timestamp, recognitionMovement: recognitionMovement
         )
         guard participantsAreCurrent(flight) else {
-            if predecessor != nil { preview.stop() }
+            if predecessor != nil { stopDetachedPreview(preview, displayId: preparation.monitor.displayId) }
             trace("fallback-participants")
             return false
         }
@@ -302,8 +299,7 @@ extension WorkspaceSwipePresentation {
         if let controller, controller.settings.workspaces.focusBorderFadeIn {
             controller.surfaceReconciler.cancelWorkspaceBorderFade()
         }
-        refreshController?.stopScrollAnimation(for: monitor.displayId)
-        refreshController?.stopDwindleAnimation(for: monitor.displayId)
+        if predecessor == nil { stopCompetingAnimations(on: monitor) }
         if let predecessor {
             flight.chained = true
             flight.carry = { predecessor.residual(at: $0) }
@@ -313,7 +309,13 @@ extension WorkspaceSwipePresentation {
         flight.serial = latestSerial
         flights[monitor.id] = flight
         if tracksGesture { gestureFlight = flight }
+        if predecessor != nil { stopCompetingAnimations(on: monitor) }
         trace(predecessor == nil ? "began" : "chained", flightSerial: flight.serial)
+    }
+
+    private func stopCompetingAnimations(on monitor: Monitor) {
+        refreshController?.stopScrollAnimation(for: monitor.displayId)
+        refreshController?.stopDwindleAnimation(for: monitor.displayId)
     }
 
     func cancel(reason: String) {
@@ -332,7 +334,10 @@ extension WorkspaceSwipePresentation {
         stopPreparing()
     }
 
-    func cancel(_ flight: Flight, reason: String, keepingPreview: Bool = false, settlingFocus: Bool = true) {
+    func cancel(
+        _ flight: Flight, reason: String, keepingPreview: Bool = false, keepingDisplayLink: Bool = false,
+        settlingFocus: Bool = true
+    ) {
         let monitorId = flight.preparation.monitor.id
         guard flights[monitorId] === flight else { return }
         flights[monitorId] = nil
@@ -343,7 +348,9 @@ extension WorkspaceSwipePresentation {
         if preparation?.monitor.id == monitorId { preparation = nil }
         trace(reason, progress: flight.progress, flightSerial: flight.serial)
         controller?.surfaceReconciler.noteWorldChanged()
-        refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
+        if !keepingDisplayLink {
+            refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
+        }
         if settlingFocus, flight.serial == latestSerial, !flight.committing, reason != "chained",
            focusOwed || flights.values.contains(where: { $0.preparation.monitor.id != monitorId })
         {
