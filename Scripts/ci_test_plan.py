@@ -43,8 +43,13 @@ def needs_tests(path):
 
 
 def scan(root, target):
-    files = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="ignore")
-             for path in (root / "Tests" / target).glob("*.swift")}
+    tests_dir = root / "Tests" / target
+    fixtures_dir = tests_dir / "Fixtures"
+    files = {
+        path.relative_to(root).as_posix(): path.read_text(encoding="utf-8", errors="ignore")
+        for path in tests_dir.rglob("*.swift")
+        if not path.is_relative_to(fixtures_dir)
+    }
     declared = {name: list(DECLARATION.finditer(text)) for name, text in files.items()}
     parents = {m[3]: m[4] for found in declared.values() for m in found if m[4] and m[2] != "extension"}
     return files, declared, parents
@@ -154,7 +159,7 @@ def plan(paths, event, root=ROOT):
     changed = {}
     for path in app:
         parts = Path(path).parts
-        if len(parts) != 3 or parts[0] != "Tests" or parts[1] not in TEST_TARGETS or not path.endswith(".swift"):
+        if len(parts) < 3 or parts[0] != "Tests" or parts[1] not in TEST_TARGETS or not path.endswith(".swift"):
             return full(root)
         changed.setdefault(parts[1], []).append(path)
     names = []

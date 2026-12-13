@@ -681,8 +681,12 @@ CFDictionaryRef _Nullable omniwm_mdquery_copy_result_attributes(MDQueryRef query
                                                                   CFArrayRef attributes) {
     CFDictionaryRef result = NULL;
     @autoreleasepool {
+        if (!query || !attributes || index < 0) {
+            return NULL;
+        }
+        MDQueryDisableUpdates(query);
         @try {
-            if (!query || !attributes || index < 0 || index >= MDQueryGetResultCount(query)) {
+            if (index >= MDQueryGetResultCount(query)) {
                 return NULL;
             }
             MDItemRef item = (MDItemRef)MDQueryGetResultAtIndex(query, index);
@@ -704,7 +708,9 @@ CFDictionaryRef _Nullable omniwm_mdquery_copy_result_attributes(MDQueryRef query
             }
             result = (CFDictionaryRef)CFBridgingRetain(values);
         } @catch (NSException *exception) {
-            return NULL;
+            result = NULL;
+        } @finally {
+            MDQueryEnableUpdates(query);
         }
     }
     return result;

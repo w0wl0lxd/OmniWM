@@ -1,4 +1,4 @@
-.PHONY: setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
+.PHONY: setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks pre-push pre-push-gate
 
 include Scripts/dev-tools.env
 
@@ -33,6 +33,44 @@ luau-check:
 
 hooks:
 	git config core.hooksPath .githooks
+
+pre-push:
+	@OMNIWM_PRE_PUSH_CHECK_HEAD=1 ./.githooks/pre-push < /dev/null
+	@bash -euo pipefail -c '\
+		if command -v shellcheck >/dev/null 2>&1; then \
+			base_ref=""; \
+			for candidate in origin/w0w/20261210-1-release upstream/main origin/main; do \
+				if git rev-parse --verify --quiet "$$candidate" >/dev/null; then \
+					base_ref="$$candidate"; \
+					break; \
+				fi; \
+			done; \
+			sh_files=(); \
+			if [ -n "$$base_ref" ]; then \
+				while IFS= read -r path; do \
+					[ -f "$$path" ] && sh_files+=("$$path"); \
+				done < <(git diff --name-only "$$base_ref...HEAD" -- "*.sh" ".githooks/*"; git diff --name-only -- "*.sh" ".githooks/*"; git diff --cached --name-only -- "*.sh" ".githooks/*"; git ls-files --others --exclude-standard -- "*.sh" ".githooks/*"); \
+			else \
+				while IFS= read -r path; do \
+					[ -f "$$path" ] && sh_files+=("$$path"); \
+				done < <(git diff --name-only -- "*.sh" ".githooks/*"; git diff --cached --name-only -- "*.sh" ".githooks/*"; git ls-files --others --exclude-standard -- "*.sh" ".githooks/*"); \
+			fi; \
+			if [ "$${#sh_files[@]}" -gt 0 ]; then \
+				unique_sh_files=(); \
+				while IFS= read -r path; do \
+					[ -n "$$path" ] && unique_sh_files+=("$$path"); \
+				done < <(printf "%s\n" "$${sh_files[@]}" | sort -u); \
+				shellcheck -x "$${unique_sh_files[@]}"; \
+			fi; \
+		fi'
+	@if [ -d Tests/DevToolingTests ]; then \
+		python3 -m unittest discover -s Tests/DevToolingTests; \
+	fi
+	@if [ -d Tests/KittyControlTests ]; then \
+		python3 -m unittest discover -s Tests/KittyControlTests; \
+	fi
+
+pre-push-gate: pre-push
 
 check-swiftformat-version:
 	@actual="$$("$(SWIFTFORMAT)" --version 2>/dev/null || true)"; if [ "$$actual" != "$(SWIFTFORMAT_VERSION)" ]; then echo "error: SwiftFormat $(SWIFTFORMAT_VERSION) required; found $${actual:-missing}" >&2; exit 1; fi
