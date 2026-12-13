@@ -57,11 +57,23 @@ enum WorkspaceConfigurationAddPolicy {
 struct WorkspacesSettingsTab: View {
     @Bindable var settings: SettingsStore
     @Bindable var controller: WMController
+    private let monitorProvider: @MainActor () -> [Monitor]
 
     @State private var editingConfig: WorkspaceConfiguration?
     @State private var isAddingNew = false
     @State private var pendingDeleteConfig: WorkspaceConfiguration?
-    @State private var connectedMonitors: [Monitor] = Monitor.sortedByPosition(Monitor.current())
+    @State private var connectedMonitors: [Monitor]
+
+    init(
+        settings: SettingsStore,
+        controller: WMController,
+        monitorProvider: @escaping @MainActor () -> [Monitor] = { Monitor.current() }
+    ) {
+        self.settings = settings
+        self.controller = controller
+        self.monitorProvider = monitorProvider
+        _connectedMonitors = State(initialValue: Monitor.sortedByPosition(monitorProvider()))
+    }
 
     var body: some View {
         Form {
@@ -187,6 +199,19 @@ struct WorkspacesSettingsTab: View {
         } message: { config in
             Text(deleteConfirmationMessage(for: config))
         }
+        .onAppear {
+            refreshConnectedMonitors()
+        }
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
+            refreshConnectedMonitors()
+        }
+    }
+
+    private func refreshConnectedMonitors() {
+        connectedMonitors = Monitor.sortedByPosition(monitorProvider())
     }
 
     private var sortedConfigurations: [WorkspaceConfiguration] {

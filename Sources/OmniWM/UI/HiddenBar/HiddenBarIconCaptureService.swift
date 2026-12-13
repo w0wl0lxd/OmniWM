@@ -3,6 +3,7 @@
 
 import CoreGraphics
 import ScreenCaptureKit
+import Synchronization
 
 struct CapturedIcon: Sendable {
     let image: CGImage
@@ -11,6 +12,24 @@ struct CapturedIcon: Sendable {
 
 enum HiddenBarIconCaptureService {
     static let captureDeadline: Duration = .milliseconds(500)
+
+    private struct TimeoutTaskSlot: Sendable {
+        var cancelled = false
+        var task: Task<Void, Never>?
+
+        mutating func store(_ newTask: Task<Void, Never>) -> Bool {
+            guard !cancelled else { return false }
+            task = newTask
+            return true
+        }
+
+        mutating func cancelAndTake() -> Task<Void, Never>? {
+            cancelled = true
+            let existing = task
+            task = nil
+            return existing
+        }
+    }
 
     static func captureVisible(_ items: [ResolvedMenuBarItem]) async -> [MenuBarItemKey: CapturedIcon] {
         guard !items.isEmpty else { return [:] }
@@ -24,50 +43,79 @@ enum HiddenBarIconCaptureService {
 
     static func captureVisible(
         _ items: [ResolvedMenuBarItem],
-        timeout: Duration
+        timeout: Duration,
+        operation: @escaping @Sendable ([ResolvedMenuBarItem]) async -> [MenuBarItemKey: CapturedIcon] = {
+            await captureVisible($0)
+        },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) async -> [MenuBarItemKey: CapturedIcon] {
         let state = RunLoopResumeState<[MenuBarItemKey: CapturedIcon]>()
+        let timeoutSlot = Mutex(TimeoutTaskSlot())
+        let cancelTimeout: @Sendable () -> Void = {
+            timeoutSlot.withLock { $0.cancelAndTake() }?.cancel()
+        }
         let captureTask = Task {
-            let icons = await captureVisible(items)
-            guard let continuation = state.takeContinuation(orStore: .success(icons)) else { return }
-            continuation.resume(returning: icons)
+            defer { cancelTimeout() }
+            let icons = await operation(items)
+            state.takeContinuation(orStore: .success(icons))?.resume(returning: icons)
         }
 
         return (try? await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 if let pendingResult = state.install(continuation) {
+                    cancelTimeout()
                     continuation.resume(with: pendingResult)
                     return
                 }
-                Task {
+                let timeoutTask = Task {
                     do {
-                        try await Task.sleep(for: timeout)
+                        try await sleep(timeout)
                     } catch {
                         return
                     }
                     captureTask.cancel()
-                    guard let continuation = state.takeContinuation(orStore: .success([:])) else { return }
-                    continuation.resume(returning: [:])
+                    state.takeContinuation(orStore: .success([:]))?.resume(returning: [:])
+                }
+                if !timeoutSlot.withLock({ $0.store(timeoutTask) }) {
+                    timeoutTask.cancel()
                 }
             }
         } onCancel: {
+            cancelTimeout()
             captureTask.cancel()
-            guard let continuation = state.takeContinuation(orStore: .failure(CancellationError())) else { return }
-            continuation.resume(throwing: CancellationError())
+            state.takeContinuation(orStore: .failure(CancellationError()))?.resume(throwing: CancellationError())
         }) ?? [:]
     }
 
     private static func captureMenuBarBand(
         _ items: [ResolvedMenuBarItem]
     ) async -> [MenuBarItemKey: CapturedIcon]? {
+        guard !Task.isCancelled else { return nil }
         let bounds = items.map(\.bounds)
         let union = bounds.reduce(CGRect.null) { $0.union($1) }
-        guard !union.isNull, union.width > 0, union.height > 0 else { return nil }
+        guard !union.isNull, union.width > 0, union.height > 0,
+              let window = await menuBarHostingWindow(for: union),
+              !Task.isCancelled
+        else { return nil }
 
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let scale = CGFloat(filter.pointPixelScale)
+        guard let configuration = streamConfiguration(for: window.frame, scale: scale),
+              let composite = try? await SCScreenshotManager.captureImage(
+                  contentFilter: filter,
+                  configuration: configuration
+              ),
+              !Task.isCancelled
+        else { return nil }
+
+        return cropIcons(items: items, bounds: bounds, composite: composite, hostFrame: window.frame, scale: scale)
+    }
+
+    private static func menuBarHostingWindow(for union: CGRect) async -> SCWindow? {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(
             false,
             onScreenWindowsOnly: false
-        ) else { return nil }
+        ), !Task.isCancelled else { return nil }
 
         let display = content.displays
             .map { ($0, $0.frame.intersection(union)) }
@@ -76,7 +124,7 @@ enum HiddenBarIconCaptureService {
             .0
         guard let display else { return nil }
 
-        let window = content.windows.lazy.filter {
+        return content.windows.lazy.filter {
             isMenuBarHostingWindow(
                 bundleIdentifier: $0.owningApplication?.bundleIdentifier,
                 layer: $0.windowLayer,
@@ -85,21 +133,20 @@ enum HiddenBarIconCaptureService {
                 itemBounds: union
             )
         }.max { $0.windowID < $1.windowID }
-        guard let window else { return nil }
+    }
 
-        let filter = SCContentFilter(desktopIndependentWindow: window)
-        let scale = CGFloat(filter.pointPixelScale)
-        guard let configuration = streamConfiguration(for: window.frame, scale: scale),
-              let composite = try? await SCScreenshotManager.captureImage(
-                  contentFilter: filter,
-                  configuration: configuration
-              )
-        else { return nil }
-
+    private static func cropIcons(
+        items: [ResolvedMenuBarItem],
+        bounds: [CGRect],
+        composite: CGImage,
+        hostFrame: CGRect,
+        scale: CGFloat
+    ) -> [MenuBarItemKey: CapturedIcon]? {
         var result: [MenuBarItemKey: CapturedIcon] = [:]
-        let rects = cropRects(bounds: bounds, union: window.frame, scale: scale)
+        let rects = cropRects(bounds: bounds, union: hostFrame, scale: scale)
         let imageBounds = CGRect(x: 0, y: 0, width: composite.width, height: composite.height)
         for (item, rect) in zip(items, rects) {
+            guard !Task.isCancelled else { return nil }
             let rect = rect.intersection(imageBounds)
             guard !rect.isNull, !rect.isEmpty,
                   let cropped = isolatedCrop(composite, to: rect),
