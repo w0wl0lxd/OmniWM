@@ -28,7 +28,7 @@ class GitRepo:
         self.path = Path(path)
 
     def git(self, *args, date=None):
-        env = dict(os.environ)
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
         if date:
             env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = date
         result = subprocess.run(

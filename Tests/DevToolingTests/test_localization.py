@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -105,6 +106,11 @@ class LocalizationTests(unittest.TestCase):
         translated["substitutions"]["items"]["formatSpecifier"] = "lld"
         localization.validate_catalog_data(data, "Localizable.xcstrings")
 
+    @unittest.skipUnless(
+        shutil.which("xcrun") is not None
+        and subprocess.run(["xcrun", "--find", "xcstringstool"], capture_output=True, check=False).returncode == 0,
+        "xcstringstool requires Xcode",
+    )
     def test_compiler_metadata_synchronizes_catalog_with_original_filename(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

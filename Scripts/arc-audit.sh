@@ -15,7 +15,13 @@ forbidden='_swift_retain|_swift_release|_swift_allocObject|_swift_allocBox|_swif
 "$swiftly_bin/swift" build -c release --target OmniWMShellCore --scratch-path "$scratch" >/dev/null
 
 echo "arc-audit: runtime calls referenced by OmniWMShellCore, by function"
-for object in "$objects"/*.o; do
+shopt -s nullglob
+object_files=("$objects"/*.o)
+if [ "${#object_files[@]}" -eq 0 ]; then
+    echo "arc-audit: no OmniWMShellCore object files found in $objects" >&2
+    exit 1
+fi
+for object in "${object_files[@]}"; do
     xcrun objdump --disassemble --no-show-raw-insn -r "$object" \
         | awk -v pattern="$forbidden" -v file="$(basename "$object")" '
             /^[0-9a-f]+ <.*>:$/ { function_name = substr($2, 2, length($2) - 3) }
@@ -35,7 +41,6 @@ xcrun clang -c -O2 -o "$scratch/Counters.o" "$root/Scripts/arc-audit/Counters.c"
 "$scratch/arc-audit"
 
 echo "arc-audit: Embedded Swift compile of OmniWMShellCore (not gating)"
-shopt -s nullglob
 embedded_swiftc=""
 if [ -x "$swiftly_bin/swiftc" ]; then
     embedded_swiftc="$swiftly_bin/swiftc"

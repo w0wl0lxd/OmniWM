@@ -12,7 +12,10 @@ SCRIPT = Path(__file__).resolve().parents[2] / "Scripts/restore-mtimes.py"
 
 class RestoreMtimesTests(unittest.TestCase):
     def git(self, root, *arguments, at=None):
-        env = dict(os.environ, GIT_AUTHOR_DATE=f"@{at} +0000", GIT_COMMITTER_DATE=f"@{at} +0000") if at else None
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        if at:
+            env["GIT_AUTHOR_DATE"] = f"@{at} +0000"
+            env["GIT_COMMITTER_DATE"] = f"@{at} +0000"
         command = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
         subprocess.run(command + list(arguments), check=True, env=env)
 
