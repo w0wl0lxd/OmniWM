@@ -41,6 +41,10 @@ private final class AutomaticAXSnapshotContinuation: @unchecked Sendable {
         state = Mutex(continuation)
     }
 
+    var isResolved: Bool {
+        state.withLock { $0 == nil }
+    }
+
     func resume(returning snapshot: AutomaticAXSnapshot) {
         let continuation = state.withLock { state in
             defer { state = nil }
@@ -59,7 +63,7 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.omniwm.diagnostics.ax-snapshot", qos: .utility)
     private let overallTimeoutSeconds: Double
-    private let captureOperation: @Sendable (AutomaticAXSnapshotRequest) -> AutomaticAXSnapshot
+    private let captureOperation: @Sendable (AutomaticAXSnapshotRequest, TimeInterval) -> AutomaticAXSnapshot
 
     init(
         overallTimeoutSeconds: Double = AutomaticAXSnapshotCollector.overallTimeoutSeconds,
@@ -67,22 +71,26 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
     ) {
         self.overallTimeoutSeconds = overallTimeoutSeconds
         if let captureOperation {
-            self.captureOperation = captureOperation
+            self.captureOperation = { request, _ in
+                captureOperation(request)
+            }
         } else {
-            self.captureOperation = { request in
-                Self.captureSynchronously(
-                    request,
-                    deadline: ProcessInfo.processInfo.systemUptime + overallTimeoutSeconds
-                )
+            self.captureOperation = { request, deadline in
+                Self.captureSynchronously(request, deadline: deadline)
             }
         }
     }
 
     func capture(_ request: AutomaticAXSnapshotRequest) async -> AutomaticAXSnapshot {
-        await withCheckedContinuation { continuation in
+        let deadline = ProcessInfo.processInfo.systemUptime + overallTimeoutSeconds
+        return await withCheckedContinuation { continuation in
             let completion = AutomaticAXSnapshotContinuation(continuation)
             queue.async { [captureOperation] in
-                completion.resume(returning: captureOperation(request))
+                guard !completion.isResolved, ProcessInfo.processInfo.systemUptime < deadline else {
+                    completion.resume(returning: Self.failure(request, status: "timed_out"))
+                    return
+                }
+                completion.resume(returning: captureOperation(request, deadline))
             }
             DispatchQueue.global(qos: .utility).asyncAfter(
                 deadline: .now() + overallTimeoutSeconds

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Foundation
 @testable import OmniWM
 import Synchronization
@@ -244,6 +245,86 @@ final class AppSelfUpdaterTests: XCTestCase {
             try String(contentsOf: opened, encoding: .utf8),
             ["-n", app.path, "--args", AppRelaunch.argument, String(processIdentifier)].map { $0 + "\n" }.joined()
         )
+    }
+
+    func testRelaunchSurvivesDeferredTerminationUntilWillTerminateResumesIt() async throws {
+        let opener = root.appendingPathComponent("open.sh")
+        let opened = root.appendingPathComponent("opened")
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"\(opened.path)\"\n"
+            .write(to: opener, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
+        let app = root.appendingPathComponent("OmniWM.app")
+        let processIdentifier: pid_t = 4242
+
+        let deferred = Flag()
+        deferred.value = true
+        let terminateCalled = expectation(description: "deferred terminate returned immediately")
+        let updater = AppSelfUpdater(
+            bundleURL: app,
+            processIdentifier: processIdentifier,
+            opener: opener,
+            terminate: {
+                terminateCalled.fulfill()
+            },
+            isTerminationDeferred: { deferred.value }
+        )
+
+        try updater.relaunch()
+        await fulfillment(of: [terminateCalled], timeout: failureBound)
+        let parked = updater.suspendedRelaunch
+        XCTAssertGreaterThan(parked, 0, "deferred termination must keep the suspended relaunch child alive")
+        XCTAssertNotNil(updater.relaunchObserver)
+
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertEqual(updater.suspendedRelaunch, 0)
+        XCTAssertNil(updater.relaunchObserver)
+        var status: Int32 = -1
+        XCTAssertEqual(waitpid(parked, &status, 0), parked)
+        XCTAssertEqual(status, EXIT_SUCCESS)
+        XCTAssertEqual(
+            try String(contentsOf: opened, encoding: .utf8),
+            ["-n", app.path, "--args", AppRelaunch.argument, String(processIdentifier)].map { $0 + "\n" }.joined()
+        )
+    }
+
+    func testRelaunchAbandonsSuspendedChildWhenDeferredTerminationIsCancelled() async throws {
+        let opener = root.appendingPathComponent("open.sh")
+        let opened = root.appendingPathComponent("opened")
+        try "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"\(opened.path)\"\n"
+            .write(to: opener, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
+        let app = root.appendingPathComponent("OmniWM.app")
+
+        let deferred = Flag()
+        deferred.value = true
+        let terminateCalled = expectation(description: "deferred terminate returned immediately")
+        let updater = AppSelfUpdater(
+            bundleURL: app,
+            processIdentifier: 4242,
+            opener: opener,
+            terminate: {
+                terminateCalled.fulfill()
+            },
+            isTerminationDeferred: { deferred.value }
+        )
+
+        try updater.relaunch()
+        await fulfillment(of: [terminateCalled], timeout: failureBound)
+        let parked = updater.suspendedRelaunch
+        XCTAssertGreaterThan(parked, 0)
+        XCTAssertNotNil(updater.relaunchObserver)
+
+        deferred.value = false
+        let deadline = Date().addingTimeInterval(failureBound)
+        while updater.suspendedRelaunch != 0 || updater.relaunchObserver != nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(updater.suspendedRelaunch, 0)
+        XCTAssertNil(updater.relaunchObserver)
+        var status: Int32 = -1
+        XCTAssertEqual(waitpid(parked, &status, WNOHANG), -1)
+        XCTAssertEqual(errno, ECHILD)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: opened.path))
     }
 
     func testRelaunchReportsASpawnFailureWithoutQuitting() throws {

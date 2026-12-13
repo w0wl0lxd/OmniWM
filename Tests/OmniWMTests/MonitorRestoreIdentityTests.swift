@@ -271,4 +271,95 @@ final class MonitorRestoreIdentityTests: XCTestCase {
         )
         return try XCTUnwrap(plan).preferredMonitorId
     }
+
+    func testDisconnectDoesNotClobberSurvivingMonitorVisibleWorkspace() {
+        let primary = monitor(id: 1, name: "Primary", uuid: displayUUIDA, x: 0)
+        let secondary = monitor(id: 2, name: "Secondary", uuid: displayUUIDB, x: 1440)
+        let primaryWorkspace = UUID()
+        let secondaryWorkspace = UUID()
+        var focus = FocusSessionSnapshot()
+        focus.nativeFocusOwner = .external(pid: 99, windowId: nil)
+        let snapshot = ReconcileSnapshot(
+            topologyProfile: TopologyProfile(monitors: [primary, secondary]),
+            focusSession: focus,
+            windows: []
+        )
+
+        let plan = MonitorTopologyRestorePlanner.plan(
+            MonitorTopologyRestoreInput(
+                snapshot: snapshot,
+                previousMonitors: [primary, secondary],
+                newMonitors: [primary],
+                visibleWorkspaceMap: [
+                    primary.id: primaryWorkspace,
+                    secondary.id: secondaryWorkspace
+                ],
+                disconnectedVisibleWorkspaceCache: [:],
+                runtimeOverrideReconnectPreferences: [:],
+                interactionMonitorId: primary.id,
+                previousInteractionMonitorId: nil,
+                workspaceExists: { $0 == primaryWorkspace || $0 == secondaryWorkspace },
+                homeMonitorId: { _, _ in nil },
+                effectiveMonitorId: { _, monitors in monitors.first?.id }
+            )
+        )
+
+        XCTAssertEqual(plan.visibleAssignments[primary.id], primaryWorkspace)
+        XCTAssertEqual(
+            plan.disconnectedVisibleWorkspaceCache[MonitorRestoreKey(monitor: secondary)],
+            secondaryWorkspace
+        )
+    }
+
+    func testRejectedReservationOnOccupiedMonitorDoesNotBlockFallbackOnOtherMonitor() {
+        let left = monitor(id: 1, name: "Left", uuid: displayUUIDA, x: 0)
+        let right = monitor(id: 2, name: "Right", uuid: displayUUIDB, x: 1440)
+        let focusedWorkspace = UUID()
+        let fallbackWorkspace = UUID()
+        let focusedToken = WindowToken(pid: 42, windowId: 100)
+        var focus = FocusSessionSnapshot()
+        focus.selectedManagedToken = focusedToken
+        focus.nativeFocusOwner = .managed(focusedToken)
+        let snapshot = ReconcileSnapshot(
+            topologyProfile: TopologyProfile(monitors: [left, right]),
+            focusSession: focus,
+            windows: [
+                ReconcileWindowSnapshot(
+                    token: focusedToken,
+                    workspaceId: focusedWorkspace,
+                    mode: .tiling,
+                    lifecyclePhase: .tiled,
+                    observedState: .initial(workspaceId: focusedWorkspace, monitorId: left.id),
+                    desiredState: .initial(workspaceId: focusedWorkspace, monitorId: left.id, disposition: .tiling),
+                    restoreWorkspaceId: focusedWorkspace
+                )
+            ]
+        )
+
+        let plan = MonitorTopologyRestorePlanner.plan(
+            MonitorTopologyRestoreInput(
+                snapshot: snapshot,
+                previousMonitors: [left, right],
+                newMonitors: [left, right],
+                visibleWorkspaceMap: [
+                    left.id: focusedWorkspace,
+                    right.id: fallbackWorkspace
+                ],
+                disconnectedVisibleWorkspaceCache: [:],
+                runtimeOverrideReconnectPreferences: [left.id: fallbackWorkspace],
+                interactionMonitorId: left.id,
+                previousInteractionMonitorId: nil,
+                workspaceExists: { $0 == focusedWorkspace || $0 == fallbackWorkspace },
+                homeMonitorId: { workspaceId, _ in
+                    workspaceId == focusedWorkspace ? left.id : right.id
+                },
+                effectiveMonitorId: { workspaceId, _ in
+                    workspaceId == focusedWorkspace ? left.id : right.id
+                }
+            )
+        )
+
+        XCTAssertEqual(plan.visibleAssignments[left.id], focusedWorkspace)
+        XCTAssertEqual(plan.visibleAssignments[right.id], fallbackWorkspace)
+    }
 }

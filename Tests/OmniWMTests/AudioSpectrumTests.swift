@@ -128,6 +128,71 @@ final class AudioSpectrumTests: XCTestCase {
         XCTAssertFalse(omni_audio_ring_read(ring, 3, &read, 9))
     }
 
+    private final class RingConcurrencyState: Sendable {
+        let stop = Atomic<Bool>(false)
+        let torn = Atomic<Bool>(false)
+        let validReads = Atomic<Int>(0)
+    }
+
+    func testTheRingNeverReturnsTornSamplesUnderConcurrentWraparound() async {
+        guard let ring = omni_audio_ring_create(1, 64) else {
+            return XCTFail("The ring was not created")
+        }
+        defer { omni_audio_ring_destroy(ring) }
+
+        let ringBox = RingPointerBox(ring)
+        let state = RingConcurrencyState()
+
+        let writer = Task.detached(priority: .userInitiated) {
+            var batch = [Float](repeating: 0, count: 16)
+            var frameIndex: UInt64 = 0
+            for _ in 0 ..< 8_000 {
+                for index in 0 ..< batch.count {
+                    batch[index] = Float((frameIndex + UInt64(index)) % 4_096)
+                }
+                batch.withUnsafeBufferPointer { buffer in
+                    omni_audio_ring_write(ringBox.pointer, buffer.baseAddress!, UInt32(buffer.count))
+                }
+                frameIndex += UInt64(batch.count)
+            }
+            state.stop.store(true, ordering: .releasing)
+        }
+
+        let reader = Task.detached(priority: .userInitiated) {
+            var samples = [Float](repeating: 0, count: 32)
+            while !state.stop.load(ordering: .acquiring) {
+                let committed = omni_audio_ring_position(ringBox.pointer)
+                guard committed >= UInt64(samples.count) else { continue }
+                let start = committed - UInt64(samples.count)
+                let ok = samples.withUnsafeMutableBufferPointer { buffer in
+                    omni_audio_ring_read(ringBox.pointer, start, buffer.baseAddress!, UInt32(buffer.count))
+                }
+                guard ok else { continue }
+                state.validReads.add(1, ordering: .relaxed)
+                for index in 0 ..< samples.count {
+                    let expected = Float((start + UInt64(index)) % 4_096)
+                    if samples[index] != expected {
+                        state.torn.store(true, ordering: .releasing)
+                        return
+                    }
+                }
+            }
+        }
+
+        await writer.value
+        await reader.value
+        XCTAssertFalse(state.torn.load(ordering: .acquiring), "concurrent ring reads must never observe torn samples")
+        XCTAssertGreaterThan(state.validReads.load(ordering: .relaxed), 0)
+    }
+
+    private struct RingPointerBox: @unchecked Sendable {
+        let pointer: OpaquePointer
+
+        init(_ pointer: OpaquePointer) {
+            self.pointer = pointer
+        }
+    }
+
     func testASineLightsItsOwnBandAndSilenceStaysDark() throws {
         let analyzer = try XCTUnwrap(ShellSpectrumAnalyzer(sampleRate: 48000))
         let tone = Signal(sample: Self.sine(1000))
