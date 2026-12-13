@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import os
 
 @MainActor
 enum FatalCapture {
@@ -11,15 +12,45 @@ enum FatalCapture {
         let detectedAt: Date
     }
 
-    nonisolated(unsafe) static var directory = OmniWMStoragePaths.live.diagnosticsDirectory
-    nonisolated(unsafe) static var controllerProvider: (@MainActor () -> WMController?)?
+    private struct Storage: @unchecked Sendable {
+        var directory: URL
+        var controllerProvider: (@MainActor () -> WMController?)?
+    }
+
+    private nonisolated static let storage = OSAllocatedUnfairLock(
+        initialState: Storage(directory: OmniWMStoragePaths.live.diagnosticsDirectory, controllerProvider: nil)
+    )
+
+    nonisolated static var directory: URL {
+        get { storage.withLock { $0.directory } }
+        set { storage.withLock { $0.directory = newValue } }
+    }
+
+    nonisolated static var controllerProvider: (@MainActor () -> WMController?)? {
+        get { storage.withLock { $0.controllerProvider } }
+        set { storage.withLock { $0.controllerProvider = newValue } }
+    }
 
     static func install(
         directory: URL = OmniWMStoragePaths.live.diagnosticsDirectory,
         controllerProvider: @escaping @MainActor () -> WMController?
     ) {
-        Self.directory = directory
-        Self.controllerProvider = controllerProvider
+        storage.withLock { state in
+            state.directory = directory
+            state.controllerProvider = controllerProvider
+        }
+    }
+
+    nonisolated static func crashReportURL(
+        directory: URL = FatalCapture.directory,
+        now: Date = Date(),
+        uniqueSuffix: String = UUID().uuidString.lowercased()
+    ) -> URL {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(
+            "omniwm-crash-\(Int(now.timeIntervalSince1970 * 1000))-\(uniqueSuffix).log",
+            isDirectory: false
+        )
     }
 
     static func consumePending(directory: URL = OmniWMStoragePaths.live.diagnosticsDirectory) -> PendingCrashReport? {
@@ -98,12 +129,7 @@ func fatalOffMain(
 }
 
 private func crashReportURL() -> URL {
-    let directory = FatalCapture.directory
-    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return directory.appendingPathComponent(
-        "omniwm-crash-\(Int(Date().timeIntervalSince1970 * 1000)).log",
-        isDirectory: false
-    )
+    FatalCapture.crashReportURL()
 }
 
 private func writeCrashReport(reason: String, coordinate: String, report: String?, to url: URL) {

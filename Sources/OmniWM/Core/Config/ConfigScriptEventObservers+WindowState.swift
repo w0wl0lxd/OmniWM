@@ -148,12 +148,20 @@ extension ConfigScriptEventObservers {
         guard let (workspace, mode) = manager.readConfigWindow(token, { ($0.workspaceId, $0.mode) }) else { return }
         let previous = windowStates.confirmingFullscreen
         let previousGeneration = windowStates.confirmingFullscreenGeneration
-        if let record, let issued = windowStates.fullscreenRequests.removeValue(forKey: record.originalToken),
-           issued.generation == record.transitionGeneration,
-           record.transition == (fullscreen ? .enterRequested : .exitRequested)
-        {
-            windowStates.confirmingFullscreen = issued.cause
-            windowStates.confirmingFullscreenGeneration = issued.issuingGeneration
+        if let record, let issued = windowStates.fullscreenRequests[record.originalToken] {
+            if issued.generation == record.transitionGeneration,
+               record.transition == (fullscreen ? .enterRequested : .exitRequested)
+            {
+                windowStates.fullscreenRequests.removeValue(forKey: record.originalToken)
+                windowStates.confirmingFullscreen = issued.cause
+                windowStates.confirmingFullscreenGeneration = issued.issuingGeneration
+            } else {
+                if issued.generation < record.transitionGeneration {
+                    windowStates.fullscreenRequests.removeValue(forKey: record.originalToken)
+                }
+                windowStates.confirmingFullscreen = nil
+                windowStates.confirmingFullscreenGeneration = nil
+            }
         } else {
             windowStates.confirmingFullscreen = nil
             windowStates.confirmingFullscreenGeneration = nil
