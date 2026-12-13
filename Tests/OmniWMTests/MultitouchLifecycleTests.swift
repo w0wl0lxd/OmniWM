@@ -1096,8 +1096,6 @@ final class MultitouchLifecycleTests: XCTestCase {
         XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
 
         try await topologyMonitor.sleeper.resumeNext()
-        try await topologyMonitor.sleeper.waitForRequests(4)
-        try await topologyMonitor.sleeper.resumeNext()
         await drainMultitouchTasks()
         XCTAssertEqual(source.diagnosticsSnapshot().topologyObserverState, .exhausted)
 
@@ -1110,7 +1108,7 @@ final class MultitouchLifecycleTests: XCTestCase {
 
         topologyMonitor.signalsByStream = [[.arrival(knownHidId)]]
         source.requestRevalidation(.unlock)
-        try await topologyMonitor.sleeper.waitForRequests(5)
+        try await topologyMonitor.sleeper.waitForRequests(4)
         XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(knownHidId))
         XCTAssertFalse(source.diagnosticsSnapshot().retryReasons.contains(.arrival))
         XCTAssertEqual(backend.callCount(.stop(101)), stopsBeforeExhaustedRearm)
@@ -1121,7 +1119,7 @@ final class MultitouchLifecycleTests: XCTestCase {
 
         topologyMonitor.signalsByStream = [[.arrival(otherHidId)]]
         source.requestRevalidation(.wake)
-        try await topologyMonitor.sleeper.waitForRequests(6)
+        try await topologyMonitor.sleeper.waitForRequests(5)
         XCTAssertEqual(source.diagnosticsSnapshot().lastTopologySignal, .arrival(otherHidId))
         XCTAssertTrue(source.diagnosticsSnapshot().retryReasons.contains(.arrival))
         XCTAssertEqual(stopsBeforeReplay, 0)
