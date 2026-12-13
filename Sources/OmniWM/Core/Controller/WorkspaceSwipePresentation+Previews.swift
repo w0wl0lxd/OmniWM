@@ -39,8 +39,12 @@ extension WorkspaceSwipePresentation {
         for flight in Array(flights.values) where !(flight.isKeyboard ? slides : swipes) {
             cancel(flight, reason: "disabled", settlingFocus: false)
         }
-        guard !allPreviews.isEmpty, !controller.motionPolicy.animationsEnabled || !(swipes || slides) else { return }
+        if !swipes {
+            stopPreparing()
+        }
+        guard !controller.motionPolicy.animationsEnabled || !(swipes || slides) else { return }
         cancelAll(reason: "disabled")
+        guard !allPreviews.isEmpty else { return }
         for preview in allPreviews {
             preview.release()
         }
@@ -61,8 +65,12 @@ extension WorkspaceSwipePresentation {
         flight.progress = flight.motion.progress(at: timestamp)
         let carryTime = max(timestamp, flight.lastPresentTime)
         flight.lastPresentTime = carryTime
-        flight.carried = flight.carry?(carryTime) ?? .zero
-        if flight.carried == .zero { flight.carry = nil }
+        if let carried = flight.carry?(carryTime) {
+            flight.carried = carried
+        } else {
+            flight.carried = .zero
+            flight.carry = nil
+        }
         previews[flight.preparation.monitor.id]?.update(
             sourceOffset: flight.offset(destination: false),
             destinationOffset: flight.offset(destination: true)

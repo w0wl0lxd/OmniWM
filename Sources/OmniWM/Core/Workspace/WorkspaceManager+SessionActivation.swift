@@ -23,27 +23,16 @@ extension WorkspaceManager {
         let previousMonitor = context == nil && scriptWorkspaceMoveObserver != nil
             ? monitor(byId: visibleMonitor ?? monitorId)
             : nil
-        var workspaceVisibilityChanged = false
-
-        if let prevMonitorId = visibleMonitor,
-           prevMonitorId != monitorId
-        {
-            updateMonitorSession(prevMonitorId) { session in
-                session.previousVisibleWorkspaceId = workspaceId
-                session.visibleWorkspaceId = nil
-            }
-            workspaceVisibilityChanged = true
-        }
-
         let previousWorkspaceOnMonitor = visibleWorkspaceId(on: monitorId)
-        if previousWorkspaceOnMonitor != workspaceId {
-            updateMonitorSession(monitorId) { session in
-                if let previousWorkspaceOnMonitor {
-                    session.previousVisibleWorkspaceId = previousWorkspaceOnMonitor
-                }
-                session.visibleWorkspaceId = workspaceId
-            }
-            workspaceVisibilityChanged = true
+        let sessionUpdate = plannedSessionActivation(
+            workspaceId: workspaceId,
+            monitorId: monitorId,
+            visibleMonitor: visibleMonitor,
+            previousWorkspaceOnMonitor: previousWorkspaceOnMonitor,
+            replacementContext: context == nil ? resolutionContext : nil
+        )
+        if sessionUpdate.sessions != monitorSessionSnapshots {
+            commitMonitorSessions(sessionUpdate.sessions)
         }
 
         updateWorkspace(workspaceId) { workspace in
@@ -53,11 +42,14 @@ extension WorkspaceManager {
         let interactionChanged = updateInteractionMonitor
             ? self.updateInteractionMonitor(monitorId, preservePrevious: true, notify: false)
             : false
-        if workspaceVisibilityChanged || interactionChanged {
+        if sessionUpdate.visibilityChanged || interactionChanged {
+            if let replacement = sessionUpdate.replacementWorkspaceId {
+                noteInvalidation(workspaceId: replacement, domains: [.workspace, .layout, .focus])
+            }
             invalidateWorkspaceActivation(workspaceId, previous: previousWorkspaceOnMonitor, notify: notify)
         }
 
-        if workspaceVisibilityChanged {
+        if sessionUpdate.visibilityChanged {
             if context == nil {
                 publishCatalogMoves(
                     (workspaceId, previousMonitor), to: monitor(byId: monitorId),
@@ -69,6 +61,87 @@ extension WorkspaceManager {
         return true
     }
 
+    private func plannedSessionActivation(
+        workspaceId: WorkspaceDescriptor.ID,
+        monitorId: Monitor.ID,
+        visibleMonitor: Monitor.ID?,
+        previousWorkspaceOnMonitor: WorkspaceDescriptor.ID?,
+        replacementContext: MonitorResolutionContext?
+    ) -> SessionActivationPlan {
+        var sessions = monitorSessionSnapshots
+        scrubPreviousWorkspaceReference(workspaceId, excluding: monitorId, in: &sessions)
+        var visibilityChanged = false
+        var replacementWorkspaceId: WorkspaceDescriptor.ID?
+
+        if let prevMonitorId = visibleMonitor, prevMonitorId != monitorId {
+            replacementWorkspaceId = clearPreviousMonitorSession(
+                prevMonitorId,
+                movingWorkspaceId: workspaceId,
+                replacementContext: replacementContext,
+                sessions: &sessions
+            )
+            if let replacementWorkspaceId {
+                scrubPreviousWorkspaceReference(replacementWorkspaceId, excluding: prevMonitorId, in: &sessions)
+            }
+            visibilityChanged = true
+        }
+
+        if previousWorkspaceOnMonitor != workspaceId {
+            var targetSession = sessions[monitorId] ?? MonitorSession()
+            if let previousWorkspaceOnMonitor {
+                targetSession.previousVisibleWorkspaceId = previousWorkspaceOnMonitor
+            }
+            targetSession.visibleWorkspaceId = workspaceId
+            sessions[monitorId] = targetSession
+            visibilityChanged = true
+        }
+
+        return SessionActivationPlan(
+            sessions: sessions,
+            visibilityChanged: visibilityChanged,
+            replacementWorkspaceId: replacementWorkspaceId
+        )
+    }
+
+    private func scrubPreviousWorkspaceReference(
+        _ workspaceId: WorkspaceDescriptor.ID,
+        excluding monitorId: Monitor.ID,
+        in sessions: inout [Monitor.ID: MonitorSession]
+    ) {
+        var matchingMonitorIds: [Monitor.ID] = []
+        for (sessionMonitorId, session) in sessions
+            where sessionMonitorId != monitorId && session.previousVisibleWorkspaceId == workspaceId
+        {
+            matchingMonitorIds.append(sessionMonitorId)
+        }
+        for sessionMonitorId in matchingMonitorIds {
+            guard var session = sessions[sessionMonitorId] else { continue }
+            session.previousVisibleWorkspaceId = nil
+            sessions[sessionMonitorId] = session.visibleWorkspaceId == nil ? nil : session
+        }
+    }
+
+    private func clearPreviousMonitorSession(
+        _ prevMonitorId: Monitor.ID,
+        movingWorkspaceId: WorkspaceDescriptor.ID,
+        replacementContext: MonitorResolutionContext?,
+        sessions: inout [Monitor.ID: MonitorSession]
+    ) -> WorkspaceDescriptor.ID? {
+        var prevSession = sessions[prevMonitorId] ?? MonitorSession()
+        let replacementWorkspaceId = replacementContext.flatMap {
+            sourceReplacementWorkspaceId(for: movingWorkspaceId, on: prevMonitorId, context: $0)
+        }
+        if prevSession.previousVisibleWorkspaceId == movingWorkspaceId
+            || (replacementWorkspaceId != nil && prevSession.previousVisibleWorkspaceId == replacementWorkspaceId)
+        {
+            prevSession.previousVisibleWorkspaceId = nil
+        }
+        prevSession.visibleWorkspaceId = replacementWorkspaceId
+        let isEmpty = prevSession.visibleWorkspaceId == nil && prevSession.previousVisibleWorkspaceId == nil
+        sessions[prevMonitorId] = isEmpty ? nil : prevSession
+        return replacementWorkspaceId
+    }
+
     private func invalidateWorkspaceActivation(
         _ workspaceId: WorkspaceDescriptor.ID, previous: WorkspaceDescriptor.ID?, notify: Bool
     ) {
@@ -76,4 +149,10 @@ extension WorkspaceManager {
         if let previous { noteInvalidation(workspaceId: previous, domains: [.workspace, .layout, .focus]) }
         if notify { notifySessionStateChanged() }
     }
+}
+
+private struct SessionActivationPlan {
+    let sessions: [Monitor.ID: MonitorSession]
+    let visibilityChanged: Bool
+    let replacementWorkspaceId: WorkspaceDescriptor.ID?
 }
