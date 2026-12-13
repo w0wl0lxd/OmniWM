@@ -32,7 +32,7 @@ final class RuntimeStateStoreTests: XCTestCase {
 
     func testLauncherShortcutPrunesFrom250To200() throws {
         let directory = makeDirectory()
-        let store = RuntimeStateStore(directory: directory)
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate)
         for index in 0 ..< 251 {
             store.recordLauncherLaunch(
                 targetID: "/Applications/App\(index).app",
@@ -108,7 +108,7 @@ final class RuntimeStateStoreTests: XCTestCase {
     func testDeferredSavesCoalesceAndWriteOffMainThread() async throws {
         let directory = makeDirectory()
         let calls = Mutex<[(String?, Bool)]>([])
-        let store = RuntimeStateStore(directory: directory) { state, url in
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate) { state, url in
             calls.withLock { $0.append((state.updaterSkippedReleaseTag, Thread.isMainThread)) }
             try RuntimeStateStore.writeState(state, to: url)
         }
@@ -130,7 +130,7 @@ final class RuntimeStateStoreTests: XCTestCase {
     func testFailedDeferredSaveRemainsAvailableToExplicitFlush() async throws {
         let directory = makeDirectory()
         try Data("blocked".utf8).write(to: directory)
-        let store = RuntimeStateStore(directory: directory)
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate)
         store.updaterSkippedReleaseTag = "retry"
         await store.waitForPendingSave()
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL.path))
@@ -164,7 +164,7 @@ final class RuntimeStateStoreTests: XCTestCase {
             continuation.finish()
         }
         var starts = started.makeAsyncIterator()
-        let store = RuntimeStateStore(directory: directory) { state, url in
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate) { state, url in
             let first = writes.withLock { values in
                 values.append(state.updaterSkippedReleaseTag ?? "")
                 return values.count == 1
@@ -195,7 +195,7 @@ final class RuntimeStateStoreTests: XCTestCase {
             continuation.finish()
         }
         var starts = started.makeAsyncIterator()
-        let store = RuntimeStateStore(directory: directory) { state, url in
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate) { state, url in
             let first = writes.withLock { values in
                 values.append(state.updaterSkippedReleaseTag ?? "")
                 return values.count == 1
@@ -228,7 +228,7 @@ final class RuntimeStateStoreTests: XCTestCase {
             continuation.finish()
         }
         var starts = started.makeAsyncIterator()
-        let store = RuntimeStateStore(directory: directory) { state, url in
+        let store = RuntimeStateStore(directory: directory, debounce: .immediate) { state, url in
             attempts.withLock { $0.append(state.updaterSkippedReleaseTag ?? "") }
             if state.updaterSkippedReleaseTag == "fail" {
                 continuation.yield(())

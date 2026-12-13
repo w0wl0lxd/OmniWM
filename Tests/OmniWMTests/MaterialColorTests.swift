@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Darwin
 @testable import OmniWM
 import OmniWMMaterialColor
 import XCTest
@@ -106,6 +107,51 @@ final class MaterialColorTests: XCTestCase {
         let clear = [UInt32](repeating: 0x001E88E5, count: 1000)
         XCTAssertEqual(omni_material_seed(clear, clear.count, fallback), fallback)
         XCTAssertEqual(omni_material_seed(nil, 0, fallback), fallback)
+    }
+
+    func testConcurrentMaterialSeedExtractionIsDeterministicAndPreservesGlobalRandState() async throws {
+        typealias LibcSrand = @convention(c) (CUnsignedInt) -> Void
+        typealias LibcRand = @convention(c) () -> CInt
+
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        let libcSrand = unsafeBitCast(try XCTUnwrap(dlsym(defaultHandle, "srand")), to: LibcSrand.self)
+        let libcRand = unsafeBitCast(try XCTUnwrap(dlsym(defaultHandle, "rand")), to: LibcRand.self)
+
+        let fallback: UInt32 = 0xFF4285F4
+        let pixels = (0 ..< 512).map { index -> UInt32 in
+            switch index % 3 {
+            case 0: 0xFF1E88E5
+            case 1: 0xFF4CAF50
+            default: 0xFFA8627B
+            }
+        }
+        let expected = pixels.withUnsafeBufferPointer {
+            omni_material_seed($0.baseAddress, $0.count, fallback)
+        }
+
+        libcSrand(12345)
+        let firstRand = libcRand()
+        libcSrand(12345)
+        _ = pixels.withUnsafeBufferPointer {
+            omni_material_seed($0.baseAddress, $0.count, fallback)
+        }
+        XCTAssertEqual(libcRand(), firstRand, "omni_material_seed must not mutate process-global rand() state")
+
+        let results = await withTaskGroup(of: UInt32.self) { group in
+            for _ in 0 ..< 8 {
+                group.addTask {
+                    pixels.withUnsafeBufferPointer {
+                        omni_material_seed($0.baseAddress, $0.count, fallback)
+                    }
+                }
+            }
+            var seeds: [UInt32] = []
+            for await seed in group {
+                seeds.append(seed)
+            }
+            return seeds
+        }
+        XCTAssertEqual(results, Array(repeating: expected, count: 8))
     }
 
     func testCelestialIsCaelestiasDarkSchemeAndItsGeneratedLightOne() throws {

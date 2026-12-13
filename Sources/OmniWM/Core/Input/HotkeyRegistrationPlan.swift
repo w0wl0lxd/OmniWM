@@ -40,17 +40,20 @@ struct HotkeyRegistrationPlan: Equatable {
     let sideSpecificRegistrations: [HotkeyPlannedRegistration]
     let mouseButtonRegistrations: [MouseButtonBinding: HotkeyCommand]
     var failures: [HotkeyCommand: HotkeyRegistrationFailureReason]
+    let clashWinners: Set<HotkeyCommand>
 
     init(
         registrations: [HotkeyPlannedRegistration],
         sideSpecificRegistrations: [HotkeyPlannedRegistration] = [],
         mouseButtonRegistrations: [MouseButtonBinding: HotkeyCommand] = [:],
-        failures: [HotkeyCommand: HotkeyRegistrationFailureReason]
+        failures: [HotkeyCommand: HotkeyRegistrationFailureReason],
+        clashWinners: Set<HotkeyCommand> = []
     ) {
         self.registrations = registrations
         self.sideSpecificRegistrations = sideSpecificRegistrations
         self.mouseButtonRegistrations = mouseButtonRegistrations
         self.failures = failures
+        self.clashWinners = clashWinners
     }
 }
 
