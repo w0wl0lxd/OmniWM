@@ -214,7 +214,8 @@ final class InputDiagnosticsTests: XCTestCase {
 
         XCTAssertEqual(routeByCommand[HotkeyCommand.fullscreen(.managed).displayName], "carbon")
         XCTAssertEqual(routeByCommand[HotkeyCommand.focusNavigation(.previous).displayName], "sided")
-        XCTAssertEqual(routeByCommand[HotkeyCommand.monitorFocus(.next).displayName], "unregistered(duplicateBinding)")
+        XCTAssertEqual(routeByCommand[HotkeyCommand.monitorFocus(.next).displayName], "carbon")
+        XCTAssertEqual(routeByCommand[HotkeyCommand.monitorFocus(.last).displayName], "unregistered(duplicateBinding)")
         XCTAssertTrue(facts.contains { $0.display.contains("L⌃") })
     }
 

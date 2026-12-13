@@ -29,37 +29,110 @@ extension WorkspaceManager {
             workspaceExists: { descriptor(for: $0) != nil }
         )
 
-        commitMonitorSessions(monitorSessionSnapshots.mapValues { session in
-            var pruned = session
-            pruned.visibleWorkspaceId = nil
-            return pruned
-        })
-
-        for newMonitor in context.sortedMonitors {
-            if let existingWorkspaceId = restoredAssignments[newMonitor.id],
-               workspaceMonitorId(for: existingWorkspaceId, context: context) == newMonitor.id,
-               setActiveWorkspaceInternal(
-                   existingWorkspaceId,
-                   on: newMonitor.id,
-                   anchorPoint: newMonitor.workspaceAnchorPoint,
-                   notify: false,
-                   context: context
-               )
-            {
-                continue
+        let plan = plannedRearrangedSessions(
+            restoredAssignments: restoredAssignments,
+            previousMonitorSessions: previousMonitorSessions,
+            context: context
+        )
+        let sessionsChanged = plan.sessions != monitorSessionSnapshots
+        commitMonitorSessions(plan.sessions)
+        for (workspaceId, anchorPoint) in plan.anchorUpdates {
+            updateWorkspace(workspaceId) { workspace in
+                workspace.assignedMonitorPoint = anchorPoint
             }
-            if let defaultWorkspaceId = defaultVisibleWorkspaceId(on: newMonitor.id) {
-                _ = setActiveWorkspaceInternal(
-                    defaultWorkspaceId,
-                    on: newMonitor.id,
-                    anchorPoint: newMonitor.workspaceAnchorPoint,
-                    notify: false,
-                    context: context
-                )
-            }
+        }
+        if !plan.invalidatedWorkspaceIds.isEmpty {
+            noteInvalidation(workspaceIds: plan.invalidatedWorkspaceIds, domains: [.workspace, .layout, .focus])
+        }
+        if sessionsChanged || !plan.invalidatedWorkspaceIds.isEmpty {
+            drainPendingRuntimeMonitorOverrideClears()
         }
 
         notifySessionStateChanged()
+    }
+
+    private func plannedRearrangedSessions(
+        restoredAssignments: [Monitor.ID: WorkspaceDescriptor.ID],
+        previousMonitorSessions: [Monitor.ID: MonitorSession],
+        context: MonitorResolutionContext
+    ) -> RearrangedSessionsPlan {
+        var assignedByMonitor: [Monitor.ID: [WorkspaceDescriptor.ID]] = [:]
+        for workspace in sortedWorkspaces() {
+            guard let targetMonitorId = effectiveMonitor(
+                for: workspace.id,
+                context: context,
+                visibleMonitorId: nil
+            )?.id else {
+                continue
+            }
+            assignedByMonitor[targetMonitorId, default: []].append(workspace.id)
+        }
+
+        var nextSessions: [Monitor.ID: MonitorSession] = [:]
+        var claimedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
+        var anchorUpdates: [(WorkspaceDescriptor.ID, CGPoint)] = []
+        var invalidatedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
+
+        for newMonitor in context.sortedMonitors {
+            let assigned = assignedByMonitor[newMonitor.id] ?? []
+            let selected = selectRearrangedWorkspace(
+                restored: restoredAssignments[newMonitor.id],
+                assigned: assigned,
+                claimed: &claimedWorkspaceIds
+            )
+            let priorSession = previousMonitorSessions[newMonitor.id] ?? monitorSessionSnapshots[newMonitor.id]
+            let preservedPrevious = preservedPreviousWorkspace(
+                priorSession: priorSession,
+                selected: selected,
+                assigned: assigned
+            )
+            if selected != nil || preservedPrevious != nil {
+                nextSessions[newMonitor.id] = MonitorSession(
+                    visibleWorkspaceId: selected,
+                    previousVisibleWorkspaceId: preservedPrevious
+                )
+            }
+            if let selected {
+                anchorUpdates.append((selected, newMonitor.workspaceAnchorPoint))
+                if priorSession?.visibleWorkspaceId != selected {
+                    invalidatedWorkspaceIds.insert(selected)
+                    if let priorVisible = priorSession?.visibleWorkspaceId {
+                        invalidatedWorkspaceIds.insert(priorVisible)
+                    }
+                }
+            }
+        }
+
+        return RearrangedSessionsPlan(
+            sessions: nextSessions,
+            anchorUpdates: anchorUpdates,
+            invalidatedWorkspaceIds: invalidatedWorkspaceIds
+        )
+    }
+
+    private func selectRearrangedWorkspace(
+        restored: WorkspaceDescriptor.ID?,
+        assigned: [WorkspaceDescriptor.ID],
+        claimed: inout Set<WorkspaceDescriptor.ID>
+    ) -> WorkspaceDescriptor.ID? {
+        if let restored, assigned.contains(restored), claimed.insert(restored).inserted {
+            return restored
+        }
+        return assigned.first(where: { claimed.insert($0).inserted })
+    }
+
+    private func preservedPreviousWorkspace(
+        priorSession: MonitorSession?,
+        selected: WorkspaceDescriptor.ID?,
+        assigned: [WorkspaceDescriptor.ID]
+    ) -> WorkspaceDescriptor.ID? {
+        let candidate = if let priorVisible = priorSession?.visibleWorkspaceId, priorVisible != selected {
+            priorVisible
+        } else {
+            priorSession?.previousVisibleWorkspaceId
+        }
+        guard let candidate, candidate != selected, assigned.contains(candidate) else { return nil }
+        return candidate
     }
 
     func defaultVisibleWorkspaceId(on monitorId: Monitor.ID) -> WorkspaceDescriptor.ID? {
@@ -98,4 +171,10 @@ extension WorkspaceManager {
         }
         return sortedWorkspaces().first { isEligible($0.id) }?.id
     }
+}
+
+private struct RearrangedSessionsPlan {
+    let sessions: [Monitor.ID: MonitorSession]
+    let anchorUpdates: [(WorkspaceDescriptor.ID, CGPoint)]
+    let invalidatedWorkspaceIds: Set<WorkspaceDescriptor.ID>
 }

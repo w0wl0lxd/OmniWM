@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import OmniWMAudioTap
 import OmniWMLayerCorners
 import OmniWMMaterialColor
@@ -49,5 +50,16 @@ final class NativeBridgesSafetyTests: XCTestCase {
         omniwm_window_manager_end_coordinator_capture()
         omniwm_window_manager_end_coordinator_capture()
         omniwm_window_manager_end_coordinator_capture()
+    }
+
+    @MainActor
+    func testWindowManagerOrderRejectsWindowOutMode() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 80, height: 80),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
+        XCTAssertFalse(omniwm_window_manager_order(window, .out, 0))
     }
 }

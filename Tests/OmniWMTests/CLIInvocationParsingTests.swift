@@ -114,10 +114,10 @@ final class CLIInvocationParsingTests: XCTestCase {
     func testPositiveIndexAndWorkspaceArgumentsKeepIdenticalBounds() throws {
         let commands = ["switch-workspace", "focus-column", "focus-window-in-column"]
         for command in commands {
-            for value in ["1", "+1", String(Int.max)] {
+            for value in ["1", String(Int.max)] {
                 XCTAssertNoThrow(try CLIParser.parse(arguments: ["omniwmctl", "command", command, value]))
             }
-            for value in ["0", "-1", "1.0", " 1", "1 ", String(Int.max) + "0"] {
+            for value in ["0", "+1", "01", "-1", "1.0", " 1", "1 ", String(Int.max) + "0"] {
                 XCTAssertThrowsError(try CLIParser.parse(arguments: [
                     "omniwmctl",
                     "command",
