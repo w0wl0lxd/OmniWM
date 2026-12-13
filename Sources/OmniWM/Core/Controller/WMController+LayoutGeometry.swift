@@ -111,7 +111,8 @@ extension WMController {
             workingFrame: workingFrame,
             borderSafeFillFrame: borderSafeFillFrame,
             fullscreenLayoutFrame: fullscreenLayoutFrame,
-            roomGapLimits: roomed?.gapLimits ?? [:]
+            roomGapLimits: roomed?.gapLimits ?? [:],
+            fullscreenUsesOuterGaps: gaps.fullscreenUsesOuterGaps
         )
     }
 
@@ -128,17 +129,14 @@ extension WMController {
         let gap = innerGap(for: monitor, scale: scale)
         let frames = layoutFrames(for: monitor, scale: scale)
         let workingFrame = niriWorkingFrame(frames.workingFrame, roomGapLimits: frames.roomGapLimits, gap: gap)
+        let fullscreenLayoutFrame = frames.fullscreenUsesOuterGaps
+            ? workingFrame.insetBy(dx: gap, dy: gap)
+            : frames.fullscreenLayoutFrame
         let workingArea = WorkingAreaContext(
             workingFrame: workingFrame,
             singleWindowFrame: frames.workingFrame,
             borderSafeFillFrame: frames.borderSafeFillFrame,
-            fullscreenLayoutFrame: niriFullscreenLayoutFrame(
-                frames.fullscreenLayoutFrame,
-                workingFrame: frames.workingFrame,
-                roomGapLimits: frames.roomGapLimits,
-                monitor: monitor,
-                gap: gap
-            ),
+            fullscreenLayoutFrame: fullscreenLayoutFrame,
             viewFrame: monitor.frame,
             scale: scale
         )

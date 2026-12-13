@@ -217,7 +217,7 @@ final class LayoutMotionRefreshWave2Tests: XCTestCase {
         let token = WindowToken(pid: 745_001, windowId: 745_101)
 
         let nanRequest = NiriPictureStreamSession.Request(
-            token: token, size: CGSize(width: .nan, height: .infinity), scale: 2.0
+            token: token, size: CGSize(width: CGFloat.nan, height: CGFloat.infinity), scale: 2.0
         )
         XCTAssertEqual(nanRequest.pixelWidth, 1)
         XCTAssertEqual(nanRequest.pixelHeight, 1)

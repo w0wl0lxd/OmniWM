@@ -28,8 +28,8 @@ final class LayoutMotionWave2Tests: XCTestCase {
             _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
         }
         let initialPlan = try XCTUnwrap(controller.workspaceManager.withBatchedLayoutBuild {
-            controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId]).first
-        })
+            controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
+        }.first)
         XCTAssertTrue(controller.layoutRefreshController.executeLayoutPlan(initialPlan))
 
         let firstNode = try XCTUnwrap(engine.findNode(for: tokens[0], in: workspaceId))
@@ -53,8 +53,8 @@ final class LayoutMotionWave2Tests: XCTestCase {
         controller.workspaceManager.quietArrivalTokens.insert(quietToken)
 
         let planAfter = try XCTUnwrap(controller.workspaceManager.withBatchedLayoutBuild {
-            controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId]).first
-        })
+            controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
+        }.first)
         let stateAfter = try XCTUnwrap(planAfter.sessionPatch.viewportState)
         XCTAssertEqual(stateAfter.activeColumnIndex, 3)
         let viewOriginAfter = horizontalViewOrigin(
@@ -353,7 +353,8 @@ final class LayoutMotionWave2Tests: XCTestCase {
         XCTAssertTrue(engine.correctViewportAfterColumnRemoval(context: context, state: &state))
         XCTAssertEqual(state.viewOffset, bounds.lowerBound, accuracy: 0.001)
         let expectedSpring = 0.75 >= (1.0 / max(engine.displayScale(in: workspaceId), 1.0))
-        XCTAssertEqual(state.offsetTransition.kind == .spring, expectedSpring)
+        let isSpring: Bool = if case .spring = state.offsetTransition.kind { true } else { false }
+        XCTAssertEqual(isSpring, expectedSpring)
     }
 
     private func makeMonitor(

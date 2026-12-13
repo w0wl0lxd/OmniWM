@@ -8,6 +8,7 @@ struct MonitorLayoutFrames {
     let borderSafeFillFrame: CGRect
     let fullscreenLayoutFrame: CGRect
     var roomGapLimits: [WorkspaceBarRoom.Edge: CGFloat] = [:]
+    var fullscreenUsesOuterGaps: Bool = false
 }
 
 struct NiriInteractionGeometry {
