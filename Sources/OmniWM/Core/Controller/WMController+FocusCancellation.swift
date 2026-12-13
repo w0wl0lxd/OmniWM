@@ -17,6 +17,10 @@ extension WMController {
     ) -> ManagedFocusRequest? {
         let resolvedSourceToken: WindowToken? = if let sourceToken {
             sourceToken
+        } else if case let .awaitingSameAppActivation(liveSourceToken, _) = intentLedger
+            .activeManagedRequest(requestId: request.requestId)?.phase
+        {
+            liveSourceToken
         } else if case let .awaitingSameAppActivation(sourceToken, _) = request.phase {
             sourceToken
         } else {

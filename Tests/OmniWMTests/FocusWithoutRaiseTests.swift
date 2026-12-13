@@ -1872,12 +1872,7 @@ final class FocusWithoutRaiseTests: XCTestCase {
         let request = try XCTUnwrap(fixture.controller.focusWindow(target))
         XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
 
-        fixture.controller.focusPolicyEngine.beginLease(
-            owner: .nativeMenu,
-            reason: "menu_active",
-            suppressesFocusFollowsMouse: true,
-            duration: nil
-        )
+        fixture.controller.workspaceManager.setAppHidden(true, pid: target.pid, source: .service)
         for attempt in 1 ... AXEventHandler.activationRetryLimit {
             fixture.controller.axEventHandler.handleIntentExpired(request.requestId)
             XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.retryCount, attempt)

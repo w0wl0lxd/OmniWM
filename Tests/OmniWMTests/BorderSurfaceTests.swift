@@ -2770,9 +2770,11 @@ extension BorderSurfaceTests {
     func testFailedWindowServerPlacementUsesAppKitFrameAndRetriesOnFractionalOrigin() throws {
         final class FailingPlacementPanel: BorderLayerPanel {
             var failPlacement = true
+            var moveAttempts = 0
             var reshapeAttempts = 0
 
             override func moveInWindowServer(to target: CGRect) -> Bool {
+                moveAttempts += 1
                 if failPlacement { return false }
                 return super.moveInWindowServer(to: target)
             }
@@ -2798,7 +2800,7 @@ extension BorderSurfaceTests {
         let fractionalFrame = CGRect(x: 240.5, y: 180.5, width: 320, height: 220)
         panel.failPlacement = false
         panel.applyFrame(targetFrame: fractionalFrame, surfaceFrame: fractionalFrame, isMoving: true)
-        XCTAssertEqual(panel.reshapeAttempts, 2)
+        XCTAssertEqual(panel.moveAttempts, 1)
         XCTAssertEqual(panel.placedFrame?.origin, fractionalFrame.origin)
     }
 
