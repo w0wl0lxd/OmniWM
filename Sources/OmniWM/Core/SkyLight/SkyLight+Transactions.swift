@@ -6,13 +6,9 @@ import Foundation
 
 extension SkyLight {
     func orderWindow(_ wid: UInt32, relativeTo targetWid: UInt32, order: SkyLightWindowOrder = .above) {
-        let cid = getMainConnectionID()
-        guard let transaction = transactions.transactionCreate(cid)?.takeRetainedValue() else {
-            FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
-            return
+        withTransaction { transaction in
+            transactions.transactionOrderWindow(transaction, wid, order.rawValue, targetWid)
         }
-        transactions.transactionOrderWindow(transaction, wid, order.rawValue, targetWid)
-        commit(transaction)
     }
 
     func isWindowOrderedIn(_ wid: UInt32) -> Bool? {

@@ -93,7 +93,7 @@ final class WindowRuleEngine {
         var invalidRegexMessagesByRuleId: [UUID: String] = [:]
         var shortcutMatchers: [CompiledWindowRule] = []
         compiledUserRules = rules.enumerated().compactMap { index, rule in
-            guard rule.hasIdentifyingMatcher, rule.hasEffect else { return nil }
+            guard rule.hasIdentifyingMatcher, Self.hasRuntimeEffect(rule) else { return nil }
             guard let compiled = CompiledWindowRule.compile(
                 rule: rule,
                 source: .user,
@@ -102,7 +102,7 @@ final class WindowRuleEngine {
             ) else { return nil }
             guard !rule.passThrough.isEmpty else { return compiled }
             shortcutMatchers.append(compiled)
-            guard rule.hasWindowManagementEffect else { return nil }
+            guard Self.hasRuntimeWindowManagementEffect(rule) else { return nil }
             var management = rule
             management.passThrough = .unspecified
             return CompiledWindowRule(rule: management, source: .user, titleRegex: compiled.titleRegex, order: index)
@@ -113,6 +113,20 @@ final class WindowRuleEngine {
         titleRules = (builtInRules + compiledUserRules).filter(\.requiresTitle)
         hasDynamicReevaluationRules = compiledUserRules.contains { $0.requiresDynamicReevaluation }
             || builtInRules.contains { $0.requiresDynamicReevaluation }
+    }
+
+    private static func hasRuntimeEffect(_ rule: AppRule) -> Bool {
+        hasRuntimeWindowManagementEffect(rule) || !rule.passThrough.isEmpty
+    }
+
+    private static func hasRuntimeWindowManagementEffect(_ rule: AppRule) -> Bool {
+        rule.effectiveLayoutAction != .auto
+            || rule.assignedWorkspaceName != nil
+            || rule.validInitialContainerPrimarySpan != nil
+            || rule.validScratchpad != nil
+            || ComposedUserRules.validMinimumDimension(rule.minWidth) != nil
+            || ComposedUserRules.validMinimumDimension(rule.minHeight) != nil
+            || rule.borderPlacement != nil
     }
 
     static func applyingManualOverride(

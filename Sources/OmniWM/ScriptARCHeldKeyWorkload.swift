@@ -204,7 +204,7 @@ extension ScriptARCFixture {
         let controlID = chord.keyCode
         let releaseID = release.binding.keyCode
         precondition(controlID != releaseID)
-        owner.recordRegistration(.init(binding: chord, command: release.command), id: controlID)
+        owner.recordRegistration(.init(binding: chord, command: release.command, repeatWhileHeld: true), id: controlID)
         measureCarbonKey(controlID, name: "release/carbon-native", control: nil, firesOnRelease: false)
         owner.recordRegistration(release, id: releaseID)
         measureCarbonKey(

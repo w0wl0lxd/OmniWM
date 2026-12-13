@@ -236,9 +236,10 @@ final class HotkeyChordTests: XCTestCase {
 
         let plan = HotkeyCenter.registrationPlan(for: bindings)
 
-        XCTAssertEqual(plan.failures[.focus(.left)], .duplicateBinding)
+        XCTAssertNil(plan.failures[.focus(.left)])
         XCTAssertEqual(plan.failures[.focus(.right)], .duplicateBinding)
-        XCTAssertTrue(plan.registrations.isEmpty)
+        XCTAssertEqual(plan.registrations.map(\.command), [.focus(.left)])
+        XCTAssertEqual(plan.clashWinners, [.focus(.left)])
     }
 
     func testRegistrationPlanRegistersHyperBindingLiterally() {
@@ -707,7 +708,7 @@ final class HotkeyChordTests: XCTestCase {
 
         let plan = HotkeyCenter.registrationPlan(for: bindings)
 
-        XCTAssertEqual(plan.failures[.focus(.left)], .duplicateBinding)
+        XCTAssertNil(plan.failures[.focus(.left)])
         XCTAssertEqual(plan.failures[.focus(.right)], .duplicateBinding)
     }
 
