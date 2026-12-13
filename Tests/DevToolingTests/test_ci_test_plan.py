@@ -173,6 +173,25 @@ class CITestPlanTests(unittest.TestCase):
         existing = {"AlphaTests": 9.0, "BetaTests": 4.0, "GammaTests": 7.0}
         self.assertEqual(plan_module.refreshed(existing, log), {"AlphaTests": 3.0, "GammaTests": 7.0})
 
+    def test_nested_swift_tests_are_scanned_while_fixtures_are_excluded(self):
+        nested = self.root / "Tests/OmniWMTests/Subdir"
+        nested.mkdir(parents=True)
+        (nested / "NestedTests.swift").write_text("final class NestedTests: XCTestCase {}\n")
+        fixtures = self.root / "Tests/OmniWMTests/Fixtures"
+        fixtures.mkdir(parents=True)
+        (fixtures / "SampleFixture.swift").write_text("final class FixtureFakeTests: XCTestCase {}\n")
+
+        self.assertIn("OmniWMTests.NestedTests", plan_module.test_cases(self.root))
+        self.assertNotIn("OmniWMTests.FixtureFakeTests", plan_module.test_cases(self.root))
+        self.assertEqual(
+            self.selected("Tests/OmniWMTests/Subdir/NestedTests.swift"),
+            r"OmniWMTests\.(NestedTests)/",
+        )
+        self.assertEqual(
+            self.plan("Tests/OmniWMTests/Fixtures/SampleFixture.swift"),
+            plan_module.full(self.root),
+        )
+
     def test_outputs_keep_a_matrix_when_the_suite_is_skipped(self):
         result = subprocess.run(
             [sys.executable, SCRIPT, "pull_request"], input="docs/a.md\n", capture_output=True, text=True, check=True
