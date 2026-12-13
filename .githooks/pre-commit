@@ -29,7 +29,19 @@ if [ -s "$snapshot/swift-paths" ]; then
       cd "$snapshot"
       xargs -0 "$tools/swiftformat" --lint --quiet -- < swift-paths
       if [ -s source-paths ]; then
-        xargs -0 "$tools/swiftlint" lint --quiet --force-exclude -- < source-paths
+        lint_paths=()
+        while IFS= read -r -d '' path; do
+          lint_paths+=("$path")
+        done < source-paths
+        if [ "${#lint_paths[@]}" -gt 0 ]; then
+          dev_dir="$(xcode-select -p 2>/dev/null || true)"
+          if [ -n "$dev_dir" ] && [ -d "$dev_dir/usr/lib/sourcekitdInProc.framework" ]; then
+            DYLD_FRAMEWORK_PATH="$dev_dir/usr/lib${DYLD_FRAMEWORK_PATH:+:$DYLD_FRAMEWORK_PATH}" \
+              "$tools/swiftlint" lint --quiet --force-exclude -- "${lint_paths[@]}"
+          else
+            "$tools/swiftlint" lint --quiet --force-exclude -- "${lint_paths[@]}"
+          fi
+        fi
       fi
     )
   else

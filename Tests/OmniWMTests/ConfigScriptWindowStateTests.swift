@@ -153,6 +153,36 @@ final class ConfigScriptWindowStateTests: XCTestCase {
         XCTAssertEqual(issuers, [nil, nil, cause.function, nil])
     }
 
+    func testMismatchedNativeFullscreenNotificationPreservesPendingRequestCause() throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let manager = controller.workspaceManager
+        let workspace = try XCTUnwrap(controller.activeWorkspace())
+        let token = WindowToken(pid: getpid(), windowId: Int(getpid()) + 10)
+        _ = WindowAdmissionTestSupport.track(token, in: workspace.id, controller: controller)
+        var states: [Bool] = []
+        var issuers: [Int?] = []
+        let observer = ConfigScriptEventObservers(controller: controller, kinds: [.windowFullscreen]) { _, payload in
+            if case let .fullscreen(value) = payload.edge { states.append(value) }
+            issuers.append(manager.scriptWindowFullscreenObserver?.windowStates.confirmingFullscreen?.function)
+        }
+        defer { observer.stop() }
+        let cause = ConfigScriptEventCause(function: #line, ancestors: [])
+        let generation = manager.nativeFullscreenTransitionGenerationCounter
+        XCTAssertTrue(manager.requestNativeFullscreenEnter(token, in: workspace.id))
+        observer.recordFullscreenRequest(for: token, since: generation, cause: cause, manager: manager)
+        let pending = try XCTUnwrap(manager.nativeFullscreenRecord(for: token))
+
+        // Deliver a mismatched direction notification (false for an .enterRequested record)
+        // and verify the stored pending request is preserved for the real confirmation.
+        observer.nativeFullscreenChanged(false, for: token, confirming: pending, in: manager)
+        XCTAssertNotNil(observer.windowStates.fullscreenRequests[pending.originalToken])
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+
+        XCTAssertEqual(states, [false, true])
+        XCTAssertEqual(issuers, [nil, cause.function])
+        XCTAssertNil(observer.windowStates.fullscreenRequests[pending.originalToken])
+    }
+
     func testManagedFullscreenTogglesImplicitExitAndHistoryUseFinalLayout() throws {
         let controller = InputControllerTestSupport.controller(for: self)
         controller.settings.workspaces.defaultLayoutType = .dwindle

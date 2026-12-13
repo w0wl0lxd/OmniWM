@@ -294,6 +294,7 @@ final class WorldStore {
         _ = niriEngine?.rekeyWindow(from: from, to: to, in: workspaceId)
         _ = dwindleEngine?.rekeyWindow(from: from, to: to, in: workspaceId)
         scratchpads.rekey(from: from, to: to)
+        rekeyFullscreenViewportRestore(from: from, to: to)
         refreshProjectionExclusions(in: [workspaceId])
     }
 
@@ -395,6 +396,20 @@ extension WorldStore {
     func setFloatingState(_ state: FloatingState?, for token: WindowToken) {
         assertInCommit("setFloatingState")
         model.setFloatingState(state, for: token)
+    }
+
+    private func rekeyFullscreenViewportRestore(from oldToken: WindowToken, to newToken: WindowToken) {
+        guard oldToken != newToken else { return }
+        var matchingWorkspaceIds: [WorkspaceDescriptor.ID] = []
+        for (id, viewport) in viewports where viewport.fullscreenViewportRestore?.token == oldToken {
+            matchingWorkspaceIds.append(id)
+        }
+        for id in matchingWorkspaceIds {
+            guard let restore = viewports[id]?.fullscreenViewportRestore else { continue }
+            viewports[id]?.fullscreenViewportRestore = NiriFullscreenViewportRestore(
+                token: newToken, offset: restore.offset, geometry: restore.geometry
+            )
+        }
     }
 
     func applyFocusSession(_ focusSession: FocusSessionSnapshot) {
