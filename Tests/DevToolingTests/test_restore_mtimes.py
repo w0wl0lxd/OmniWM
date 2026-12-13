@@ -1,4 +1,3 @@
-from pathlib import Path
 import json
 import os
 import subprocess
@@ -6,7 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
-
+from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "Scripts/restore-mtimes.py"
 

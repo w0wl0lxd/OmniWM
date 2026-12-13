@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unicodedata
 import unittest
+from pathlib import Path
 
 
 class DevInstallTests(unittest.TestCase):

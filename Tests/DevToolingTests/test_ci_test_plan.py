@@ -1,4 +1,3 @@
-from pathlib import Path
 import importlib.util
 import json
 import re
@@ -6,8 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "Scripts/ci_test_plan.py"
@@ -153,23 +152,23 @@ class CITestPlanTests(unittest.TestCase):
         self.assertEqual(self.plan(*wide), plan_module.full(self.root))
 
     def test_seconds_come_from_each_suites_executed_line(self):
-        log = "\n".join([
-            "Tests (shard 1)\tRun\t2026Z Test Suite 'AlphaTests' passed at 2026-11-01 14:21:38.",
-            "Tests (shard 1)\tRun\t2026Z \t Executed 6 tests, with 0 failures (0 unexpected) in 12.34 (12.4) seconds",
-            "Tests (shard 1)\tRun\t2026Z Test Suite 'BetaTests' failed at 2026-11-01 14:21:39.",
-            "Tests (shard 1)\tRun\t2026Z \t Executed 2 tests, with 1 failure (0 unexpected) in 0.2 (0.2) seconds",
-            "Tests (shard 1)\tRun\t2026Z Test Suite 'OmniWMPackageTests.xctest' passed at 2026-11-01 14:21:40.",
-            "Tests (shard 1)\tRun\t2026Z \t Executed 8 tests, with 1 failure (0 unexpected) in 12.54 (12.6) seconds",
-        ])
+        log = (
+            "Tests (shard 1)\tRun\t2026Z Test Suite 'AlphaTests' passed at 2026-11-01 14:21:38.\n"
+            "Tests (shard 1)\tRun\t2026Z \t Executed 6 tests, with 0 failures (0 unexpected) in 12.34 (12.4) seconds\n"
+            "Tests (shard 1)\tRun\t2026Z Test Suite 'BetaTests' failed at 2026-11-01 14:21:39.\n"
+            "Tests (shard 1)\tRun\t2026Z \t Executed 2 tests, with 1 failure (0 unexpected) in 0.2 (0.2) seconds\n"
+            "Tests (shard 1)\tRun\t2026Z Test Suite 'OmniWMPackageTests.xctest' passed at 2026-11-01 14:21:40.\n"
+            "Tests (shard 1)\tRun\t2026Z \t Executed 8 tests, with 1 failure (0 unexpected) in 12.54 (12.6) seconds"
+        )
         self.assertEqual(plan_module.measured_seconds(log), {"AlphaTests": 12.3, "BetaTests": 0.2})
 
     def test_refreshed_seconds_keep_suites_the_run_did_not_reach(self):
-        log = "\n".join([
-            "Test Suite 'AlphaTests' passed at 2026-11-01 14:21:38.",
-            "\t Executed 6 tests, with 0 failures (0 unexpected) in 3.0 (3.0) seconds",
-            "Test Suite 'BetaTests' passed at 2026-11-01 14:21:39.",
-            "\t Executed 2 tests, with 0 failures (0 unexpected) in 0.1 (0.1) seconds",
-        ])
+        log = (
+            "Test Suite 'AlphaTests' passed at 2026-11-01 14:21:38.\n"
+            "\t Executed 6 tests, with 0 failures (0 unexpected) in 3.0 (3.0) seconds\n"
+            "Test Suite 'BetaTests' passed at 2026-11-01 14:21:39.\n"
+            "\t Executed 2 tests, with 0 failures (0 unexpected) in 0.1 (0.1) seconds"
+        )
         existing = {"AlphaTests": 9.0, "BetaTests": 4.0, "GammaTests": 7.0}
         self.assertEqual(plan_module.refreshed(existing, log), {"AlphaTests": 3.0, "GammaTests": 7.0})
 
