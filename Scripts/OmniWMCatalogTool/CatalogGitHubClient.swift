@@ -128,7 +128,7 @@ final class CatalogGitHubClient {
         guard status == 200 else { throw CatalogGitHubError.response(path: url.path, status: status) }
         guard let size, size <= limit
         else { throw CatalogGitHubError.unavailable("\(url.path) exceeds the download size limit") }
-        return try Data(contentsOf: file, options: .mappedIfSafe)
+        return try Data(contentsOf: file)
     }
 
     private func checkBudget(_ bucket: Bucket) throws {

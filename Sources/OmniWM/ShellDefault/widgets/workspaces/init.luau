@@ -255,9 +255,10 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
             radius = dot / 2, fill = if focused then "accent" elseif occupied then "foreground/0.55" else nil,
             border = if focused or occupied then nil else "foreground/0.45", borderWidth = 1 }
     end
+    local nameLen = utf8.len(workspace.name) or #workspace.name
     if m.indicator == "numbers" then
         local size = math.max(16, math.round(m.icon * 0.95))
-        local pad = if utf8.len(workspace.name) <= 1 then size * 0.32 else 5
+        local pad = if nameLen <= 1 then size * 0.32 else 5
         local label = look.text{ text = workspace.name, size = look.px(ctx, "text"), weight = "medium",
             color = if focused then "accentForeground" else "secondaryForeground",
             maxWidth = if m.vertical then m.item - 10 else nil }
@@ -274,9 +275,9 @@ local function marker(ctx: Context, workspace: BarWorkspace, style: BarStyle, m:
             else labelColor(style, focused),
         maxWidth = m.vertical and m.item - 4 or nil, target = "workspace " .. workspace.id,
         help = "Focus workspace " .. workspace.name }
-    if utf8.len(workspace.name) <= 2 then
+    if nameLen <= 2 then
         return ui.stack{
-            w = m.vertical and m.item - 4 or (utf8.len(workspace.name) == 1 and 16 or 28) * m.scale,
+            w = m.vertical and m.item - 4 or (nameLen == 1 and 16 or 28) * m.scale,
             h = m.icon, label }
     end
     return label, textWidth(ctx, label)
@@ -448,6 +449,9 @@ end
 
 function render(ctx: Context)
     local bar = ctx.data.bar
+    if not bar or not bar.style then
+        return ui.box{ w = 0, h = 0 }
+    end
     local m = metrics(ctx, bar.style, ctx.data.settings or {})
     local pills, cells, length = strip(ctx, bar, m)
     local capsule = m.capsule and m.indicator ~= "pills"
@@ -472,11 +476,16 @@ function render(ctx: Context)
 end
 
 function popout(ctx: Context)
-    local item = findItem(ctx.data.bar, ctx.state.picker)
+    local bar = ctx.data.bar
+    local picker = ctx.state.picker
+    if not bar or type(picker) ~= "string" then
+        return ui.column{}
+    end
+    local item = findItem(bar, picker)
     if not item or item.count < 2 then
         return ui.column{}
     end
-    local custom = ctx.data.bar.style.textColor ~= nil
+    local custom = bar.style ~= nil and bar.style.textColor ~= nil
     local width = look.panelWidth("workspaces")
     local rows = { scroll = true, gap = 2 }
     for _, window in ipairs(item.windows) do
