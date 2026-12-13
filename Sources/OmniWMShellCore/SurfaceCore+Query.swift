@@ -167,7 +167,8 @@ extension SurfaceCore {
             root,
             at: (x, y),
             presentation: presentation,
-            filter: (predicate, clip),
+            matching: predicate,
+            clip: clip,
             into: &path
         )
     }
@@ -177,14 +178,15 @@ extension SurfaceCore {
         _ slot: Int32,
         at point: (x: Float, y: Float),
         presentation: SurfacePresentation?,
-        filter: (matching: (Content) -> Bool, clip: (ElementHandle, Float, Float) -> Bool),
+        matching predicate: (Content) -> Bool,
+        clip: (ElementHandle, Float, Float) -> Bool,
         into path: inout [ElementHandle]
     ) -> Bool {
         let local = enter(slot, x: point.x, y: point.y, presentation)
-        guard !content[Int(slot)].decorative, local.inside, filter.clip(handle(slot), local.x, local.y) else {
+        guard !content[Int(slot)].decorative, local.inside, clip(handle(slot), local.x, local.y) else {
             return false
         }
-        let selfMatched = filter.matching(content[Int(slot)])
+        let selfMatched = predicate(content[Int(slot)])
         if selfMatched {
             path.append(handle(slot))
         }
@@ -198,7 +200,14 @@ extension SurfaceCore {
             let lifted = presentation?.raises(handle(child)) == true
             if lifted || !raised {
                 let candidateStart = path.count
-                if appendHitPath(child, at: childPoint, presentation: presentation, filter: filter, into: &path) {
+                if appendHitPath(
+                    child,
+                    at: childPoint,
+                    presentation: presentation,
+                    matching: predicate,
+                    clip: clip,
+                    into: &path
+                ) {
                     if matchedChild {
                         path.removeSubrange(branchStart ..< candidateStart)
                     }
