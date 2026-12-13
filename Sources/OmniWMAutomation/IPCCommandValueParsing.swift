@@ -9,11 +9,33 @@ extension IPCSizeChange {
         guard !trimmed.isEmpty else { return nil }
         let isProportion = trimmed.hasSuffix("%")
         let numericText = isProportion ? String(trimmed.dropLast()) : trimmed
-        guard let value = Double(numericText), value.isFinite else { return nil }
-        if trimmed.hasPrefix("+") || trimmed.hasPrefix("-") {
+        let hasSign = numericText.hasPrefix("+") || numericText.hasPrefix("-")
+        guard !numericText.isEmpty,
+              numericText.utf8.allSatisfy(Self.isAllowedNumericByte),
+              let value = Double(numericText),
+              value.isFinite
+        else {
+            return nil
+        }
+        if hasSign {
             self = isProportion ? .adjustProportion(value) : .adjustFixed(value)
         } else {
+            guard value > 0 else { return nil }
             self = isProportion ? .setProportion(value) : .setFixed(value)
+        }
+    }
+
+    private static func isAllowedNumericByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "0") ... UInt8(ascii: "9"),
+             UInt8(ascii: "+"),
+             UInt8(ascii: "-"),
+             UInt8(ascii: "."),
+             UInt8(ascii: "e"),
+             UInt8(ascii: "E"):
+            true
+        default:
+            false
         }
     }
 }
@@ -30,12 +52,12 @@ extension IPCCommandArgumentValue {
         case .workspaceNumber,
              .columnIndex,
              .windowIndex:
-            guard let value = Int(token), value > 0 else { return nil }
+            guard let value = Self.strictDecimalInt(token), value > 0 else { return nil }
             self = .integer(value)
         case .scratchpadIndex,
              .visibleContainerCount:
             let range = kind == .scratchpadIndex ? IPCScratchpadSlots.range : IPCVisibleContainerCounts.range
-            guard let value = Int(token), range.contains(value) else { return nil }
+            guard let value = Self.strictDecimalInt(token), range.contains(value) else { return nil }
             self = .integer(value)
         case .layout:
             guard let layout = IPCWorkspaceLayout(rawValue: token) else { return nil }
@@ -57,6 +79,17 @@ extension IPCCommandArgumentValue {
             guard let change = IPCSizeChange(token: token) else { return nil }
             self = .sizeChange(change)
         }
+    }
+
+    private static func strictDecimalInt(_ token: String) -> Int? {
+        let utf8 = token.utf8
+        guard let first = utf8.first,
+              utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
+              first != UInt8(ascii: "0") || utf8.count == 1
+        else {
+            return nil
+        }
+        return Int(token)
     }
 
     private static func windowSwitcherValue(token: String, kind: IPCCommandArgumentKind) -> Self? {

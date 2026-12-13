@@ -139,6 +139,9 @@ final class CarbonHotkeyRegistration {
                 retiredHotKeyIds.remove(id)
             }
         }
+        if isRepeat, !registration.repeatWhileHeld, !registration.command.acceptsKeyRepeat {
+            return nil
+        }
         return invocation(registration, isRepeat: isRepeat)
     }
 
