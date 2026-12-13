@@ -108,7 +108,7 @@ final class NiriSeamlessMovementTests: XCTestCase {
 
         let state = manager.niriViewportState(for: workspaceId)
         XCTAssertEqual(state.selectedNodeId, nodes[3].id)
-        XCTAssertTrue(state.hasPendingOffsetAnimation)
+        XCTAssertTrue(manager.animationDriver.hasMotion(in: workspaceId))
     }
 
     func testCrossMonitorFocusSyncsNiriSelectedNodeIdAndArmsBorderFade() async throws {
