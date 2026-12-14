@@ -106,6 +106,27 @@ final class MediaControllerTests: XCTestCase {
         XCTAssertNil(decoded[1].media)
     }
 
+    func testAdapterReaderDiscardsOversizedLinesAndRecoversAtNextNewline() throws {
+        let lines = Mutex<[MediaAdapterLine]>([])
+        let reader = MediaAdapterReader(maximumLineBytes: 64) { line in
+            if let line {
+                lines.withLock { $0.append(line) }
+            }
+        }
+        let oversizedPrefix = String(repeating: "a", count: 50)
+        reader.consume(Data(oversizedPrefix.utf8))
+        reader.consume(Data((String(repeating: "b", count: 50) + "\n").utf8))
+        XCTAssertTrue(lines.withLock(\.isEmpty))
+
+        let validAfterOverflow = #"{"title":"Recovered","pid":7,"playing":true}"# + "\n"
+        reader.consume(Data((String(repeating: "x", count: 80) + "\n" + validAfterOverflow).utf8))
+
+        let decoded = lines.withLock { $0 }
+        XCTAssertEqual(decoded.count, 1)
+        XCTAssertEqual(decoded[0].media?.title, "Recovered")
+        XCTAssertEqual(decoded[0].media?.pid, 7)
+    }
+
     func testTheAdapterRunsOnlyWhileListenedToAndReceivesCommands() async throws {
         let controller = controller(#"""
         $| = 1;

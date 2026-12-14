@@ -30,27 +30,16 @@ struct AppAXWindowEnumerationOperation: Sendable {
     let deadline: TimeInterval
 
     func perform(job: RunLoopJob) throws -> [AXEnumeratedWindow] {
-        let observer = state.axObserver.value
-        if let observer {
-            try AppAXContext.drainPendingNotificationRemovals(
-                state.pendingNotificationRemovals,
-                observer: observer,
-                checkCancellation: { try job.checkCancellation() }
-            )
-        }
+        guard let observer = state.axObserver.valueIfExists,
+              let axAppElement = axApp.valueIfExists
+        else { throw CancellationError() }
+        try drainRemovalsIfNeeded(observer: observer, job: job)
         let windowElements = try AXWindowEnumerationInspector.applicationWindowElements(
-            axApp.value,
-            deadline: deadline,
-            checkCancellation: { try job.checkCancellation() }
+            axAppElement, deadline: deadline, checkCancellation: { try job.checkCancellation() }
         )
         if windowElements.isEmpty {
             WindowAdmissionTrace.record(
-                .init(
-                    action: .enumerationEmpty,
-                    pid: pid,
-                    count: 0,
-                    callbackGeneration: enumerationCallbackGeneration
-                )
+                .init(action: .enumerationEmpty, pid: pid, count: 0, callbackGeneration: enumerationCallbackGeneration)
             )
         }
 
@@ -65,13 +54,7 @@ struct AppAXWindowEnumerationOperation: Sendable {
                 windowBindingEpoch: state.windowBindingEpoch, retryRaiseBinding: retryRaiseBinding
             ) else { throw CancellationError() }
         }
-        if let observer {
-            try AppAXContext.drainPendingNotificationRemovals(
-                state.pendingNotificationRemovals,
-                observer: observer,
-                checkCancellation: { try job.checkCancellation() }
-            )
-        }
+        try drainRemovalsIfNeeded(observer: observer, job: job)
         WindowAdmissionTrace.record(
             .init(
                 action: .enumerationCompleted,
@@ -81,6 +64,15 @@ struct AppAXWindowEnumerationOperation: Sendable {
             )
         )
         return enumeration.results
+    }
+
+    private func drainRemovalsIfNeeded(observer: AXObserver?, job: RunLoopJob) throws {
+        guard let observer else { return }
+        try AppAXContext.drainPendingNotificationRemovals(
+            state.pendingNotificationRemovals,
+            observer: observer,
+            checkCancellation: { try job.checkCancellation() }
+        )
     }
 
     private func inspect(_ windowElements: [AXUIElement], result: inout EnumerationResult, job: RunLoopJob) throws {
@@ -121,7 +113,10 @@ struct AppAXWindowEnumerationOperation: Sendable {
     }
 
     private func retainMissingWindows(result: inout EnumerationResult, job: RunLoopJob) throws {
-        let existingWindowIds = Array(state.windows.value.keys)
+        guard let existingWindows = state.windows.valueIfExists else {
+            throw CancellationError()
+        }
+        let existingWindowIds = Array(existingWindows.keys)
         for existingId in existingWindowIds where !result.seenIds.contains(existingId) {
             let existingElement = state.windows[existingId]
             try job.checkCancellation()

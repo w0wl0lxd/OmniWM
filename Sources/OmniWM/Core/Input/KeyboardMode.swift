@@ -71,6 +71,7 @@ struct KeyboardModeTable: Equatable {
 
     static func isSupported(_ key: KeyBinding) -> Bool {
         !key.isUnassigned
+            && key.keyCode < UInt32(HeldTapKeys.slotCapacity)
             && key.sidedModifiers.isEmpty
             && key.modifiers & ~UInt32(shiftKey) == 0
             && key.keyCode != UInt32(kVK_Escape)

@@ -25,7 +25,9 @@ enum ShellClipboard {
                 forType: .string
             )
         case let .data(data, uti):
-            guard data.count <= ShellDropSnapshot.inlineByteLimit, !uti.isEmpty else { return false }
+            guard data.count <= ShellDropSnapshot.inlineByteLimit,
+                  ClipboardHistoryPasteboard.isValidTypeIdentifier(uti)
+            else { return false }
             prepared = item.setData(data, forType: NSPasteboard.PasteboardType(uti))
         }
         guard prepared else { return false }

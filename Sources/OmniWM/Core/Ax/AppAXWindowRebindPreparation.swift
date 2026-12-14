@@ -33,7 +33,7 @@ struct AppAXWindowRebindPreparation: Sendable {
     let state: AppAXWindowOperationState
 
     func perform(job: RunLoopJob) throws -> AppAXWindowRebindBinding? {
-        let observer = state.axObserver.value
+        guard let observer = state.axObserver.valueIfExists else { throw CancellationError() }
         if let observer {
             try AppAXContext.drainPendingNotificationRemovals(
                 state.pendingNotificationRemovals,
@@ -41,24 +41,41 @@ struct AppAXWindowRebindPreparation: Sendable {
                 checkCancellation: { try job.checkCancellation() }
             )
         }
+        guard let windows = state.windows.valueIfExists,
+              let subscribedWindows = state.subscribedWindows.valueIfExists
+        else { throw CancellationError() }
         let destination = Destination(
-            destinationWindowElement: state.windows[newWindow.windowId],
-            destinationSubscription: state.subscribedWindows[newWindow.windowId]
+            destinationWindowElement: windows[newWindow.windowId],
+            destinationSubscription: subscribedWindows[newWindow.windowId]
         )
         guard let observer else {
             try job.checkCancellation()
             return destination.result(hasLifecycleObserver: false)
         }
-        guard !AppAXContext.hasPendingNotificationRemoval(
-            for: newWindow.element,
-            in: state.pendingNotificationRemovals.value
-        ) else {
+        return try prepareWithObserver(
+            observer,
+            subscribedWindows: subscribedWindows,
+            destination: destination,
+            job: job
+        )
+    }
+
+    private func prepareWithObserver(
+        _ observer: AXObserver,
+        subscribedWindows: [Int: AppAXWindowSubscription],
+        destination: Destination,
+        job: RunLoopJob
+    ) throws -> AppAXWindowRebindBinding? {
+        guard let pendingRemovals = state.pendingNotificationRemovals.valueIfExists else {
+            throw CancellationError()
+        }
+        guard !AppAXContext.hasPendingNotificationRemoval(for: newWindow.element, in: pendingRemovals) else {
             return nil
         }
         let ownedSubscription = AppAXContext.ownedSubscription(
             for: newWindow.element,
             windowId: newWindow.windowId,
-            in: state.subscribedWindows.value
+            in: subscribedWindows
         )
         switch AppAXContext.rebindSubscriptionOwnership(
             ownedSubscription,

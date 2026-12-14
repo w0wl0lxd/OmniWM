@@ -114,7 +114,7 @@ struct HyperTriggerStateMachine: Equatable {
             isActive = isDown
             return .suppress
         }
-        if case .capsLockF18 = trigger, isActive {
+        if isActive {
             if isDown {
                 capsAlone = false
             }

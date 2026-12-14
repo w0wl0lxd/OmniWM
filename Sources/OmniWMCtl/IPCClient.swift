@@ -4,6 +4,7 @@
 import Darwin
 import Foundation
 import OmniWMIPC
+import Synchronization
 
 enum IPCClientError: LocalizedError, Equatable, Sendable {
     case socketCreationFailed(POSIXErrorCode)
@@ -12,6 +13,7 @@ enum IPCClientError: LocalizedError, Equatable, Sendable {
     case readFailed(POSIXErrorCode)
     case connectionClosedUnexpectedly
     case invalidUTF8Frame
+    case frameTooLarge(Int)
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +36,8 @@ enum IPCClientError: LocalizedError, Equatable, Sendable {
             "OmniWM closed the IPC connection before completing the response"
         case .invalidUTF8Frame:
             "received invalid UTF-8 data on the OmniWM IPC socket"
+        case let .frameTooLarge(limit):
+            "received IPC frame exceeding \(limit) bytes"
         }
     }
 
@@ -139,19 +143,33 @@ struct IPCClient {
 }
 
 actor IPCClientConnection {
+    static let defaultMaxFrameBytes = 16 * 1024 * 1024
+
+    private struct LineFrame {
+        let data: Data
+        let isTerminated: Bool
+    }
+
     private let handle: FileHandle
-    private let fileDescriptor: Int32
+    private let activeDescriptor: Mutex<Int32?>
     private let authorizationToken: String?
+    private let maxFrameBytes: Int
     private var readBuffer = Data()
     private var readScratch = InlineArray<4096, UInt8>(repeating: 0)
 
-    init(handle: FileHandle, authorizationToken: String?) {
+    init(
+        handle: FileHandle,
+        authorizationToken: String?,
+        maxFrameBytes: Int = IPCClientConnection.defaultMaxFrameBytes
+    ) {
         self.handle = handle
-        self.fileDescriptor = handle.fileDescriptor
+        activeDescriptor = Mutex(handle.fileDescriptor)
         self.authorizationToken = authorizationToken
+        self.maxFrameBytes = maxFrameBytes
     }
 
     func send(_ request: IPCRequest) throws {
+        let fileDescriptor = try openDescriptor()
         let data = try IPCWire.encodeRequestLine(request.authorizing(with: authorizationToken))
         try data.withUnsafeBytes { bytes in
             var offset = 0
@@ -174,29 +192,61 @@ actor IPCClientConnection {
     }
 
     func readResponse(timeout: Duration? = .seconds(15)) throws -> IPCResponse {
-        guard let line = try readNextLine(timeout: timeout) else {
+        guard let frame = try readNextLine(timeout: timeout) else {
             throw IPCClientError.connectionClosedUnexpectedly
         }
-        return try IPCWire.decodeResponse(from: line)
+        do {
+            return try IPCWire.decodeResponse(from: frame.data)
+        } catch {
+            if !frame.isTerminated {
+                throw IPCClientError.connectionClosedUnexpectedly
+            }
+            throw error
+        }
     }
 
     func readEvent() throws -> IPCEventEnvelope? {
-        guard let line = try readNextLine(timeout: nil) else {
+        guard let frame = try readNextLine(timeout: nil) else {
             return nil
         }
-        return try IPCWire.decodeEvent(from: line)
+        do {
+            return try IPCWire.decodeEvent(from: frame.data)
+        } catch {
+            if !frame.isTerminated {
+                throw IPCClientError.connectionClosedUnexpectedly
+            }
+            throw error
+        }
     }
 
     func close() {
-        interrupt()
-        try? handle.close()
+        let shouldClose = activeDescriptor.withLock { descriptor -> Bool in
+            guard let current = descriptor else { return false }
+            _ = Darwin.shutdown(current, SHUT_RDWR)
+            descriptor = nil
+            return true
+        }
+        if shouldClose {
+            try? handle.close()
+        }
     }
 
     nonisolated func interrupt() {
-        _ = Darwin.shutdown(fileDescriptor, SHUT_RDWR)
+        activeDescriptor.withLock { descriptor in
+            if let descriptor {
+                _ = Darwin.shutdown(descriptor, SHUT_RDWR)
+            }
+        }
     }
 
-    private func readNextLine(timeout: Duration?) throws -> Data? {
+    private func openDescriptor() throws -> Int32 {
+        guard let descriptor = activeDescriptor.withLock({ $0 }) else {
+            throw POSIXError(.EBADF)
+        }
+        return descriptor
+    }
+
+    private func readNextLine(timeout: Duration?) throws -> LineFrame? {
         let deadlineNanoseconds = timeout.map { duration -> UInt64 in
             let (seconds, attoseconds) = duration.components
             let (secNanos, secOverflow) = UInt64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000_000)
@@ -212,27 +262,41 @@ actor IPCClientConnection {
         while true {
             if let newlineIndex = readBuffer.firstIndex(of: 0x0A) {
                 let lineByteCount = readBuffer.distance(from: readBuffer.startIndex, to: newlineIndex)
+                guard lineByteCount <= maxFrameBytes else {
+                    readBuffer.removeAll(keepingCapacity: false)
+                    throw IPCClientError.frameTooLarge(maxFrameBytes)
+                }
                 try Self.validateUTF8(readBuffer.span.extracting(first: lineByteCount))
                 let line = readBuffer.withUnsafeBytes { bytes in
                     Data(bytes: bytes.baseAddress!, count: lineByteCount)
                 }
                 readBuffer.removeSubrange(...newlineIndex)
-                return line
+                return LineFrame(data: line, isTerminated: true)
+            }
+
+            if readBuffer.count > maxFrameBytes {
+                readBuffer.removeAll(keepingCapacity: false)
+                throw IPCClientError.frameTooLarge(maxFrameBytes)
             }
 
             guard try appendChunk(deadlineNanoseconds: deadlineNanoseconds) else {
                 guard !readBuffer.isEmpty else { return nil }
-                try Self.validateUTF8(readBuffer.span)
                 let remaining = readBuffer
                 readBuffer = Data()
-                return remaining
+                do {
+                    try Self.validateUTF8(remaining.span)
+                } catch {
+                    throw IPCClientError.connectionClosedUnexpectedly
+                }
+                return LineFrame(data: remaining, isTerminated: false)
             }
         }
     }
 
     private func appendChunk(deadlineNanoseconds: UInt64?) throws -> Bool {
+        let fileDescriptor = try openDescriptor()
         if let deadlineNanoseconds {
-            try waitForReadable(until: deadlineNanoseconds)
+            try waitForReadable(fileDescriptor: fileDescriptor, until: deadlineNanoseconds)
         }
 
         return try withUnsafeMutableBytes(of: &readScratch) { bytes in
@@ -255,7 +319,7 @@ actor IPCClientConnection {
         }
     }
 
-    private func waitForReadable(until deadlineNanoseconds: UInt64) throws {
+    private func waitForReadable(fileDescriptor: Int32, until deadlineNanoseconds: UInt64) throws {
         while true {
             let now = DispatchTime.now().uptimeNanoseconds
             guard now < deadlineNanoseconds else {
