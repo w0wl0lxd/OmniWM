@@ -21,12 +21,19 @@ struct MouseButtonBinding: Equatable, Hashable {
     }
 
     var humanReadableString: String {
-        let modifierNames = KeySymbolMapper.modifierNames(modifiers)
+        humanReadableString(hyperMask: KeySymbolMapper.hyperModifiers)
+    }
+
+    func humanReadableString(hyperMask: UInt32) -> String {
+        let modifierNames = KeySymbolMapper.modifierNames(modifiers, hyperMask: hyperMask)
         let buttonName = Self.buttonNamePrefix + String(button)
         return modifierNames.isEmpty ? buttonName : modifierNames + "+" + buttonName
     }
 
-    static func fromHumanReadable(_ string: String) -> MouseButtonBinding? {
+    static func fromHumanReadable(
+        _ string: String,
+        hyperMask: UInt32 = KeySymbolMapper.hyperModifiers
+    ) -> MouseButtonBinding? {
         let parts = string.components(separatedBy: "+").map { $0.replacingOccurrences(of: " ", with: "") }
         guard let buttonPart = parts.last,
               buttonPart.lowercased().hasPrefix(buttonNamePrefix.lowercased()),
@@ -34,7 +41,9 @@ struct MouseButtonBinding: Equatable, Hashable {
         else { return nil }
         var modifiers: UInt32 = 0
         for part in parts.dropLast() {
-            guard let token = KeySymbolMapper.modifierToken(named: part), token.side == .either else { return nil }
+            guard let token = KeySymbolMapper.modifierToken(named: part, hyperMask: hyperMask),
+                  token.side == .either
+            else { return nil }
             modifiers |= token.flag
         }
         return MouseButtonBinding(button: button, modifiers: modifiers)

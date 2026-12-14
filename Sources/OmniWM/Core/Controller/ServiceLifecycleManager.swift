@@ -112,7 +112,10 @@ final class ServiceLifecycleManager {
             queue: .main
         ) { [weak self] _ in
             ScreenCoordinateSpace.invalidateCache()
-            Task { @MainActor in self?.maybeStartServices() }
+            Task { @MainActor in
+                ScreenCoordinateSpace.refreshCache()
+                self?.maybeStartServices()
+            }
         }
     }
 
@@ -169,15 +172,6 @@ final class ServiceLifecycleManager {
         startSecureInputMonitor()
     }
 
-    private func disconnectAXCallbacks(_ controller: WMController) {
-        controller.axManager.onAppLaunched = nil
-        controller.axManager.onTerminalFrameRefusal = nil
-        controller.axManager.onFrameApplyTerminated = nil
-        controller.axManager.onFrameApplySucceeded = nil
-        controller.axManager.onStableSizeClamp = nil
-        controller.axManager.onManagedWindowBindingFailed = nil
-    }
-
     func startLockScreenObserver() {
         guard let controller else { return }
         controller.lockScreenObserver.onLockDetected = { [weak controller] in
@@ -207,29 +201,6 @@ final class ServiceLifecycleManager {
         }
     }
 
-    private func handleSecureInputChange(_ isSecure: Bool) {
-        guard let controller else { return }
-        if isSecure {
-            controller.resetWorkspaceBarReveal()
-        }
-        controller.refreshSecureInputPresentation()
-    }
-
-    func reconcileStoppedApplicationTerminationsAndResumeTimeouts(liveApplicationPIDs: Set<pid_t>) {
-        guard let controller else { return }
-        let trackedPIDs = Set(controller.workspaceManager.allEntries().lazy.map(\.pid))
-        let terminatedPIDs = trackedPIDs.subtracting(liveApplicationPIDs).sorted()
-        if !terminatedPIDs.isEmpty {
-            for pid in terminatedPIDs {
-                _ = controller.eventIntake.enqueue(
-                    .application(.terminated(pid: pid, frontmostPID: nil))
-                )
-            }
-            controller.eventIntake.drainNow()
-        }
-        controller.workspaceManager.resumeNativeFullscreenTransitionTimeouts()
-    }
-
     func handleGapsChanged() {
         controller?.layoutRefreshController.requestRelayout(reason: .gapsChanged)
     }
@@ -249,7 +220,10 @@ final class ServiceLifecycleManager {
         controller.workspaceBarManager.cleanup(keepingShell: true)
         controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         topologyInventory.schedule(reason: .unlock)
-        controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
+        _ = controller.lockScreenObserver.reconcileSessionLockIfStarted()
+        if !controller.isLockScreenActive, !controller.isFrontmostAppLockScreen() {
+            controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
+        }
     }
 
     func performStartupRefresh() {
@@ -288,9 +262,54 @@ final class ServiceLifecycleManager {
         controller.updateWorkspaceBarNotificationBadgeSettings()
         controller.invalidateOverviewDeferredActionsForServiceStop()
         topologyInventory.cancel()
-
         if !retainingAXWorkers { clearStoppedVisibility(controller) }
+        teardownServiceSubsystems(controller, retainingAXWorkers: retainingAXWorkers) {
+            controller.shellAppWindowManager.restoreForManagementStop(hostedRestorations)
+        }
+        permissionCheckerTask?.cancel()
+        permissionCheckerTask = nil
+        controller.reconcileEnabledAndHotkeysState()
+    }
+}
 
+extension ServiceLifecycleManager {
+    private func disconnectAXCallbacks(_ controller: WMController) {
+        controller.axManager.onAppLaunched = nil
+        controller.axManager.onTerminalFrameRefusal = nil
+        controller.axManager.onFrameApplyTerminated = nil
+        controller.axManager.onFrameApplySucceeded = nil
+        controller.axManager.onStableSizeClamp = nil
+        controller.axManager.onManagedWindowBindingFailed = nil
+    }
+
+    private func handleSecureInputChange(_ isSecure: Bool) {
+        guard let controller else { return }
+        if isSecure {
+            controller.resetWorkspaceBarReveal()
+        }
+        controller.refreshSecureInputPresentation()
+    }
+
+    func reconcileStoppedApplicationTerminationsAndResumeTimeouts(liveApplicationPIDs: Set<pid_t>) {
+        guard let controller else { return }
+        let trackedPIDs = Set(controller.workspaceManager.allEntries().lazy.map(\.pid))
+        let terminatedPIDs = trackedPIDs.subtracting(liveApplicationPIDs).sorted()
+        if !terminatedPIDs.isEmpty {
+            for pid in terminatedPIDs {
+                _ = controller.eventIntake.enqueue(
+                    .application(.terminated(pid: pid, frontmostPID: nil))
+                )
+            }
+            controller.eventIntake.drainNow()
+        }
+        controller.workspaceManager.resumeNativeFullscreenTransitionTimeouts()
+    }
+
+    private func teardownServiceSubsystems(
+        _ controller: WMController,
+        retainingAXWorkers: Bool,
+        restoreHostedWindows: () -> Void
+    ) {
         controller.eventIntake.close()
         controller.factResolver.stop()
         controller.deadlineWheel.stop()
@@ -302,7 +321,7 @@ final class ServiceLifecycleManager {
 
         controller.mouseEventHandler.cleanup()
         controller.layoutRefreshController.resetState()
-        controller.shellAppWindowManager.restoreForManagementStop(hostedRestorations)
+        restoreHostedWindows()
         controller.resetMouseWarpPolicy()
         controller.axEventHandler.cleanup()
 
@@ -318,20 +337,12 @@ final class ServiceLifecycleManager {
         }
 
         SkyLight.shared.stopWindowInfoQueries()
-
         monitorConfiguration.stopObserving()
-
         workspaceObservation.stop()
-
         controller.secureInputMonitor.stop()
         controller.lockScreenObserver.stop()
-        permissionCheckerTask?.cancel()
-        permissionCheckerTask = nil
-        controller.reconcileEnabledAndHotkeysState()
     }
-}
 
-extension ServiceLifecycleManager {
     private func clearStoppedVisibility(_ controller: WMController) {
         let hiddenPIDs = controller.workspaceManager.hiddenAppPIDs
         let trackedPIDs = Set(controller.workspaceManager.allEntries().map(\.pid))

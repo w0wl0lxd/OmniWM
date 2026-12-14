@@ -457,6 +457,11 @@ extension ShellShaderDrawer {
         }.max() ?? 0
     }
 
+    static func timerLeewayMilliseconds(for rate: Int) -> Int {
+        guard rate > 0 else { return 0 }
+        return min(10, max(2, 250 / rate))
+    }
+
     private func updateTimer() {
         let drawsTransition = transition.drivesFrames(at: CACurrentMediaTime())
             && targets.values.contains { $0.program?.pipeline != nil }
@@ -466,8 +471,13 @@ extension ShellShaderDrawer {
         timer?.cancel()
         timer = nil
         guard rate > 0 else { return }
-        let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
-        timer.schedule(deadline: .now(), repeating: .nanoseconds(1_000_000_000 / rate), leeway: .milliseconds(1))
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        let leewayMs = Self.timerLeewayMilliseconds(for: rate)
+        timer.schedule(
+            deadline: .now(),
+            repeating: .nanoseconds(1_000_000_000 / rate),
+            leeway: .milliseconds(leewayMs)
+        )
         timer.setEventHandler { [weak self] in
             self?.tick()
         }

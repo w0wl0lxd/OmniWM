@@ -659,4 +659,12 @@ final class ShellShaderTests: XCTestCase {
         XCTAssertEqual(liquidSmall[(5 * 20 + 5) * 4 + 3], 255)
         XCTAssertEqual(liquidSmall[(5 * 20 + 18) * 4 + 3], 0)
     }
+
+    func testShaderTimerLeewayAllowsCoalescingAcrossFrameRates() {
+        XCTAssertEqual(ShellShaderDrawer.timerLeewayMilliseconds(for: 0), 0)
+        XCTAssertGreaterThanOrEqual(ShellShaderDrawer.timerLeewayMilliseconds(for: 60), 2)
+        XCTAssertLessThanOrEqual(ShellShaderDrawer.timerLeewayMilliseconds(for: 60), 4)
+        XCTAssertGreaterThanOrEqual(ShellShaderDrawer.timerLeewayMilliseconds(for: 30), 4)
+        XCTAssertEqual(ShellShaderDrawer.timerLeewayMilliseconds(for: 10), 10)
+    }
 }

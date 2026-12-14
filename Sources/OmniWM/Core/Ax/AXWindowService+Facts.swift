@@ -99,6 +99,8 @@ extension AXWindowService {
         let evidence = fullscreenButtonEvidence(value)
         guard evidence.succeeded else { return (nil, false) }
         guard let buttonElement = evidence.element else { return (nil, true) }
+        AXUIElementSetMessagingTimeout(buttonElement, synchronousReadMessagingTimeout)
+        defer { AXUIElementSetMessagingTimeout(buttonElement, 0) }
         var enabledValue: CFTypeRef?
         let result = AXUIElementCopyAttributeValue(
             buttonElement,

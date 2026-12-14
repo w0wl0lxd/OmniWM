@@ -254,7 +254,8 @@ struct LaunchPermissionsView: View {
                         LaunchPermissionRow(
                             kind: kind,
                             granted: model.snapshot.isGranted(kind),
-                            onRequest: { model.request(kind) }
+                            onRequest: { model.request(kind) },
+                            onRelaunch: { AppRelauncher.relaunch() }
                         )
                     }
                     if !model.snapshot.screenRecordingGranted {
@@ -291,6 +292,7 @@ private struct LaunchPermissionRow: View {
     let kind: LaunchPermissionKind
     let granted: Bool
     let onRequest: () -> Void
+    let onRelaunch: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -332,6 +334,9 @@ private struct LaunchPermissionRow: View {
                                 NSWorkspace.shared.open(settingsURL)
                             }
                             .accessibilityLabel("Open \(kind.title) settings")
+                        }
+                        if kind == .screenRecording {
+                            Button("Relaunch OmniWM", action: onRelaunch)
                         }
                     }
                     .buttonStyle(.bordered)

@@ -15,6 +15,7 @@ final class WindowSwitcherTile: NSView {
     private let thumbnail = CALayer()
     private let captionShade = CAGradientLayer()
     private let thumbnailBounds: CGRect
+    private let placeholderIcon = NSImageView()
     private let unavailable = NSTextField(wrappingLabelWithString: "")
     private let hasCaptureAccess: Bool
     private let closeButton = NSButton()
@@ -41,6 +42,16 @@ final class WindowSwitcherTile: NSView {
         setSelected(selected)
         configurePreviewLayer()
         layoutCaption(size: size)
+        configureControlsAndPlaceholder(size: size)
+        setCapturePending(true)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("\(item.appName), \(item.title), \(item.workspaceName)")
+        if item.isMinimized { setAccessibilityHelp("Minimized") }
+        toolTip = item.title
+    }
+
+    private func configureControlsAndPlaceholder(size: CGSize) {
         closeButton.image = NSImage(
             systemSymbolName: "xmark.circle.fill",
             accessibilityDescription: "Close Window"
@@ -53,17 +64,26 @@ final class WindowSwitcherTile: NSView {
         closeButton.toolTip = "Close Window"
         closeButton.isHidden = true
         addSubview(closeButton)
+        placeholderIcon.image = item.icon
+        placeholderIcon.imageScaling = .scaleProportionallyUpOrDown
+        placeholderIcon.isHidden = item.icon == nil
+        placeholderIcon.frame = CGRect(
+            x: thumbnailBounds.midX - 24,
+            y: thumbnailBounds.midY - 6,
+            width: 48,
+            height: 48
+        )
+        addSubview(placeholderIcon)
         unavailable.alignment = .center
         unavailable.textColor = .secondaryLabelColor
         unavailable.font = .systemFont(ofSize: 11)
-        unavailable.frame = CGRect(x: 16, y: thumbnailBounds.midY - 24, width: size.width - 32, height: 48)
+        unavailable.frame = CGRect(
+            x: 16,
+            y: item.icon == nil ? thumbnailBounds.midY - 24 : thumbnailBounds.midY - 46,
+            width: size.width - 32,
+            height: 36
+        )
         addSubview(unavailable)
-        setCapturePending(true)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel("\(item.appName), \(item.title), \(item.workspaceName)")
-        if item.isMinimized { setAccessibilityHelp("Minimized") }
-        toolTip = item.title
     }
 
     required init?(coder: NSCoder) {
@@ -183,6 +203,7 @@ final class WindowSwitcherTile: NSView {
             )
         } ?? thumbnailClip.bounds
         unavailable.isHidden = frame != nil
+        placeholderIcon.isHidden = frame != nil || item.icon == nil
         CATransaction.commit()
     }
 

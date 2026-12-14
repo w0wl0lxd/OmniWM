@@ -11,7 +11,16 @@ struct AppAXFrameDrainExecution: Sendable {
     let axApp: ThreadGuardedValue<AXUIElement>
 
     func execute(_ drain: AppAXFrameMailbox.Drain, job: RunLoopJob) -> [AXFrameApplyResult] {
-        writer.execute(drain.items.span, axApp: axApp.value, isCancelled: { job.isCancelled })
+        guard let axApp = axApp.valueIfExists else {
+            return drain.items.map {
+                skippedFrameApplyResult(for: $0.request, reason: .cancelled)
+            }
+        }
+        let results = writer.execute(drain.items.span, axApp: axApp, isCancelled: { job.isCancelled })
+        if job.isCancelled, let pid = drain.items.first?.request.pid {
+            LockedEnhancedUIStateMap.shared.invalidate(pid)
+        }
+        return results
     }
 }
 

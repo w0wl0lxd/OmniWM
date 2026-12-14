@@ -25,22 +25,36 @@ extension Intent {
             }
             payload.rekey(from: oldToken, to: newToken)
             return .updated(.appTerminationFocusRecovery(payload))
-        case var .appRevealFocus(payload) where payload.token == oldToken:
-            guard oldToken.pid == newToken.pid else {
-                return phase == .pending ? .cancel(.pidChanged) : .unchanged
+        case var .appRevealFocus(payload):
+            let rekeysTarget = payload.token == oldToken
+            if rekeysTarget {
+                guard oldToken.pid == newToken.pid else {
+                    return phase == .pending ? .cancel(.pidChanged) : .unchanged
+                }
+                if phase == .pending {
+                    AppVisibilityTrace.record(
+                        .reveal, pid: oldToken.pid, outcome: .rekeyed,
+                        intentId: id, windowId: newToken.windowId,
+                        workspaceId: payload.workspaceId,
+                        intentGeneration: payload.coordinatedAppGenerations[oldToken.pid],
+                        destination: payload.destination.traceDestination
+                    )
+                }
+                payload.token = newToken
             }
-            if phase == .pending {
-                AppVisibilityTrace.record(
-                    .reveal, pid: oldToken.pid, outcome: .rekeyed,
-                    intentId: id, windowId: newToken.windowId,
-                    workspaceId: payload.workspaceId,
-                    intentGeneration: payload.coordinatedAppGenerations[oldToken.pid],
-                    destination: payload.destination.traceDestination
-                )
-            }
-            payload.token = newToken
+            let previousFingerprint = payload.focusFingerprint
             payload.focusFingerprint.rekey(from: oldToken, to: newToken)
+            guard rekeysTarget || payload.focusFingerprint != previousFingerprint else {
+                return .unchanged
+            }
             return .updated(.appRevealFocus(payload))
+        case var .sameAppCloseProbe(payload)
+            where payload.focusedToken == oldToken || payload.observedToken == oldToken:
+            guard oldToken.pid == newToken.pid else {
+                return phase == .pending ? .cancel(nil) : .unchanged
+            }
+            payload.rekey(from: oldToken, to: newToken)
+            return .updated(.sameAppCloseProbe(payload))
         default:
             return .unchanged
         }

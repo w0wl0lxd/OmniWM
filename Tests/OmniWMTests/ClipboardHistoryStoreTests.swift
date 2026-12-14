@@ -411,7 +411,8 @@ final class ClipboardHistoryStoreTests: XCTestCase {
     }
 
     private func persistedTitles(at fileURL: URL) throws -> [String] {
-        try JSONDecoder().decode([ClipboardHistoryItem].self, from: Data(contentsOf: fileURL)).map(\.title)
+        var persistence = ClipboardHistoryPersistence(fileURL: fileURL)
+        return persistence.load().map(\.title)
     }
 }
 

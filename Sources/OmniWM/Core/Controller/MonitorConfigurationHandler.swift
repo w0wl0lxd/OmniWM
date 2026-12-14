@@ -57,6 +57,8 @@ struct MonitorConfigurationHandler {
 
     @discardableResult
     func refreshForServiceStart(currentMonitors: [Monitor]) -> Bool {
+        ScreenCoordinateSpace.invalidateCache()
+        ScreenCoordinateSpace.refreshCache()
         guard let controller else { return false }
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
         guard controller.workspaceManager.monitors != currentMonitors else { return false }
@@ -68,6 +70,8 @@ struct MonitorConfigurationHandler {
         currentMonitors: [Monitor],
         performPostUpdateActions: Bool = true
     ) {
+        ScreenCoordinateSpace.invalidateCache()
+        ScreenCoordinateSpace.refreshCache()
         guard let controller else { return }
         guard Monitor.isUsableConfiguration(currentMonitors) else {
             if performPostUpdateActions {

@@ -72,11 +72,19 @@ final class ShellTooltip {
         var origin = CGPoint(x: location.x + Self.offset.x, y: location.y - Self.offset.y - frameSize.height)
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(location) }) {
             let visible = screen.visibleFrame
-            origin.x = min(max(origin.x, visible.minX), visible.maxX - frameSize.width)
-            origin.y = max(origin.y, visible.minY)
+            origin = Self.clampedOrigin(origin, size: frameSize, in: visible)
         }
         panel.setFrame(CGRect(origin: origin, size: frameSize), display: true)
         panel.orderFrontRegardless()
+    }
+
+    static func clampedOrigin(_ origin: CGPoint, size: CGSize, in visible: CGRect) -> CGPoint {
+        let maxX = max(visible.minX, visible.maxX - size.width)
+        let maxY = max(visible.minY, visible.maxY - size.height)
+        return CGPoint(
+            x: min(max(origin.x, visible.minX), maxX),
+            y: min(max(origin.y, visible.minY), maxY)
+        )
     }
 
     func hide() {

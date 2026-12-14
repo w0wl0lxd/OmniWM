@@ -256,4 +256,79 @@ final class CLIInvocationParsingTests: XCTestCase {
             }
         }
     }
+
+    func testDwindleReplaceParsesTreeAndExposesUsageAndCompletions() throws {
+        let tree = IPCDwindleTree(
+            workspaceId: UUID().uuidString,
+            revision: "0000000000000001",
+            preselect: .right,
+            nodes: [
+                IPCDwindleNode(orientation: .horizontal, ratio: 0.5),
+                IPCDwindleNode(members: ["ow_a"], active: 1),
+                IPCDwindleNode(members: ["ow_b"], active: 1)
+            ]
+        )
+        let json = String(decoding: try IPCWire.makeEncoder().encode(tree), as: UTF8.self)
+        let parsed = try CLIParser.parse(arguments: ["omniwmctl", "--json", "dwindle", "replace", json])
+        let trailingJSON = try CLIParser.parse(arguments: ["omniwmctl", "dwindle", "replace", json, "--json"])
+
+        XCTAssertEqual(parsed.request.kind, .dwindle)
+        XCTAssertEqual(parsed.request.payload, .dwindle(IPCDwindleRequest(name: .replace, tree: tree)))
+        XCTAssertEqual(parsed.outputFormat, .json)
+        XCTAssertEqual(trailingJSON.request.payload, .dwindle(IPCDwindleRequest(name: .replace, tree: tree)))
+        XCTAssertEqual(trailingJSON.outputFormat, .json)
+        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl dwindle replace <tree>"))
+        XCTAssertTrue(CLICompletionCatalog.topLevelCommands.contains("dwindle"))
+        XCTAssertEqual(CLICompletionSelector.suggestions(words: ["omniwmctl", "dwindle", ""]), ["replace"])
+        XCTAssertEqual(CLICompletionSelector.suggestions(words: ["omniwmctl", "dwindle", "replace", ""]), [])
+
+        for invalid in [
+            ["dwindle"],
+            ["dwindle", "replace"],
+            ["dwindle", "replace", "{invalid}"],
+            ["dwindle", "replace", json, "extra"],
+            ["dwindle", "unknown", json]
+        ] {
+            XCTAssertThrowsError(try CLIParser.parse(arguments: ["omniwmctl"] + invalid)) { error in
+                XCTAssertEqual(error as? CLIParseError, .usage(CLIParser.usageText))
+            }
+        }
+    }
+
+    func testNormalizedArgumentsPreserveShellValuesAndHandleExecAndInvalidFormat() throws {
+        let shellJSON = try CLIParser.parse(arguments: ["omniwmctl", "shell", "set", "flag", "--json"])
+        XCTAssertEqual(shellJSON.request.payload, .shell(.set(key: "flag", value: "--json")))
+        XCTAssertEqual(shellJSON.outputFormat, .text)
+
+        let shellLeadingJSON = try CLIParser.parse(arguments: ["omniwmctl", "--json", "shell", "set", "flag", "--json"])
+        XCTAssertEqual(shellLeadingJSON.request.payload, .shell(.set(key: "flag", value: "--json")))
+        XCTAssertEqual(shellLeadingJSON.outputFormat, .json)
+
+        let shellExec = try CLIParser.parse(arguments: ["omniwmctl", "shell", "set", "flag", "--exec", "--json"])
+        XCTAssertEqual(shellExec.request.payload, .shell(.set(key: "flag", value: "--exec --json")))
+        XCTAssertEqual(shellExec.outputFormat, .text)
+
+        let shellTrigger = try CLIParser.parse(
+            arguments: ["omniwmctl", "shell", "trigger", "quota", "set", "--format", "json"]
+        )
+        XCTAssertEqual(
+            shellTrigger.request.payload,
+            .shell(.trigger(widget: "quota", name: "set", value: "--format json"))
+        )
+        XCTAssertEqual(shellTrigger.outputFormat, .text)
+
+        let endOfOptions = try CLIParser.parse(arguments: ["omniwmctl", "shell", "set", "--", "flag", "--json"])
+        XCTAssertEqual(endOfOptions.request.payload, .shell(.set(key: "flag", value: "--json")))
+
+        let literalDashDash = try CLIParser.parse(arguments: ["omniwmctl", "shell", "set", "divider", "--"])
+        XCTAssertEqual(literalDashDash.request.payload, .shell(.set(key: "divider", value: "--")))
+
+        XCTAssertEqual(CLIParser.outputFormat(arguments: ["omniwmctl", "--format", "xml", "query", "windows"]), .json)
+        XCTAssertThrowsError(try CLIParser.parse(arguments: ["omniwmctl", "--format", "xml", "query", "windows"])) {
+            XCTAssertEqual($0 as? CLIParseError, .usage(CLIParser.usageText))
+        }
+        XCTAssertThrowsError(try CLIParser.parse(arguments: ["omniwmctl", "ping", "--format"])) {
+            XCTAssertEqual($0 as? CLIParseError, .usage(CLIParser.usageText))
+        }
+    }
 }
