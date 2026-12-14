@@ -1101,6 +1101,7 @@ final class MultitouchLifecycleTests: XCTestCase {
 
         try await lifecycleSleeper.waitForScheduledSleep(of: source)
         try await lifecycleSleeper.resumeNext()
+        try await lifecycleSleeper.waitForScheduledSleep(of: source)
         if lifecycleSleeper.pendingCount > 0 {
             try await lifecycleSleeper.resumeNext()
         }
