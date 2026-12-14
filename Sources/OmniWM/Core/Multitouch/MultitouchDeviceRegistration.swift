@@ -58,6 +58,12 @@ final class MultitouchDeviceRegistration {
         Set(registrations.map(\.device.registryId))
     }
 
+    var registeredHIDDeviceIds: Set<UInt64> {
+        registrations.reduce(into: Set<UInt64>()) { result, registration in
+            result.formUnion(registration.device.hidDeviceIds)
+        }
+    }
+
     var registeredCount: Int {
         registrations.filter(\.registered).count
     }

@@ -200,7 +200,9 @@ final class NativeWindowFrameSuppressionTests: XCTestCase {
         XCTAssertFalse(manager.isWindowNativeSuppressed(.init(pid: token.pid, windowId: token.windowId + 1)))
         XCTAssertNil(manager.frameLedger.pendingFrameWrite(for: token.windowId))
         XCTAssertNil(manager.pendingParkFrameRequest(for: token.windowId))
-        XCTAssertTrue(deliveredResults.isEmpty)
+        XCTAssertEqual(deliveredResults.count, 1)
+        XCTAssertEqual(deliveredResults.first?.windowId, token.windowId)
+        XCTAssertEqual(deliveredResults.first?.writeResult.failureReason, .suppressed)
 
         manager.removeWindowLedgerState(pid: token.pid, windowId: token.windowId)
         XCTAssertFalse(manager.isWindowNativeSuppressed(token))

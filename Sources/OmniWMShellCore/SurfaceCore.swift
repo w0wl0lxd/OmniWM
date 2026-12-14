@@ -151,35 +151,43 @@ public struct SurfaceCore: ~Copyable {
     }
 
     public func layoutFrame(of handle: ElementHandle) -> Rect {
-        frame[Int(handle.slot)]
+        guard contains(handle) else { return .zero }
+        return frame[Int(handle.slot)]
     }
 
     public func layoutStyle(of handle: ElementHandle) -> LayoutStyle {
-        layout[Int(handle.slot)]
+        guard contains(handle) else { return LayoutStyle() }
+        return layout[Int(handle.slot)]
     }
 
     public func key(of handle: ElementHandle) -> UInt64 {
-        key[Int(handle.slot)]
+        guard contains(handle) else { return 0 }
+        return key[Int(handle.slot)]
     }
 
     public func kind(of handle: ElementHandle) -> ElementKind {
-        kind[Int(handle.slot)]
+        guard contains(handle) else { return .group }
+        return kind[Int(handle.slot)]
     }
 
     public func paint(of handle: ElementHandle) -> Paint {
-        paint[Int(handle.slot)]
+        guard contains(handle) else { return .none }
+        return paint[Int(handle.slot)]
     }
 
     public func content(of handle: ElementHandle) -> Content {
-        content[Int(handle.slot)]
+        guard contains(handle) else { return Content() }
+        return content[Int(handle.slot)]
     }
 
     public func parent(of handle: ElementHandle) -> ElementHandle {
+        guard contains(handle) else { return .none }
         let slot = parent[Int(handle.slot)]
         return slot >= 0 ? self.handle(slot) : .none
     }
 
     public func absoluteFrame(of handle: ElementHandle) -> Rect {
+        guard contains(handle) else { return .zero }
         var rect = frame[Int(handle.slot)]
         var current = parent[Int(handle.slot)]
         while current >= 0 {

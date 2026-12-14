@@ -84,6 +84,12 @@ final class WorkspaceBarAutoHideDelays {
     var sleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     private(set) var pending: [Monitor.ID: (revealing: Bool, task: Task<Void, Never>)] = [:]
 
+    isolated deinit {
+        for entry in pending.values {
+            entry.task.cancel()
+        }
+    }
+
     var pendingIds: some Collection<Monitor.ID> {
         pending.keys
     }

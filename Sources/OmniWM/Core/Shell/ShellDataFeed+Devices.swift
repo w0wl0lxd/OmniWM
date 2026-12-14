@@ -85,20 +85,31 @@ struct ShellAudioOutputAccess {
     ) -> OSStatus
 }
 
+private final class ShellPowerSourceContext {
+    weak var feed: ShellDataFeed?
+
+    init(_ feed: ShellDataFeed) {
+        self.feed = feed
+    }
+}
+
 extension ShellDataFeed {
+    private static var powerSourceContexts: [ObjectIdentifier: ShellPowerSourceContext] = [:]
+
     func observePowerSources() {
         guard powerSource == nil else { return }
-        let context = Unmanaged.passRetained(self).toOpaque()
+        let box = ShellPowerSourceContext(self)
+        let context = Unmanaged.passUnretained(box).toOpaque()
         guard let source = IOPSNotificationCreateRunLoopSource({ context in
             guard let context else { return }
-            let feed = Unmanaged<ShellDataFeed>.fromOpaque(context).takeUnretainedValue()
+            let box = Unmanaged<ShellPowerSourceContext>.fromOpaque(context).takeUnretainedValue()
             MainActor.assumeIsolated {
-                feed.powerSourcesChanged()
+                box.feed?.powerSourcesChanged()
             }
         }, context)?.takeRetainedValue() else {
-            Unmanaged<ShellDataFeed>.fromOpaque(context).release()
             return
         }
+        Self.powerSourceContexts[ObjectIdentifier(source)] = box
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         powerSource = source
         lowPowerObserver = NotificationCenter.default.addObserver(
@@ -115,10 +126,11 @@ extension ShellDataFeed {
     func removePowerSource() {
         guard let powerSource else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes)
+        CFRunLoopSourceInvalidate(powerSource)
         self.powerSource = nil
         lowPowerObserver.map(NotificationCenter.default.removeObserver)
         lowPowerObserver = nil
-        Unmanaged.passUnretained(self).release()
+        Self.powerSourceContexts.removeValue(forKey: ObjectIdentifier(powerSource))
     }
 
     private func powerSourcesChanged() {

@@ -17,7 +17,7 @@ SPEC.loader.exec_module(canary_release)
 
 
 def run(args, cwd=None):
-    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise AssertionError(f"{args} failed: {result.stderr}")
     return result
@@ -36,6 +36,7 @@ class GitRepo:
             capture_output=True,
             text=True,
             env=env,
+            check=False,
         )
         if result.returncode != 0:
             raise AssertionError(f"git {args} failed: {result.stderr}")
@@ -268,9 +269,11 @@ class CanaryReleaseTests(unittest.TestCase):
             ("notes", lambda: canary_release.notes(self.repo.path)),
         )
         for command, operation in operations:
-            with self.subTest(command=command):
-                with self.assertRaisesRegex(canary_release.CanaryError, "merge-base --is-ancestor .* failed"):
-                    operation()
+            with (
+                self.subTest(command=command),
+                self.assertRaisesRegex(canary_release.CanaryError, "merge-base --is-ancestor .* failed"),
+            ):
+                operation()
 
     def test_check_error_does_not_write_a_build_decision(self):
         self.seed_release()
@@ -282,6 +285,7 @@ class CanaryReleaseTests(unittest.TestCase):
              "--repo", str(self.repo.path), "--github-output", str(output)],
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertEqual(result.returncode, 2)
         self.assertIn("merge-base --is-ancestor", result.stderr)
@@ -305,6 +309,23 @@ class CanaryReleaseTests(unittest.TestCase):
             content = output.read_text()
         self.assertIn("should_skip=true", content)
         self.assertIn("skip_reason=HEAD ", content)
+
+    def test_write_github_output_uses_heredoc_for_multiline_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "github-output.txt"
+            canary_release.write_github_output(
+                str(output),
+                {
+                    "single": "ok",
+                    "multi": "line one\nshould_skip=false\nOMNIWM_EOF",
+                },
+            )
+            content = output.read_text(encoding="utf-8")
+        self.assertIn("single=ok\n", content)
+        self.assertIn(
+            "multi<<OMNIWM_EOF_X\nline one\nshould_skip=false\nOMNIWM_EOF\nOMNIWM_EOF_X\n",
+            content,
+        )
 
 
 class CanaryCITests(unittest.TestCase):
@@ -509,11 +530,16 @@ class CanaryCIAPITests(unittest.TestCase):
 
     def test_api_failure_and_invalid_json_are_rejected(self):
         for code, output, errors in ((1, "", "HTTP 403"), (0, "not json", "")):
-            with self.subTest(code=code), patch.object(
-                canary_release.subprocess, "run", return_value=subprocess.CompletedProcess([], code, output, errors)
+            with (
+                self.subTest(code=code),
+                patch.object(
+                    canary_release.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess([], code, output, errors),
+                ),
+                self.assertRaises(canary_release.CanaryError),
             ):
-                with self.assertRaises(canary_release.CanaryError):
-                    canary_release.github_api("repos/owner/repo/actions/runs")
+                canary_release.github_api("repos/owner/repo/actions/runs")
 
 
 if __name__ == "__main__":

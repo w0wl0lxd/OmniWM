@@ -236,7 +236,7 @@ final class CommandPalettePanel {
     func reveal(_ panel: NSPanel) {
         guard animatesPresentation else { return }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.revealDuration
+            context.duration = effectiveRevealDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
         }
@@ -260,7 +260,7 @@ final class CommandPalettePanel {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.expansionDuration
+            context.duration = effectiveExpansionDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().setFrame(frame, display: true)
         }
@@ -303,7 +303,7 @@ final class CommandPalettePanel {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.dismissalDuration
+            context.duration = effectiveDismissalDuration
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().setFrame(frame, display: true)
             panel.animator().alphaValue = 0
@@ -312,6 +312,12 @@ final class CommandPalettePanel {
                 self?.completeDismissal(currentTransition)
             }
         }
+    }
+
+    func cancelPendingDismissal() {
+        transitionID += 1
+        dismissalCompletion = nil
+        panel?.ignoresMouseEvents = false
     }
 
     private func completeDismissal(_ transition: Int) {
@@ -324,6 +330,22 @@ final class CommandPalettePanel {
 }
 
 extension CommandPalettePanel {
+    func scaledDuration(_ baseDuration: TimeInterval) -> TimeInterval {
+        baseDuration / motionPolicy.animationSpeed
+    }
+
+    var effectiveRevealDuration: TimeInterval {
+        scaledDuration(Self.revealDuration)
+    }
+
+    var effectiveExpansionDuration: TimeInterval {
+        scaledDuration(Self.expansionDuration)
+    }
+
+    var effectiveDismissalDuration: TimeInterval {
+        scaledDuration(Self.dismissalDuration)
+    }
+
     static func placementFrame(
         visibleFrame: NSRect,
         screenFrame: NSRect,

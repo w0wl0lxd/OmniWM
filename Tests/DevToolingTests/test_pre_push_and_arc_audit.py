@@ -385,6 +385,124 @@ class PrePushHookTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
 
+    def test_check_head_catches_long_commit_on_already_pushed_branch(self):
+        repo, git, env = self.make_repo()
+        base = self.commit(git, "Initial commit")
+        self.assertEqual(base.returncode, 0, base.stderr)
+        base_sha = git("rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(
+            git("update-ref", "refs/remotes/origin/main", base_sha).returncode,
+            0,
+        )
+
+        # Create a feature branch with an overlong commit and a clean tip, then mark it pushed to origin.
+        self.assertEqual(git("checkout", "-q", "-b", "feat/pushed").returncode, 0)
+        bad_earlier = self.commit(git, "p" * 73)
+        self.assertEqual(bad_earlier.returncode, 0, bad_earlier.stderr)
+        clean_tip = self.commit(git, "Clean follow-up commit")
+        self.assertEqual(clean_tip.returncode, 0, clean_tip.stderr)
+        tip_sha = git("rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(
+            git("update-ref", "refs/remotes/origin/feat/pushed", tip_sha).returncode,
+            0,
+        )
+
+        # Confirm the branch tip is already reachable from a remote ref, so --not --remotes sees 0 commits.
+        unpushed = git("rev-list", "--no-merges", "HEAD", "--not", "--remotes")
+        self.assertEqual(unpushed.returncode, 0, unpushed.stderr)
+        self.assertEqual(unpushed.stdout.strip(), "")
+
+        head_env = {**env, "OMNIWM_PRE_PUSH_CHECK_HEAD": "1"}
+        result = subprocess.run(
+            [str(repo / ".githooks/pre-push")],
+            cwd=repo,
+            env=head_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("subject exceeds 72 chars", result.stderr)
+
+    def test_check_head_respects_base_ref_override_and_no_base_fallback(self):
+        repo, git, env = self.make_repo()
+        base = self.commit(git, "Initial commit")
+        self.assertEqual(base.returncode, 0, base.stderr)
+        base_sha = git("rev-parse", "HEAD").stdout.strip()
+
+        # Without any origin/upstream base ref, an already-pushed bad HEAD still fails via HEAD~1..HEAD.
+        self.assertEqual(git("checkout", "-q", "-b", "feat/no-base").returncode, 0)
+        bad_head = self.commit(git, "q" * 73)
+        self.assertEqual(bad_head.returncode, 0, bad_head.stderr)
+        bad_sha = git("rev-parse", "HEAD").stdout.strip()
+        self.assertEqual(
+            git("update-ref", "refs/remotes/origin/feat/no-base", bad_sha).returncode,
+            0,
+        )
+
+        fallback_result = subprocess.run(
+            [str(repo / ".githooks/pre-push")],
+            cwd=repo,
+            env={**env, "OMNIWM_PRE_PUSH_CHECK_HEAD": "1"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(fallback_result.returncode, 0)
+        self.assertIn("subject exceeds 72 chars", fallback_result.stderr)
+
+        # Explicit OMNIWM_PRE_PUSH_BASE_REF checks base_ref..HEAD and fails closed if invalid.
+        clean = self.commit(git, "Clean commit on top of bad commit")
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        ok_override = subprocess.run(
+            [str(repo / ".githooks/pre-push")],
+            cwd=repo,
+            env={
+                **env,
+                "OMNIWM_PRE_PUSH_CHECK_HEAD": "1",
+                "OMNIWM_PRE_PUSH_BASE_REF": bad_sha,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(ok_override.returncode, 0, ok_override.stderr)
+
+        fail_override = subprocess.run(
+            [str(repo / ".githooks/pre-push")],
+            cwd=repo,
+            env={
+                **env,
+                "OMNIWM_PRE_PUSH_CHECK_HEAD": "1",
+                "OMNIWM_PRE_PUSH_BASE_REF": base_sha,
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(fail_override.returncode, 0)
+        self.assertIn("subject exceeds 72 chars", fail_override.stderr)
+
+        invalid_override = subprocess.run(
+            [str(repo / ".githooks/pre-push")],
+            cwd=repo,
+            env={
+                **env,
+                "OMNIWM_PRE_PUSH_CHECK_HEAD": "1",
+                "OMNIWM_PRE_PUSH_BASE_REF": "refs/heads/does-not-exist",
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(invalid_override.returncode, 0)
+        self.assertIn("invalid OMNIWM_PRE_PUSH_BASE_REF", invalid_override.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
