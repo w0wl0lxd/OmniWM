@@ -41,7 +41,9 @@ private struct AppAXWindowBindingOperation {
         guard state.windowBindingEpoch.isCurrent(options.generation) else {
             return .superseded
         }
-        let observer = state.axObserver.value
+        guard let observer = state.axObserver.valueIfExists else {
+            throw CancellationError()
+        }
         let observerKey = observer.map(axCallbackObserverKey)
         var retryRequired = false
         if let observer {
@@ -50,7 +52,7 @@ private struct AppAXWindowBindingOperation {
                 observer: observer,
                 checkCancellation: { try job.checkCancellation() }
             )
-            retryRequired = retryRequired || !state.pendingNotificationRemovals.value.isEmpty
+            retryRequired = retryRequired || !(state.pendingNotificationRemovals.valueIfExists?.isEmpty ?? true)
         }
         if options.pruningUnboundState {
             retryRequired = try pruneUnboundState(observer: observer, job: job)
@@ -75,7 +77,7 @@ private struct AppAXWindowBindingOperation {
                 observer: observer,
                 checkCancellation: { try job.checkCancellation() }
             )
-            retryRequired = retryRequired || !state.pendingNotificationRemovals.value.isEmpty
+            retryRequired = retryRequired || !(state.pendingNotificationRemovals.valueIfExists?.isEmpty ?? true)
         }
         return AppAXContext.resolvedWindowBindingResult(
             hasObserver: observer != nil,
@@ -89,7 +91,12 @@ private struct AppAXWindowBindingOperation {
         let observerKey = observer.map(axCallbackObserverKey)
         try job.performUnlessCancelled {
             guard state.windowBindingEpoch.performIfCurrent(options.generation, {
-                for (windowId, subscription) in state.subscribedWindows.value where boundWindows[windowId].map({
+                guard let subscribedWindows = state.subscribedWindows.valueIfExists,
+                      let windows = state.windows.valueIfExists
+                else {
+                    return false
+                }
+                for (windowId, subscription) in subscribedWindows where boundWindows[windowId].map({
                     CFEqual($0.element, subscription.element)
                 }) != true {
                     if observer != nil {
@@ -101,7 +108,7 @@ private struct AppAXWindowBindingOperation {
                     }
                     state.subscribedWindows[windowId] = nil
                 }
-                for (windowId, element) in state.windows.value where boundWindows[windowId].map({
+                for (windowId, element) in windows where boundWindows[windowId].map({
                     CFEqual($0.element, element)
                 }) != true {
                     state.windows[windowId] = nil
@@ -117,7 +124,7 @@ private struct AppAXWindowBindingOperation {
                 observer: observer,
                 checkCancellation: { try job.checkCancellation() }
             )
-            return !state.pendingNotificationRemovals.value.isEmpty
+            return !(state.pendingNotificationRemovals.valueIfExists?.isEmpty ?? true)
         }
 
         return false
@@ -129,9 +136,14 @@ private struct AppAXWindowBindingOperation {
             guard state.windowBindingEpoch.isCurrent(options.generation) else {
                 throw AppAXWindowBindingSuperseded()
             }
+            guard let pendingRemovals = state.pendingNotificationRemovals.valueIfExists,
+                  let subscribedWindows = state.subscribedWindows.valueIfExists
+            else {
+                throw CancellationError()
+            }
             guard !AppAXContext.hasPendingNotificationRemoval(
                 for: window.element,
-                in: state.pendingNotificationRemovals.value
+                in: pendingRemovals
             ) else {
                 staged.retryRequired = true
                 continue
@@ -139,7 +151,7 @@ private struct AppAXWindowBindingOperation {
             let ownedSubscription = AppAXContext.ownedSubscription(
                 for: window.element,
                 windowId: window.windowId,
-                in: state.subscribedWindows.value
+                in: subscribedWindows
             )
             if AppAXContext.preservesCrossIdentitySubscription(ownedSubscription, for: window) {
                 continue

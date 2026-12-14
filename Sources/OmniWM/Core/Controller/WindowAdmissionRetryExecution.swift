@@ -32,7 +32,8 @@ extension AXEventHandler {
             guard let entry = controller?.workspaceManager.entry(for: source.handle),
                   let entryAXRef = entry.axRef,
                   case let .identityRebind(_, newWindow, metadata, hints, constraints, minimizedAttribute) = state
-                      .trigger
+                      .trigger,
+                  UInt32(exactly: newWindow.token.windowId) != nil
             else {
                 cancelCreatedWindowRetry(windowId: windowId)
                 rejectDeferredReplacement(windowId: windowId)
@@ -172,14 +173,20 @@ extension AXEventHandler {
 
     private func resumeIdentityRebindRetry(state: AdmissionRetryState, executionOwner: UInt64) {
         guard case let .identityRebind(
-            oldWindow,
-            newWindow,
-            managedReplacementMetadata,
-            admissionHints,
-            sizeConstraints,
-            minimizedAttribute
-        ) = state.trigger else { return }
-        guard let windowId = UInt32(exactly: newWindow.token.windowId) else { return }
+                  oldWindow,
+                  newWindow,
+                  managedReplacementMetadata,
+                  admissionHints,
+                  sizeConstraints,
+                  minimizedAttribute
+              ) = state.trigger,
+              let windowId = UInt32(exactly: newWindow.token.windowId)
+        else {
+            if let source = state.identityRebindSource {
+                finishIdentityRebindExecution(for: source.handle, executionOwner: executionOwner)
+            }
+            return
+        }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer {

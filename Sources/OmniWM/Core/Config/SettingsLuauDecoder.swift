@@ -9,9 +9,7 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
     var validatesSettings = true
     var codingPath: [any CodingKey] = []
     var reportUnknown: (([any CodingKey]) -> Void)?
-    var userInfo: [CodingUserInfoKey: Any] {
-        [:]
-    }
+    var userInfo: [CodingUserInfoKey: Any] = [:]
 
     private func mismatch(_ type: Any.Type, expected: String) -> DecodingError {
         .typeMismatch(type, .init(codingPath: codingPath, debugDescription: "Expected \(expected)."))
@@ -167,7 +165,8 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
                 defaults: fallback,
                 validatesSettings: decoder.validatesSettings,
                 codingPath: codingPath + [key],
-                reportUnknown: decoder.reportUnknown
+                reportUnknown: decoder.reportUnknown,
+                userInfo: decoder.userInfo
             )
         }
 
@@ -229,7 +228,8 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             return SettingsLuauDecoder(
                 value: elements[currentIndex], validatesSettings: decoder.validatesSettings,
                 codingPath: codingPath + [DynamicCodingKey(intValue: currentIndex)!],
-                reportUnknown: decoder.reportUnknown
+                reportUnknown: decoder.reportUnknown,
+                userInfo: decoder.userInfo
             )
         }
 

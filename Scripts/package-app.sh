@@ -103,7 +103,9 @@ if [ "$SIGN_AND_NOTARIZE" = "true" ]; then
   rm -f "$ZIP_PATH"
   echo "Done! $APP_DIR is signed and notarized."
 elif [ "$SIGN_AND_NOTARIZE" = "dev" ]; then
-  if security find-identity -v -p codesigning | grep -qF "$SIGNING_IDENTITY"; then
+  if [ "$SIGNING_IDENTITY" = "-" ]; then
+    IDENTITY="-"
+  elif security find-identity -v -p codesigning 2>/dev/null | IDENTITY_MATCH="$SIGNING_IDENTITY" awk 'BEGIN { identity = ENVIRON["IDENTITY_MATCH"] } $2 == identity || index($0, "\"" identity "\"") { found = 1 } END { exit !found }'; then
     IDENTITY="$SIGNING_IDENTITY"
   else
     IDENTITY="-"

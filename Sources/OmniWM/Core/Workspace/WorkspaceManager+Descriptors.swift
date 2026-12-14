@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import OmniWMAutomation
 import QuartzCore
 
 extension WorkspaceManager {
@@ -18,9 +19,13 @@ extension WorkspaceManager {
         if let existing = workspaceCatalog.workspaceId(named: name) {
             return existing
         }
+        guard let rawID = WorkspaceIDPolicy.normalizeRawID(name) else { return nil }
+        if let existing = workspaceCatalog.workspaceId(named: rawID) {
+            return existing
+        }
         guard createIfMissing else { return nil }
-        guard configuredWorkspaceNameSet().contains(name) else { return nil }
-        return createWorkspace(named: name)
+        guard configuredWorkspaceNameSet().contains(rawID) else { return nil }
+        return createWorkspace(named: rawID)
     }
 
     func workspaceId(named name: String) -> WorkspaceDescriptor.ID? {
@@ -34,9 +39,13 @@ extension WorkspaceManager {
         if let existingId = workspaceCatalog.workspaceId(named: name) {
             return descriptor(for: existingId)
         }
+        guard let rawID = WorkspaceIDPolicy.normalizeRawID(name) else { return nil }
+        if let existingId = workspaceCatalog.workspaceId(named: rawID) {
+            return descriptor(for: existingId)
+        }
         guard let monitor = monitor(byId: monitorId),
               let workspaceId = createWorkspace(
-                  named: name,
+                  named: rawID,
                   assignedMonitorPoint: monitor.workspaceAnchorPoint,
                   requiresConfiguration: false
               )

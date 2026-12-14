@@ -253,5 +253,8 @@ extension WorkspaceBarManager {
             }
         }
         bannerWatcher = watcher
+        let titles = FrontmostMenuTitleWatcher()
+        titles.onChange = { [weak self] in self?.controller?.requestWorkspaceBarRefresh() }
+        menuTitles = titles
     }
 }

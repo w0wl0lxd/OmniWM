@@ -217,6 +217,7 @@ enum SettingsFileAccess {
         let result = url.withUnsafeFileSystemRepresentation { path -> CInt in
             var status = stat()
             guard let path, fstatat(AT_FDCWD, path, &status, 0) == 0 else { return -1 }
+            guard status.st_uid == geteuid(), (status.st_mode & S_ISVTX) == 0 else { return 0 }
             guard status.st_mode & (S_IRWXG | S_IRWXO) != 0 else { return 0 }
             return Darwin.chmod(path, status.st_mode & S_IRWXU)
         }

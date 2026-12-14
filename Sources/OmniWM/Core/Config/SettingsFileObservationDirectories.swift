@@ -5,13 +5,59 @@ import Darwin
 import Foundation
 
 enum SettingsFileObservationDirectories {
-    static func paths(for fileURL: URL) -> Set<URL> {
-        var walk = DirectoryWalk()
+    static let defaultExcludedRoot = URL(fileURLWithPath: "/nix/store", isDirectory: true)
+
+    static func canonicalPath(for url: URL) -> String {
+        var ancestor = url.standardizedFileURL
+        var missing: [String] = []
+        while true {
+            if let resolved = try? SettingsFileAccess.canonicalURL(for: ancestor) {
+                return missing.reversed().reduce(resolved) { $0.appendingPathComponent($1) }.path
+            }
+            let parent = ancestor.deletingLastPathComponent()
+            if parent == ancestor {
+                return url.standardizedFileURL.path
+            }
+            missing.append(ancestor.lastPathComponent)
+            ancestor = parent
+        }
+    }
+
+    static func isExcludedPath(_ path: String, excludedRoot: URL = defaultExcludedRoot) -> Bool {
+        let rootPath = canonicalPath(for: excludedRoot)
+        let prefix = rootPath == "/" ? "/" : rootPath + "/"
+        return path == rootPath || path.hasPrefix(prefix)
+    }
+
+    static func isExcluded(_ url: URL, excludedRoot: URL = defaultExcludedRoot) -> Bool {
+        isExcludedPath(canonicalPath(for: url), excludedRoot: excludedRoot)
+    }
+
+    static func isSymbolicLink(_ url: URL) -> Bool {
+        var status = stat()
+        let result = url.withUnsafeFileSystemRepresentation { path in
+            path.map { Darwin.lstat($0, &status) } ?? -1
+        }
+        return result == 0 && (status.st_mode & S_IFMT) == S_IFLNK
+    }
+
+    static func isExcludedLocation(_ url: URL, excludedRoot: URL = defaultExcludedRoot) -> Bool {
+        if isSymbolicLink(url) {
+            return isExcluded(url.deletingLastPathComponent(), excludedRoot: excludedRoot)
+        }
+        return isExcluded(url, excludedRoot: excludedRoot)
+    }
+
+    static func paths(for fileURL: URL, excludedRoot: URL = defaultExcludedRoot) -> Set<URL> {
+        var walk = DirectoryWalk(excludedRoot: excludedRoot)
         return walk.directories(for: fileURL, linksOnly: false)
     }
 
-    static func linkParents(for fileURLs: some Sequence<URL>) -> Set<URL> {
-        var walk = DirectoryWalk()
+    static func linkParents(
+        for fileURLs: some Sequence<URL>,
+        excludedRoot: URL = defaultExcludedRoot
+    ) -> Set<URL> {
+        var walk = DirectoryWalk(excludedRoot: excludedRoot)
         var parents: Set<URL> = []
         for fileURL in fileURLs {
             parents.formUnion(walk.directories(for: fileURL, linksOnly: true))
@@ -33,11 +79,31 @@ private struct DirectoryWalk {
         let component: String
     }
 
+    private let excludedRootPath: String
+    private let excludedPrefix: String
     private var entries: [EntryKey: Entry] = [:]
+
+    init(excludedRoot: URL) {
+        let path = SettingsFileObservationDirectories.canonicalPath(for: excludedRoot)
+        excludedRootPath = path
+        excludedPrefix = path == "/" ? "/" : path + "/"
+    }
+
+    private func shouldInsert(_ directory: URL) -> Bool {
+        let path = directory.path
+        return path != excludedRootPath && !path.hasPrefix(excludedPrefix)
+    }
+
+    private func insertIfAllowed(_ directory: URL, into directories: inout Set<URL>) {
+        if shouldInsert(directory) {
+            directories.insert(directory)
+        }
+    }
 
     mutating func directories(for fileURL: URL, linksOnly: Bool) -> Set<URL> {
         var directory = URL(fileURLWithPath: "/", isDirectory: true)
-        var directories: Set<URL> = linksOnly ? [] : [directory]
+        var directories: Set<URL> = []
+        if !linksOnly { insertIfAllowed(directory, into: &directories) }
         var components = fileURL.pathComponents.reversed().map { $0 }
         var followedLinks = 0
 
@@ -55,11 +121,11 @@ private struct DirectoryWalk {
 
             switch entry(named: component, in: directory) {
             case .missing:
-                if linksOnly { directories.insert(directory) }
+                if linksOnly { insertIfAllowed(directory, into: &directories) }
                 return directories
             case let .link(target):
                 guard followedLinks < MAXSYMLINKS, let target else { return directories }
-                if linksOnly { directories.insert(directory) }
+                if linksOnly { insertIfAllowed(directory, into: &directories) }
                 followedLinks += 1
                 if target.hasPrefix("/") {
                     directory = URL(fileURLWithPath: "/", isDirectory: true)
@@ -67,7 +133,7 @@ private struct DirectoryWalk {
                 components.append(contentsOf: (target as NSString).pathComponents.reversed())
             case let .directory(url):
                 directory = url
-                if !linksOnly { directories.insert(directory) }
+                if !linksOnly { insertIfAllowed(directory, into: &directories) }
             case .other:
                 return directories
             }

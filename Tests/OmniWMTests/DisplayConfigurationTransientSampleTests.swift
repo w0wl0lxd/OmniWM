@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
 import Foundation
 @testable import OmniWM
@@ -180,6 +181,82 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         XCTAssertFalse(Monitor.isUsableConfiguration([valid, nanWidth]))
         XCTAssertFalse(Monitor.isUsableConfiguration([valid, infOrigin]))
         XCTAssertFalse(Monitor.isUsableConfiguration([valid, zeroVisible]))
+    }
+
+    func testPointerEdgeTopologyFlipYUsesZeroOriginPrimaryMonitorRatherThanTallerPortraitSecondary() {
+        let portraitSecondary = Monitor(
+            id: .init(displayId: 2),
+            displayId: 2,
+            frame: CGRect(x: 1728, y: 0, width: 640, height: 1280),
+            visibleFrame: CGRect(x: 1728, y: 0, width: 640, height: 1280),
+            hasNotch: false,
+            name: "Portrait",
+            isMain: false
+        )
+        let primary = Monitor(
+            id: .init(displayId: 1),
+            displayId: 1,
+            frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1080),
+            hasNotch: true,
+            name: "Built-in",
+            isMain: true
+        )
+
+        XCTAssertEqual(PointerEdgeTopology.flipY(for: [portraitSecondary, primary], fallback: 0), 1117)
+
+        let controller = WindowAdmissionTestSupport.controller(prefix: "PointerEdgeFlipY")
+        defer { controller.layoutRefreshController.resetState() }
+        controller.settings.pointer.enabled = true
+        controller.workspaceManager.applyMonitorConfigurationChange([portraitSecondary, primary])
+        controller.publishPointerEdgeTopology()
+
+        XCTAssertTrue(controller.pointerEdgeBarrier.currentTopology.isEnabled)
+        XCTAssertEqual(controller.pointerEdgeBarrier.currentTopology.flipY, 1117)
+    }
+
+    func testDisplayConfigurationObserverAndHandlerInvalidateScreenCoordinateSpaceCache() {
+        let first = makeMonitor(displayId: 1, name: "First", originX: 0, width: 1440)
+        let second = makeMonitor(displayId: 2, name: "Second", originX: 1440, width: 1440)
+        sampledMonitors = [first]
+        let observer = DisplayConfigurationObserver(initialMonitors: sampledMonitors) { self.sampledMonitors }
+
+        let beforeNotification = ScreenCoordinateSpace.cacheInvalidationCount
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        XCTAssertGreaterThan(ScreenCoordinateSpace.cacheInvalidationCount, beforeNotification)
+
+        let beforeSampleNow = ScreenCoordinateSpace.cacheInvalidationCount
+        observer.sampleNow()
+        XCTAssertGreaterThan(ScreenCoordinateSpace.cacheInvalidationCount, beforeSampleNow)
+
+        let controller = WindowAdmissionTestSupport.controller(prefix: "CoordinateCacheInvalidation")
+        let handler = controller.serviceLifecycleManager.monitorConfiguration
+        defer { controller.layoutRefreshController.resetState() }
+
+        let beforeRefresh = ScreenCoordinateSpace.cacheInvalidationCount
+        handler.refreshForServiceStart(currentMonitors: [first])
+        XCTAssertGreaterThan(ScreenCoordinateSpace.cacheInvalidationCount, beforeRefresh)
+
+        let beforeApply = ScreenCoordinateSpace.cacheInvalidationCount
+        handler.applyMonitorConfigurationChanged(currentMonitors: [first, second], performPostUpdateActions: false)
+        XCTAssertGreaterThan(ScreenCoordinateSpace.cacheInvalidationCount, beforeApply)
+    }
+
+    func testScreenCoordinateSpaceRefreshRetainsCachedFallbackForOffMainQueriesAfterInvalidation() async {
+        ScreenCoordinateSpace.refreshCache()
+        let before = ScreenCoordinateSpace.cacheInvalidationCount
+        ScreenCoordinateSpace.invalidateCache()
+        XCTAssertEqual(ScreenCoordinateSpace.cacheInvalidationCount, before + 1)
+
+        let offMainPoint = await Task.detached {
+            ScreenCoordinateSpace.toAppKit(point: CGPoint(x: 100, y: 100))
+        }.value
+        XCTAssertTrue(offMainPoint.x.isFinite && offMainPoint.y.isFinite)
+
+        let offMainFlipY = await Task.detached {
+            ScreenCoordinateSpace.primaryFlipY
+        }.value
+        XCTAssertTrue(offMainFlipY.isFinite)
     }
 
     private func makeMonitor(
