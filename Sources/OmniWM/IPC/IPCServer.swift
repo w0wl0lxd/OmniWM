@@ -57,8 +57,9 @@ final class IPCServer: IPCServerLifecycle {
     private let connectionRegistry = IPCConnectionRegistry()
     private let queue = DispatchQueue(label: "com.barut.OmniWM.ipc.server")
     private let fileManager: FileManager
-    private var listenSocket: OwnedFileDescriptor?
+    private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
+    private var acceptCancelGroup: DispatchGroup?
 
     @MainActor
     init(
@@ -85,29 +86,6 @@ final class IPCServer: IPCServerLifecycle {
     func start() throws {
         try ensureSocketDirectoryExists()
         try Self.removeExistingSocketIfNeeded(at: socketPath)
-        try removeExistingSecretIfNeeded()
-
-        var bindError: Error?
-        queue.sync {
-            do {
-                let listeningSocket = try Self.makeListeningSocket(at: socketPath)
-                let fd = listeningSocket.rawValue
-                listenSocket = consume listeningSocket
-
-                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-                source.setEventHandler(handler: makeAcceptSourceHandler())
-                acceptSource = source
-                source.resume()
-            } catch {
-                bindError = error
-            }
-        }
-
-        if let bindError {
-            Log.ipc.error("Failed to bind IPC socket at \(socketPath): \(bindError.localizedDescription)")
-            stop()
-            throw bindError
-        }
 
         do {
             try writeAuthorizationToken()
@@ -116,9 +94,17 @@ final class IPCServer: IPCServerLifecycle {
                 "Failed to write IPC authorization token",
                 detail: "\(secretPath): \(error.localizedDescription)"
             )
+            throw error
+        }
+
+        do {
+            try bindAndStartAcceptSource()
+        } catch {
+            Log.ipc.error("Failed to bind IPC socket at \(socketPath): \(error.localizedDescription)")
             stop()
             throw error
         }
+
         controller.ipcApplicationBridge = bridge
         Log.ipc.notice("IPC server listening on \(self.socketPath)")
     }
@@ -135,13 +121,61 @@ final class IPCServer: IPCServerLifecycle {
             await connectionRegistry.stopAll()
         }
 
+        stopAcceptSourceAndCleanup()
+    }
+
+    private func bindAndStartAcceptSource() throws {
+        var bindError: Error?
         queue.sync {
-            acceptSource?.cancel()
+            do {
+                let listeningSocket = try Self.makeListeningSocket(at: socketPath)
+                let fd = listeningSocket.relinquish()
+                listenFD = fd
+
+                let cancelGroup = DispatchGroup()
+                cancelGroup.enter()
+                let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+                source.setEventHandler(handler: makeAcceptSourceHandler())
+                source.setCancelHandler(handler: Self.makeCancelSourceHandler(fd: fd, cancelGroup: cancelGroup))
+                acceptCancelGroup = cancelGroup
+                acceptSource = source
+                source.resume()
+            } catch {
+                bindError = error
+            }
+        }
+        if let bindError {
+            throw bindError
+        }
+    }
+
+    private func stopAcceptSourceAndCleanup() {
+        let cancelGroup: DispatchGroup? = queue.sync {
+            listenFD = -1
+            let source = acceptSource
             acceptSource = nil
-            listenSocket = nil
+            let group = acceptCancelGroup
+            acceptCancelGroup = nil
 
             _ = unlink(socketPath)
             _ = unlink(secretPath)
+
+            guard let source else { return nil }
+            source.cancel()
+            return group
+        }
+        cancelGroup?.wait()
+    }
+
+    private static func makeCancelSourceHandler(
+        fd: Int32,
+        cancelGroup: DispatchGroup
+    ) -> () -> Void {
+        {
+            if fd >= 0 {
+                _ = Darwin.close(fd)
+            }
+            cancelGroup.leave()
         }
     }
 
@@ -152,7 +186,7 @@ final class IPCServer: IPCServerLifecycle {
     }
 
     private func acceptConnections() {
-        guard let listenFD = listenSocket?.rawValue else { return }
+        guard listenFD >= 0 else { return }
 
         while true {
             let clientFD = accept(listenFD, nil, nil)
@@ -207,12 +241,6 @@ final class IPCServer: IPCServerLifecycle {
     }
 
     @MainActor
-    private func removeExistingSecretIfNeeded() throws {
-        guard fileManager.fileExists(atPath: secretPath) else { return }
-        try fileManager.removeItem(atPath: secretPath)
-    }
-
-    @MainActor
     private func writeAuthorizationToken() throws {
         let data = Data((authorizationToken + "\n").utf8)
         try SettingsFileAccess.replacePrivately(data, at: URL(fileURLWithPath: secretPath))
@@ -249,6 +277,7 @@ final class IPCServer: IPCServerLifecycle {
             throw POSIXError(.EIO)
         }
         let socket = OwnedFileDescriptor(rawValue: rawDescriptor)
+        configureSocket(socket.rawValue, nonBlocking: true)
 
         var address = try socketAddress(for: path)
         let result = withUnsafePointer(to: &address) {
@@ -266,6 +295,9 @@ final class IPCServer: IPCServerLifecycle {
         case .ECONNREFUSED,
              .ENOENT:
             return false
+        case .EINPROGRESS,
+             .EAGAIN:
+            return true
         default:
             throw POSIXError(error)
         }

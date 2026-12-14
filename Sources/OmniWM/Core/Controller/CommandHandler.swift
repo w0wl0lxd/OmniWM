@@ -370,11 +370,7 @@ extension CommandHandler {
         guard controller.settings.workspaces.configurations == configs else { return .noChange }
         controller.refreshStatusBar()
         controller.layoutRefreshController.requestRelayout(reason: .workspaceLayoutToggled)
-        if let ipcApplicationBridge = controller.ipcApplicationBridge {
-            Task {
-                await ipcApplicationBridge.publishEvent(.layoutChanged)
-            }
-        }
+        controller.ipcApplicationBridge?.enqueueEvent(.layoutChanged)
         return .executed
     }
 }

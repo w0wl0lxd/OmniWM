@@ -265,13 +265,28 @@ def run_shard(index, queue, xctest, bundles, environment, work):
 
 def run_shards(count, queue, xctest, bundles, environment, work):
     interruption = None
+    wake_read, wake_write = os.pipe()
+    os.set_blocking(wake_write, False)
+
+    def watch_cancel():
+        try:
+            data = os.read(wake_read, 1)
+            if data == b"c":
+                queue.cancel()
+        except OSError:
+            pass
 
     def interrupt(signum, _):
         nonlocal interruption
         if interruption is None:
             interruption = signum
-            queue.cancel()
+            try:
+                os.write(wake_write, b"c")
+            except OSError:
+                pass
 
+    watcher = threading.Thread(target=watch_cancel, daemon=True)
+    watcher.start()
     handlers = {}
     try:
         for signum in (signal.SIGINT, signal.SIGTERM):
@@ -291,6 +306,15 @@ def run_shards(count, queue, xctest, bundles, environment, work):
     finally:
         for signum, handler in handlers.items():
             signal.signal(signum, handler)
+        try:
+            os.close(wake_write)
+        except OSError:
+            pass
+        watcher.join(timeout=5)
+        try:
+            os.close(wake_read)
+        except OSError:
+            pass
     return results, interruption
 
 
@@ -326,7 +350,6 @@ def main():
     runs = [run for shard in shards for run in shard]
     logs = [run.log.read_text(errors="replace") for run in runs]
     run_outcomes = [outcomes(log) for log in logs]
-    record_seconds(timings, recorded, logs)
     by_log = dict(zip((run.log for run in runs), run_outcomes))
     for index, shard in enumerate(shards, 1):
         statuses = collections.Counter(status for run in shard for _, status in by_log[run.log])
@@ -340,6 +363,8 @@ def main():
         if items:
             print(f"{label} ({len(items)}): " + ", ".join(items[:20]))
     ok = all(run.exit_code == 0 for run in runs) and not any(found.values())
+    if ok:
+        record_seconds(timings, recorded, logs)
     total = sum(map(len, run_outcomes))
     print(f"{'passed' if ok else 'FAILED'}: {total} results for {len(discovered)} discovered tests in {len(runs)} processes "
           f"on {args.shards} shards, {elapsed:.1f} s, logs {work}")

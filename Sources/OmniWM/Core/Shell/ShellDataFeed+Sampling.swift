@@ -6,6 +6,13 @@ import CoreAudio
 import IOKit.ps
 
 extension ShellDataFeed {
+    static let diskSampleInterval: TimeInterval = 30
+
+    private func resetDiskSampleSchedule() {
+        diskSampleNextTime = nil
+        diskSamplePending = false
+    }
+
     func updateBattery() {
         let wanted = started && !paused && (demands(.battery) || demands(.charging) || demands(.power))
         guard wanted != observesPowerSources else {
@@ -25,13 +32,52 @@ extension ShellDataFeed {
         }
     }
 
+    struct DiskSampleDecisionInput {
+        let wantsDisk: Bool
+        let diskWanted: Bool
+        let hasDiskBytes: Bool
+        let pending: Bool
+        let nextSampleTime: TimeInterval?
+    }
+
     private func sampleProviders() {
-        let wantsDisk = demands(.disk) || demands(.system)
-        let readsDisk = wantsDisk && (!diskWanted || diskBytes == nil || tick.isMultiple(of: 30))
-        if sampleSlowly(gpu: demands(.gpu), disk: readsDisk) || !readsDisk {
-            diskWanted = wantsDisk
-        }
+        let now = ProcessInfo.processInfo.systemUptime
+        sampleDiskAndGPU(at: now)
         data.disk = diskPercent
+        sampleNetwork(at: now)
+    }
+
+    private func sampleDiskAndGPU(at now: TimeInterval) {
+        let wantsDisk = demands(.disk) || demands(.system)
+        let readsDisk: Bool
+        if wantsDisk {
+            readsDisk = Self.shouldSampleDisk(
+                DiskSampleDecisionInput(
+                    wantsDisk: wantsDisk,
+                    diskWanted: diskWanted,
+                    hasDiskBytes: diskBytes != nil,
+                    pending: diskSamplePending,
+                    nextSampleTime: diskSampleNextTime
+                ),
+                now: now
+            )
+        } else {
+            readsDisk = false
+            diskWanted = false
+            resetDiskSampleSchedule()
+        }
+        if sampleSlowly(gpu: demands(.gpu), disk: readsDisk) {
+            if readsDisk {
+                diskWanted = true
+                diskSampleNextTime = now + Self.diskSampleInterval
+                diskSamplePending = false
+            }
+        } else if readsDisk {
+            diskSamplePending = true
+        }
+    }
+
+    private func sampleNetwork(at now: TimeInterval) {
         let history = demands(.networkHistory)
         guard demands(.network) || history, let bytes = SystemStatsSampler.networkBytes() else {
             data.network = nil
@@ -42,7 +88,6 @@ extension ShellDataFeed {
         var samples = history ? data.networkHistory ?? ShellNetworkHistory() : nil
         samples?.received = bytes.received
         samples?.sent = bytes.sent
-        let now = ProcessInfo.processInfo.systemUptime
         if let previous = previousNetwork, now > previous.time {
             let elapsed = now - previous.time
             let rate = ShellNetworkRate(
@@ -76,7 +121,10 @@ extension ShellDataFeed {
 
     private func finishSlowSample(gpu sampledGPU: Bool, usage: Double?, disk: (used: Int64, total: Int64)?) {
         slowSampling = false
-        guard started else { return }
+        guard started else {
+            resetDiskSampleSchedule()
+            return
+        }
         let previous = data
         if sampledGPU, demands(.gpu) {
             data.gpu = usage.map { ($0 * 100).rounded() }
@@ -92,6 +140,23 @@ extension ShellDataFeed {
         if data != previous {
             publish()
         }
+        let wantsDisk = !paused && (demands(.disk) || demands(.system))
+        if wantsDisk, diskSamplePending {
+            let now = ProcessInfo.processInfo.systemUptime
+            if sampleSlowly(gpu: false, disk: true) {
+                diskWanted = true
+                diskSampleNextTime = now + Self.diskSampleInterval
+                diskSamplePending = false
+            }
+        } else if !wantsDisk {
+            resetDiskSampleSchedule()
+        }
+    }
+
+    static func shouldSampleDisk(_ input: DiskSampleDecisionInput, now: TimeInterval) -> Bool {
+        guard input.wantsDisk else { return false }
+        return !input.diskWanted || !input.hasDiskBytes || input.pending
+            || input.nextSampleTime.map { now >= $0 } ?? true
     }
 
     func sampleSystem() {

@@ -24,6 +24,7 @@ extension AppAXContext {
         retryRaiseBinding: AppAXRetryRaiseBinding
     ) -> Bool {
         windowBindingEpoch.performIfCurrent(bindingGeneration) {
+            guard windows.valueIfExists != nil else { return false }
             retryRaiseBinding.invalidateChangedBinding(in: newWindows)
             windows.value = newWindows
             return true

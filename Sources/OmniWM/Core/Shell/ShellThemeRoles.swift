@@ -9,7 +9,11 @@ struct ShellRGBA: Equatable {
     var blue: Double
     var alpha: Double
 
-    private static let space = CGColorSpace(name: CGColorSpace.extendedSRGB)
+    private static let space = CGColorSpace(name: CGColorSpace.sRGB)
+
+    private static func clampUnit(_ value: Double) -> Double {
+        value.isFinite ? min(max(value, 0), 1) : 0
+    }
 
     init(red: Double, green: Double, blue: Double, alpha: Double = 1) {
         self.red = red
@@ -22,9 +26,18 @@ struct ShellRGBA: Equatable {
         let converted = Self.space.flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) } ?? color
         let components = (converted.components ?? []).map(Double.init)
         switch components.count {
-        case 4: self.init(red: components[0], green: components[1], blue: components[2], alpha: components[3])
-        case 2: self.init(red: components[0], green: components[0], blue: components[0], alpha: components[1])
-        default: self.init(red: 0, green: 0, blue: 0, alpha: 0)
+        case 4:
+            self.init(
+                red: Self.clampUnit(components[0]),
+                green: Self.clampUnit(components[1]),
+                blue: Self.clampUnit(components[2]),
+                alpha: Self.clampUnit(components[3])
+            )
+        case 2:
+            let gray = Self.clampUnit(components[0])
+            self.init(red: gray, green: gray, blue: gray, alpha: Self.clampUnit(components[1]))
+        default:
+            self.init(red: 0, green: 0, blue: 0, alpha: 0)
         }
     }
 
@@ -57,6 +70,9 @@ struct ShellRGBA: Equatable {
     }
 
     func shifted(hue degrees: Double, saturation factor: Double) -> ShellRGBA {
+        let red = Self.clampUnit(self.red)
+        let green = Self.clampUnit(self.green)
+        let blue = Self.clampUnit(self.blue)
         let (top, bottom) = (max(red, green, blue), min(red, green, blue))
         let chroma = top - bottom
         var hue = 0.0
@@ -68,7 +84,8 @@ struct ShellRGBA: Equatable {
             }
         }
         hue = ((hue * 60 + degrees).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        let saturation = top > 0 ? chroma / top * factor : 0
+        let clampedFactor = factor.isFinite ? max(factor, 0) : 0
+        let saturation = top > 0 ? min(chroma / top * clampedFactor, 1) : 0
         let shifted = top * saturation
         let sector = hue / 60
         let second = shifted * (1 - abs(sector.truncatingRemainder(dividingBy: 2) - 1))
@@ -81,7 +98,12 @@ struct ShellRGBA: Equatable {
         case 4: [second, 0, shifted]
         default: [shifted, 0, second]
         }
-        return ShellRGBA(red: channels[0] + base, green: channels[1] + base, blue: channels[2] + base, alpha: alpha)
+        return ShellRGBA(
+            red: Self.clampUnit(channels[0] + base),
+            green: Self.clampUnit(channels[1] + base),
+            blue: Self.clampUnit(channels[2] + base),
+            alpha: Self.clampUnit(alpha)
+        )
     }
 }
 
