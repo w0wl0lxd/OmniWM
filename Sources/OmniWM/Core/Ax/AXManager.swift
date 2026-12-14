@@ -124,6 +124,7 @@ final class AXManager {
             )
             Task { @MainActor in
                 AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
+                AXWindowService.unpinAXElements(forPid: pid)
                 self?.managedWindowBindings.clearManagedWindowBindingRetry(for: pid)
                 self?.parkLedger.clearParkFrameState(for: pid, reason: "context-teardown")
                 if let context = AppAXContextRegistry.contexts[pid] {
@@ -301,6 +302,7 @@ final class AXManager {
     func garbageCollectContexts() {
         for (pid, context) in Array(AppAXContextRegistry.contexts) where context.nsApp.isTerminated {
             AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
+            AXWindowService.unpinAXElements(forPid: pid)
             parkLedger.clearParkFrameState(for: pid, reason: "context-garbage-collected")
             context.destroy()
         }
@@ -324,6 +326,7 @@ final class AXManager {
         }
 
         cancelAllPendingFrameState()
+        AXWindowService.clearPinnedAXElements()
         frameLedger.invalidateAllAppliedFrames()
         skyLightLivePositionByWindowId.removeAll(keepingCapacity: true)
         managedWindowBindings.shutdown()
@@ -386,13 +389,14 @@ extension AXManager {
         pendingFrameRetryGenerationByWindowId[windowId] = generation
         pendingFrameRetryRequestsByWindowId[windowId] = retry
         pendingFrameRetryTasksByWindowId[windowId] = Task { @MainActor [weak self] in
-            guard let self, !Task.isCancelled else { return }
+            guard let self else { return }
+            guard self.pendingFrameRetryGenerationByWindowId[windowId] == generation else { return }
+            self.pendingFrameRetryGenerationByWindowId.removeValue(forKey: windowId)
+            self.pendingFrameRetryTasksByWindowId.removeValue(forKey: windowId)
+            self.pendingFrameRetryRequestsByWindowId.removeValue(forKey: windowId)
+            guard !Task.isCancelled else { return }
             let currentWindowId = self.frameLedger.resolvedWindowId(for: windowId)
-            guard self.pendingFrameRetryGenerationByWindowId[currentWindowId] == generation else { return }
             guard !self.frameLedger.hasPendingFrameWrite(for: currentWindowId) else { return }
-            self.pendingFrameRetryGenerationByWindowId.removeValue(forKey: currentWindowId)
-            self.pendingFrameRetryTasksByWindowId.removeValue(forKey: currentWindowId)
-            self.pendingFrameRetryRequestsByWindowId.removeValue(forKey: currentWindowId)
             self.enqueueFrameApplications(
                 [retry.applicationTarget(windowId: currentWindowId)],
                 isRetry: true,
