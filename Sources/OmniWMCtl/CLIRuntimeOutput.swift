@@ -76,7 +76,12 @@ enum CLIRuntimeOutput {
 
         if outputFormat.prefersJSON {
             FileHandle.standardOutput.write(
-                minimalJSONFailure(code: code, exitCode: exitCode, message: fallbackMessage)
+                minimalJSONFailure(
+                    code: code,
+                    exitCode: exitCode,
+                    message: fallbackMessage,
+                    prettyPrinted: outputFormat.prettyPrintsJSON
+                )
             )
             return
         }
@@ -85,32 +90,63 @@ enum CLIRuntimeOutput {
         FileHandle.standardError.write(Data(text.utf8))
     }
 
-    private static func minimalJSONFailure(
+    static func minimalJSONFailure(
         code: CLILocalErrorCode,
         exitCode: CLIExitCode,
-        message: String
+        message: String,
+        prettyPrinted: Bool = true
     ) -> Data {
         let escapedMessage = jsonEscaped(message)
-        let json = """
-        {
-          "code" : "\(code.rawValue)",
-          "exitCode" : \(exitCode.rawValue),
-          "message" : "\(escapedMessage)",
-          "ok" : false,
-          "source" : "cli",
-          "status" : "error"
+        let json: String
+        if prettyPrinted {
+            json = """
+            {
+              "code" : "\(code.rawValue)",
+              "exitCode" : \(exitCode.rawValue),
+              "message" : "\(escapedMessage)",
+              "ok" : false,
+              "source" : "cli",
+              "status" : "error"
+            }
+            """
+        } else {
+            json = #"{"code":"\#(code.rawValue)","exitCode":\#(exitCode.rawValue),"#
+                + #""message":"\#(escapedMessage)","ok":false,"source":"cli","status":"error"}"#
         }
-        """
         return Data((json + "\n").utf8)
     }
 
-    private static func jsonEscaped(_ string: String) -> String {
-        string
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: "\\n")
-            .replacingOccurrences(of: "\r", with: "\\r")
-            .replacingOccurrences(of: "\t", with: "\\t")
+    static func jsonEscaped(_ string: String) -> String {
+        var escaped = ""
+        escaped.reserveCapacity(string.utf8.count)
+        for scalar in string.unicodeScalars {
+            switch scalar.value {
+            case 0x22:
+                escaped += "\\\""
+            case 0x5C:
+                escaped += "\\\\"
+            case 0x08:
+                escaped += "\\b"
+            case 0x0C:
+                escaped += "\\f"
+            case 0x0A:
+                escaped += "\\n"
+            case 0x0D:
+                escaped += "\\r"
+            case 0x09:
+                escaped += "\\t"
+            case 0x00 ..< 0x20:
+                escaped += "\\u00"
+                let value = scalar.value
+                let high = value >> 4
+                let low = value & 0xF
+                escaped.unicodeScalars.append(UnicodeScalar(high < 10 ? high + 48 : high + 87)!)
+                escaped.unicodeScalars.append(UnicodeScalar(low < 10 ? low + 48 : low + 87)!)
+            default:
+                escaped.unicodeScalars.append(scalar)
+            }
+        }
+        return escaped
     }
 
     static func isTransportError(_ error: Error) -> Bool {

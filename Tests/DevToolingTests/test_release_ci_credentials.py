@@ -40,6 +40,32 @@ SECRET_VALUES = [CERT_P12_BASE64, CERT_PASSWORD, KEYCHAIN_PASSWORD, P8_BODY]
 
 SECURITY_STUB = r"""#!/bin/bash
 set -eu
+if [ "${1:-}" = "-i" ]; then
+  {
+    printf 'security-argv'
+    for arg in "$@"; do printf '\t%s' "$arg"; done
+    printf '\n'
+  } >> "$OMNIWM_TEST_ARGVLOG"
+  python3 -c '
+import shlex
+import sys
+
+log_path = sys.argv[1]
+with open(log_path, "a", encoding="utf-8") as handle:
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        tokens = shlex.split(line)
+        handle.write("\t".join(tokens) + "\n")
+' "$OMNIWM_TEST_CMDLOG"
+  exit 0
+fi
+{
+  printf 'security-argv'
+  for arg in "$@"; do printf '\t%s' "$arg"; done
+  printf '\n'
+} >> "$OMNIWM_TEST_ARGVLOG"
 {
   printf '%s' "${1:-}"
   if [ "$#" -gt 1 ]; then
@@ -113,11 +139,13 @@ class ReleaseCICredentialsTests(unittest.TestCase):
         self.login_keychain = self.root / "login.keychain-db"
         self.other_keychain = self.root / "other.keychain-db"
         self.cmdlog = self.root / "commands.log"
+        self.argvlog = self.root / "security-argv.log"
         clean = self.clean_environ()
         self.environment = {
             **clean,
             "PATH": f"{self.tools}:{clean['PATH']}",
             "OMNIWM_TEST_CMDLOG": str(self.cmdlog),
+            "OMNIWM_TEST_ARGVLOG": str(self.argvlog),
             "OMNIWM_TEST_FAKE_IDENTITY": SIGNING_IDENTITY,
             "OMNIWM_TEST_LOGIN_KEYCHAIN": str(self.login_keychain),
             "OMNIWM_TEST_OTHER_KEYCHAIN": str(self.other_keychain),
@@ -254,6 +282,14 @@ class ReleaseCICredentialsTests(unittest.TestCase):
         imported = commands[tokens.index("import")]
         self.assertIn(str(self.runner_temp / "developer-id.p12"), imported)
         self.assertIn(keychain, imported)
+        self.assertNotIn("-A", imported)
+        self.assertIn("-T", imported)
+        self.assertIn("/usr/bin/codesign", imported)
+        self.assertIn("/usr/bin/security", imported)
+
+        argv_text = self.argvlog.read_text() if self.argvlog.exists() else ""
+        self.assertNotIn(KEYCHAIN_PASSWORD, argv_text)
+        self.assertNotIn(CERT_PASSWORD, argv_text)
 
         self.assertTrue(INTERMEDIATE.is_file())
         self.assertEqual(
@@ -419,6 +455,46 @@ class ReleaseCICredentialsTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.commands(), [])
+
+    def test_passwords_with_quotes_and_backslashes_stay_off_argv(self):
+        complex_keychain_pw = 'kc "quote" \\ slash $var'
+        complex_cert_pw = 'cert "quote" \\ slash $var'
+        result = self.run_script(
+            overrides={
+                "KEYCHAIN_PASSWORD": complex_keychain_pw,
+                "APPLE_DEVELOPER_ID_CERT_PASSWORD": complex_cert_pw,
+            }
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        argv_text = self.argvlog.read_text()
+        self.assertNotIn(complex_keychain_pw, argv_text)
+        self.assertNotIn(complex_cert_pw, argv_text)
+        commands = self.commands()
+        tokens = self.first_tokens()
+        create = commands[tokens.index("create-keychain")]
+        self.assertEqual(create[create.index("-p") + 1], complex_keychain_pw)
+        imported = commands[tokens.index("import")]
+        self.assertEqual(imported[imported.index("-P") + 1], complex_cert_pw)
+
+    def test_partial_failure_after_keychain_switch_restores_user_keychains(self):
+        result = self.run_script(overrides={"OMNIWM_TEST_FAKE_IDENTITY": ""})
+
+        self.assertNotEqual(result.returncode, 0)
+        commands = self.commands()
+        self.assertEqual(
+            commands[-2:],
+            [
+                [
+                    "list-keychains",
+                    "-d",
+                    "user",
+                    "-s",
+                    str(self.login_keychain),
+                    str(self.other_keychain),
+                ],
+                ["default-keychain", "-d", "user", "-s", str(self.login_keychain)],
+            ],
+        )
 
 
 if __name__ == "__main__":

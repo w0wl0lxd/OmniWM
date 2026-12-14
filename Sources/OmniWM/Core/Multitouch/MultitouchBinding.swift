@@ -19,6 +19,7 @@ final class MultitouchBinding {
         let ref: DeviceRef
         let registryId: UInt64
         let senderId: UInt64?
+        var hidDeviceIds: Set<UInt64> = []
         var surfaceAspectRatio: CGFloat = 1
     }
 
@@ -153,10 +154,12 @@ final class MultitouchBinding {
             guard registryIds.insert(registryId).inserted else {
                 return Enumeration(list: array, devices: [], outcome: .duplicateRegistryId)
             }
+            let ancestry = Self.hidAncestry(for: service)
             devices.append(Device(
                 ref: ref,
                 registryId: registryId,
-                senderId: Self.senderId(for: service),
+                senderId: ancestry.senderId,
+                hidDeviceIds: ancestry.hidDeviceIds,
                 surfaceAspectRatio: Self.surfaceAspectRatio(for: service)
             ))
         }
@@ -176,27 +179,47 @@ final class MultitouchBinding {
         return CGFloat(length)
     }
 
-    private static func senderId(for service: io_service_t) -> UInt64? {
+    private struct HIDAncestry {
+        let senderId: UInt64?
+        let hidDeviceIds: Set<UInt64>
+    }
+
+    private static func recordHIDConformance(
+        for entry: io_registry_entry_t,
+        senderId: inout UInt64?,
+        hidDeviceIds: inout Set<UInt64>
+    ) {
+        var entryId: UInt64 = 0
+        guard IORegistryEntryGetRegistryEntryID(entry, &entryId) == KERN_SUCCESS,
+              entryId != 0
+        else { return }
+        if senderId == nil, IOObjectConformsTo(entry, "IOHIDEventService") != 0 {
+            senderId = entryId
+        }
+        if IOObjectConformsTo(entry, "IOHIDDevice") != 0 {
+            hidDeviceIds.insert(entryId)
+        }
+    }
+
+    private static func hidAncestry(for service: io_service_t) -> HIDAncestry {
+        var senderId: UInt64?
+        var hidDeviceIds: Set<UInt64> = []
+        recordHIDConformance(for: service, senderId: &senderId, hidDeviceIds: &hidDeviceIds)
         var cursor = service
         var ownsCursor = false
         for _ in 0 ..< 32 {
             var parent: io_registry_entry_t = 0
             let status = IORegistryEntryGetParentEntry(cursor, kIOServicePlane, &parent)
             if ownsCursor { IOObjectRelease(cursor) }
-            guard status == KERN_SUCCESS, parent != IO_OBJECT_NULL else { return nil }
+            guard status == KERN_SUCCESS, parent != IO_OBJECT_NULL else {
+                return HIDAncestry(senderId: senderId, hidDeviceIds: hidDeviceIds)
+            }
             cursor = parent
             ownsCursor = true
-            if IOObjectConformsTo(cursor, "IOHIDEventService") != 0 {
-                defer { IOObjectRelease(cursor) }
-                var sender: UInt64 = 0
-                guard IORegistryEntryGetRegistryEntryID(cursor, &sender) == KERN_SUCCESS,
-                      sender != 0
-                else { return nil }
-                return sender
-            }
+            recordHIDConformance(for: cursor, senderId: &senderId, hidDeviceIds: &hidDeviceIds)
         }
         if ownsCursor { IOObjectRelease(cursor) }
-        return nil
+        return HIDAncestry(senderId: senderId, hidDeviceIds: hidDeviceIds)
     }
 
     func start(_ device: DeviceRef) -> Int32 {

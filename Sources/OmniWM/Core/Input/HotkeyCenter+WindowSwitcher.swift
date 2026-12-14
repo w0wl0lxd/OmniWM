@@ -40,6 +40,9 @@ extension HotkeyCenter {
             source: source
         )
         if let action = decision.action { onWindowSwitcherAction?(action, windowSwitcherInput.generation) }
+        if source == .external, externalWindowSwitcherTap != nil, !windowSwitcherInput.holdsKeyboard(for: .external) {
+            scheduleExternalWindowSwitcherTapRelease()
+        }
         return decision.consumed
     }
 
@@ -70,6 +73,7 @@ extension HotkeyCenter {
         externalWindowSwitcherTap = tap
         externalWindowSwitcherRunLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
         return true
     }
 
@@ -83,9 +87,6 @@ extension HotkeyCenter {
             return Unmanaged.passUnretained(event)
         }
         let consumed = handleWindowSwitcherEvent(type: type, event: event, source: .external)
-        if consumed, type == .keyUp, !windowSwitcherInput.holdsKeyboard(for: .external) {
-            scheduleExternalWindowSwitcherTapRelease()
-        }
         return consumed ? nil : Unmanaged.passUnretained(event)
     }
 

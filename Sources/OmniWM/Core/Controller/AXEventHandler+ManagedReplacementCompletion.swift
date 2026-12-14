@@ -224,7 +224,10 @@ extension AXEventHandler {
         let result = completeManagedReplacement(destroy: pair.destroy, create: pair.create)
         switch result {
         case .committed:
-            cancelSameAppCloseProbe(matchingDestroyIn: burst)
+            cancelSameAppCloseProbe(
+                matchingDestroyIn: burst,
+                additionalFocusedToken: pair.create.candidate.token
+            )
         case .pending:
             cancelSameAppCloseProbe(
                 matchingDestroyIn: burst,
@@ -284,11 +287,13 @@ extension AXEventHandler {
 
     private func cancelSameAppCloseProbe(
         matchingDestroyIn burst: PendingManagedReplacementBurst,
-        excludingFocusedToken excludedToken: WindowToken? = nil
+        excludingFocusedToken excludedToken: WindowToken? = nil,
+        additionalFocusedToken: WindowToken? = nil
     ) {
         guard let open = controller?.intentLedger.openSameAppCloseProbe(),
               open.payload.focusedToken != excludedToken,
-              burst.destroys.contains(where: {
+              open.payload.focusedToken == additionalFocusedToken
+              || burst.destroys.contains(where: {
                   $0.candidate.token == open.payload.focusedToken
               })
         else {

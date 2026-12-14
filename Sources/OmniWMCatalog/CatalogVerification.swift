@@ -74,12 +74,15 @@ package enum CatalogVerification {
         guard payload.format == CatalogPayload.currentFormat
         else { throw Failure.unsupportedPayloadFormat(payload.format) }
         guard payload.files.count <= CatalogLimits.filesPerPackage else { throw Failure.tooManyFiles }
+        let programKeys = Set(programs.map(pathKey))
         var paths = Set<String>()
         var directories = Set<String>()
         var remainingBytes = CatalogLimits.decodedPackageBytes
         for file in payload.files {
             try insertPath(file.path, paths: &paths, directories: &directories)
-            guard !file.executable || programs.contains(file.path) else { throw Failure.executableFile(file.path) }
+            guard !file.executable || programKeys.contains(pathKey(file.path)) else {
+                throw Failure.executableFile(file.path)
+            }
             if file.path.lowercased().hasSuffix(".luau"), file.data.count > CatalogLimits.luauSourceBytes {
                 throw Failure.luauSourceTooLarge(file.path)
             }
@@ -135,13 +138,16 @@ package enum CatalogVerification {
         var directories = Set<String>()
         for entry in expected {
             try insertPath(entry.path, paths: &paths, directories: &directories)
-            entries[entry.path] = entry
+            entries[pathKey(entry.path)] = entry
         }
         for file in files {
-            guard let entry = entries.removeValue(forKey: file.path) else { throw Failure.extraFile(file.path) }
+            guard let entry = entries.removeValue(forKey: pathKey(file.path)) else {
+                throw Failure.extraFile(file.path)
+            }
+            guard file.path == entry.path else { throw Failure.extraFile(file.path) }
             guard file.data.count == entry.size else { throw Failure.fileSize(file.path) }
             guard sha256(file.data) == entry.sha256 else { throw Failure.fileHash(file.path) }
         }
-        if let missing = entries.keys.min() { throw Failure.missingFile(missing) }
+        if let missing = entries.values.map(\.path).min() { throw Failure.missingFile(missing) }
     }
 }

@@ -104,7 +104,7 @@ actor ShellResourceStore {
             for (value, entry) in saved {
                 guard let id = UUID(uuidString: value), tokens[ShellResourceToken(id)] == nil,
                       Self.validMetadata(entry.name, limit: 1024), Self.validMetadata(entry.kind, limit: 64),
-                      Self.validMetadata(entry.uti, limit: 256)
+                      Self.validMetadata(entry.uti, limit: ClipboardHistoryPasteboard.maxTypeIdentifierUTF8Length)
                 else { throw ShellResourceFailure("invalid or duplicate resource manifest token") }
                 let token = ShellResourceToken(id)
                 if case let .owned(relative) = entry.content, relative != token.string {

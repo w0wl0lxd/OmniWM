@@ -28,6 +28,7 @@ final class SettingsFileObservation {
 
     private let directoryURL: URL
     private let fileURL: URL
+    private let excludedRoot: URL
     var onPossibleChange: (@MainActor (URL) -> Void)?
     private var directoryWatches: [URL: Watch] = [:]
     private var fileWatches: [URL: Watch] = [:]
@@ -36,9 +37,14 @@ final class SettingsFileObservation {
 
     var onEventProcessed: (@MainActor (URL) -> Void)?
 
-    init(directoryURL: URL, fileURL: URL) {
+    init(
+        directoryURL: URL,
+        fileURL: URL,
+        excludedRoot: URL = SettingsFileObservationDirectories.defaultExcludedRoot
+    ) {
         self.directoryURL = directoryURL
         self.fileURL = fileURL
+        self.excludedRoot = excludedRoot
     }
 
     isolated deinit {
@@ -68,10 +74,14 @@ final class SettingsFileObservation {
         guard started else { return }
         var directories: [URL: Set<URL>] = [:]
         for (url, fingerprint) in files {
-            for parent in SettingsFileObservationDirectories.paths(for: url) {
+            for parent in SettingsFileObservationDirectories.paths(for: url, excludedRoot: excludedRoot) {
                 directories[parent, default: []].insert(url)
             }
-            refreshWatch(at: url, fingerprint: fingerprint, watches: &fileWatches)
+            if SettingsFileObservationDirectories.isExcluded(url, excludedRoot: excludedRoot) {
+                fileWatches.removeValue(forKey: url)?.source.cancel()
+            } else {
+                refreshWatch(at: url, fingerprint: fingerprint, watches: &fileWatches)
+            }
         }
         for url in fileWatches.keys where !files.keys.contains(url) {
             fileWatches.removeValue(forKey: url)?.source.cancel()
@@ -125,6 +135,12 @@ final class SettingsFileObservation {
             Log.config.error("Failed to watch settings path \(url.path).")
             return nil
         }
+        if let resolvedPath = Self.descriptorPath(descriptor),
+           SettingsFileObservationDirectories.isExcludedPath(resolvedPath, excludedRoot: excludedRoot)
+        {
+            close(descriptor)
+            return nil
+        }
         var status = stat()
         guard Darwin.fstat(descriptor, &status) == 0 else {
             close(descriptor)
@@ -145,5 +161,11 @@ final class SettingsFileObservation {
         }
         source.resume()
         return Watch(source: source, identity: FileIdentity(status))
+    }
+
+    private static func descriptorPath(_ descriptor: CInt) -> String? {
+        var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(descriptor, F_GETPATH, &pathBuffer) == 0 else { return nil }
+        return String(decoding: pathBuffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
     }
 }

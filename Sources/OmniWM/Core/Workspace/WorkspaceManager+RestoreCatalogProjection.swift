@@ -116,6 +116,10 @@ extension WorkspaceManager {
         persistedRestoreCatalogStore.scheduleSave()
     }
 
+    func scheduleDeferredPersistedWindowRestoreCatalogSave() {
+        persistedRestoreCatalogStore.scheduleDeferredSave()
+    }
+
     func persistedRestoreMetadata(for entry: borrowing WindowState) -> ManagedReplacementMetadata? {
         let metadata = entry.managedReplacementMetadata
         let pid = entry.pid

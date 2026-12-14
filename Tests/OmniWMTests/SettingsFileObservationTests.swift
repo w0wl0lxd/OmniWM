@@ -252,6 +252,174 @@ final class SettingsFileObservationTests: XCTestCase {
         XCTAssertTrue(matched)
     }
 
+    func testExcludedStoreDirectoriesAreSkippedWhileTraversingOutOfStoreLinks() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = try makeDirectory("config", in: root)
+        let external = try makeDirectory("external", in: root)
+        try writeSettings(17, in: external)
+
+        let nixDir = try makeDirectory("nix", in: root)
+        let storeDir = try makeDirectory("store", in: nixDir)
+        let pkgConfigDir = try makeDirectory("pkg-home/.config/omniwm", in: storeDir)
+        let storeInnerLink = pkgConfigDir.appendingPathComponent(SettingsFilePersistence.fileName)
+        let storeTopLink = storeDir.appendingPathComponent("hm-settings.luau")
+        let externalSettings = external.appendingPathComponent(SettingsFilePersistence.fileName)
+        let configSettings = config.appendingPathComponent(SettingsFilePersistence.fileName)
+
+        try FileManager.default.createSymbolicLink(at: storeTopLink, withDestinationURL: externalSettings)
+        try FileManager.default.createSymbolicLink(at: storeInnerLink, withDestinationURL: storeTopLink)
+        try FileManager.default.createSymbolicLink(at: configSettings, withDestinationURL: storeInnerLink)
+
+        let observedPaths = SettingsFileObservationDirectories.paths(for: configSettings, excludedRoot: storeDir)
+        XCTAssertTrue(observedPaths.contains(config))
+        XCTAssertTrue(observedPaths.contains(external))
+        XCTAssertTrue(observedPaths.contains(nixDir))
+        XCTAssertFalse(observedPaths.contains { $0.path == storeDir.path || $0.path.hasPrefix(storeDir.path + "/") })
+
+        let linkParents = SettingsFileObservationDirectories.linkParents(for: [configSettings], excludedRoot: storeDir)
+        XCTAssertTrue(linkParents.contains(config))
+        XCTAssertFalse(linkParents.contains { $0.path == storeDir.path || $0.path.hasPrefix(storeDir.path + "/") })
+
+        let nixStoreURL = SettingsFileObservationDirectories.defaultExcludedRoot
+        let nixConfig = try makeDirectory("nix-config", in: root)
+        let nixSettingsLink = nixConfig.appendingPathComponent(SettingsFilePersistence.fileName)
+        let missingNixTarget = nixStoreURL
+            .appendingPathComponent("00000000000000000000000000000000-omniwm-missing")
+            .appendingPathComponent(SettingsFilePersistence.fileName)
+        try FileManager.default.createSymbolicLink(
+            atPath: nixSettingsLink.path,
+            withDestinationPath: missingNixTarget.path
+        )
+
+        let defaultPaths = SettingsFileObservationDirectories.paths(for: nixSettingsLink)
+        XCTAssertFalse(defaultPaths.contains { $0.path == "/nix/store" || $0.path.hasPrefix("/nix/store/") })
+        let defaultLinkParents = SettingsFileObservationDirectories.linkParents(for: [nixSettingsLink])
+        XCTAssertFalse(defaultLinkParents.contains { $0.path == "/nix/store" || $0.path.hasPrefix("/nix/store/") })
+
+        let baselineStoreDescriptors = openStoreDescriptors(under: nixStoreURL.path)
+        let persistence = SettingsFilePersistence(directory: nixConfig, deferSaves: false)
+        defer { persistence.observation.stop() }
+        XCTAssertFalse(persistence.observation.isWatchingDirectory(at: nixStoreURL))
+        let newStoreDescriptors = openStoreDescriptors(under: nixStoreURL.path).subtracting(baselineStoreDescriptors)
+        XCTAssertTrue(newStoreDescriptors.isEmpty, "Unexpected watch FDs under /nix/store: \(newStoreDescriptors)")
+
+        if let existingNixFile = firstExistingRegularFile(in: nixStoreURL) {
+            let liveNixConfig = try makeDirectory("live-nix-config", in: root)
+            let liveNixLink = liveNixConfig.appendingPathComponent(SettingsFilePersistence.fileName)
+            try FileManager.default.createSymbolicLink(at: liveNixLink, withDestinationURL: existingNixFile)
+            let beforeLive = openStoreDescriptors(under: nixStoreURL.path)
+            let liveObservation = SettingsFileObservation(directoryURL: liveNixConfig, fileURL: liveNixLink)
+            defer { liveObservation.stop() }
+            liveObservation.start()
+            let newLive = openStoreDescriptors(under: nixStoreURL.path).subtracting(beforeLive)
+            XCTAssertTrue(newLive.isEmpty, "Unexpected live /nix/store watch FDs: \(newLive)")
+        }
+    }
+
+    func testLiveStoreFileAndDirectoryLinksOpenZeroExcludedFDsAndReloadOnRetarget() async throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storeRoot = try makeDirectory("fake-store", in: root)
+        let storeAlias = root.appendingPathComponent("store-alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: storeAlias, withDestinationURL: storeRoot)
+
+        let generationA = try makeDirectory("gen-a", in: storeRoot)
+        let generationB = try makeDirectory("gen-b", in: storeRoot)
+        try writeSettings(17, in: generationA)
+        try writeSettings(29, in: generationB)
+
+        let configDir = try makeDirectory("config-file-link", in: root)
+        let settingsLink = configDir.appendingPathComponent(SettingsFilePersistence.fileName)
+        let targetA = generationA.appendingPathComponent(SettingsFilePersistence.fileName)
+        let targetB = generationB.appendingPathComponent(SettingsFilePersistence.fileName)
+        try FileManager.default.createSymbolicLink(at: settingsLink, withDestinationURL: targetA)
+
+        let baseline = openStoreDescriptors(under: storeRoot.path)
+        var observedChanges = 0
+        let fileObservation = SettingsFileObservation(
+            directoryURL: configDir,
+            fileURL: settingsLink,
+            excludedRoot: storeAlias
+        )
+        fileObservation.onPossibleChange = { _ in observedChanges += 1 }
+        fileObservation.start()
+        defer { fileObservation.stop() }
+        XCTAssertTrue(
+            openStoreDescriptors(under: storeRoot.path).subtracting(baseline).isEmpty,
+            "File symlink into excluded store root must not open excluded FDs"
+        )
+        XCTAssertTrue(SettingsFileObservationDirectories.isExcluded(settingsLink, excludedRoot: storeAlias))
+
+        try replaceLink(settingsLink, destination: targetB.path)
+        let deadlineA = ContinuousClock.now + .seconds(2)
+        while observedChanges == 0, ContinuousClock.now < deadlineA {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertGreaterThan(observedChanges, 0, "Retargeted store file symlink must still notify")
+        XCTAssertTrue(
+            openStoreDescriptors(under: storeRoot.path).subtracting(baseline).isEmpty,
+            "Retargeted store file symlink must not open excluded FDs"
+        )
+
+        let dirLink = root.appendingPathComponent("config-dir-link", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: dirLink, withDestinationURL: generationA)
+        var dirObservedChanges = 0
+        let dirObservation = SettingsFileObservation(
+            directoryURL: dirLink,
+            fileURL: dirLink.appendingPathComponent(SettingsFilePersistence.fileName),
+            excludedRoot: storeAlias
+        )
+        dirObservation.onPossibleChange = { _ in dirObservedChanges += 1 }
+        dirObservation.start()
+        defer { dirObservation.stop() }
+        XCTAssertTrue(
+            openStoreDescriptors(under: storeRoot.path).subtracting(baseline).isEmpty,
+            "Directory symlink into excluded store root must not open excluded FDs"
+        )
+
+        try replaceLink(dirLink, destination: generationB.path)
+        let deadlineB = ContinuousClock.now + .seconds(2)
+        while dirObservedChanges == 0, ContinuousClock.now < deadlineB {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertGreaterThan(dirObservedChanges, 0, "Retargeted store directory symlink must still notify")
+        XCTAssertTrue(
+            openStoreDescriptors(under: storeRoot.path).subtracting(baseline).isEmpty,
+            "Retargeted store directory symlink must not open excluded FDs"
+        )
+    }
+
+    private func firstExistingRegularFile(in directory: URL) -> URL? {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+        for entry in entries.prefix(128) {
+            let values = try? entry.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            if values?.isRegularFile == true, values?.isSymbolicLink != true {
+                return entry
+            }
+        }
+        return nil
+    }
+
+    private func openStoreDescriptors(under rootPath: String) -> Set<CInt> {
+        let prefix = rootPath == "/" ? "/" : rootPath + "/"
+        var descriptors: Set<CInt> = []
+        for fd in CInt(3) ..< CInt(4096) {
+            guard fcntl(fd, F_GETFD) >= 0 else { continue }
+            var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(fd, F_GETPATH, &pathBuffer) == 0 else { continue }
+            let path = String(decoding: pathBuffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+            if path == rootPath || path.hasPrefix(prefix) {
+                descriptors.insert(fd)
+            }
+        }
+        return descriptors
+    }
+
     private func makeRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMSettingsObservationTests-\(UUID().uuidString)", isDirectory: true)

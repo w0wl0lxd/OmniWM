@@ -121,7 +121,13 @@ extension SettingsFileModel {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         general = try container.decode(General.self, forKey: .general)
-        KeySymbolMapper.setHyperKeyModifiers(general.hyperKeyModifiers)
+        if let hyperContext = decoder.userInfo[KeySymbolMapper.hyperModifiersCodingUserInfoKey]
+            as? KeySymbolMapper.HyperModifiersCodingContext
+        {
+            hyperContext.carbonMask = general.hyperKeyModifiers.carbonMask
+        } else {
+            KeySymbolMapper.setHyperKeyModifiers(general.hyperKeyModifiers)
+        }
         focus = try container.decode(SettingsExport.Focus.self, forKey: .focus)
         focus.edgeNavigationInterval = FocusSettings.normalizedEdgeNavigationInterval(focus.edgeNavigationInterval)
         mouseWarp = try container.decode(SettingsExport.MouseWarp.self, forKey: .mouseWarp)

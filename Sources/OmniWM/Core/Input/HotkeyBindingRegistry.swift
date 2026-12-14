@@ -180,13 +180,44 @@ enum HotkeyBindingRegistry {
         _ bindings: [HotkeyBinding],
         to composition: HyperKeyModifiers
     ) -> [HotkeyBinding] {
-        let encoded = bindings.map { ($0, $0.binding.humanReadableString) }
+        let previousMask = KeySymbolMapper.hyperModifiers
+        let nextMask = composition.carbonMask
         KeySymbolMapper.setHyperKeyModifiers(composition)
-        return encoded.map { binding, string in
-            guard !binding.binding.isUnassigned,
-                  let trigger = HotkeyTrigger.fromHumanReadable(string)
-            else { return binding }
-            return HotkeyBinding(id: binding.id, command: binding.command, trigger: trigger, modeKey: binding.modeKey)
+        return bindings.map { binding in
+            guard previousMask != 0 else { return binding }
+            let trigger: HotkeyTrigger
+            switch binding.binding {
+            case .unassigned,
+                 .presentationDefault:
+                return binding
+            case let .chord(chord):
+                guard !chord.isUnassigned,
+                      chord.sidedModifiers.isEmpty,
+                      chord.modifiers & previousMask == previousMask
+                else { return binding }
+                let remappedModifiers = (chord.modifiers & ~previousMask) | nextMask
+                trigger = .chord(KeyBinding(
+                    keyCode: chord.keyCode,
+                    modifiers: remappedModifiers,
+                    sidedModifiers: chord.sidedModifiers
+                ))
+            case let .mouseButton(mouse):
+                guard mouse.modifiers & previousMask == previousMask,
+                      let remapped = MouseButtonBinding(
+                          button: mouse.button,
+                          modifiers: (mouse.modifiers & ~previousMask) | nextMask
+                      )
+                else { return binding }
+                trigger = .mouseButton(remapped)
+            }
+            return HotkeyBinding(
+                id: binding.id,
+                command: binding.command,
+                trigger: trigger,
+                modeKey: binding.modeKey,
+                repeatWhileHeld: binding.repeatWhileHeld,
+                onRelease: binding.onRelease
+            )
         }
     }
 }
