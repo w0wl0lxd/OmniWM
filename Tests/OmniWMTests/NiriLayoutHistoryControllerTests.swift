@@ -693,8 +693,8 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
             previous = engine.addWindow(token: token, to: workspaceId, afterSelection: previous).id
         }
         for column in engine.columns(in: workspaceId) {
-            column.width = .fixed(600)
-            column.cachedWidth = 600
+            column.height = .fixed(600)
+            column.cachedHeight = 600
         }
         controller.motionPolicy.animationsEnabled = false
         controller.layoutRefreshController.resetState()
@@ -706,7 +706,7 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
             nodeId: window0.id, focusedToken: tokens[0], in: workspaceId, onMonitor: monitor.id
         )
         controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
-            state.viewOffset = 100
+            state.viewOffset = -100
         }
         let initialOffset = controller.workspaceManager.niriViewportState(for: workspaceId).viewOffset
 
