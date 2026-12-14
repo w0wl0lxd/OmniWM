@@ -58,7 +58,8 @@ final class LayoutMotionWave2Tests: XCTestCase {
         let planAfter = try XCTUnwrap(controller.workspaceManager.withBatchedLayoutBuild {
             controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
         }.first)
-        let stateAfter = try XCTUnwrap(planAfter.sessionPatch.viewportState)
+        XCTAssertTrue(controller.layoutRefreshController.executeLayoutPlan(planAfter))
+        let stateAfter = controller.workspaceManager.niriViewportState(for: workspaceId)
         XCTAssertEqual(stateAfter.activeColumnIndex, 3)
         let viewOriginAfter = horizontalViewOrigin(
             state: stateAfter,
