@@ -10,6 +10,8 @@ extension SurfaceReconciler {
         case .border,
              .layoutEdge:
             noteBorderChanged()
+        case .title:
+            noteTitleChanged()
         case .bars:
             noteInvalidation(.bars)
         }

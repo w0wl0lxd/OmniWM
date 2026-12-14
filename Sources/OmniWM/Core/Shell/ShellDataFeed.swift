@@ -72,6 +72,8 @@ final class ShellDataFeed {
     var diskBytes: (used: Int64, total: Int64)?
     var slowSampling = false
     var diskWanted = false
+    var diskSampleNextTime: TimeInterval?
+    var diskSamplePending = false
     lazy var host = SystemStatsSampler.hostInfo()
     var weatherLocation: ShellWeatherLocation?
     var weatherQuery: ShellWeatherLocation?
@@ -196,6 +198,9 @@ final class ShellDataFeed {
         devices.map(stopDevices)
         weatherTask?.cancel()
         weatherTask = nil
+        diskWanted = false
+        diskSampleNextTime = nil
+        diskSamplePending = false
         removePowerSource()
     }
 

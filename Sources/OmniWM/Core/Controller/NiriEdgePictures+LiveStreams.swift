@@ -70,7 +70,9 @@ extension NiriEdgePictures {
     private func scheduleStreamStart(_ session: NiriPictureStreamSession, picture: Picture) {
         guard session.startTask == nil, case let .ready(build) = session.phase,
               canPresentStream(session, picture: picture) else { return }
+        let delay = liveStreamStartDelay
         session.startTask = Task { @MainActor [weak self, weak picture, weak session] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
             guard let session, let picture else { return }
             guard !Task.isCancelled, case .ready = session.phase,
                   self?.canPresentStream(session, picture: picture) == true

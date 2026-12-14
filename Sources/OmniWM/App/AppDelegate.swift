@@ -204,11 +204,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startIPC(settings: SettingsStore, controller: WMController) {
-        do {
+        if let error = settings.attemptIPCStart({
             try setIPCEnabled(settings.ipcEnabled, controller: controller)
-        } catch {
+        }) {
             presentIPCStartFailure(error, context: "at launch")
-            settings.recordFailedIPCStart()
         }
     }
 
@@ -221,13 +220,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.startConfigScript(at: configDirectory.appendingPathComponent(ConfigScriptController.fileName))
         settings.onIPCEnabledChanged = { [weak self, weak controller] isEnabled in
             guard let self, let controller else { return }
-            do {
+            if let error = settings.attemptIPCStart({
                 try self.setIPCEnabled(isEnabled, controller: controller)
-            } catch {
+            }) {
                 self.presentIPCStartFailure(error, context: "(enabled=\(isEnabled))")
-                if isEnabled {
-                    settings.recordFailedIPCStart()
-                }
             }
         }
         settings.onExternalSettingsReloaded = { [weak controller] in
@@ -447,7 +443,9 @@ extension AppDelegate {
                 Task { @MainActor in
                     guard await self.prepareShellForQuit(
                         controller: controller,
-                        confirmDiscard: self.confirmQuitWithoutSavingClipboardHistory
+                        confirmDiscard: { error in
+                            self.receivedTerminationSignal || self.confirmQuitWithoutSavingClipboardHistory(error)
+                        }
                     ) else {
                         self.terminationPending = false
                         application.reply(toApplicationShouldTerminate: false)
@@ -455,7 +453,13 @@ extension AppDelegate {
                     }
                     CommunityWindowController.shared.cancelRecipeConfirmation()
                     await controller.stopConfigScriptForQuit()
-                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
+                    ScreenCaptureStreamGate.shared.close()
+                    controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true) {
+                        Task { @MainActor in
+                            await ScreenCaptureStreamGate.shared.closeAndDrain(timeout: .seconds(2))
+                            completion()
+                        }
+                    }
                 }
             },
             reply: {

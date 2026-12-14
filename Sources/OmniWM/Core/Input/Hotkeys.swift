@@ -28,11 +28,13 @@ final class HotkeyCenter {
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-        tapOverride: HotkeyTapOperations? = nil
+        tapOverride: HotkeyTapOperations? = nil,
+        capsLockHyperRemapper: CapsLockHyperRemapper = CapsLockHyperRemapper()
     ) {
         keyboardModeSleep = sleep
         keyboardModeNow = now
         self.tapOverride = tapOverride
+        self.capsLockHyperRemapper = capsLockHyperRemapper
     }
 
     var isWindowSwitcherAvailable: Bool {
@@ -72,7 +74,7 @@ final class HotkeyCenter {
     var externalWindowSwitcherTap: CFMachPort?
     var externalWindowSwitcherRunLoopSource: CFRunLoopSource?
     var hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
-    private let capsLockHyperRemapper = CapsLockHyperRemapper()
+    private let capsLockHyperRemapper: CapsLockHyperRemapper
     private var capsLockToggler = CapsLockToggler()
     private(set) var capsLockHyperRemapActive = false
 
@@ -265,8 +267,7 @@ final class HotkeyCenter {
     }
 
     private func restoreCapsLockHyperRemap() {
-        guard capsLockHyperRemapActive else { return }
-        capsLockHyperRemapper.restore()
+        guard capsLockHyperRemapActive, capsLockHyperRemapper.restore() else { return }
         capsLockHyperRemapActive = false
     }
 
@@ -435,6 +436,9 @@ extension HotkeyCenter {
     private func handleHyperTriggerMouseEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let button = event.getIntegerValueField(.mouseEventButtonNumber)
         if isMouseButtonCaptured?(button) == true {
+            if type == .otherMouseUp {
+                _ = hyperTrigger.handleMouseUp(button)
+            }
             return Unmanaged.passUnretained(event)
         }
         switch type {

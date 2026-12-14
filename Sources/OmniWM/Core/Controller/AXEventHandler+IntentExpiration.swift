@@ -68,11 +68,26 @@ extension AXEventHandler {
             )?.phase == .awaitingConfirmation else {
                 return
             }
-            handleAppActivation(
+            let retrySource = liveRequest.lastActivationSource ?? .focusedWindowChanged
+            let dispatched = handleAppActivation(
                 pid: liveRequest.token.pid,
-                source: liveRequest.lastActivationSource ?? .focusedWindowChanged,
+                source: retrySource,
                 origin: .retry
             )
+            if !dispatched,
+               controller.hasStartedServices,
+               let stillActive = controller.intentLedger.activeManagedRequest(
+                   requestId: liveRequest.requestId
+               ),
+               stillActive.phase == .awaitingConfirmation
+            {
+                continueManagedFocusRequest(
+                    stillActive,
+                    source: retrySource,
+                    origin: .retry,
+                    reason: .missingFocusedWindow
+                )
+            }
         }
     }
 }

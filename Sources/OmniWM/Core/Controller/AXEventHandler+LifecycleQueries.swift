@@ -113,9 +113,7 @@ extension AXEventHandler {
            case let .created(previousCreate) = previous.kind,
            create.retryExecution == previousCreate.retryExecution,
            create.fallbackToken == previousCreate.fallbackToken,
-           create.fallbackAXRef == nil && previousCreate.fallbackAXRef == nil
-           || create.fallbackAXRef != nil && previousCreate.fallbackAXRef != nil
-           && CFEqual(create.fallbackAXRef?.element, previousCreate.fallbackAXRef?.element),
+           AppAXContext.sameElement(create.fallbackAXRef?.element, previousCreate.fallbackAXRef?.element),
            create.placementOrigin == previousCreate.placementOrigin,
            (create.deferredSpaceQuery == nil) == (previousCreate.deferredSpaceQuery == nil)
         {
@@ -275,7 +273,7 @@ extension AXEventHandler {
             let invalid = await lifecycleQueries.probe(axRef, AppAXContextRegistry.contexts[token.pid]?.axThread)
             guard !Task.isCancelled, lifecycleQueries.active?.sequence == request.sequence else { return }
             appliedIdentity = lifecycleQueries.active?.destructionIdentity ?? identity
-            closedButRetained = invalid && CFEqual(appliedIdentity.axRef?.element, axRef.element)
+            closedButRetained = invalid && AppAXContext.sameElement(appliedIdentity.axRef?.element, axRef.element)
         }
         lifecycleQueries.active = nil
         applyLifecycleObservation(
@@ -293,7 +291,7 @@ extension AXEventHandler {
         guard current == nil || current?.axRef != nil else { return }
         guard current?.token == identity.token,
               current.flatMap({ controller.workspaceManager.handle(for: $0.token) }) === identity.handle,
-              current.flatMap(\.axRef).map({ CFEqual($0.element, identity.axRef?.element) }) ?? (identity.axRef == nil)
+              AppAXContext.sameElement(current?.axRef?.element, identity.axRef?.element)
         else { return }
 
         let retryGeneration = admissionRetryStateByWindowId[request.windowId]?.generation
@@ -472,7 +470,7 @@ extension AXEventHandler {
         func matches(_ request: LifecycleQuery) -> Bool {
             guard let identity = request.destructionIdentity else { return false }
             return identity.token == token && identity.handle === handle
-                && CFEqual(identity.axRef?.element, entryAXRef.element)
+                && AppAXContext.sameElement(identity.axRef?.element, entryAXRef.element)
         }
         return lifecycleQueries.active.map(matches) == true || lifecycleQueries.pending.contains(where: matches)
     }

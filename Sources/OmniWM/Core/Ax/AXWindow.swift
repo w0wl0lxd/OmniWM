@@ -145,17 +145,24 @@ enum AXWindowType {
 }
 
 enum AXWindowService {
+    private struct PinnedAXElement {
+        let pid: pid_t?
+        let element: AXUIElement
+    }
+
     // Held AXUIElement references for windows that may be pruned from the
     // app's kAXWindowsAttribute enumeration (e.g. scratchpad-hidden Calculator
     // windows that drop out of the AX windows list while off-screen). Survives
     // AppAXContext reconciliation because we hold the CFType ref directly.
     private static let pinnedElementsLock = NSLock()
-    private nonisolated(unsafe) static var pinnedElements: [UInt32: AXUIElement] = [:]
+    private nonisolated(unsafe) static var pinnedElements: [UInt32: PinnedAXElement] = [:]
 
     static func pinAXElement(_ element: AXUIElement, for windowId: UInt32) {
+        var elementPid: pid_t = 0
+        let resolvedPid: pid_t? = AXUIElementGetPid(element, &elementPid) == .success ? elementPid : nil
         pinnedElementsLock.lock()
         defer { pinnedElementsLock.unlock() }
-        pinnedElements[windowId] = element
+        pinnedElements[windowId] = PinnedAXElement(pid: resolvedPid, element: element)
     }
 
     static func unpinAXElement(for windowId: UInt32) {
@@ -164,13 +171,27 @@ enum AXWindowService {
         pinnedElements.removeValue(forKey: windowId)
     }
 
+    static func unpinAXElements(forPid pid: pid_t) {
+        pinnedElementsLock.lock()
+        defer { pinnedElementsLock.unlock() }
+        pinnedElements = pinnedElements.filter { _, entry in
+            entry.pid != pid
+        }
+    }
+
+    static func clearPinnedAXElements() {
+        pinnedElementsLock.lock()
+        defer { pinnedElementsLock.unlock() }
+        pinnedElements.removeAll()
+    }
+
     static func hasPinnedAXElement(for windowId: UInt32) -> Bool {
         pinnedElementsLock.lock()
         defer { pinnedElementsLock.unlock() }
         return pinnedElements[windowId] != nil
     }
 
-    private static func pinnedAXElement(for windowId: UInt32) -> AXUIElement? {
+    private static func pinnedAXEntry(for windowId: UInt32) -> PinnedAXElement? {
         pinnedElementsLock.lock()
         defer { pinnedElementsLock.unlock() }
         return pinnedElements[windowId]
@@ -179,12 +200,12 @@ enum AXWindowService {
     static func unpinAXElement(for windowId: UInt32, matching element: AXUIElement) {
         pinnedElementsLock.lock()
         defer { pinnedElementsLock.unlock() }
-        guard let current = pinnedElements[windowId], CFEqual(current, element) else { return }
+        guard let current = pinnedElements[windowId], CFEqual(current.element, element) else { return }
         pinnedElements.removeValue(forKey: windowId)
     }
 
     static func pinnedWindowId(for windowId: UInt32) -> CGWindowID? {
-        guard let pinned = pinnedAXElement(for: windowId) else { return nil }
+        guard let pinned = pinnedAXEntry(for: windowId)?.element else { return nil }
         var resolvedWindowId: CGWindowID = 0
         guard _AXUIElementGetWindow(pinned, &resolvedWindowId) == .success else { return nil }
         return resolvedWindowId
@@ -302,11 +323,25 @@ enum AXWindowService {
         } succeeded: { $0.role != nil }
     }
 
-    static func pinnedAXWindowRef(for windowId: UInt32, pid: pid_t) -> AXWindowRef? {
-        guard let pinned = pinnedAXElement(for: windowId) else { return nil }
+    static let synchronousReadMessagingTimeout: Float = 0.25
+
+    static func pinnedAXWindowRef(
+        for windowId: UInt32,
+        pid: pid_t,
+        resolveWindowId: (AXUIElement) -> (AXError, CGWindowID) = { element in
+            var winId: CGWindowID = 0
+            return (_AXUIElementGetWindow(element, &winId), winId)
+        }
+    ) -> AXWindowRef? {
+        guard let entry = pinnedAXEntry(for: windowId) else { return nil }
+        let pinned = entry.element
+        let actualPid = entry.pid ?? processIdentifier(AXWindowRef(element: pinned, windowId: Int(windowId)))
+        guard actualPid == pid else { return nil }
         var winId: CGWindowID = 0
         let result = MainThreadAXSpanTrace.measure(.lookupPinnedWindowID, pid: pid, windowId: Int(windowId)) {
-            _AXUIElementGetWindow(pinned, &winId)
+            let (error, resolvedId) = resolveWindowId(pinned)
+            winId = resolvedId
+            return error
         } succeeded: { $0 == .success } status: { $0.rawValue } resolvedWindowId: {
             $0 == .success ? Int(winId) : nil
         }
@@ -353,6 +388,8 @@ enum AXWindowService {
             if let pinned = pinnedAXWindowRef(for: windowId, pid: pid) { return pinned }
 
             let appElement = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(appElement, synchronousReadMessagingTimeout)
+            defer { AXUIElementSetMessagingTimeout(appElement, 0) }
             var windowsRef: CFTypeRef?
             let result = MainThreadAXSpanTrace.measure(.readApplicationWindows, pid: pid, windowId: Int(windowId)) {
                 AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef)

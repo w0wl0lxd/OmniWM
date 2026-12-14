@@ -4,13 +4,21 @@
 import Foundation
 
 extension WorkspaceManager {
-    func noteInvalidation(for event: WMEvent, plan: borrowing ActionPlan) {
+    func noteInvalidation(for event: WMEvent, plan: borrowing ActionPlan, titleOnly: Bool = false) {
         switch event.reconcileDomain {
-        case .window: noteWindowInvalidation(for: event, plan: plan)
+        case .window: noteWindowInvalidation(for: event, plan: plan, titleOnly: titleOnly)
         case .focus: noteFocusEventInvalidation(for: event)
         case .session: noteSessionEventInvalidation(for: event)
         case .viewport: break
         }
+    }
+
+    func metadataChangeIsTitleOnly(_ event: WMEvent) -> Bool {
+        guard case let .managedReplacementMetadataChanged(token, _, _, metadata?, _, _, _) = event,
+              var current = managedReplacementMetadata(for: token)
+        else { return false }
+        current.title = metadata.title
+        return current == metadata
     }
 
     private func noteHiddenStateInvalidation(
@@ -38,21 +46,31 @@ extension WorkspaceManager {
         in workspaceId: WorkspaceDescriptor.ID,
         restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?,
         barsOnly: Bool,
+        titleOnly: Bool,
         utilityChanged: Bool
     ) {
         var domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
         if utilityChanged { domains.insert(.windowRole) }
+        let surfaceScope: SessionSurfaceInvalidationScope = if restoredWorkspaceId != nil {
+            .full
+        } else if barsOnly {
+            .bars
+        } else if titleOnly {
+            .title
+        } else {
+            .full
+        }
         noteInvalidation(
             workspaceId: workspaceId,
             domains: domains,
-            surfaceScope: barsOnly && restoredWorkspaceId == nil ? .bars : .full
+            surfaceScope: surfaceScope
         )
         if let restoredWorkspaceId, restoredWorkspaceId != workspaceId {
             noteInvalidation(workspaceId: restoredWorkspaceId, domains: domains)
         }
     }
 
-    private func noteWindowInvalidation(for event: WMEvent, plan: borrowing ActionPlan) {
+    private func noteWindowInvalidation(for event: WMEvent, plan: borrowing ActionPlan, titleOnly: Bool) {
         switch event {
         case let .windowAdmitted(_, workspaceId, _, _, _, _, _, _, _, _, _, _),
              let .windowModeChanged(_, workspaceId, _, _, _):
@@ -65,8 +83,8 @@ extension WorkspaceManager {
 
         case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, utilityChanged, _):
             noteReplacementInvalidation(
-                in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId, barsOnly: barsOnly,
-                utilityChanged: utilityChanged
+                in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId,
+                barsOnly: barsOnly, titleOnly: titleOnly, utilityChanged: utilityChanged
             )
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):

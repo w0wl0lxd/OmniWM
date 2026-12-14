@@ -26,6 +26,8 @@ struct HeldTapKeys: ~Copyable {
         case retired
     }
 
+    static let slotCapacity = 128
+
     private var slots = InlineArray<128, Slot?>(repeating: nil)
     private var occupied = 0
     var suppressed: Set<UInt32> = []
@@ -59,7 +61,10 @@ struct HeldTapKeys: ~Copyable {
 
     mutating func record(_ binding: KeyBinding, command: HotkeyCommand, source: Source, onRelease: Bool) {
         let index = Int(binding.keyCode)
-        precondition(index < slots.count)
+        guard index >= 0, index < slots.count else {
+            suppressed.insert(binding.keyCode)
+            return
+        }
         if slots[index] == nil { occupied += 1 }
         slots[index] = .binding(binding, command, source, onRelease: onRelease)
     }

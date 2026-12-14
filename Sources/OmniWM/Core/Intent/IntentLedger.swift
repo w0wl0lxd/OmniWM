@@ -23,7 +23,7 @@ final class IntentLedger {
     private var deferredRetryRaise: WorkerRaise?
 
     private struct WorkerRaise {
-        let request: ManagedFocusRequest
+        var request: ManagedFocusRequest
         var job: RunLoopJob?
         var required: Bool
         let checksNiriLandingCoverage: Bool
@@ -313,10 +313,34 @@ final class IntentLedger {
         entries[index].kind = kind
     }
 
-    func cancelDeferredRetryRaiseIfMatching(_ token: WindowToken) {
-        if deferredRetryRaise?.request.token == token {
+    func rekeyDeferredRetryRaise(from oldToken: WindowToken, to newToken: WindowToken) {
+        guard var pending = deferredRetryRaise, pending.request.token == oldToken else { return }
+        guard pending.job == nil else {
             cancelDeferredRetryRaise(rearmingRequest: true)
+            return
         }
+        if let updatedRequest = activeManagedRequest(requestId: pending.request.requestId),
+           updatedRequest.token == newToken
+        {
+            pending.request = updatedRequest
+            deferredRetryRaise = pending
+            return
+        }
+        guard activeManagedRequest(requestId: pending.request.requestId) == nil, pending.required else {
+            cancelDeferredRetryRaise(rearmingRequest: true)
+            return
+        }
+        pending.request = ManagedFocusRequest(
+            requestId: pending.request.requestId,
+            token: newToken,
+            workspaceId: pending.request.workspaceId,
+            origin: pending.request.origin,
+            phase: pending.request.phase,
+            retryCount: pending.request.retryCount,
+            lastActivationSource: pending.request.lastActivationSource,
+            status: pending.request.status
+        )
+        deferredRetryRaise = pending
     }
 }
 

@@ -183,6 +183,10 @@ final class PointerEdgeBarrier: Sendable {
         state.withLock { $0.topology = topology }
     }
 
+    var currentTopology: PointerEdgeTopology {
+        state.withLock { $0.topology }
+    }
+
     func reset() {
         state.withLock { $0.recognizer.reset() }
     }
