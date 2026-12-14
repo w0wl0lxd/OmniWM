@@ -130,7 +130,7 @@ extension MouseEventHandler {
             return
         }
         guard !isCarryingWindowByGesture else { return }
-        warpDraggedPointer(at: location)
+        warpDraggedPointer(at: location, button: button)
         controller?.workspaceBarManager.handleAutoHideMouseMoved(at: location)
         confirmNativeMouseDrag(at: location, button: button)
         if ownWindowInterruptsDrag(button, at: location) {
@@ -460,7 +460,7 @@ extension MouseEventHandler {
             return
         }
         guard !isCarryingWindowByGesture else { return }
-        warpDraggedPointer(at: location)
+        warpDraggedPointer(at: location, button: button)
         controller?.workspaceBarManager.handleAutoHideMouseMoved(at: location)
         confirmNativeMouseDrag(at: location, button: button)
         if ownWindowInterruptsDrag(button, at: location) {
@@ -475,8 +475,9 @@ extension MouseEventHandler {
             && shouldBlockOwnWindowInput(at: location)
     }
 
-    private func warpDraggedPointer(at location: CGPoint) {
+    private func warpDraggedPointer(at location: CGPoint, button: MouseButton) {
         guard state.parkingEdgePressButton == nil else { return }
+        guard !state.isResizing, !(button == .left && isNativeResizeDragActive) else { return }
         controller?.mouseWarpHandler.handleMouseWarpMoved(at: location)
         recordMouseWarpSample()
     }

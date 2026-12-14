@@ -39,8 +39,18 @@ enum TrackpadGestureMode: Equatable {
         }
     }
 
+    var isWorkspaceSwitch: Bool {
+        if case .workspaceSwitch = self { true } else { false }
+    }
+
     var fingerCountGrace: TimeInterval {
-        isWindowInteraction ? 0.15 : 0
+        switch self {
+        case .windowMove,
+             .windowResize: 0.15
+        case .workspaceSwitch: 0.12
+        case .overview,
+             .columnScroll: 0
+        }
     }
 }
 

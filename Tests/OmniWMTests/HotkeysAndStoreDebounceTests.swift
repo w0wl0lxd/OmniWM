@@ -271,6 +271,7 @@ final class HotkeysAndStoreDebounceTests: XCTestCase {
         }
 
         store.updaterSkippedReleaseTag = "first"
+        await firstGate.waitUntilWaiting()
         XCTAssertEqual(calls.withLock { $0 }, [])
 
         store.flushNow()
@@ -279,6 +280,7 @@ final class HotkeysAndStoreDebounceTests: XCTestCase {
 
         // The next edit must start a fresh debounce window; releasing the old gate must not write it.
         store.updaterSkippedReleaseTag = "second"
+        await secondGate.waitUntilWaiting()
         await firstGate.open()
         await Task.yield()
         XCTAssertEqual(calls.withLock { $0 }, ["first"])
@@ -439,11 +441,22 @@ extension SaveDebounce {
 // A fake clock: every sleeper waits until the test opens the gate.
 private actor SleepGate {
     private var isOpen = false
+    private var hasWaiter = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var arrivalWaiters: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
+        hasWaiter = true
+        let pendingArrivals = arrivalWaiters
+        arrivalWaiters = []
+        for arrivalWaiter in pendingArrivals { arrivalWaiter.resume() }
         if isOpen { return }
         await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func waitUntilWaiting() async {
+        if hasWaiter { return }
+        await withCheckedContinuation { arrivalWaiters.append($0) }
     }
 
     func open() {

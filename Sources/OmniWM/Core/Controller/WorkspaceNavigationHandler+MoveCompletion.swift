@@ -161,6 +161,7 @@ extension WorkspaceNavigationHandler {
                     return
                 }
                 controller.focusWindow(focusToken, origin: focusOrigin)
+                controller.surfaceReconciler.fadeFocusBorder(afterSwitchTo: destinationWorkspaceId)
             }
         } else {
             gateWorkspaceIds = [sourceWorkspaceId]

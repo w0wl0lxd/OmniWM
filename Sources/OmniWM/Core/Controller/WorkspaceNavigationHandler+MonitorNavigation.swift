@@ -140,6 +140,17 @@ extension WorkspaceNavigationHandler {
 
         _ = controller.workspaceManager.setInteractionMonitor(targetMonitorId)
         let focusToken = controller.resolveAndSetWorkspaceFocusToken(for: targetWorkspace.id)
+        if let focusToken,
+           controller.workspaceManager.activeLayoutKind(for: targetWorkspace.id) == .niri,
+           let node = controller.niriEngine?.findNode(for: focusToken, in: targetWorkspace.id)
+        {
+            commitWorkspaceSelection(
+                nodeId: node.id,
+                focusedToken: focusToken,
+                in: targetWorkspace.id,
+                onMonitor: targetMonitorId
+            )
+        }
 
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: [targetWorkspace.id],
@@ -147,6 +158,7 @@ extension WorkspaceNavigationHandler {
         ) { [weak controller] in
             if let focusToken {
                 controller?.focusWindow(focusToken)
+                controller?.surfaceReconciler.fadeFocusBorder(afterSwitchTo: targetWorkspace.id)
             }
         }
         return true

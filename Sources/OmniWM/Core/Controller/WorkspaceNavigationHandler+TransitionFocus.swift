@@ -61,10 +61,11 @@ extension WorkspaceNavigationHandler {
         }
         let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        let handoffAction: LayoutRefreshController.PostLayoutAction = { [weak self, weak controller] in
+        let placedFocusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
+        let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
-                controller.focusWindow(focusToken)
+                controller.focusWindow(focusToken, origin: focusOrigin)
             } else if handoff.shouldClearManagedFocus {
                 self?.clearManagedFocusAfterEmptyWorkspaceSwitch()
             }
@@ -79,7 +80,7 @@ extension WorkspaceNavigationHandler {
                   controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
             else { return }
             WorkspacePostLayoutTrace.recordFallback()
-            handoffAction()
+            handoffAction(.keyboardOrProgrammatic)
         }
         let invalidatedAction = traceWorkspaceInvalidation(
             consume invalidated, destination: targetWorkspaceId, target: handoff.focusToken,
@@ -94,7 +95,7 @@ extension WorkspaceNavigationHandler {
             affectedWorkspaces: affectedWorkspaces,
             reason: .workspaceTransition,
             postLayout: workspacePlacementAction(
-                handoffAction,
+                { handoffAction(placedFocusOrigin) },
                 placementSubmitted,
                 keyboardFocusTarget: keyboardFocusTarget
             ),

@@ -37,6 +37,21 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertNotNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
     }
 
+    func testSameSizeRevealParksOutgoingViaSkyLightInTheSamePass() throws {
+        let staged = try stageWorkspaceSwitch()
+
+        XCTAssertEqual(staged.skyLightParkTrace(for: staged.outgoing).count, 1, staged.trace)
+        XCTAssertNotNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+    }
+
+    func testSizeChangingRevealKeepsTheOutgoingSkyLightParkDeferred() throws {
+        let enlarged = CGRect(x: 100, y: 16, width: 1300, height: 900)
+        let staged = try stageWorkspaceSwitch(incomingPendingFrame: enlarged)
+
+        XCTAssertTrue(staged.skyLightParkTrace(for: staged.outgoing).isEmpty, staged.trace)
+        XCTAssertNotNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+    }
+
     func testTitleChangePreservesPendingIncomingFrameWrite() throws {
         let staged = try stageWorkspaceSwitch()
         let controller = staged.controller
@@ -68,9 +83,16 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         let incomingFrame: CGRect
         let incomingTitle: String
         let incomingParkedFrame: CGRect
+        let trace: String
+
+        func skyLightParkTrace(for token: WindowToken) -> [Substring] {
+            trace.split(separator: "\n").filter {
+                $0.contains("win=\(token.windowId) ") && $0.contains("outcome=sls-park-submission/")
+            }
+        }
     }
 
-    private func stageWorkspaceSwitch() throws -> StagedSwitch {
+    private func stageWorkspaceSwitch(incomingPendingFrame: CGRect? = nil) throws -> StagedSwitch {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMWorkspaceSwitchParkOrderingTests")
         let monitor = Monitor(
             id: .init(displayId: displayId),
@@ -100,9 +122,14 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
 
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(incomingWorkspace, on: monitor.id))
         let incomingWrite = try XCTUnwrap(controller.axManager.stageFrameWrite(
-            for: AXFrameApplicationTarget(pid: incomingPid, window: incomingRef, frame: onscreenFrame)
+            for: AXFrameApplicationTarget(
+                pid: incomingPid, window: incomingRef, frame: incomingPendingFrame ?? onscreenFrame
+            )
         ))
+        FrameApplyTrace.shared.beginCapture()
         controller.layoutRefreshController.hideInactiveWorkspacesSync()
+        let trace = FrameApplyTrace.shared.dump()
+        FrameApplyTrace.shared.endCapture()
         let parkedOrigin = try XCTUnwrap(controller.layoutRefreshController.liveFrameHideOrigin(
             for: onscreenFrame,
             monitor: monitor,
@@ -116,9 +143,10 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
             controller: controller,
             outgoing: outgoing,
             incomingWrite: incomingWrite,
-            incomingFrame: onscreenFrame,
+            incomingFrame: incomingPendingFrame ?? onscreenFrame,
             incomingTitle: incomingTitle,
-            incomingParkedFrame: CGRect(origin: parkedOrigin, size: onscreenFrame.size)
+            incomingParkedFrame: CGRect(origin: parkedOrigin, size: onscreenFrame.size),
+            trace: trace
         )
     }
 }

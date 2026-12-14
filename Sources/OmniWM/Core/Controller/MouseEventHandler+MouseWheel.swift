@@ -7,12 +7,12 @@ import Foundation
 private let mouseWheelAxisEpsilon: CGFloat = 0.001
 
 extension MouseEventHandler {
-    private struct MouseWheelColumnDelta {
+    struct MouseWheelColumnDelta: Equatable {
         var axis: MouseWheelColumnAxis
         var value: CGFloat
     }
 
-    private enum MouseWheelColumnAxis {
+    enum MouseWheelColumnAxis: Equatable {
         case horizontal
         case vertical
     }
@@ -36,7 +36,7 @@ extension MouseEventHandler {
         guard let columnDelta = Self.resolvedMouseWheelColumnDelta(
             deltaX: payload.deltaX,
             deltaY: payload.deltaY,
-            allowVerticalFallback: modifiers.contains(.maskShift)
+            allowVerticalFallback: true
         ) else { return }
         guard let context = resolveScrollContext(at: payload.location) else { return }
 
@@ -122,7 +122,11 @@ extension MouseEventHandler {
 
         if didApply {
             controller.niriLayoutHandler.focusSelectedWindowAndRequestRelayout(
-                in: wsId, raisesWindow: false, defersRetryRaise: true
+                in: wsId,
+                raisesWindow: false,
+                defersRetryRaise: true,
+                queuesCoveredFocus: true,
+                checksLandingCoverage: true
             )
             if shouldStartAnimation {
                 controller.layoutRefreshController.startScrollAnimation(for: wsId)
@@ -200,10 +204,10 @@ extension MouseEventHandler {
         modifierFlagsMatch(modifiers, required: required)
     }
 
-    private nonisolated static func resolvedMouseWheelColumnDelta(
+    nonisolated static func resolvedMouseWheelColumnDelta(
         deltaX: CGFloat,
         deltaY: CGFloat,
-        allowVerticalFallback: Bool
+        allowVerticalFallback: Bool = true
     ) -> MouseWheelColumnDelta? {
         if abs(deltaX) > mouseWheelAxisEpsilon {
             return MouseWheelColumnDelta(axis: .horizontal, value: deltaX)

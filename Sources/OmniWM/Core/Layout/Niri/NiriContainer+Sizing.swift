@@ -186,6 +186,25 @@ extension NiriContainer {
         }
     }
 
+    func spanBeforeFullSpan(horizontal: Bool) -> ProportionalSize {
+        if horizontal {
+            isFullWidth ? savedWidth ?? width : width
+        } else {
+            isFullHeight ? savedHeight ?? height : height
+        }
+    }
+
+    func markFullSpanIfReached(_ span: ProportionalSize, restoring previous: ProportionalSize, horizontal: Bool) {
+        guard span.isProportion, span.value >= 1 - 0.000_001 else { return }
+        if horizontal {
+            isFullWidth = true
+            savedWidth = previous
+        } else {
+            isFullHeight = true
+            savedHeight = previous
+        }
+    }
+
     func resolvedHorizontalSize(in workingFrame: CGRect, primaryGap: CGFloat) -> CGSize {
         if cachedWidth <= 0 {
             resolveAndCacheWidth(

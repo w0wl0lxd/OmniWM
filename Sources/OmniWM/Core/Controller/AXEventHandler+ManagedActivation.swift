@@ -265,13 +265,13 @@ extension AXEventHandler {
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
-        let preservesEchoViewport = switch observation.focusObservation {
-        case let .echoOf(intent),
-             let .lateEcho(intent):
-            intent.origin.preservesViewportOnActivation
+        let echoOrigin = echoFocusOrigin(of: observation)
+        let preservesEchoViewport = echoOrigin.map { origin in
+            origin.preservesViewportOnActivation
                 || (state.hasExplicitAlignment && state.selectedNodeId == node.id)
-        case .external: false
-        }
+                || (origin.preservesVisibleViewportOnSwipeHandoffActivation
+                    && isFullyVisible(preferredFrame, on: wsId, controller: controller))
+        } ?? false
         let animationDriver = controller.workspaceManager.animationDriver
         let preserveViewport = animationDriver.hasUserMotion(in: wsId)
             || preservesEchoViewport
@@ -306,6 +306,26 @@ extension AXEventHandler {
             completeManagedReplacementFocusTransactionIfNeeded(token: entry.token, workspaceId: wsId)
         }
         return preferredFrame
+    }
+
+    private func echoFocusOrigin(of observation: ManagedActivationObservation) -> ManagedFocusOrigin? {
+        switch observation.focusObservation {
+        case let .echoOf(intent),
+             let .lateEcho(intent):
+            intent.origin
+        case .external: nil
+        }
+    }
+
+    private func isFullyVisible(
+        _ frame: CGRect?,
+        on workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> Bool {
+        guard let frame, !frame.isEmpty,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId)
+        else { return false }
+        return monitor.frame.insetBy(dx: -0.5, dy: -0.5).contains(frame)
     }
 
     private func managedActivationOptions(

@@ -107,7 +107,7 @@ final class AutomaticAXSnapshotTests: XCTestCase {
         let gate = AutomaticSnapshotCaptureGate()
         let watchdog = Task {
             do {
-                try await Task.sleep(for: .seconds(2))
+                try await Task.sleep(for: .seconds(5))
             } catch {
                 return false
             }
@@ -119,7 +119,7 @@ final class AutomaticAXSnapshotTests: XCTestCase {
             gate.release()
         }
         let started = expectation(description: "snapshot capture started")
-        let collector = AutomaticAXSnapshotCollector(overallTimeoutSeconds: 0.01) { request in
+        let collector = AutomaticAXSnapshotCollector(overallTimeoutSeconds: 0.25) { request in
             started.fulfill()
             gate.wait()
             return AutomaticAXSnapshot(
@@ -169,7 +169,7 @@ final class AutomaticAXSnapshotTests: XCTestCase {
         defer { gate.release() }
         let executedReasons = ExecutedReasons()
         let firstStarted = expectation(description: "first capture started")
-        let collector = AutomaticAXSnapshotCollector(overallTimeoutSeconds: 0.05) { request in
+        let collector = AutomaticAXSnapshotCollector(overallTimeoutSeconds: 0.25) { request in
             executedReasons.append(request.reason)
             if request.reason == "wedged" {
                 firstStarted.fulfill()

@@ -8,6 +8,24 @@ import Foundation
 @testable import OmniWM
 import XCTest
 
+private final class ActiveAXTestApplication: NSRunningApplication, @unchecked Sendable {
+    override var activationPolicy: NSApplication.ActivationPolicy {
+        .regular
+    }
+
+    override var isTerminated: Bool {
+        false
+    }
+
+    override var bundleIdentifier: String? {
+        "test.ax-intake-regression"
+    }
+
+    override var localizedName: String? {
+        "AX Intake Regression"
+    }
+}
+
 @MainActor
 final class AXManagerIntakeRegressionTests: XCTestCase {
     // MARK: - W1-D04-AX-SKYLIGHT-INTAKE-11
@@ -139,7 +157,7 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
     func testCreateContextHonorsTaskCancellationAndExitsWorkerCleanly() async throws {
         let generation = appAXCallbackGenerationRegistry.currentGeneration
         let task = Task<AppAXContext?, Error> { @MainActor in
-            try await AppAXContext.createContext(.current, pid: 998_106, generation: generation)
+            try await AppAXContext.createContext(ActiveAXTestApplication(), pid: 998_106, generation: generation)
         }
         task.cancel()
         do {
@@ -159,7 +177,11 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
         let staleGeneration = appAXCallbackGenerationRegistry.currentGeneration
         appAXCallbackGenerationRegistry.advance()
 
-        let context = try await AppAXContext.createContext(.current, pid: 998_107, generation: staleGeneration)
+        let context = try await AppAXContext.createContext(
+            ActiveAXTestApplication(),
+            pid: 998_107,
+            generation: staleGeneration
+        )
         XCTAssertNil(context)
 
         let drained = expectation(description: "Worker exits after stale generation rejection")
@@ -170,7 +192,7 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
     // MARK: - W1-D04-AX-SKYLIGHT-INTAKE-07
 
     func testFrameDrainExecutionAfterShutdownReturnsCancelledWithoutCrashing() async throws {
-        let contextValue = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_108)
+        let contextValue = try await AppAXContextRegistry.getOrCreate(ActiveAXTestApplication(), pid: 998_108)
         let context = try XCTUnwrap(contextValue)
         let worker = try XCTUnwrap(context.axThread)
 
@@ -210,7 +232,7 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
     }
 
     func testWindowBindingOperationAfterShutdownThrowsCancellationWithoutCrashing() async throws {
-        let contextValue = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_109)
+        let contextValue = try await AppAXContextRegistry.getOrCreate(ActiveAXTestApplication(), pid: 998_109)
         let context = try XCTUnwrap(contextValue)
         let worker = try XCTUnwrap(context.axThread)
 
@@ -254,7 +276,7 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
 
     func testCancelledFrameDrainInvalidatesCachedEnhancedUIState() async throws {
         let pid: pid_t = 998_119
-        let contextValue = try await AppAXContextRegistry.getOrCreate(.current, pid: pid)
+        let contextValue = try await AppAXContextRegistry.getOrCreate(ActiveAXTestApplication(), pid: pid)
         let context = try XCTUnwrap(contextValue)
         let worker = try XCTUnwrap(context.axThread)
 
@@ -330,7 +352,7 @@ final class AppAXShutdownRaceRegressionTests: XCTestCase {
     }
 
     func testWindowEnumerationAndCacheAfterShutdownDoNotCrashOrResurrectState() async throws {
-        let createdContext = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_118)
+        let createdContext = try await AppAXContextRegistry.getOrCreate(ActiveAXTestApplication(), pid: 998_118)
         let context = try XCTUnwrap(createdContext)
         let pid = context.pid
         let worker = try XCTUnwrap(context.axThread)
@@ -375,7 +397,7 @@ final class AppAXShutdownRaceRegressionTests: XCTestCase {
     }
 
     func testWindowRebindOperationsAfterShutdownThrowCancellationWithoutCrashing() async throws {
-        let createdContext = try await AppAXContextRegistry.getOrCreate(.current, pid: 998_122)
+        let createdContext = try await AppAXContextRegistry.getOrCreate(ActiveAXTestApplication(), pid: 998_122)
         let context = try XCTUnwrap(createdContext)
         let pid = context.pid
         let worker = try XCTUnwrap(context.axThread)
