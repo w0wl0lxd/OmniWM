@@ -168,6 +168,17 @@ final class CommandPaletteFocusSession {
             return false
         }
 
+        if let windowId = target.focusedWindowID,
+           let wmController
+        {
+            let token = WindowToken(pid: target.app.processIdentifier, windowId: Int(windowId))
+            if wmController.workspaceManager.entry(for: token) != nil,
+               wmController.focusWindow(token, origin: .keyboardOrProgrammatic, raisesWindow: false) != nil
+            {
+                return true
+            }
+        }
+
         WindowFocusDispatcher.shared.drain()
         if target.focusedWindow != nil,
            let windowId = target.focusedWindowID

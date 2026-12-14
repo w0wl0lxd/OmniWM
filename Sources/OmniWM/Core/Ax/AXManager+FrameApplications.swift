@@ -15,13 +15,46 @@ extension AXManager {
         terminalObserver: FrameApplicationTerminalObserver? = nil,
         verify: Bool = true
     ) {
-        let writable = framesAllowedToWrite(frames)
-        guard !writable.isEmpty else { return }
-        applyWritableFramesParallel(
-            writable,
-            terminalObserver: terminalObserver,
-            verify: verify
-        )
+        let writable: [AXFrameApplicationTarget]
+        if let terminalObserver {
+            var filtered: [AXFrameApplicationTarget] = []
+            writable = filterFramesForApplication(frames, rejected: &filtered)
+            if !writable.isEmpty {
+                applyWritableFramesParallel(
+                    writable,
+                    terminalObserver: terminalObserver,
+                    verify: verify
+                )
+            }
+            for target in filtered {
+                let currentFrameHint = frameLedger.lastAppliedFrame(for: target.windowId)
+                terminalObserver(
+                    AXFrameApplyResult(
+                        requestId: 0,
+                        pid: target.pid,
+                        windowId: target.windowId,
+                        expectedWindow: target.expectedWindow,
+                        targetFrame: target.frame,
+                        currentFrameHint: currentFrameHint,
+                        writeResult: .skipped(
+                            targetFrame: target.frame,
+                            currentFrameHint: currentFrameHint,
+                            failureReason: .suppressed,
+                            components: target.components
+                        ),
+                        widthPresetGeneration: target.widthPresetGeneration
+                    )
+                )
+            }
+        } else {
+            writable = framesAllowedToWrite(frames)
+            guard !writable.isEmpty else { return }
+            applyWritableFramesParallel(
+                writable,
+                terminalObserver: nil,
+                verify: verify
+            )
+        }
     }
 
     func applyWritableFramesParallel(
@@ -86,6 +119,28 @@ extension AXManager {
         deferredParkTimeout?.cancel()
         deferredParkTimeout = nil
         dispatchParkFrameApplications(requests)
+    }
+
+    private func filterFramesForApplication(
+        _ frames: [AXFrameApplicationTarget],
+        rejected: inout [AXFrameApplicationTarget]
+    ) -> [AXFrameApplicationTarget] {
+        let filterAllowed = needsFrameWriteFiltering
+        let filterInactive = !inactiveWorkspaceWindowIds.isEmpty
+        guard filterAllowed || filterInactive else { return frames }
+        var writable: [AXFrameApplicationTarget] = []
+        writable.reserveCapacity(frames.count)
+        for target in frames {
+            let allowed = (!filterAllowed || isFrameAllowedToWrite(target))
+                && (!filterInactive || !inactiveWorkspaceWindowIds.contains(target.windowId))
+            if allowed {
+                writable.append(target)
+            } else {
+                rejectInWorkspaceFrameSettlements(target)
+                rejected.append(target)
+            }
+        }
+        return writable
     }
 
     private func framesAllowedToWrite(

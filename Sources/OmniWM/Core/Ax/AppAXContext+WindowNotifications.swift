@@ -69,13 +69,13 @@ extension AppAXContext {
         to state: ThreadGuardedValue<[AppAXPendingNotificationRemoval]>,
         observerKey: UInt?
     ) {
-        guard !additions.isEmpty else { return }
+        guard !additions.isEmpty, let existing = state.valueIfExists else { return }
         if let observerKey,
-           pendingNotificationRemovalMergeWouldOverflow(additions, into: state.value)
+           pendingNotificationRemovalMergeWouldOverflow(additions, into: existing)
         {
             appAXCallbackGenerationRegistry.rejectWindowNotifications(observerKey: observerKey)
         }
-        state.value = mergePendingNotificationRemovals(additions, into: state.value)
+        state.value = mergePendingNotificationRemovals(additions, into: existing)
     }
 
     nonisolated static func pendingNotificationRemovalMergeWouldOverflow(
@@ -115,8 +115,9 @@ extension AppAXContext {
         observer: AXObserver,
         checkCancellation: () throws -> Void
     ) throws {
-        state.value = try retryPendingNotificationRemovals(
-            state.value,
+        guard let pending = state.valueIfExists else { return }
+        let remaining = try retryPendingNotificationRemovals(
+            pending,
             checkCancellation: checkCancellation,
             removeNotification: {
                 AXObserverRemoveNotification(observer, $0, $1.name)
@@ -128,6 +129,8 @@ extension AppAXContext {
                 )
             }
         )
+        guard state.valueIfExists != nil else { return }
+        state.value = remaining
     }
 
     nonisolated static func retryPendingNotificationRemovals(

@@ -207,7 +207,6 @@ final class InputTapThread: @unchecked Sendable {
                    windowIdUnderPointer: MouseEventHandler.eventWindowIdUnderPointer(event)
                )
             {
-                updateFilterSnapshot { $0.ownsRightResizePress = true }
                 return nil
             }
             DispatchQueue.main.async {

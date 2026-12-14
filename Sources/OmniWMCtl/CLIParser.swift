@@ -39,7 +39,7 @@ struct ParsedCLICommand: Equatable, Sendable {
 enum CLIParser {
     static func parse(arguments: [String]) throws -> ParsedCLICommand {
         let normalized = CLINormalizedArguments(arguments: arguments)
-        guard let command = normalized.arguments.first else {
+        guard !normalized.hasInvalidFormat, let command = normalized.arguments.first else {
             throw CLIParseError.usage(usageText)
         }
 
@@ -95,6 +95,8 @@ enum CLIParser {
             return try parseWorkspaceRequest(id: id, arguments: arguments)
         case "window":
             return try parseWindowRequest(id: id, arguments: arguments)
+        case "dwindle":
+            return try parseDwindleRequest(id: id, arguments: arguments)
         case "shell":
             return try parseShellRequest(id: id, arguments: arguments)
         default:
@@ -230,6 +232,23 @@ enum CLIParser {
         return IPCRequest(id: id, window: request)
     }
 
+    private static func parseDwindleRequest(id: String, arguments: [String]) throws -> IPCRequest {
+        guard arguments.count == 2,
+              let action = IPCDwindleActionName(rawValue: arguments[0])
+        else {
+            throw CLIParseError.usage(usageText)
+        }
+
+        switch action {
+        case .replace:
+            guard let tree = try? IPCWire.makeDecoder().decode(IPCDwindleTree.self, from: Data(arguments[1].utf8))
+            else {
+                throw CLIParseError.usage(usageText)
+            }
+            return IPCRequest(id: id, dwindle: IPCDwindleRequest(name: .replace, tree: tree))
+        }
+    }
+
     private static func parseWatchCommand(
         id: String,
         arguments: [String],
@@ -273,6 +292,7 @@ enum CLIParser {
         let windowLines = IPCAutomationManifest.windowActionDescriptors.map(\.path)
         let windowMarkLines = IPCAutomationManifest.windowMarkActionDescriptors.map(\.path)
         let windowGatherLines = IPCAutomationManifest.windowGatherActionDescriptors.map(\.path)
+        let dwindleLines = IPCAutomationManifest.dwindleActionDescriptors.map(\.path)
         let shellLines = IPCAutomationManifest.shellActionDescriptors.map(\.path)
         let captureLines = IPCAutomationManifest.captureActionDescriptors.map(\.path)
 
@@ -294,6 +314,7 @@ enum CLIParser {
         lines += windowLines.map { "  omniwmctl \($0)" }
         lines += windowMarkLines.map { "  omniwmctl \($0)" }
         lines += windowGatherLines.map { "  omniwmctl \($0)" }
+        lines += dwindleLines.map { "  omniwmctl \($0)" }
         lines += shellLines.map { "  omniwmctl \($0)" }
         lines += [
             "  omniwmctl subscribe <\(subscriptionNames)> [--no-send-initial] [--reconnect] [--format json|ndjson]",

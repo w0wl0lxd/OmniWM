@@ -132,28 +132,80 @@ struct MediaAdapterLine: Sendable {
 }
 
 final class MediaAdapterReader: Sendable {
-    private let pending = Mutex(Data())
+    static let defaultMaximumLineBytes = 4 * 1024 * 1024
+
+    private struct BufferState {
+        var data = Data()
+        var discardingOverflow = false
+    }
+
+    private let maximumLineBytes: Int
+    private let pending = Mutex(BufferState())
     private let deliver: @Sendable (MediaAdapterLine?) -> Void
 
-    init(deliver: @escaping @Sendable (MediaAdapterLine?) -> Void) {
+    init(
+        maximumLineBytes: Int = MediaAdapterReader.defaultMaximumLineBytes,
+        deliver: @escaping @Sendable (MediaAdapterLine?) -> Void
+    ) {
+        self.maximumLineBytes = max(1, maximumLineBytes)
         self.deliver = deliver
     }
 
     func consume(_ data: Data) {
-        let lines = pending.withLock { pending -> [Data] in
-            pending.append(data)
-            var lines: [Data] = []
-            while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
-                lines.append(Data(pending[pending.startIndex ..< newline]))
-                pending.removeSubrange(pending.startIndex ... newline)
-            }
-            return lines
+        let maxBytes = maximumLineBytes
+        let (lines, overflowed) = pending.withLock { Self.extractLines(from: data, state: &$0, maxBytes: maxBytes) }
+        if overflowed {
+            Log.shell.error(
+                "The Now Playing adapter wrote a line exceeding \(maxBytes) bytes; discarding until the next newline"
+            )
         }
         for line in lines {
             if let parsed = Self.parse(line) {
                 deliver(parsed)
             }
         }
+    }
+
+    private static func extractLines(
+        from data: Data, state: inout BufferState, maxBytes: Int
+    ) -> ([Data], Bool) {
+        var lines: [Data] = []
+        var overflowed = false
+        var cursor = data.startIndex
+        let newlineByte = UInt8(ascii: "\n")
+        while cursor < data.endIndex {
+            if state.discardingOverflow {
+                guard let newline = data[cursor...].firstIndex(of: newlineByte) else { break }
+                state.discardingOverflow = false
+                cursor = data.index(after: newline)
+                continue
+            }
+            if let newline = data[cursor...].firstIndex(of: newlineByte) {
+                let segmentLength = data.distance(from: cursor, to: newline)
+                if state.data.count + segmentLength > maxBytes {
+                    state.data.removeAll(keepingCapacity: false)
+                    overflowed = true
+                } else if state.data.isEmpty {
+                    lines.append(Data(data[cursor ..< newline]))
+                } else {
+                    state.data.append(data[cursor ..< newline])
+                    lines.append(state.data)
+                    state.data.removeAll(keepingCapacity: true)
+                }
+                cursor = data.index(after: newline)
+            } else {
+                let remainingLength = data.distance(from: cursor, to: data.endIndex)
+                if state.data.count + remainingLength > maxBytes {
+                    state.data.removeAll(keepingCapacity: false)
+                    state.discardingOverflow = true
+                    overflowed = true
+                } else {
+                    state.data.append(data[cursor...])
+                }
+                break
+            }
+        }
+        return (lines, overflowed)
     }
 
     func finish() {

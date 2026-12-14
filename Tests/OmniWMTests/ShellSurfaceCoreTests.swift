@@ -3,7 +3,7 @@
 
 @testable import OmniWM
 import OmniWMScriptHost
-import OmniWMShellCore
+@testable import OmniWMShellCore
 import XCTest
 
 final class ShellSurfaceCoreTests: XCTestCase {
@@ -491,5 +491,58 @@ final class ShellSurfaceCoreTests: XCTestCase {
         XCTAssertEqual(invalid.shadowOffsetY, 0)
         XCTAssertEqual(Paint(opacity: -0.5).opacity, 0)
         XCTAssertEqual(Paint(opacity: .nan).opacity, 1)
+    }
+
+    func testSlabAppendFillTruncateAndPopLastMaintainValidBounds() {
+        var slab = Slab<Int32>(capacity: 2)
+        XCTAssertEqual(slab.count, 0)
+        XCTAssertNil(slab.popLast())
+
+        slab.append(10)
+        slab.append(20)
+        slab.append(30)
+        XCTAssertEqual(slab.count, 3)
+        XCTAssertEqual(slab[0], 10)
+        XCTAssertEqual(slab[2], 30)
+        slab[1] = 25
+        XCTAssertEqual(slab[1], 25)
+
+        slab.truncate(to: 2)
+        XCTAssertEqual(slab.count, 2)
+        XCTAssertEqual(slab.removeLast(), 25)
+        XCTAssertEqual(slab.count, 1)
+
+        slab.fill(count: 6, with: 42)
+        XCTAssertEqual(slab.count, 6)
+        XCTAssertEqual(slab[0], 42)
+        XCTAssertEqual(slab[5], 42)
+
+        slab.fill(count: 0, with: 0)
+        XCTAssertEqual(slab.count, 0)
+        XCTAssertNil(slab.popLast())
+    }
+
+    func testInvalidAndStaleHandlesReturnSafeDefaultsFromSurfaceCoreAccessors() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        apply(row(keys: [1, 2]), to: &core, patches: &patches)
+        let child = core.firstHandle(withKey: 2)
+        XCTAssertNotNil(child)
+        guard let child else { return }
+
+        // Remove the child so its handle becomes stale (bumped generation).
+        apply(row(keys: [1]), to: &core, patches: &patches)
+        XCTAssertFalse(core.contains(child))
+
+        for invalid in [ElementHandle.none, child, ElementHandle(slot: 999, generation: 0)] {
+            XCTAssertEqual(core.layoutFrame(of: invalid), .zero)
+            XCTAssertEqual(core.layoutStyle(of: invalid), LayoutStyle())
+            XCTAssertEqual(core.key(of: invalid), 0)
+            XCTAssertEqual(core.kind(of: invalid), .group)
+            XCTAssertEqual(core.paint(of: invalid), .none)
+            XCTAssertEqual(core.content(of: invalid), Content())
+            XCTAssertEqual(core.parent(of: invalid), .none)
+            XCTAssertEqual(core.absoluteFrame(of: invalid), .zero)
+        }
     }
 }

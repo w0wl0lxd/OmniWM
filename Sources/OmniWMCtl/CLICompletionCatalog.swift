@@ -29,6 +29,7 @@ enum CLICompletionCatalog {
             "capture",
             "workspace",
             "window",
+            "dwindle",
             "shell",
             "subscribe",
             "watch"
@@ -99,6 +100,10 @@ enum CLICompletionCatalog {
 
     static var windowMarkListFlags: [String] {
         ["--json"]
+    }
+
+    static var dwindleActionNames: [String] {
+        IPCAutomationManifest.dwindleActionDescriptors.map(\.name.rawValue)
     }
 
     static var shellActionNames: [String] {

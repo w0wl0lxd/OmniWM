@@ -13,15 +13,27 @@ protocol ClipboardHistoryTimer: AnyObject {
 }
 
 @MainActor
-private final class ClipboardHistoryRunLoopTimer: ClipboardHistoryTimer {
+final class ClipboardHistoryRunLoopTimer: ClipboardHistoryTimer {
     private var timer: Timer?
 
+    // Half the interval of slack lets the system coalesce the wakeup with other timers.
+    var tolerance: TimeInterval {
+        timer?.tolerance ?? 0
+    }
+
     init(interval: TimeInterval, action: @escaping @MainActor () -> Void) {
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
-            Task { @MainActor in
+        // The timer is scheduled on the main run loop, so the block already runs on the main thread.
+        let timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+            MainActor.assumeIsolated {
                 action()
             }
         }
+        timer.tolerance = interval / 2
+        self.timer = timer
+    }
+
+    func fire() {
+        timer?.fire()
     }
 
     func invalidate() {

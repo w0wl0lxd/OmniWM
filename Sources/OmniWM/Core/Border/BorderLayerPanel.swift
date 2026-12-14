@@ -68,9 +68,11 @@ class BorderLayerPanel: NSPanel {
             borderLayer.rimOpacity = 1
             containerLayer.addSublayer(borderLayer)
         }
-        guard let layerContext = SkyLight.shared.attachLayerContext(
-            rootLayer: containerLayer, toWindow: UInt32(windowNumber)
-        ) else {
+        guard let wid = UInt32(exactly: windowNumber), wid != 0,
+              let layerContext = SkyLight.shared.attachLayerContext(
+                  rootLayer: containerLayer, toWindow: wid
+              )
+        else {
             super.close()
             return nil
         }
@@ -143,7 +145,7 @@ class BorderLayerPanel: NSPanel {
             ? CGRect(origin: surfaceFrame.origin, size: backingFrame.size) : backingFrame
         let placed = placedFrame == nextFrame || placeInWindowServer(nextFrame)
         if !placed {
-            setFrame(backingFrame, display: false)
+            super.setFrame(backingFrame, display: false, animate: false)
             placedFrame = backingFrame
         }
         let origin = placed ? contentOrigin : backingFrame.origin
@@ -169,7 +171,8 @@ class BorderLayerPanel: NSPanel {
 
     private func reassertPlacement() {
         guard let placedFrame,
-              let bounds = SkyLight.shared.currentWindowBounds(UInt32(windowNumber)),
+              let wid = UInt32(exactly: windowNumber), wid != 0,
+              let bounds = SkyLight.shared.currentWindowBounds(wid),
               !bounds.approximatelyEqual(
                   to: ScreenCoordinateSpace.toWindowServer(rect: placedFrame), tolerance: FrameTolerance.frameWrite
               )
@@ -187,18 +190,22 @@ class BorderLayerPanel: NSPanel {
 
     private func windowServerSizeMatches(_ size: CGSize) -> Bool {
         guard placedFrame?.size == size else { return false }
-        return placementIsMoving || SkyLight.shared.currentWindowBounds(UInt32(windowNumber))?.size == size
+        if placementIsMoving { return true }
+        guard let wid = UInt32(exactly: windowNumber), wid != 0 else { return false }
+        return SkyLight.shared.currentWindowBounds(wid)?.size == size
     }
 
     func moveInWindowServer(to target: CGRect) -> Bool {
-        SkyLight.shared.moveJoiningOpenTransaction(
-            UInt32(windowNumber), origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin
+        guard let wid = UInt32(exactly: windowNumber), wid != 0 else { return false }
+        return SkyLight.shared.moveJoiningOpenTransaction(
+            wid, origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin
         )
     }
 
     func reshapeInWindowServer(to target: CGRect) -> Bool {
-        SkyLight.shared.transactionReshape(
-            UInt32(windowNumber), origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin, size: target.size
+        guard let wid = UInt32(exactly: windowNumber), wid != 0 else { return false }
+        return SkyLight.shared.transactionReshape(
+            wid, origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin, size: target.size
         )
     }
 

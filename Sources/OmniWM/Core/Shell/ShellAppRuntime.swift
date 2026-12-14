@@ -63,6 +63,10 @@ final class ShellAppRuntime {
     }
 
     let permissions: ShellNetworkPermissions
+    private let resourceStore: ShellResourceStore
+    private let ownedResourceDirectory: URL?
+    private let ownedResourceImages: ShellResourceImages?
+    private let activeResourceImages: ShellResourceImages?
     private var text = ShellTextStore()
     private var epoch = 0
     private var snapshot: ShellAppSnapshot?
@@ -76,19 +80,47 @@ final class ShellAppRuntime {
     }
 
     private(set) lazy var package = ShellWidgetPackage(
-        name: definition.id, generation: Self.generation, outbox: outbox, permissions: permissions
+        name: definition.id,
+        generation: Self.generation,
+        outbox: outbox,
+        permissions: permissions,
+        resourceStore: resourceStore,
+        retireResourceImages: { [images = activeResourceImages] owner in
+            await images?.retire(owner)
+        }
     )
 
     init(
         definition: ShellAppDefinition,
         window: NSWindow,
         resources: ShellResources,
+        resourceStore: ShellResourceStore? = nil,
         permissions: ShellNetworkPermissions = ShellNetworkPermissions(),
         snapshot: consuming ShellAppSnapshot? = nil
     ) {
         self.definition = definition
         self.permissions = permissions
         self.snapshot = snapshot
+        if let resourceStore {
+            self.resourceStore = resourceStore
+            ownedResourceDirectory = nil
+        } else {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "omnishell-resources-\(UUID().uuidString)",
+                isDirectory: true
+            )
+            self.resourceStore = ShellResourceStore(directory: directory)
+            ownedResourceDirectory = directory
+        }
+        if let existingImages = resources.resourceImages {
+            ownedResourceImages = nil
+            activeResourceImages = existingImages
+        } else {
+            let images = ShellResourceImages(store: self.resourceStore)
+            resources.resourceImages = images
+            ownedResourceImages = images
+            activeResourceImages = images
+        }
         primary = Slot(
             id: id,
             viewName: definition.view,
@@ -101,6 +133,9 @@ final class ShellAppRuntime {
 
     func addRoot(id rootID: UUID, viewName: String, window: NSWindow, resources: ShellResources) {
         guard !closed, slots[rootID] == nil else { return }
+        if resources.resourceImages == nil {
+            resources.resourceImages = activeResourceImages
+        }
         attach(Slot(id: rootID, viewName: viewName, window: window, resources: resources, folder: definition.folder))
     }
 
@@ -126,6 +161,10 @@ final class ShellAppRuntime {
         slot.surface.onAction = nil
         slot.surface.onUnhandledEscape = nil
         slot.surface.setVisible(false)
+        slot.surface.clearResourceImages()
+        if let ownedImages = ownedResourceImages, slot.surface.resources.resourceImages === ownedImages {
+            slot.surface.resources.resourceImages = nil
+        }
         desktopServices?.cancelPresentations(from: slot.surface.sourceID)
         mailbox?.yield(.removeWindow(rootID))
     }
@@ -185,9 +224,28 @@ final class ShellAppRuntime {
         onApprovalsChange = nil
         onWindowRequest = nil
         beginDesktopFocus = nil
+        let package = package
+        let ownedImages = ownedResourceImages
+        let ownedDirectory = ownedResourceDirectory
         desktopPrompts?.retireLinks(from: package.services.generation)
         snapshot = nil
+        if let ownedImages, primary.surface.resources.resourceImages === ownedImages {
+            primary.surface.resources.resourceImages = nil
+        }
         ShellWidgetHost.close(package)
+        if ownedImages != nil || ownedDirectory != nil {
+            let packageID = ObjectIdentifier(package)
+            let packageTask = ShellWidgetHost.retiringTasks[packageID]
+            let cleanupKey = ObjectIdentifier(self)
+            ShellWidgetHost.retiringTasks[cleanupKey] = Task {
+                await packageTask?.value
+                await ownedImages?.close()
+                if let ownedDirectory {
+                    try? FileManager.default.removeItem(at: ownedDirectory)
+                }
+                ShellWidgetHost.retiringTasks.removeValue(forKey: cleanupKey)
+            }
+        }
     }
 
     func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
@@ -205,6 +263,9 @@ final class ShellAppRuntime {
         if delivery.epoch != epoch {
             epoch = delivery.epoch
             text = ShellTextStore()
+            for slot in slots.values {
+                slot.surface.reset(text: text)
+            }
         }
         text.ingest(delivery.strings, count: delivery.stringCount)
         for (key, tree) in delivery.trees {

@@ -30,10 +30,11 @@ final class SecureInputMonitor {
     private(set) var isSubscribed = false
     private(set) var notificationCount: UInt64 = 0
 
-    private var session: UInt32?
-    private var onStateChange: ((Bool) -> Void)?
-    var secureInputStateProviderForTests: (() -> Bool)?
-    var registerNotification: (CGSEventType, UInt32) -> Bool = { event, session in
+    @ObservationIgnored private var session: UInt32?
+    @ObservationIgnored private var subscribedSession: UInt32?
+    @ObservationIgnored private var onStateChange: ((Bool) -> Void)?
+    @ObservationIgnored var secureInputStateProviderForTests: (() -> Bool)?
+    @ObservationIgnored var registerNotification: (CGSEventType, UInt32) -> Bool = { event, session in
         SkyLight.shared.registerNotifyProc(
             event: event,
             callback: secureInputNotifyCallback,
@@ -41,12 +42,18 @@ final class SecureInputMonitor {
         )
     }
 
-    var unregisterNotification: (CGSEventType, UInt32) -> Bool = { event, session in
+    @ObservationIgnored var unregisterNotification: (CGSEventType, UInt32) -> Bool = { event, session in
         SkyLight.shared.unregisterNotifyProc(
             event: event,
             callback: secureInputNotifyCallback,
             context: UnsafeMutableRawPointer(bitPattern: UInt(session))
         )
+    }
+
+    isolated deinit {
+        if let session = subscribedSession {
+            unregister(Self.notificationEvents, session: session)
+        }
     }
 
     func start(onStateChange: @escaping (Bool) -> Void) {
@@ -118,7 +125,10 @@ final class SecureInputMonitor {
             registered.append(event)
         }
         isSubscribed = registered.count == Self.notificationEvents.count
-        if !isSubscribed {
+        if isSubscribed {
+            subscribedSession = session
+        } else {
+            subscribedSession = nil
             unregister(registered, session: session)
             FallbackFiringRecorder.shared.note(.input, "secureInputSubscriptionFailed")
         }
@@ -127,6 +137,7 @@ final class SecureInputMonitor {
 
     private func unsubscribe(session: UInt32) {
         guard isSubscribed else { return }
+        subscribedSession = nil
         unregister(Self.notificationEvents, session: session)
         isSubscribed = false
     }
