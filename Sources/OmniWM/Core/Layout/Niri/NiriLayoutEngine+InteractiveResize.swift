@@ -49,7 +49,8 @@ extension NiriLayoutEngine {
 
     func hitTestFocusableWindow(
         point: CGPoint,
-        in workspaceId: WorkspaceDescriptor.ID
+        in workspaceId: WorkspaceDescriptor.ID,
+        outset: CGFloat = 0
     ) -> NiriWindow? {
         guard let root = root(for: workspaceId) else { return nil }
 
@@ -60,7 +61,7 @@ extension NiriLayoutEngine {
                 guard let window = child as? NiriWindow,
                       isProjectedFocusableWindow(window, in: workspaceId),
                       let frame = window.renderedFrame ?? window.frame,
-                      frame.contains(point)
+                      frame.insetBy(dx: -outset, dy: -outset).contains(point)
                 else {
                     continue
                 }
@@ -174,10 +175,6 @@ extension NiriLayoutEngine {
             workspaceId: workspaceId,
             orientation: orientation
         )
-        let isLeadingPrimaryEdge = switch orientation {
-        case .horizontal: edges.contains(.left)
-        case .vertical: edges.contains(.bottom)
-        }
         interactiveResize = InteractiveResize(
             windowId: windowId,
             workspaceId: workspaceId,
@@ -187,7 +184,7 @@ extension NiriLayoutEngine {
             startMouseLocation: startLocation,
             columnIndex: target.columnIndex,
             orientation: orientation,
-            originalViewOffset: isLeadingPrimaryEdge ? viewOffset : nil
+            originalViewOffset: viewOffset
         )
 
         NiriLayoutTrace.record(
@@ -316,6 +313,52 @@ extension NiriLayoutEngine {
         interactiveResize = nil
     }
 
+    private func isColumnFullyVisible(
+        containing node: NiriNode,
+        context: NiriInteractionContext,
+        state: ViewportState
+    ) -> Bool {
+        guard projectionExclusions(in: context.workspaceId).isEmpty else { return false }
+        resolvePrimaryContainerSpans(
+            in: context.workspaceId,
+            workingFrame: context.workingFrame,
+            gaps: context.gaps,
+            orientation: context.orientation,
+            motion: context.motion
+        )
+        let containers = columns(in: context.workspaceId)
+        guard let container = column(of: node),
+              let targetIdx = columnIndex(of: container, in: context.workspaceId)
+        else { return false }
+
+        var probe = state
+        probe.retargetColumn(
+            to: targetIdx,
+            columns: containers,
+            gap: context.gaps,
+            orientation: context.orientation
+        )
+        let scale = displayScale(in: context.workspaceId)
+        let activePosition = probe.containerPosition(
+            at: probe.activeColumnIndex,
+            containers: containers,
+            gap: context.gaps,
+            sizeKeyPath: context.orientation.settledSpanKeyPath
+        )
+        let fitOffset = probe.computeVisibleOffset(
+            containerIndex: targetIdx,
+            containers: containers,
+            context: context,
+            currentViewStart: activePosition + probe.viewOffset,
+            centerMode: .never,
+            alwaysCenterSingleColumn: effectiveSettings(in: context.workspaceId).alwaysCenterSingleColumn,
+            edges: viewportEdgeRules(in: context.workspaceId),
+            scale: scale,
+            viewFrame: monitorForWorkspace(context.workspaceId)?.frame
+        )
+        return abs(fitOffset - probe.viewOffset) <= 1 / max(scale, 1)
+    }
+
     func interactiveResizeEnd(
         windowId: NodeId? = nil,
         motion: MotionSnapshot,
@@ -341,7 +384,9 @@ extension NiriLayoutEngine {
             workspaceId: resize.workspaceId, motion: motion, workingFrame: workingFrame,
             gaps: gaps, orientation: resize.orientation
         )
-        ensureSelectionVisible(node: anchor, context: context, state: &state)
+        if !isColumnFullyVisible(containing: anchor, context: context, state: state) {
+            ensureSelectionVisible(node: anchor, context: context, state: &state)
+        }
         if resize.originalContainerSpan != nil {
             recoverSettledCoverage(context: context, state: &state, readySharedEdgeTokens: readySharedEdgeTokens)
         }

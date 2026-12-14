@@ -30,7 +30,13 @@ extension NiriLayoutEngine {
         for monitor in newMonitors {
             if let niriMonitor = monitors[monitor.id] {
                 let orientation = orientations[monitor.id]
-                niriMonitor.updateOutputSize(monitor: monitor, orientation: orientation)
+                let geometryChanged = niriMonitor.updateOutputSize(monitor: monitor, orientation: orientation)
+                guard geometryChanged else { continue }
+                for root in niriMonitor.workspaceRoots.values {
+                    for column in root.columns {
+                        column.invalidateCachedPrimarySpans()
+                    }
+                }
             }
         }
 

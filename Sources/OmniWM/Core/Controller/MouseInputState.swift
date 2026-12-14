@@ -223,6 +223,7 @@ struct MouseInputState {
     var activeGestureMode: TrackpadGestureMode?
     var gestureFingerCountMismatchSince: TimeInterval?
     var viewportGestureSessionID: AnimationDriver.GestureSessionID?
+    var workspaceSwipePresented = false
     var workspaceSwipeFired = false
     var workspaceSwipeSensitivity: CGFloat = 1
     let workspaceSwipeTracker = SwipeTracker()

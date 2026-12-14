@@ -47,29 +47,11 @@ extension MouseEventHandler {
         state.activeGestureMode = mode
         tapInputs.gesturePhase = .committed
         if case let .workspaceSwitch(axis) = mode {
-            beginWorkspaceSwipe(axis: axis, metrics: metrics, timestamp: timestamp, controller: controller)
+            beginWorkspaceSwipe(axis: axis, metrics: metrics, timestamp: timestamp)
         } else {
             controller.layoutRefreshController.workspaceSwipe.otherGestureRecognized(on: lockedContext.monitorId)
         }
         return true
-    }
-
-    private func beginWorkspaceSwipe(
-        axis: WorkspaceSwipeAxis,
-        metrics: GestureFrameMetrics,
-        timestamp: TimeInterval,
-        controller: WMController
-    ) {
-        state.workspaceSwipeSensitivity = CGFloat(controller.settings.gestures.workspaceSwipeSensitivityUntracked)
-        if controller.layoutRefreshController.workspaceSwipe.begin(
-            axis: axis,
-            cumulative: workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY),
-            timestamp: timestamp,
-            recognitionMovement: SwipeEvent(
-                delta: workspaceSwipeTravel(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY),
-                timestamp: metrics.previousTimestamp
-            )
-        ) { state.workspaceSwipeFired = true }
     }
 
     private func dropGestureUnlessDirectionMayResolve(
@@ -164,11 +146,11 @@ extension MouseEventHandler {
             cumulative: cumulative,
             timestamp: timestamp
         ) { return }
+        if state.workspaceSwipePresented {
+            MouseTrace.record("gesture: workspace swipe flight lost, using the instant switch")
+            state.workspaceSwipePresented = false
+        }
         handleWorkspaceSwipeFrame(axis: axis, cumulative: cumulative, monitorId: monitorId)
-    }
-
-    private func workspaceSwipeTravel(_ axis: WorkspaceSwipeAxis, x: CGFloat, y: CGFloat) -> CGFloat {
-        (axis == .horizontal ? x : y) * state.workspaceSwipeSensitivity
     }
 
     private func handleOverviewSwipe(
@@ -277,23 +259,23 @@ extension MouseEventHandler {
         {
             return
         }
+        let units = GestureEventSnapshot.normalizedPositionToGestureUnits
+        let cumulative = workspaceSwipeTravel(
+            axis,
+            x: (state.gestureLastAverageX - state.gestureStartX) * units,
+            y: (state.gestureLastAverageY - state.gestureStartY) * units
+        )
         defer {
             TrackpadScrollTrace.record(.workspaceFallback(
-                cumulative: Double(
-                    (axis == .horizontal
-                        ? state.gestureLastAverageX - state.gestureStartX
-                        : state.gestureLastAverageY - state.gestureStartY)
-                        * GestureEventSnapshot.normalizedPositionToGestureUnits
-                ),
-                velocity: state.workspaceSwipeTracker.velocity(), allowFlick: allowFlick,
+                cumulative: Double(cumulative),
+                velocity: state.workspaceSwipeTracker.velocity() * Double(state.workspaceSwipeSensitivity),
+                allowFlick: allowFlick,
                 fired: state.workspaceSwipeFired
             ))
         }
-        guard let controller, allowFlick, !state.workspaceSwipeFired else { return }
-        let cumulative = (axis == .horizontal
-            ? state.gestureLastAverageX - state.gestureStartX
-            : state.gestureLastAverageY - state.gestureStartY)
-            * GestureEventSnapshot.normalizedPositionToGestureUnits
+        guard let controller, allowFlick, !state.workspaceSwipeFired,
+              controller.layoutRefreshController.workspaceSwipe.flight?.committing != true
+        else { return }
         guard let displacement = TrackpadGestureIntent.releaseFlickDisplacement(
                   cumulativeAxisUnits: cumulative,
                   velocity: state.workspaceSwipeTracker.velocity(atRelease: timestamp)
@@ -383,9 +365,9 @@ extension MouseEventHandler {
         }
     }
 
-    func finalizeCommittedGestureAfterTouchRelease(timestamp: TimeInterval) {
+    func finalizeCommittedGestureAfterTouchRelease(timestamp: TimeInterval, allowFlick: Bool = true) {
         retainConsumedTrackpadSession()
-        finishCommittedGestureOnRelease(timestamp: timestamp, allowFlick: true)
+        finishCommittedGestureOnRelease(timestamp: timestamp, allowFlick: allowFlick)
         state.suppressGestureStartUntilAllTouchesLift = true
         tapInputs.consumeTrackpadScrollUntilAllTouchesLift = true
         resetGestureState()
@@ -461,6 +443,7 @@ extension MouseEventHandler {
         state.activeGestureMode = nil
         state.gestureFingerCountMismatchSince = nil
         state.viewportGestureSessionID = nil
+        state.workspaceSwipePresented = false
         state.workspaceSwipeFired = false
         state.workspaceSwipeSensitivity = 1
     }

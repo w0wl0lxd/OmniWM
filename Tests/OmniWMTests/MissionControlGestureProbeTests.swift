@@ -135,6 +135,67 @@ final class MissionControlGestureProbeTests: XCTestCase {
         XCTAssertEqual(probe.status, .disabled)
     }
 
+    func testShouldWarnOnlyForVerticalThreeAndFourFingerSwipesWhileEnabled() {
+        let fixture = Fixture()
+        let probe = fixture.makeProbe()
+
+        probe.refresh()
+        XCTAssertFalse(probe.shouldWarn(axis: .vertical, fingerCount: .four))
+
+        fixture.set(NSNumber(value: true), key: authoritativeKey, domain: dockDomain)
+        probe.refresh()
+        XCTAssertTrue(probe.shouldWarn(axis: .vertical, fingerCount: .four))
+        XCTAssertTrue(probe.shouldWarn(axis: .vertical, fingerCount: .three))
+        XCTAssertFalse(probe.shouldWarn(axis: .vertical, fingerCount: .two))
+        XCTAssertFalse(probe.shouldWarn(axis: .horizontal, fingerCount: .four))
+        XCTAssertFalse(probe.shouldWarn(axis: .horizontal, fingerCount: .three))
+    }
+
+    func testSettingsNoteFollowsEffectiveWorkspaceSwipeAndOverviewGestures() {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MissionControlGestureProbeTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(
+                directory: root.appendingPathComponent("config", isDirectory: true),
+                startWatching: false,
+                deferSaves: false
+            ),
+            runtimeState: RuntimeStateStore(
+                directory: root.appendingPathComponent("state", isDirectory: true),
+                deferSaves: false
+            ),
+            autosaveEnabled: false
+        )
+        let gestures = settings.gestures
+        gestures.scrollEnabled = false
+        gestures.workspaceSwipeEnabled = true
+        gestures.workspaceSwipeAxis = .vertical
+        gestures.workspaceSwipeFingerCount = .three
+        gestures.overviewGestureEnabled = false
+
+        let fixture = Fixture()
+        let probe = fixture.makeProbe()
+        probe.refresh()
+        XCTAssertFalse(probe.mayInterceptGestures(gestures), "Status is not enabled")
+
+        fixture.set(NSNumber(value: true), key: authoritativeKey, domain: dockDomain)
+        probe.refresh()
+        XCTAssertTrue(probe.mayInterceptGestures(gestures))
+
+        gestures.workspaceSwipeAxis = .horizontal
+        XCTAssertFalse(probe.mayInterceptGestures(gestures), "Horizontal swipes do not collide")
+
+        gestures.overviewGestureEnabled = true
+        gestures.overviewGestureFingerCount = .four
+        XCTAssertTrue(probe.mayInterceptGestures(gestures), "A four-finger overview swipe collides")
+
+        gestures.overviewGestureEnabled = false
+        gestures.workspaceSwipeEnabled = false
+        gestures.workspaceSwipeAxis = .vertical
+        XCTAssertFalse(probe.mayInterceptGestures(gestures), "Disabled gestures never warn")
+    }
+
     func testDisabledWorkspaceSwipeKeepsCollisionAxisVertical() {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("MissionControlGestureProbeTests-\(UUID().uuidString)", isDirectory: true)
