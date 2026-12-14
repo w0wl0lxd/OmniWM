@@ -25,6 +25,7 @@ enum MainThreadAXSpanTrace {
         case readSizeConstraints = "read-size-constraints"
         case readSizeSettable = "read-size-settable"
         case readProcessIdentifier = "read-pid"
+        case boundedRead = "bounded-read"
         case lookupWindowRef = "lookup-window-ref"
         case lookupPinnedWindowID = "lookup-pinned-window-id"
         case readApplicationWindows = "read-application-windows"
