@@ -1469,6 +1469,8 @@ class ReleaseManager:
             "--worktree",
             "Info.plist",
             "website/src/data/site.ts",
+            "Scripts/dev-tools.env",
+            "Scripts/build-metadata.env",
         )
         paths = self.asset_paths(version)
         keep_dependency = self.ghostty_pins()["OMNIWM_GHOSTTY_DOWNLOAD_URL"] == self.ghostty_release_url(version)
