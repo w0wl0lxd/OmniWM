@@ -22,17 +22,16 @@ enum ShellPackagePrograms {
     static func validate(_ payload: ShellStylePayload, kind: CatalogKind) throws -> [CatalogProgram] {
         let files = Dictionary(payload.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var declarations: [CatalogPrograms.Declaration] = []
-        for folder in CatalogPrograms.componentFolders(in: files.keys, kind: kind) {
-            let path = folder.isEmpty ? CatalogPrograms.manifestName : "\(folder)/\(CatalogPrograms.manifestName)"
-            guard let manifest = files[path] else { continue }
-            let place = "\(payload.name)/\(path)"
+        for manifestEntry in CatalogPrograms.componentManifests(in: files.keys, kind: kind) {
+            guard let manifest = files[manifestEntry.path] else { continue }
+            let place = "\(payload.name)/\(manifestEntry.path)"
             let table = try ShellLiteralMetadata.fields(manifest.data, filename: place)
             guard let node = table["provider"] else { continue }
             guard case let .record(provider) = node
             else { throw ShellStyleInstaller.Failure("\(place): provider must be a table") }
             try ShellComponentCatalog.checkKeys(provider, allowed: ["command"], place: "\(place) provider")
             let argv = try ShellComponentCatalog.strings(provider["command"], fallback: [], place: "\(place) provider")
-            declarations.append(.init(folder: folder, argv: argv))
+            declarations.append(.init(folder: manifestEntry.folder, argv: argv))
         }
         do {
             return try CatalogPrograms.validate(declarations, files: payload.files.map {
