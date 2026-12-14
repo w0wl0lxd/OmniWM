@@ -1004,4 +1004,59 @@ final class ShellNotificationsDismissAllTests: XCTestCase {
         XCTAssertEqual(number(controller, "completed"), 1)
         XCTAssertNil(controller.actionTask)
     }
+
+    func testUnstableConfirmationReadReschedulesFollowUpAndRestoresKeptRow() async throws {
+        let id = UUID()
+        let initial = ShellNotificationsData(state: "ready", items: [item(id)])
+        let gate = Gate(snapshot: initial)
+        let entered = expectation(description: "batch starts")
+        let firstConfirmation = expectation(description: "initial confirmation scheduled")
+        let retryConfirmation = expectation(description: "retry confirmation scheduled after unstable read")
+        let readEntered = expectation(description: "confirmation read in flight")
+        let restored = expectation(description: "retry confirmation restores kept row")
+        var confirmationCount = 0
+        gate.entered = { _ in entered.fulfill() }
+        gate.confirmationEntered = { _ in
+            confirmationCount += 1
+            if confirmationCount == 1 { firstConfirmation.fulfill() }
+            else if confirmationCount == 2 { retryConfirmation.fulfill() }
+        }
+        let controller = await controller(gate)
+        defer { controller.setListening(false) }
+
+        XCTAssertTrue(controller.perform(.dismissAll))
+        let task = try XCTUnwrap(controller.actionTask)
+        await fulfillment(of: [entered], timeout: failureBound)
+        gate.emit(0, .dispatched)
+        XCTAssertTrue(gate.finish(0, .dispatched))
+        await task.value
+        await controller.task?.value
+        await fulfillment(of: [firstConfirmation], timeout: failureBound)
+
+        let readIndex = gate.readCount
+        gate.holdNextRead = true
+        gate.readEntered = { index in
+            if index == readIndex { readEntered.fulfill() }
+        }
+        gate.now = gate.now.advanced(by: grace)
+        gate.finishConfirmation()
+        await fulfillment(of: [readEntered], timeout: failureBound)
+
+        // Simulate a concurrent DB write while the confirmation read is in flight.
+        gate.storageRevision = Gate.revision(1)
+        XCTAssertTrue(gate.finishRead(readIndex, with: initial))
+        await fulfillment(of: [retryConfirmation], timeout: failureBound)
+        XCTAssertEqual(controller.current.dispatched, [id.uuidString.lowercased()])
+        XCTAssertEqual(controller.current.kept, 0)
+
+        controller.onChange = { value in
+            if value.kept == 1 { restored.fulfill() }
+        }
+        gate.now = gate.now.advanced(by: ShellNotificationsController.dismissalConfirmationRetryDelay)
+        gate.finishConfirmation()
+        await fulfillment(of: [restored], timeout: failureBound)
+        controller.onChange = nil
+        XCTAssertEqual(controller.current.dispatched, [])
+        XCTAssertEqual(controller.current.kept, 1)
+    }
 }
