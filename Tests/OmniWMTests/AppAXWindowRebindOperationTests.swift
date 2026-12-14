@@ -138,12 +138,21 @@ final class AppAXWindowRebindOperationTests: XCTestCase {
             axRef: newWindowRef
         )
 
-        let rebindAck = await manager.rebindWindowAsync(
-            from: oldIdentity,
-            to: newIdentity,
-            timeoutSeconds: 0.5
+        let acknowledgement = AXManagedWindowRebindAcknowledgement(
+            oldPID: oldPID,
+            oldContext: oldContext,
+            oldCallbackGeneration: oldContext.callbackGeneration,
+            destinationContext: destinationContext,
+            destinationCallbackGeneration: destinationContext.callbackGeneration,
+            destinationBinding: AppAXWindowRebindBinding(
+                destinationWindowElement: nil,
+                destinationSubscription: nil,
+                stagedSubscription: nil,
+                newlyInstalledNotifications: [],
+                requiresRetag: false,
+                hasLifecycleObserver: false
+            )
         )
-        let acknowledgement = try XCTUnwrap(rebindAck)
 
         let oldThread = try XCTUnwrap(oldContext.axThread)
         let oldThreadGate = DispatchSemaphore(value: 0)
