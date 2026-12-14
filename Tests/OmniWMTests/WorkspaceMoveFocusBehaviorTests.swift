@@ -1052,11 +1052,11 @@ extension WorkspaceMoveFocusBehaviorTests {
         let secondNode = try XCTUnwrap(engine.findNode(for: second, in: sourceWsId))
         manager.withNiriViewportState(for: sourceWsId) { $0.selectedNodeId = secondNode.id }
 
-        // Detach the window from its column while keeping it indexed in sourceWsId so
-        // engine.moveWindowToWorkspace returns nil (simulating a failed Niri transfer).
-        manager.withEngineMutationScope(in: sourceWsId) {
-            secondNode.detach()
-        }
+        // Detach the window from its column directly (skipping withEngineMutationScope,
+        // which validates reconcile invariants and would trap on selection_unresolved)
+        // while keeping it indexed in sourceWsId so engine.moveWindowToWorkspace returns
+        // nil (simulating a failed Niri transfer).
+        secondNode.detach()
 
         let outcome = fixture.controller.workspaceNavigationHandler.moveWindow(
             handle: second,

@@ -310,25 +310,36 @@ extension WorkspaceNavigationHandler {
         guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return nil }
 
-        let activeWorkspace = if originatingMonitor != nil {
-            controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
-        } else {
-            controller.activeWorkspace()
-        }
         let pendingWorkspace = pendingWorkspaceDescriptor(on: currentMonitorId, in: controller)
-        let currentWorkspace = pendingWorkspace ?? activeWorkspace
-
-        let prevWorkspace: WorkspaceDescriptor? = if let pendingWorkspace,
-                                                     let activeWorkspace,
-                                                     pendingWorkspace.id != activeWorkspace.id
-        {
-            activeWorkspace
+        let activeWorkspace: WorkspaceDescriptor?
+        let prevWorkspace: WorkspaceDescriptor?
+        if let pendingWorkspace {
+            let currentActive = if originatingMonitor != nil {
+                controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
+            } else {
+                controller.activeWorkspace()
+            }
+            activeWorkspace = currentActive
+            if let currentActive, pendingWorkspace.id != currentActive.id {
+                prevWorkspace = currentActive
+            } else {
+                prevWorkspace = controller.workspaceManager.previousWorkspace(on: currentMonitorId)
+            }
         } else {
-            controller.workspaceManager.previousWorkspace(on: currentMonitorId)
+            guard let previous = controller.workspaceManager.previousWorkspace(on: currentMonitorId) else {
+                return nil
+            }
+            prevWorkspace = previous
+            activeWorkspace = if originatingMonitor != nil {
+                controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
+            } else {
+                controller.activeWorkspace()
+            }
         }
         guard let prevWorkspace else {
             return nil
         }
+        let currentWorkspace = pendingWorkspace ?? activeWorkspace
 
         let origin = SwitchOrigin(id: currentWorkspace?.id)
         if controller.settings.slideWorkspaceSwitchesUntracked, let currentWorkspace,
