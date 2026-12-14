@@ -300,7 +300,7 @@ final class ShellDrawerTests: XCTestCase {
             naturalSizes: [CGSize(width: 300, height: 900)],
             available: CGSize(width: 400, height: 500)
         )
-        XCTAssertEqual(single, [CGSize(width: .infinity, height: 500)])
+        XCTAssertEqual(single, [CGSize(width: CGFloat.infinity, height: 500)])
 
         let fits = ShellEdgeDrawer.sectionLimits(
             naturalSizes: [CGSize(width: 200, height: 100), CGSize(width: 250, height: 150)],
