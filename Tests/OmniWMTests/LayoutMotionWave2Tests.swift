@@ -21,7 +21,9 @@ final class LayoutMotionWave2Tests: XCTestCase {
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
         _ = controller.workspaceManager.focusWorkspace(named: "1")
         let engine = try XCTUnwrap(controller.niriEngine)
-        engine.syncWorkspaceAssignments([(workspaceId: workspaceId, monitor: monitor)])
+        controller.workspaceManager.withEngineMutationScope {
+            engine.syncWorkspaceAssignments([(workspaceId: workspaceId, monitor: monitor)])
+        }
         controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
 
         let tokens = (1 ... 3).map { WindowToken(pid: 742_001, windowId: 742_100 + $0) }
