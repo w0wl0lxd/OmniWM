@@ -10,7 +10,8 @@ extension WMController {
     }
 
     func isPointInOwnWindow(_ point: CGPoint, excludingWindow: NSWindow? = nil) -> Bool {
-        ownedWindowRegistry.contains(point: point, excludingWindow: excludingWindow)
+        releaseStaleOwnedSurfaceFocus()
+        return ownedWindowRegistry.contains(point: point, excludingWindow: excludingWindow)
     }
 
     var hasFrontmostOwnedWindow: Bool {
@@ -38,6 +39,7 @@ extension WMController {
     var shouldSuppressManagedFocusRecovery: Bool {
         guard focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange else { return true }
         if isSystemModalFocusActive { return true }
+        releaseStaleOwnedSurfaceFocus()
         switch workspaceManager.nativeFocusOwner {
         case .external,
              .ownedSurface:
