@@ -22,6 +22,8 @@ extension WMController {
         case .border,
              .layoutEdge:
             surfaceReconciler.noteBorderChanged()
+        case .title:
+            surfaceReconciler.noteTitleChanged()
         case .bars:
             surfaceReconciler.noteInvalidation(.bars)
         }

@@ -13,11 +13,24 @@ struct IPCEventStreamRegistration: Sendable {
 final class IPCEventDemandTracker: @unchecked Sendable {
     private let lock = NSLock()
     private var counts: [IPCSubscriptionChannel: Int] = [:]
+    private var epochs: [IPCSubscriptionChannel: Int] = [:]
 
     func increment(_ channel: IPCSubscriptionChannel) {
         lock.lock()
+        if (counts[channel] ?? 0) == 0 {
+            epochs[channel, default: 0] += 1
+        }
         counts[channel, default: 0] += 1
         lock.unlock()
+    }
+
+    // Changes each time a channel goes from no subscribers to one, so a cached payload from an earlier
+    // audience is never compared against a new subscriber that skipped the initial snapshot.
+    func epoch(for channel: IPCSubscriptionChannel) -> Int {
+        lock.lock()
+        let result = epochs[channel] ?? 0
+        lock.unlock()
+        return result
     }
 
     func decrement(_ channel: IPCSubscriptionChannel) {
@@ -98,6 +111,10 @@ actor IPCEventBroker {
 
     nonisolated func hasSubscribers(for channel: IPCSubscriptionChannel) -> Bool {
         demandTracker.hasSubscribers(for: channel)
+    }
+
+    nonisolated func subscriptionEpoch(for channel: IPCSubscriptionChannel) -> Int {
+        demandTracker.epoch(for: channel)
     }
 
     private func removeContinuation(id: UUID, from channel: IPCSubscriptionChannel) {
