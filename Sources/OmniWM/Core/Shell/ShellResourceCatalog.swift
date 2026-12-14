@@ -122,7 +122,8 @@ final class ShellResourceCatalog: Sendable {
                   Set(descriptors.map(\.id)).count == descriptors.count,
                   descriptors.allSatisfy({
                       state.resources[$0.id] == nil && !$0.name.isEmpty && $0.name.utf8.count <= 1024 &&
-                          $0.kind.utf8.count <= 64 && $0.uti.utf8.count <= 256
+                          $0.kind.utf8.count <= 64 &&
+                          $0.uti.utf8.count <= ClipboardHistoryPasteboard.maxTypeIdentifierUTF8Length
                   })
             else { throw ShellResourceFailure("invalid resource batch") }
             let count = state.resources.values.reduce(0) { $0 + ($1.owner == owner ? 1 : 0) }

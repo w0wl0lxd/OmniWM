@@ -258,6 +258,61 @@ final class ShellDirectoryObservationTests: XCTestCase {
         XCTAssertTrue(observation.isUsingNativeObservation)
     }
 
+    func testStoreLinkedShellSkipsExcludedRootsAndReloadsOnStoreRetarget() async throws {
+        let root = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storeRoot = try directory("fake-store", in: root)
+        let storeA = try directory("fake-store/hash-a/shell", in: root)
+        let storeB = try directory("fake-store/hash-b/shell", in: root)
+        try Data("return {}\n".utf8).write(to: storeA.appendingPathComponent("shell.luau"))
+        try Data("return {}\n".utf8).write(to: storeB.appendingPathComponent("shell.luau"))
+        let configDir = try directory("config", in: root)
+        let linkedShell = configDir.appendingPathComponent("shell", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: linkedShell, withDestinationURL: storeA)
+
+        var config = ShellConfig()
+        config.directories = [linkedShell]
+        let inputs = try ShellConfigurationInputs(directory: linkedShell, config: config, excludedRoot: storeRoot)
+
+        var streamAttempts: [[String]] = []
+        var openedDirs: [String] = []
+        let retargeted = expectation(description: "Store symlink retarget fires shell observation change")
+        retargeted.assertForOverFulfill = false
+        let observation = ShellDirectoryObservation(
+            watchLinks: true,
+            excludedRoot: storeRoot,
+            createStream: { _, roots in
+                streamAttempts.append(roots)
+                return nil
+            },
+            openDirectory: { path in
+                openedDirs.append(path)
+                return Darwin.open(path, O_EVTONLY | O_CLOEXEC)
+            }
+        ) {
+            retargeted.fulfill()
+        }
+        defer { observation.cancel() }
+
+        observation.sync(paths: inputs.paths, recursivePaths: inputs.recursivePaths)
+
+        XCTAssertTrue(streamAttempts.isEmpty)
+        XCTAssertTrue(openedDirs.contains(configDir.path))
+        XCTAssertFalse(openedDirs.contains {
+            SettingsFileObservationDirectories.isExcludedPath($0, excludedRoot: storeRoot)
+        })
+        XCTAssertNil(observation.retryTimer)
+
+        let replacement = configDir.appendingPathComponent("shell.next")
+        try FileManager.default.createSymbolicLink(at: replacement, withDestinationURL: storeB)
+        XCTAssertEqual(Darwin.rename(replacement.path, linkedShell.path), 0)
+        await fulfillment(of: [retargeted], timeout: failureBound)
+        XCTAssertTrue(streamAttempts.isEmpty)
+        XCTAssertFalse(openedDirs.contains {
+            SettingsFileObservationDirectories.isExcludedPath($0, excludedRoot: storeRoot)
+        })
+    }
+
     @MainActor
     private final class DescriptorReserve {
         var available = true
