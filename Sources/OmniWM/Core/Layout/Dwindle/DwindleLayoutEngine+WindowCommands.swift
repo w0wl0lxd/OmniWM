@@ -113,7 +113,7 @@ extension DwindleLayoutEngine {
         if state.pendingMovementFrameSeeds[currentTile.activeToken] == nil,
            let currentMovementFrameSeed
         {
-            state.pendingMovementFrameSeeds[token] = currentMovementFrameSeed
+            state.pendingMovementFrameSeeds[currentTile.activeToken] = currentMovementFrameSeed
         }
         if state.pendingMovementFrameSeeds[neighborTile.activeToken] == nil,
            let neighborMovementFrameSeed

@@ -157,7 +157,10 @@ extension LayoutRefreshController.RefreshMerge {
              .immediateRelayout,
              .relayout:
             var upgradedRefresh = refresh
-            upgradedRefresh.postLayoutActions.append(contentsOf: pendingRefresh.postLayoutActions)
+            upgradedRefresh.postLayoutActions.insert(
+                contentsOf: pendingRefresh.postLayoutActions,
+                at: 0
+            )
             controller.mergeAbsorbedVisibility(into: &upgradedRefresh, from: pendingRefresh)
             controller.mergeAbsorbedVisibility(into: &upgradedRefresh, from: refresh)
             pendingRefresh = upgradedRefresh
@@ -283,7 +286,10 @@ extension LayoutRefreshController.RefreshMerge {
 
     private mutating func upgradeToWindowRemoval() {
         var upgradedRefresh = refresh
-        upgradedRefresh.postLayoutActions.append(contentsOf: pendingRefresh.postLayoutActions)
+        upgradedRefresh.postLayoutActions.insert(
+            contentsOf: pendingRefresh.postLayoutActions,
+            at: 0
+        )
         controller.mergeDeferredLayout(
             into: &upgradedRefresh,
             from: pendingRefresh
@@ -312,7 +318,10 @@ extension LayoutRefreshController.RefreshMerge {
 
     private mutating func mergeRelayoutWithImmediateRelayout() {
         var upgradedRefresh = refresh
-        upgradedRefresh.postLayoutActions.append(contentsOf: pendingRefresh.postLayoutActions)
+        upgradedRefresh.postLayoutActions.insert(
+            contentsOf: pendingRefresh.postLayoutActions,
+            at: 0
+        )
         upgradedRefresh.followUpRefresh = controller.mergeFollowUpRefresh(
             pendingRefresh.followUpRefresh,
             with: refresh.followUpRefresh

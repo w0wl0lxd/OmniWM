@@ -7,14 +7,24 @@ import Foundation
 @MainActor
 final class NiriPictureStreamSession {
     struct Request: Equatable {
+        private static let maxPixelDimension = 16_384
+
         let token: WindowToken
         let pixelWidth: Int
         let pixelHeight: Int
 
         init(token: WindowToken, size: CGSize, scale: CGFloat) {
             self.token = token
-            pixelWidth = max(1, Int(ceil(size.width * scale)))
-            pixelHeight = max(1, Int(ceil(size.height * scale)))
+            pixelWidth = Self.clampedPixelDimension(size.width, scale: scale)
+            pixelHeight = Self.clampedPixelDimension(size.height, scale: scale)
+        }
+
+        private static func clampedPixelDimension(_ dimension: CGFloat, scale: CGFloat) -> Int {
+            guard dimension.isFinite, scale.isFinite, dimension > 0, scale > 0 else { return 1 }
+            let scaled = ceil(dimension * scale)
+            guard scaled.isFinite else { return maxPixelDimension }
+            let bounded = min(max(scaled, 1), CGFloat(maxPixelDimension))
+            return Int(exactly: bounded) ?? maxPixelDimension
         }
     }
 

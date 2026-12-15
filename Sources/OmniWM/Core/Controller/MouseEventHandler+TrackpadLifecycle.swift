@@ -331,7 +331,8 @@ extension MouseEventHandler {
                     motion: controller.motionPolicy.snapshot(),
                     workingFrame: geometry.workingFrame,
                     gaps: geometry.innerGap,
-                    orientation: orientation
+                    orientation: orientation,
+                    workingArea: geometry.workingArea
                 ),
                 currentOffset: baseOffset + sample.relativeOffset,
                 projectedOffset: baseOffset + sample.relativeProjectedOffset,
