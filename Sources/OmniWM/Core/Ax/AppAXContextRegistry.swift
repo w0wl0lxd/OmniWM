@@ -84,7 +84,7 @@ enum AppAXContextRegistry {
     static func getOrCreate(_ nsApp: NSRunningApplication, pid: pid_t) async throws -> AppAXContext? {
         guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return nil }
         if let existing = contexts[pid] {
-            if existing.nsApp == nsApp || !existing.nsApp.isTerminated {
+            if existing.nsApp === nsApp || !existing.nsApp.isTerminated {
                 return existing
             }
             existing.destroy()
@@ -102,7 +102,7 @@ enum AppAXContextRegistry {
         pid: pid_t
     ) -> InFlightCreation {
         if let existingInFlight = inFlightCreations[pid],
-           existingInFlight.nsApp == nsApp || !existingInFlight.nsApp.isTerminated
+           existingInFlight.nsApp === nsApp || !existingInFlight.nsApp.isTerminated
         {
             return existingInFlight
         }
@@ -199,11 +199,11 @@ enum AppAXContextRegistry {
     @MainActor
     @discardableResult
     static func handleApplicationTerminated(_ app: NSRunningApplication, pid: pid_t) -> Bool {
-        if let existing = contexts[pid], existing.nsApp != app, !existing.nsApp.isTerminated {
+        if let existing = contexts[pid], existing.nsApp !== app, !existing.nsApp.isTerminated {
             return false
         }
         if let inFlight = inFlightCreations[pid] {
-            guard inFlight.nsApp == app || inFlight.nsApp.isTerminated else {
+            guard inFlight.nsApp === app || inFlight.nsApp.isTerminated else {
                 return false
             }
             inFlightCreations.removeValue(forKey: pid)
@@ -212,7 +212,7 @@ enum AppAXContextRegistry {
         }
         setMacOSAppHidden(false, pid: pid, windowIds: [])
         clearNativeSuppressedWindows(for: pid)
-        if let context = contexts[pid], context.nsApp == app || context.nsApp.isTerminated {
+        if let context = contexts[pid], context.nsApp === app || context.nsApp.isTerminated {
             context.destroy()
         }
         return true

@@ -240,20 +240,31 @@ final class TabRailWindowPlacementTests: XCTestCase {
     }
 
     func testWindowServerOperationsNoOpSafelyWhenWindowNumberIsInvalid() {
-        let closedRail = TabRailWindow(
+        final class InvalidNumberRail: TabRailWindow {
+            override var windowNumber: Int {
+                -1
+            }
+        }
+        final class InvalidNumberPicture: NiriEdgePictureWindow {
+            override var windowNumber: Int {
+                -1
+            }
+        }
+
+        let invalidRail = InvalidNumberRail(
             owner: owner,
             workspaceId: workspaceId,
             motionPolicy: MotionPolicy(animationsEnabled: false)
         )
-        closedRail.close()
-        closedRail.hideInWindowServer()
-        closedRail.orderInWindowServer(above: nil)
-        XCTAssertFalse(closedRail.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 30)))
+        defer { invalidRail.close() }
+        invalidRail.hideInWindowServer()
+        invalidRail.orderInWindowServer(above: nil)
+        XCTAssertFalse(invalidRail.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 30)))
 
-        let closedPicture = NiriEdgePictureWindow()
-        closedPicture.destroy()
-        closedPicture.orderInWindowServer(below: nil)
-        XCTAssertFalse(closedPicture.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 100)))
-        closedPicture.hide()
+        let invalidPicture = InvalidNumberPicture()
+        defer { invalidPicture.destroy() }
+        invalidPicture.orderInWindowServer(below: nil)
+        XCTAssertFalse(invalidPicture.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 100)))
+        invalidPicture.hide()
     }
 }
