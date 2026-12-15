@@ -25,22 +25,7 @@ enum SettingsFileAccess {
     }
 
     static func readContents(at targetURL: URL) throws -> Contents {
-        let handle = try FileHandle(forReadingFrom: targetURL)
-        defer {
-            try? handle.close()
-        }
-
-        let data = try handle.readToEnd() ?? Data()
-
-        var statBuffer = stat()
-        guard Darwin.fstat(handle.fileDescriptor, &statBuffer) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-
-        return Contents(
-            data: data,
-            fingerprint: Self.fingerprint(from: statBuffer)
-        )
+        try readContents(at: targetURL, maximumBytes: .max)
     }
 
     static func readContents(at targetURL: URL, maximumBytes: Int) throws -> Contents {
@@ -55,20 +40,31 @@ enum SettingsFileAccess {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         guard status.st_mode & S_IFMT == S_IFREG else { throw POSIXError(.EFTYPE) }
-        guard status.st_size <= maximumBytes else { throw POSIXError(.EFBIG) }
         let original = fingerprint(from: status)
-        var data = Data()
-        data.reserveCapacity(Int(status.st_size))
-        while let chunk = try handle.read(upToCount: max(1, Int(status.st_size) + 1 - data.count)), !chunk.isEmpty {
-            guard chunk.count <= maximumBytes - data.count else { throw POSIXError(.EFBIG) }
-            guard chunk.count <= Int(status.st_size) - data.count else { throw POSIXError(.ESTALE) }
-            data.append(chunk)
-        }
+        let data = try readSnapshot(handle, size: Int(status.st_size), maximumBytes: maximumBytes)
         guard Darwin.fstat(descriptor, &status) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
         guard fingerprint(from: status) == original else { throw POSIXError(.ESTALE) }
         return Contents(data: data, fingerprint: original)
+    }
+
+    static func readSnapshot(_ handle: FileHandle, size: Int, maximumBytes: Int) throws -> Data {
+        guard size >= 0, size <= maximumBytes else { throw POSIXError(.EFBIG) }
+        let chunkSize = 256 * 1024
+        var data = Data()
+        data.reserveCapacity(min(size, chunkSize))
+        while data.count < size {
+            let remaining = size - data.count
+            guard let chunk = try handle.read(upToCount: min(remaining, chunkSize)), !chunk.isEmpty else {
+                throw POSIXError(.ESTALE)
+            }
+            data.append(chunk)
+        }
+        if let extra = try handle.read(upToCount: 1), !extra.isEmpty {
+            throw POSIXError(size == maximumBytes ? .EFBIG : .ESTALE)
+        }
+        return data
     }
 
     static func currentFingerprint(at fileURL: URL) -> Fingerprint? {
@@ -86,18 +82,19 @@ enum SettingsFileAccess {
         return Self.fingerprint(from: statBuffer)
     }
 
-    private static func fingerprint(from statBuffer: stat) -> Fingerprint {
+    static func fingerprint(from statBuffer: stat) -> Fingerprint {
         Fingerprint(
-            deviceID: UInt64(statBuffer.st_dev),
+            deviceID: UInt64(truncatingIfNeeded: statBuffer.st_dev),
             inode: UInt64(statBuffer.st_ino),
             modificationTimeNanoseconds: nanoseconds(from: statBuffer.st_mtimespec),
             statusChangeTimeNanoseconds: nanoseconds(from: statBuffer.st_ctimespec),
-            fileSize: UInt64(statBuffer.st_size)
+            fileSize: UInt64(clamping: statBuffer.st_size)
         )
     }
 
     private static func nanoseconds(from timestamp: timespec) -> Int64 {
-        Int64(timestamp.tv_sec) * nanosecondsPerSecond + Int64(timestamp.tv_nsec)
+        // Fingerprints compare equality only. Keep nanosecond changes even outside the Int64 epoch range.
+        Int64(timestamp.tv_sec) &* nanosecondsPerSecond &+ Int64(timestamp.tv_nsec)
     }
 
     static func settingsTarget(for url: URL) throws -> URL {

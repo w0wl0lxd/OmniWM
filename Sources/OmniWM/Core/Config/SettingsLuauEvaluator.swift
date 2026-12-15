@@ -45,6 +45,7 @@ actor SettingsLuauEvaluator {
 
     func read(_ url: URL, fingerprint: SettingsFileAccess.Fingerprint) -> Result<SettingsLuauInput, any Error> {
         Result {
+            try Task.checkCancellation()
             let target = try SettingsFileAccess.settingsTarget(for: url)
             let contents = try SettingsFileAccess.readContents(at: target, maximumBytes: ConfigScriptLoader.sourceLimit)
             guard contents.fingerprint == fingerprint else { throw POSIXError(.ESTALE) }

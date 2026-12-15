@@ -16,12 +16,13 @@ final class SettingsFileObservation {
         }
 
         init(_ status: stat) {
-            deviceID = UInt64(status.st_dev)
+            deviceID = UInt64(truncatingIfNeeded: status.st_dev)
             inode = UInt64(status.st_ino)
         }
     }
 
     private struct Watch {
+        let id: UUID
         let source: DispatchSourceFileSystemObject
         let identity: FileIdentity
     }
@@ -72,12 +73,14 @@ final class SettingsFileObservation {
 
     func refresh(files: [URL: SettingsFileAccess.Fingerprint?]) {
         guard started else { return }
+        // Share directory lookups only for this refresh, so retargeted links are re-read next time.
+        var walk = SettingsDirectoryWalk(excludedRoot: excludedRoot)
         var directories: [URL: Set<URL>] = [:]
         for (url, fingerprint) in files {
-            for parent in SettingsFileObservationDirectories.paths(for: url, excludedRoot: excludedRoot) {
+            for parent in walk.directories(for: url, linksOnly: false) {
                 directories[parent, default: []].insert(url)
             }
-            if SettingsFileObservationDirectories.isExcluded(url, excludedRoot: excludedRoot) {
+            if walk.isExcluded(path: SettingsFileObservationDirectories.canonicalPath(for: url)) {
                 fileWatches.removeValue(forKey: url)?.source.cancel()
             } else {
                 refreshWatch(at: url, fingerprint: fingerprint, watches: &fileWatches)
@@ -148,11 +151,12 @@ final class SettingsFileObservation {
         }
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor,
-            eventMask: [.write, .delete, .rename],
+            eventMask: [.write, .delete, .rename, .attrib, .revoke],
             queue: .main
         )
+        let id = UUID()
         source.setEventHandler { [weak self] in
-            guard let self else { return }
+            guard let self, started, fileWatches[url]?.id == id || directoryWatches[url]?.id == id else { return }
             onPossibleChange?(url)
             onEventProcessed?(url)
         }
@@ -160,7 +164,7 @@ final class SettingsFileObservation {
             close(descriptor)
         }
         source.resume()
-        return Watch(source: source, identity: FileIdentity(status))
+        return Watch(id: id, source: source, identity: FileIdentity(status))
     }
 
     private static func descriptorPath(_ descriptor: CInt) -> String? {

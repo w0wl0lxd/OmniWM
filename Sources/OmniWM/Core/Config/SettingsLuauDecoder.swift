@@ -24,7 +24,7 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             for key in fields.keys.sorted() where Key(stringValue: key) == nil {
                 reportUnknown(codingPath + [DynamicCodingKey(key)])
             }
-        } else if validatesSettings, let unknown = fields.keys.first(where: { Key(stringValue: $0) == nil }) {
+        } else if validatesSettings, let unknown = fields.keys.lazy.filter({ Key(stringValue: $0) == nil }).min() {
             throw DecodingError.dataCorrupted(.init(
                 codingPath: codingPath + [DynamicCodingKey(unknown)],
                 debugDescription: "Unknown setting."
@@ -89,15 +89,18 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
         }
     }
 
-    func decode(_: Float.Type) throws -> Float {
-        try Float(decode(Double.self))
+    func decode(_ type: Float.Type) throws -> Float {
+        let number = try decode(Double.self)
+        let result = Float(number)
+        guard result.isFinite || !number.isFinite else { throw mismatch(type, expected: "a number in Float range") }
+        return result
     }
 
     private func integer<T: FixedWidthInteger>(_ type: T.Type) throws -> T {
-        guard case let .integer(decoded) = value, let result = T(exactly: decoded) else { throw mismatch(
-            type,
-            expected: "an integer"
-        ) }
+        guard case let .integer(decoded) = value else { throw mismatch(type, expected: "an integer") }
+        guard let result = T(exactly: decoded) else {
+            throw mismatch(type, expected: "an integer from \(T.min) to \(T.max), got \(decoded)")
+        }
         return result
     }
 
@@ -174,8 +177,9 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             fields[key.stringValue] != nil || decoder.defaults?[key.stringValue] != nil
         }
 
-        func decodeNil(forKey _: Key) throws -> Bool {
-            false
+        func decodeNil(forKey key: Key) throws -> Bool {
+            _ = try child(key)
+            return false
         }
 
         func decode<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T {
@@ -219,41 +223,49 @@ struct SettingsLuauDecoder: Decoder, SingleValueDecodingContainer {
             currentIndex >= elements.count
         }
 
-        private mutating func next() throws -> SettingsLuauDecoder {
-            guard !isAtEnd else { throw DecodingError.dataCorrupted(.init(
-                codingPath: codingPath,
-                debugDescription: "End of list."
-            )) }
-            defer { currentIndex += 1 }
+        private func element() throws -> SettingsLuauDecoder {
+            let path = codingPath + [DynamicCodingKey(intValue: currentIndex)!]
+            guard !isAtEnd else {
+                throw DecodingError.valueNotFound(SettingsLuauValue.self, .init(
+                    codingPath: path, debugDescription: "End of list."
+                ))
+            }
             return SettingsLuauDecoder(
                 value: elements[currentIndex], validatesSettings: decoder.validatesSettings,
-                codingPath: codingPath + [DynamicCodingKey(intValue: currentIndex)!],
+                codingPath: path,
                 reportUnknown: decoder.reportUnknown,
                 userInfo: decoder.userInfo
             )
         }
 
+        private mutating func consume<T>(_ read: (SettingsLuauDecoder) throws -> T) throws -> T {
+            let result = try read(element())
+            currentIndex += 1
+            return result
+        }
+
         mutating func decodeNil() throws -> Bool {
-            false
+            _ = try element()
+            return false
         }
 
         mutating func decode<T: Decodable>(_ type: T.Type) throws -> T {
-            try next().decode(type)
+            try consume { try $0.decode(type) }
         }
 
         mutating func nestedContainer<Key: CodingKey>(
             keyedBy type: Key
                 .Type
         ) throws -> KeyedDecodingContainer<Key> {
-            try next().container(keyedBy: type)
+            try consume { try $0.container(keyedBy: type) }
         }
 
         mutating func nestedUnkeyedContainer() throws -> any UnkeyedDecodingContainer {
-            try next().unkeyedContainer()
+            try consume { try $0.unkeyedContainer() }
         }
 
         mutating func superDecoder() throws -> any Decoder {
-            try next()
+            try consume { $0 }
         }
     }
 }
