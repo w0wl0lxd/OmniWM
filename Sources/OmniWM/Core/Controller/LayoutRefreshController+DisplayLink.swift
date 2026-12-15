@@ -442,7 +442,7 @@ extension LayoutRefreshController {
         hasPendingModifierResizeWork(for: displayId) || hasDisplayAnimationWork(for: displayId)
     }
 
-    private func hasDisplayAnimationWork(for displayId: CGDirectDisplayID) -> Bool {
+    func hasDisplayAnimationWork(for displayId: CGDirectDisplayID) -> Bool {
         workspaceSwipe.hasDisplayWork(displayId)
             || niriHandler.scrollAnimationByDisplay[displayId] != nil
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
