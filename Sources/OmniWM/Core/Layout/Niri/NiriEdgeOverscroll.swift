@@ -18,14 +18,14 @@ enum NiriEdgeOverscroll: Equatable {
         viewportSpan: CGFloat,
         gap: CGFloat
     ) -> ClosedRange<CGFloat>? {
-        guard case let .enabled(fraction) = self,
-              fraction.isFinite, viewportSpan.isFinite, viewportSpan > 0,
+        guard case let .enabled(requested) = self,
+              requested.isFinite, viewportSpan.isFinite, viewportSpan > 0,
               totalSpan.isFinite, totalSpan >= 0,
               firstSpan.isFinite, firstSpan >= 0,
               lastSpan.isFinite, lastSpan >= 0,
               gap.isFinite, gap >= 0
         else { return nil }
-        let fraction = fraction.clamped(to: 0 ... 1)
+        let fraction = requested.clamped(to: 0 ... 1)
         let firstVisible = min(firstSpan, viewportSpan) * fraction
         let lastVisible = min(lastSpan, viewportSpan) * fraction
         let padding = min(gap, max(0, viewportSpan - max(firstVisible, lastVisible)))
