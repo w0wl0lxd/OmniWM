@@ -79,8 +79,24 @@ extension WMController {
         }
     }
 
+    var commandPaletteController: CommandPaletteController {
+        get {
+            if let commandPaletteControllerStorage { return commandPaletteControllerStorage }
+            let palette = CommandPaletteController(
+                motionPolicy: motionPolicy,
+                ownedWindowRegistry: ownedWindowRegistry
+            )
+            commandPaletteControllerStorage = palette
+            return palette
+        }
+        set {
+            commandPaletteControllerStorage = newValue
+        }
+    }
+
     func cleanupUIOnStop() {
         niriEdgePictures.reset()
+        commandPaletteControllerStorage?.shutdown()
         windowSwitcherControllerStorage?.dismiss()
         workspaceBarRevealMonitor.stop()
         workspaceBarManager.cleanup()

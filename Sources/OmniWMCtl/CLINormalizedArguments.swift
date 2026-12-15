@@ -8,6 +8,7 @@ struct CLINormalizedArguments {
     let arguments: [String]
     let outputFormat: CLIOutputFormat?
     let hasInvalidFormat: Bool
+    let endOfOptionsIndex: Int?
 
     init(arguments: [String]) {
         let rawArguments = Array(arguments.dropFirst())
@@ -15,6 +16,7 @@ struct CLINormalizedArguments {
         var filteredArguments: [String] = []
         var outputFormat: CLIOutputFormat?
         var hasInvalidFormat = false
+        var endOfOptionsIndex: Int?
         var index = 0
 
         while index < rawArguments.count {
@@ -26,6 +28,7 @@ struct CLINormalizedArguments {
             }
 
             if argument == "--" {
+                endOfOptionsIndex = filteredArguments.count
                 filteredArguments.append(contentsOf: rawArguments[(index + 1)...])
                 break
             }
@@ -56,6 +59,7 @@ struct CLINormalizedArguments {
         self.arguments = filteredArguments
         self.outputFormat = outputFormat
         self.hasInvalidFormat = hasInvalidFormat
+        self.endOfOptionsIndex = endOfOptionsIndex
     }
 
     private static func isPositionalPayloadRemainder(for parsed: [String], nextToken: String) -> Bool {

@@ -131,6 +131,95 @@ final class IPCConnectionReadLoopTests: XCTestCase {
         await harness.bridge.shutdown()
     }
 
+    func testRepeatSubscribeWithSendInitialDeliversInitialEventsForExistingChannels() async throws {
+        let harness = try await makeHarness()
+
+        let firstSubscribe = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "sub-1",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: true),
+                authorizationToken: "token"
+            )
+        )
+        try await harness.write(firstSubscribe)
+        let firstPair = try await harness.readResponseLines(count: 2)
+        let firstResponse = try IPCWire.decodeResponse(from: firstPair[0])
+        let firstEvent = try IPCWire.decodeEvent(from: firstPair[1])
+        XCTAssertEqual(firstResponse.id, "sub-1")
+        XCTAssertTrue(firstResponse.ok)
+        XCTAssertEqual(firstEvent.channel, .displayChanged)
+
+        let repeatSubscribe = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "sub-2",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: true),
+                authorizationToken: "token"
+            )
+        )
+        try await harness.write(repeatSubscribe)
+        let secondPair = try await harness.readResponseLines(count: 2)
+        let secondResponse = try IPCWire.decodeResponse(from: secondPair[0])
+        let secondEvent = try IPCWire.decodeEvent(from: secondPair[1])
+        XCTAssertEqual(secondResponse.id, "sub-2")
+        XCTAssertTrue(secondResponse.ok)
+        XCTAssertEqual(secondEvent.channel, .displayChanged)
+
+        await harness.bridge.shutdown()
+    }
+
+    func testUnauthorizedMalformedPayloadReturnsUnauthorizedWithEnvelopeMetadata() async throws {
+        let harness = try await makeHarness()
+
+        let line = Data(
+            """
+            {"version":\(OmniWMIPCProtocol.version),"id":"unauth-1","kind":"command","authorizationToken":"wrong","payload":{"name":"unknown-command"}}\n
+            """.utf8
+        )
+        try await harness.write(line)
+        let responseData = try await harness.readResponseLine()
+        let response = try IPCWire.decodeResponse(from: responseData)
+        XCTAssertFalse(response.ok)
+        XCTAssertEqual(response.id, "unauth-1")
+        XCTAssertEqual(response.kind, .command)
+        XCTAssertEqual(response.code, .unauthorized)
+    }
+
+    func testAuthorizedMalformedPayloadPreservesEnvelopeIdAndKind() async throws {
+        let harness = try await makeHarness()
+
+        let line = Data(
+            """
+            {"version":\(OmniWMIPCProtocol.version),"id":"bad-1","kind":"command","authorizationToken":"token","payload":{"name":"unknown-command"}}\n
+            """.utf8
+        )
+        try await harness.write(line)
+        let responseData = try await harness.readResponseLine()
+        let response = try IPCWire.decodeResponse(from: responseData)
+        XCTAssertFalse(response.ok)
+        XCTAssertEqual(response.id, "bad-1")
+        XCTAssertEqual(response.kind, .command)
+        XCTAssertEqual(response.code, .invalidRequest)
+    }
+
+    func testClosedConnectionSkipsRegistrationAndDoesNotEmitInvalidRequest() async throws {
+        let harness = try await makeHarness()
+        await harness.connection.stop()
+
+        let subscribeLine = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "closed-sub",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: true),
+                authorizationToken: "token"
+            )
+        )
+        await harness.connection.process(subscribeLine)
+
+        XCTAssertFalse(harness.bridge.hasSubscribers(for: .displayChanged))
+        let observation = try await harness.readUntilEOF()
+        XCTAssertTrue(observation.sawEOF)
+        XCTAssertTrue(observation.lines.isEmpty)
+    }
+
     private func requestLine(id: String) throws -> Data {
         try IPCWire.encodeRequestLine(
             IPCRequest(

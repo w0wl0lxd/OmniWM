@@ -182,6 +182,33 @@ final class CatalogFormatsTests: XCTestCase {
         )
     }
 
+    func testFlexPreviewPathsRequireDirectImageChildren() {
+        for allowed in [
+            "init.luau",
+            "lib/helper.LUAU",
+            "README.md",
+            "LICENSE",
+            "previews/shot.png",
+            "previews/shot.JPEG",
+            "previews/shot.webp",
+            "previews/shot.gif"
+        ] {
+            XCTAssertTrue(CatalogVerification.isFlexPath(allowed), allowed)
+        }
+
+        for rejected in [
+            "previews/",
+            "previews/.png",
+            "previews/nested/shot.png",
+            "previews/script.sh",
+            "previews/notes.txt",
+            "previews/noextension",
+            "notes.txt"
+        ] {
+            XCTAssertFalse(CatalogVerification.isFlexPath(rejected), rejected)
+        }
+    }
+
     private func assertRejected(
         _ payload: CatalogPayload, as expected: CatalogVerification.Failure,
         file: StaticString = #filePath, line: UInt = #line

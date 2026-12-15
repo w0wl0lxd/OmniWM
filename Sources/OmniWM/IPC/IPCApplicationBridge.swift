@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CryptoKit
 import Foundation
 import OmniWMIPC
 
@@ -36,12 +37,31 @@ actor IPCApplicationBridge {
         }
     }
 
+    private func isAuthorized(_ token: String?) -> Bool {
+        guard let token else { return false }
+        let lhs = SHA256.hash(data: Data(token.utf8))
+        let rhs = SHA256.hash(data: Data(authorizationToken.utf8))
+        var diff: UInt8 = 0
+        for (left, right) in zip(lhs, rhs) {
+            diff |= left ^ right
+        }
+        return diff == 0
+    }
+
+    func unauthorizedResponse(for envelope: IPCRequestEnvelope) -> IPCResponse? {
+        guard !isAuthorized(envelope.authorizationToken) else { return nil }
+        let id = envelope.id ?? ""
+        let kind = envelope.kind.flatMap(IPCRequestKind.init(rawValue:))
+        let responseKind = kind.map(IPCResponseKind.init(requestKind:)) ?? .error
+        return .failure(id: id, kind: responseKind, code: .unauthorized)
+    }
+
     func mismatchResponse(for envelope: IPCRequestEnvelope) async -> IPCResponse {
         let id = envelope.id ?? ""
         let kind = envelope.kind.flatMap(IPCRequestKind.init(rawValue:))
         let responseKind = kind.map(IPCResponseKind.init(requestKind:)) ?? .error
 
-        guard envelope.authorizationToken == authorizationToken else {
+        guard isAuthorized(envelope.authorizationToken) else {
             return .failure(id: id, kind: responseKind, code: .unauthorized)
         }
 
@@ -54,7 +74,7 @@ actor IPCApplicationBridge {
     }
 
     func response(for request: IPCRequest) async -> IPCResponse {
-        guard request.authorizationToken == authorizationToken else {
+        guard isAuthorized(request.authorizationToken) else {
             return IPCResponse(failing: request, code: .unauthorized)
         }
 

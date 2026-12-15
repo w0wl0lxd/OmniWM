@@ -120,30 +120,60 @@ actor IPCConnection {
     }
 
     func process(_ data: Data) async {
-        if let envelope = IPCWire.decodeRequestEnvelope(from: data),
-           envelope.version != OmniWMIPCProtocol.version
-        {
-            let response = await bridge.mismatchResponse(for: envelope)
-            do {
-                try send(response)
-            } catch {
-                closeImmediately()
-            }
+        guard let envelope = IPCWire.decodeRequestEnvelope(from: data) else {
+            sendFailureOrClose(IPCResponse.failure(id: "", kind: .error, code: .invalidRequest))
             return
         }
 
+        if envelope.version != OmniWMIPCProtocol.version {
+            let response = await bridge.mismatchResponse(for: envelope)
+            sendFailureOrClose(response)
+            return
+        }
+
+        if let unauthorized = await bridge.unauthorizedResponse(for: envelope) {
+            sendFailureOrClose(unauthorized)
+            return
+        }
+        guard !isClosed else { return }
+
+        guard let request = decodeAuthorizedRequest(from: data, envelope: envelope) else {
+            return
+        }
+
+        await dispatchRequest(request)
+    }
+
+    private func decodeAuthorizedRequest(from data: Data, envelope: IPCRequestEnvelope) -> IPCRequest? {
+        do {
+            return try IPCWire.decodeRequest(from: data)
+        } catch {
+            let id = envelope.id ?? ""
+            let responseKind = envelope.kind
+                .flatMap(IPCRequestKind.init(rawValue:))
+                .map(IPCResponseKind.init(requestKind:)) ?? .error
+            sendFailureOrClose(IPCResponse.failure(id: id, kind: responseKind, code: .invalidRequest))
+            return nil
+        }
+    }
+
+    private func dispatchRequest(_ request: IPCRequest) async {
+        let response = await bridge.response(for: request)
+        guard !isClosed else { return }
+
+        guard response.ok,
+              case let .subscribe(subscribeRequest) = request.payload
+        else {
+            sendFailureOrClose(response)
+            return
+        }
+
+        await processSubscription(subscribeRequest, response: response)
+    }
+
+    private func processSubscription(_ subscribeRequest: IPCSubscribeRequest, response: IPCResponse) async {
         var pendingRegistrations: [IPCEventStreamRegistration] = []
         do {
-            let request = try IPCWire.decodeRequest(from: data)
-            let response = await bridge.response(for: request)
-
-            guard response.ok,
-                  case let .subscribe(subscribeRequest) = request.payload
-            else {
-                try send(response)
-                return
-            }
-
             let channels = IPCAutomationManifest.expandedChannels(for: subscribeRequest)
             let newChannels = channels.filter { eventTasks[$0] == nil }
 
@@ -151,28 +181,35 @@ actor IPCConnection {
             for channel in newChannels {
                 let registration = await bridge.registerStream(for: channel)
                 pendingRegistrations.append(registration)
+                guard !isClosed else { throw POSIXError(.ECANCELED) }
             }
 
             let initialEvents = subscribeRequest.sendInitial
-                ? await bridge.initialEvents(for: newChannels)
+                ? await bridge.initialEvents(for: channels)
                 : []
+            guard !isClosed else { throw POSIXError(.ECANCELED) }
 
             try send(response)
-
             for event in initialEvents {
                 try send(event)
             }
-
             startEventTasks(for: pendingRegistrations)
         } catch {
             for registration in pendingRegistrations {
                 await bridge.unregisterStream(registration)
             }
-            do {
-                try send(IPCResponse.failure(id: "", kind: .error, code: .invalidRequest))
-            } catch {
+            if !isClosed {
                 closeImmediately()
             }
+        }
+    }
+
+    private func sendFailureOrClose(_ response: IPCResponse) {
+        guard !isClosed else { return }
+        do {
+            try send(response)
+        } catch {
+            closeImmediately()
         }
     }
 

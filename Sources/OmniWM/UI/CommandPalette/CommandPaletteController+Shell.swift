@@ -41,6 +41,21 @@ extension CommandPaletteController {
         }
     }
 
+    func shutdown() {
+        deferredShellSource = nil
+        actionExecutor.cancelPendingCommand()
+        if isVisible {
+            dismiss(reason: .superseded)
+        } else {
+            removeEventMonitor()
+            nativeMenu.cancel()
+            resetClipboardPreviewState()
+            closeLauncherQuickLook()
+            clearPresentedContent()
+        }
+        presentation.close()
+    }
+
     func prewarmShell(from source: WorkspaceBarManager?) {
         guard !isVisible else {
             deferredShellSource = source

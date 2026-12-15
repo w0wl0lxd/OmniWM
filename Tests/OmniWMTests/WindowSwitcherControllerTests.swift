@@ -135,6 +135,32 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, fixture.tokens[0])
     }
 
+    func testRefreshWindowsAddsNewlyTrackedWindowsWhileSwitcherIsOpen() throws {
+        let fixture = try makePresentationFixture(windowCount: 1)
+        defer {
+            fixture.switcher.shutdown()
+            fixture.driver.finish()
+            fixture.controller.layoutRefreshController.resetState()
+            fixture.controller.surfaceReconciler.cleanup()
+        }
+        let workspaceId = try XCTUnwrap(
+            fixture.controller.workspaceManager.workspaceId(for: "1", createIfMissing: false)
+        )
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        XCTAssertEqual(tiles(in: try XCTUnwrap(panel.contentView)).map(\.handle.id), fixture.tokens)
+
+        let added = WindowToken(pid: 81_001, windowId: 81_199)
+        _ = WindowAdmissionTestSupport.track(added, in: workspaceId, controller: fixture.controller)
+        fixture.switcher.refreshWindows()
+
+        XCTAssertEqual(
+            tiles(in: try XCTUnwrap(panel.contentView)).map(\.handle.id),
+            fixture.tokens + [added]
+        )
+    }
+
     func testVisibleWorkspacesScopeListsTheWorkspaceShownOnEachMonitor() throws {
         let fixture = try makePresentationFixture(windowCount: 2, monitorCount: 2)
         defer {

@@ -345,4 +345,37 @@ final class CLIInvocationParsingTests: XCTestCase {
             XCTAssertEqual($0 as? CLIParseError, .usage(CLIParser.usageText))
         }
     }
+
+    func testDashPrefixedValuesAreAcceptedForRuleOptionsQuerySelectorsAndEscapedRename() throws {
+        let rule = try CLIParser.parse(arguments: [
+            "omniwmctl", "rule", "add",
+            "--bundle-id", "com.example.App",
+            "--title-substring", "--draft",
+            "--layout", "float"
+        ])
+        XCTAssertEqual(
+            rule.request.payload,
+            .rule(.add(rule: IPCRuleDefinition(
+                bundleId: "com.example.App",
+                titleSubstring: "--draft",
+                layout: .float
+            )))
+        )
+
+        let query = try CLIParser.parse(arguments: [
+            "omniwmctl", "query", "windows", "--app", "--demo"
+        ])
+        XCTAssertEqual(
+            query.request.payload,
+            .query(IPCQueryRequest(name: .windows, selectors: IPCQuerySelectors(app: "--demo")))
+        )
+
+        let rename = try CLIParser.parse(arguments: [
+            "omniwmctl", "workspace", "rename", "--", "1", "--work"
+        ])
+        XCTAssertEqual(
+            rename.request.payload,
+            .workspace(.rename(target: .rawID("1"), displayName: "--work"))
+        )
+    }
 }

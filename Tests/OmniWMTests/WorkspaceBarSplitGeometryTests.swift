@@ -284,6 +284,18 @@ final class WorkspaceBarSplitGeometryTests: XCTestCase {
         XCTAssertEqual(geometry.availableWidth(monitor: monitor, resolved: resolved), 628)
     }
 
+    func testRightOfNotchClampsNegativeXOffsetAtAnchor() {
+        let monitor = makeMonitor()
+        let resolved = makeResolved(notchMode: .rightOfNotch, xOffset: -50, yOffset: -10)
+        let geometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
+
+        XCTAssertEqual(
+            geometry.frame(fittingLength: 2000, monitor: monitor, resolved: resolved),
+            CGRect(x: 864, y: 940, width: 648, height: 24)
+        )
+        XCTAssertEqual(geometry.availableWidth(monitor: monitor, resolved: resolved), 648)
+    }
+
     func testRightOfNotchFallsBackBelowWhenNotchBoundsAreUnavailable() {
         let monitor = makeMonitor(notchRange: nil)
         let resolved = makeResolved(notchMode: .rightOfNotch)

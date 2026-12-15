@@ -220,6 +220,7 @@ extension ShellDirectoryObservation {
         }
         FSEventStreamSetDispatchQueue(candidate, eventQueue)
         guard startStream(candidate) else {
+            self.generation &+= 1
             retiringGeneration = generation
             FSEventStreamInvalidate(candidate)
             FSEventStreamRelease(candidate)
