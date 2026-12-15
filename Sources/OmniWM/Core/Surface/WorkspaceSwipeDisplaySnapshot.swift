@@ -63,25 +63,46 @@ enum WorkspaceSwipeDisplaySnapshot {
         return bytesOverflow ? .max : bytes
     }
 
+    static func shouldIncludeWindow(
+        layer: Int, windowNumber: Int, registry: OwnedWindowRegistry
+    ) -> Bool {
+        layer > Int(CGWindowLevelForKey(.desktopIconWindow))
+            && registry.isCaptureEligible(windowNumber: windowNumber)
+    }
+
+    private nonisolated static let clearBackgroundColor = CGColor.clear
+
+    nonisolated static func makeConfiguration(
+        frame: CGRect, displayFrame: CGRect, backingScale: CGFloat
+    ) -> SCStreamConfiguration? {
+        let pixels = pixelSize(of: frame, scale: captureScale(backingScale))
+        guard pixels.width > 0, pixels.height > 0 else { return nil }
+        let rect = ScreenCoordinateSpace.toWindowServer(rect: frame)
+        let config = SCStreamConfiguration()
+        config.sourceRect = rect.offsetBy(dx: -displayFrame.minX, dy: -displayFrame.minY)
+        config.width = pixels.width
+        config.height = pixels.height
+        config.showsCursor = false
+        config.capturesAudio = false
+        config.backgroundColor = clearBackgroundColor
+        config.shouldBeOpaque = false
+        return config
+    }
+
     static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {
         do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             guard let display = content.displays.first(where: { $0.displayID == monitor.displayId }) else {
                 return nil
             }
-            let iconLayer = Int(CGWindowLevelForKey(.desktopIconWindow))
             let included = content.windows.filter {
-                $0.windowLayer != iconLayer && registry.isCaptureEligible(windowNumber: Int($0.windowID))
+                shouldIncludeWindow(layer: $0.windowLayer, windowNumber: Int($0.windowID), registry: registry)
             }
-            let rect = ScreenCoordinateSpace.toWindowServer(rect: frame)
-            let config = SCStreamConfiguration()
-            config.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-            let pixels = pixelSize(of: frame, scale: captureScale(monitor.backingScale))
-            guard pixels.width > 0, pixels.height > 0 else { return nil }
-            config.width = pixels.width
-            config.height = pixels.height
-            config.showsCursor = false
-            config.capturesAudio = false
+            guard !included.isEmpty,
+                  let config = makeConfiguration(
+                      frame: frame, displayFrame: display.frame, backingScale: monitor.backingScale
+                  )
+            else { return nil }
             return try await SCScreenshotManager.captureImage(
                 contentFilter: SCContentFilter(display: display, including: included),
                 configuration: config
