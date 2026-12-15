@@ -50,7 +50,7 @@ extension NiriLayoutHandler {
                 snapshot: snapshot,
                 isSettled: false,
                 edgeTuck: stripStationary ? .windowAnimations(updatedAxes) : .settledOnly,
-                animationTime: pass.engine.animationClock?.now() ?? CACurrentMediaTime()
+                animationTime: pass.engine.sampleTime(in: pass.wsId)
             )
         }
         let diff = relayoutDiff(
@@ -106,7 +106,8 @@ extension NiriLayoutHandler {
         diff.edgeHiddenFrames = edgeHiddenFrames(engine: pass.engine, snapshot: snapshot)
         if snapshot.edgePictures.isAvailable {
             diff.picturePreparation = picturePreparation(
-                engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled
+                engine: pass.engine, snapshot: snapshot, state: state, isSettled: isSettled,
+                time: pass.engine.sampleTime(in: pass.wsId)
             )
         }
         return diff
@@ -311,6 +312,7 @@ extension NiriLayoutHandler {
             scale: snapshot.monitor.scale
         )
 
+        let sampleTime = pass.engine.sampleTime(in: pass.wsId)
         return pass.engine.calculateCombinedLayoutUsingPools(
             in: pass.wsId,
             monitor: pass.monitor,
@@ -318,11 +320,13 @@ extension NiriLayoutHandler {
             state: state,
             workingArea: area,
             animationTime: animationTime,
+            sampleTime: sampleTime,
             viewOffsetOverride: controller.map {
                 $0.workspaceManager.animationDriver.plannedRenderOffset(
                     in: pass.wsId,
                     localState: state,
-                    storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset
+                    storeOffset: $0.workspaceManager.niriViewportState(for: pass.wsId).viewOffset,
+                    at: sampleTime
                 )
             },
             isSettled: isSettled, edgeTuck: edgeTuck,

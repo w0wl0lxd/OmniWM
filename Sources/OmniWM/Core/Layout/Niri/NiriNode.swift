@@ -47,6 +47,11 @@ class NiriNode {
         return nil
     }
 
+    func animationStartTime(clock: AnimationClock?) -> TimeInterval {
+        let root = findRoot()
+        return root?.passTimes?.start ?? (clock?.now() ?? CACurrentMediaTime()) + (root?.sampleLead?() ?? 0)
+    }
+
     func firstChild() -> NiriNode? {
         children.first
     }

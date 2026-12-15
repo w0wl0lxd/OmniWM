@@ -362,7 +362,7 @@ extension NiriContainer {
             return
         }
 
-        let now = clock?.now() ?? CACurrentMediaTime()
+        let now = animationStartTime(clock: clock)
         let currentOffset = renderOffset(at: now)
         let currentValue = switch orientation {
         case .horizontal: currentOffset.x
@@ -417,17 +417,16 @@ extension NiriContainer {
     func offsetMoveAnimCurrent(
         _ offset: CGFloat,
         orientation: Monitor.Orientation,
-        clock: AnimationClock? = nil
+        at time: TimeInterval
     ) -> Bool {
         guard let anim = moveAnimation, moveAnimationOrientation == orientation else { return false }
-        let now = clock?.now() ?? CACurrentMediaTime()
-        guard !anim.animation.isComplete(at: now) else {
+        guard !anim.animation.isComplete(at: time) else {
             moveAnimation = nil
             moveAnimationOrientation = nil
             return false
         }
-        let value = anim.animation.value(at: now)
-        guard value > 0.05 else { return false }
+        let value = anim.animation.value(at: time)
+        guard value >= 0.99 else { return false }
         moveAnimation = MoveAnimation(animation: anim.animation, fromOffset: anim.fromOffset + offset / CGFloat(value))
         return true
     }
