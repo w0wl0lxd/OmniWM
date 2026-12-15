@@ -153,8 +153,12 @@ final class LockScreenObserver {
     @discardableResult
     func reconcileSessionLockIfStarted() -> Bool {
         guard screenLockObserver != nil else { return screenIsLocked }
-        if !screenIsLocked, screenLockedProvider() == true {
-            handleLockEvent()
+        if let isLocked = screenLockedProvider() {
+            if !screenIsLocked, isLocked {
+                handleLockEvent()
+            } else if screenIsLocked, !isLocked {
+                handleUnlockEvent()
+            }
         }
         return screenIsLocked
     }

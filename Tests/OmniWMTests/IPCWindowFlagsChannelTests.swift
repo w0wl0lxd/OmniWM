@@ -4,6 +4,7 @@
 import Foundation
 @testable import OmniWM
 import OmniWMIPC
+import os
 import XCTest
 
 @MainActor
@@ -99,6 +100,129 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
         )
         let event = await iterator.next()
 
+        XCTAssertEqual(event?.channel, .windowsChanged)
+    }
+
+    func testFloatingWindowTitleChangePublishesWindowsChangedWhenBarsHideFloatingWindows() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "IPCWindowTitleChannelTests")
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        addTeardownBlock { await bridge.shutdown() }
+        controller.ipcApplicationBridge = bridge
+        let monitor = Monitor(
+            id: .init(displayId: 1),
+            displayId: 1,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "Main",
+            isMain: true
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        controller.settings.workspaceBar.showFloatingWindows = false
+
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let pid: pid_t = 909_101
+        let windowId = 909_201
+        let token = WindowToken(pid: pid, windowId: windowId)
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token),
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId,
+            mode: .floating,
+            managedReplacementMetadata: ManagedReplacementMetadata(
+                bundleId: "com.example.floating",
+                workspaceId: workspaceId,
+                mode: .floating,
+                role: nil,
+                subrole: nil,
+                title: "Initial",
+                windowLevel: 0,
+                parentWindowId: nil,
+                frame: nil
+            )
+        )
+        let currentTitle = OSAllocatedUnfairLock(initialState: "Initial")
+        controller.axEventHandler.windowTitleProvider = { _ in
+            currentTitle.withLock { $0 }
+        }
+
+        let registration = await bridge.registerStream(for: .windowsChanged)
+        let firstEvent = Task { @MainActor in
+            var iterator = registration.stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        currentTitle.withLock { $0 = "Updated" }
+        controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid)
+
+        let event = await firstEvent.value
+        XCTAssertEqual(event?.channel, .windowsChanged)
+    }
+
+    func testExcludedBundleTitleChangePublishesWindowsChanged() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "IPCExcludedBundleTitleTests")
+        let bridge = IPCApplicationBridge(
+            controller: controller,
+            appVersion: "0.0.0-test",
+            sessionToken: "session",
+            authorizationToken: "token"
+        )
+        addTeardownBlock { await bridge.shutdown() }
+        controller.ipcApplicationBridge = bridge
+        let monitor = Monitor(
+            id: .init(displayId: 1),
+            displayId: 1,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "Main",
+            isMain: true
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let excludedBundle = "com.example.excluded"
+        controller.settings.workspaceBar.addExcludedBundleID(excludedBundle)
+
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let pid: pid_t = 909_102
+        let windowId = 909_202
+        let token = WindowToken(pid: pid, windowId: windowId)
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: token),
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId,
+            mode: .tiling,
+            managedReplacementMetadata: ManagedReplacementMetadata(
+                bundleId: excludedBundle,
+                workspaceId: workspaceId,
+                mode: .tiling,
+                role: nil,
+                subrole: nil,
+                title: "Initial",
+                windowLevel: 0,
+                parentWindowId: nil,
+                frame: nil
+            )
+        )
+        let currentTitle = OSAllocatedUnfairLock(initialState: "Initial")
+        controller.axEventHandler.windowTitleProvider = { _ in
+            currentTitle.withLock { $0 }
+        }
+
+        let registration = await bridge.registerStream(for: .windowsChanged)
+        let firstEvent = Task { @MainActor in
+            var iterator = registration.stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        currentTitle.withLock { $0 = "Updated" }
+        controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid)
+
+        let event = await firstEvent.value
         XCTAssertEqual(event?.channel, .windowsChanged)
     }
 }

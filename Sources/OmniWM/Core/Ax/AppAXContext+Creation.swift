@@ -257,6 +257,7 @@ extension AppAXContext {
         let notification = kAXTitleChangedNotification as CFString
         guard enabled else {
             _ = AXObserverRemoveNotification(observer, app, notification)
+            appAXTitleEventThrottle.removeAll(observerKey: axCallbackObserverKey(observer))
             return
         }
         let result = AXObserverAddNotification(observer, app, notification, nil)

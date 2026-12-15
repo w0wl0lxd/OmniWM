@@ -27,6 +27,12 @@ extension AXEventHandler {
             let changed = controller.workspaceManager.updateManagedReplacementTitle(
                 title, for: resolved.token, barsOnly: resolved.surfaceScope == .bars
             )
+            if changed {
+                controller.publishWindowTitleChangedIfOmittedFromWorkspaceBars(
+                    for: resolved.token,
+                    bundleId: bundleId
+                )
+            }
             func publish(_ observer: ConfigScriptEventObservers) {
                 observer.titleChanged(title, for: resolved.token, metadataChanged: changed, controller: controller)
             }

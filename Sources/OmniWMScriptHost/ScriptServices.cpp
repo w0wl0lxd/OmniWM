@@ -1002,15 +1002,31 @@ int resourceRequest(lua_State *L) {
     bool encoded = encodeValue(L, -1, bytes, 256, failure);
     lua_pop(L, 1);
     if (!encoded) { return returnedError(L, failure.c_str()); }
-    ServiceRequest &request = reserve(L, state, scriptOwner(L), OMNI_SERVICE_RESOURCE);
     int callback = LUA_NOREF;
-    try {
-        callback = persist && lua_isfunction(L, 2) ? lua_ref(L, 2) : LUA_NOREF;
-    } catch (...) {
-        release(L, state, request);
-        throw;
+    int proxyRef = LUA_NOREF;
+    struct PreparedRefs {
+        lua_State *L;
+        int &callback;
+        int &proxyRef;
+        ~PreparedRefs() {
+            if (callback != LUA_NOREF) { lua_unref(L, callback); }
+            if (proxyRef != LUA_NOREF) { lua_unref(L, proxyRef); }
+        }
+    } preparedRefs{L, callback, proxyRef};
+    if (persist) {
+        callback = lua_isfunction(L, 2) ? lua_ref(L, 2) : LUA_NOREF;
+        std::string value = resourceString(saved);
+        lua_pushlstring(L, value.data(), value.size());
+    } else {
+        new (lua_newuserdata(L, sizeof(ResourceProxy))) ResourceProxy{scriptOwner(L), resource};
+        luaL_getmetatable(L, resourceMetatable);
+        lua_setmetatable(L, -2);
+        proxyRef = lua_ref(L, -1);
+        resourcePrepared.begin()->second.proxyRef = proxyRef;
     }
-    request.callbackRef = callback;
+    ServiceRequest &request = reserve(L, state, scriptOwner(L), OMNI_SERVICE_RESOURCE);
+    request.callbackRef = std::exchange(callback, LUA_NOREF);
+    proxyRef = LUA_NOREF;
     request.source = identity(L)->source;
     request.bytes = std::move(bytes);
     request.resourcePersistence = persist;
@@ -1023,9 +1039,7 @@ int resourceRequest(lua_State *L) {
         source->persistenceToken = saved;
         source->persistenceError.clear();
         invalidateResourceReaders(static_cast<omni_vm *>(lua_callbacks(L)->userdata), scriptOwner(L), resource);
-        std::string value = resourceString(saved);
-        lua_pushlstring(L, value.data(), value.size());
-    } else { pushResource(L, scriptOwner(L), resource); }
+    }
     return 1;
 }
 

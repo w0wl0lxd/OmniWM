@@ -2022,15 +2022,37 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
 void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth);
 bool sameInput(lua_State *L, int left, int right, int depth);
 
-void reportComponentFailure(lua_State *L, ShellPackage &package, int context, int message) {
-    char text[513];
-    copyValueMessage(L, message, text, sizeof text);
-    lua_getref(L, package.componentFailureRef);
-    lua_rawgetfield(L, context, "instance");
-    lua_pushstring(L, text);
-    if (lua_pcall(L, 2, 0, 0) != LUA_OK) {
-        lua_error(L);
+struct ComponentFailureInput {
+    ShellPackage *package;
+    int contextRef;
+    const char *message;
+};
+
+int reportComponentFailureEntry(lua_State *L) {
+    auto *input = static_cast<ComponentFailureInput *>(lua_touserdata(L, 1));
+    lua_getref(L, input->package->componentFailureRef);
+    lua_getref(L, input->contextRef);
+    lua_rawgetfield(L, -1, "instance");
+    lua_remove(L, -2);
+    lua_pushstring(L, input->message);
+    lua_call(L, 2, 0);
+    return 0;
+}
+
+omni_status reportComponentFailure(omni_vm *vm, lua_State *L, int contextRef, const char *message,
+                                   uint64_t budget, char *error, size_t capacity) {
+    char detail[513];
+    copyMessage(message != nullptr ? message : "component failed", detail, sizeof detail);
+    ComponentFailureInput input{&vm->package, contextRef, detail};
+    lua_settop(L, 0);
+    lua_pushcfunction(L, reportComponentFailureEntry, "reportComponentFailure");
+    lua_pushlightuserdata(L, &input);
+    omni_status status;
+    {
+        CallScope scope(vm, budget);
+        status = finish(vm, L, lua_pcall(L, 1, 0, 0), error, capacity);
     }
+    return enforceBudget(vm, status, error, capacity);
 }
 
 void encodeNode(lua_State *L, int index, omni_instance *instance, int depth) {
@@ -3323,11 +3345,8 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
         mergeFailureDependencies(unit.cache, scratch, instance->deps);
         clearCache(L, scratch);
         if (!root && status != OMNI_ERR_MEMORY && status != OMNI_ERR_INTERNAL) {
-            lua_settop(L, 0);
-            lua_getref(L, unit.contextRef);
-            lua_pushstring(L, error != nullptr && capacity > 0 ? error : "component unit failed");
-            reportComponentFailure(L, vm->package, 1, 2);
-            status = OMNI_OK;
+            const char *detail = error != nullptr && capacity > 0 ? error : "component unit failed";
+            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity);
         }
     }
     lua_settop(L, 0);
@@ -3484,12 +3503,9 @@ omni_status evaluateActivity(omni_instance *instance, RenderUnit &unit, uint64_t
         unit.attempted = instance->activityPass;
         mergeFailureDependencies(unit.cache, scratch, instance->deps);
         if (status != OMNI_ERR_MEMORY && status != OMNI_ERR_INTERNAL) {
-            lua_settop(L, 0);
-            lua_getref(L, unit.contextRef);
-            lua_pushstring(L, error != nullptr && capacity > 0 ? error : "component activity failed");
-            reportComponentFailure(L, vm->package, 1, 2);
+            const char *detail = error != nullptr && capacity > 0 ? error : "component activity failed";
+            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity);
             unit.dirty = false;
-            status = OMNI_OK;
         }
     }
     lua_settop(L, 0);
@@ -4925,6 +4941,7 @@ struct ReloadRefs {
 omni_status retireReloadOwners(omni_vm *vm, lua_State *L, int ownersRef, uint64_t budget,
                                char *error, size_t capacity) {
     omni_status result = OMNI_OK;
+    omni_status fatal = OMNI_OK;
     lua_getref(L, ownersRef);
     int count = lua_objlen(L, -1);
     lua_settop(L, 0);
@@ -4932,12 +4949,11 @@ omni_status retireReloadOwners(omni_vm *vm, lua_State *L, int ownersRef, uint64_
         lua_getref(L, ownersRef);
         lua_rawgeti(L, 1, index);
         lua_rawgeti(L, 2, 1);
-        int instanceRef = lua_ref(L, 3);
-        struct InstanceRef {
-            lua_State *L;
-            int ref;
-            ~InstanceRef() { lua_unref(L, ref); }
-        } instance{L, instanceRef};
+        if (fatal != OMNI_OK) {
+            componentServiceOwner(L, 3, false);
+            lua_settop(L, 0);
+            continue;
+        }
         lua_rawgeti(L, 2, 2);
         omni_status status = OMNI_OK;
         char detail[512]{};
@@ -4955,19 +4971,22 @@ omni_status retireReloadOwners(omni_vm *vm, lua_State *L, int ownersRef, uint64_
             status = OMNI_ERR_RUNTIME;
         }
         lua_settop(L, 0);
-        lua_getref(L, instanceRef);
-        componentServiceOwner(L, 1, false);
+        lua_getref(L, ownersRef);
+        lua_rawgeti(L, 1, index);
+        lua_rawgeti(L, 2, 1);
+        componentServiceOwner(L, 3, false);
         lua_settop(L, 0);
         if (status == OMNI_ERR_MEMORY || status == OMNI_ERR_INTERNAL) {
             copyMessage(detail, error, capacity);
-            return status;
+            fatal = status;
+            continue;
         }
         if (status != OMNI_OK && result == OMNI_OK) {
             copyMessage(detail, error, capacity);
             result = OMNI_ERR_COMPONENT;
         }
     }
-    return result;
+    return fatal != OMNI_OK ? fatal : result;
 }
 
 void commitReload(omni_vm *vm, lua_State *L, ReloadStage &stage, const ReloadRefs &refs) {
@@ -5356,28 +5375,32 @@ static omni_status invokeInstance(omni_instance *instance, omni_view view, uint3
         omni_status status;
         {
             ComponentOwnerScope owner(L, vm->package, component ? 2 : 0);
-            CallScope scope(vm, budget_ns);
-            instance->handling = true;
-            omni_owner_token token = scriptOwner(L);
-            captureCount(vm, &omni_capture_stats::input_handlers);
-            instance->flexCommandSink = sink;
-            const bool grantClick = clicked && source != 0;
-            if (grantClick) { vm->clickGrant = token; }
-            int result = lua_pcall(L, arguments, 0, 0);
-            if (grantClick) { vm->clickGrant.generation = 0; }
-            instance->flexCommandSink = nullptr;
-            status = finish(vm, L, result, error, error_capacity);
-            instance->handling = false;
-            invalidateOwner(vm, token);
+            {
+                CallScope scope(vm, budget_ns);
+                instance->handling = true;
+                omni_owner_token token = scriptOwner(L);
+                captureCount(vm, &omni_capture_stats::input_handlers);
+                instance->flexCommandSink = sink;
+                const bool grantClick = clicked && source != 0;
+                if (grantClick) { vm->clickGrant = token; }
+                int result = lua_pcall(L, arguments, 0, 0);
+                if (grantClick) { vm->clickGrant.generation = 0; }
+                instance->flexCommandSink = nullptr;
+                status = finish(vm, L, result, error, error_capacity);
+                instance->handling = false;
+                invalidateOwner(vm, token);
+            }
+            status = enforceBudget(vm, status, error, error_capacity);
             if (component && status == OMNI_ERR_RUNTIME && !vm->latched) {
-                lua_getref(L, vm->package.componentOwnerRef);
-                lua_pushstring(L, error != nullptr && error_capacity > 0 ? error : "component handler failed");
-                reportComponentFailure(L, vm->package, lua_gettop(L) - 1, lua_gettop(L));
-                status = OMNI_ERR_COMPONENT;
+                const char *detail = error != nullptr && error_capacity > 0 ? error : "component handler failed";
+                omni_status failureStatus = reportComponentFailure(
+                    vm, L, vm->package.componentOwnerRef, detail, budget_ns, error, error_capacity
+                );
+                status = failureStatus == OMNI_OK ? OMNI_ERR_COMPONENT : failureStatus;
             }
         }
         lua_settop(L, 0);
-        return enforceBudget(vm, status, error, error_capacity);
+        return status;
     } catch (...) {
         vm->clickGrant.generation = 0;
         instance->flexCommandSink = nullptr;

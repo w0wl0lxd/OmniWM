@@ -271,6 +271,7 @@ final class AppAXContext {
 
 extension AppAXContext {
     func setWindowTitleNotifications(_ enabled: Bool) {
+        if !enabled, let key = focusedWindowObserverCallbackKey { appAXTitleEventThrottle.removeAll(observerKey: key) }
         nonisolated(unsafe) let appThread = thread
         appThread?.runInLoopAsync { [axApp, focusedWindowObserver] _ in
             AppAXContext.setTitleNotifications(enabled, app: axApp, observer: focusedWindowObserver)

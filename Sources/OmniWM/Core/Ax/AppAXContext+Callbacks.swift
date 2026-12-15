@@ -204,6 +204,11 @@ private func armTrailingAXTitleDelivery(key: AXTitleEventThrottle.Key, afterNano
 }
 
 private func postAXTitleChanged(observerKey: UInt, element: AXUIElement) {
+    guard let callbackGeneration = appAXCallbackGenerationRegistry.generation(observerKey: observerKey) else {
+        return
+    }
+    AXUIElementSetMessagingTimeout(element, AXWindowService.synchronousReadMessagingTimeout)
+    defer { AXUIElementSetMessagingTimeout(element, 0) }
     var pid: pid_t = 0
     var windowId: CGWindowID = 0
     if let registered = appAXCallbackGenerationRegistry.pid(observerKey: observerKey) {
@@ -212,7 +217,6 @@ private func postAXTitleChanged(observerKey: UInt, element: AXUIElement) {
         return
     }
     guard _AXUIElementGetWindow(element, &windowId) == .success, windowId != 0 else { return }
-    let callbackGeneration = appAXCallbackGenerationRegistry.generation(observerKey: observerKey)
     appAXCallbackGenerationRegistry.performIfCurrent(observerKey: observerKey) {
         EventIntake.post(
             .axWindow(.titleChanged(pid: pid, windowId: windowId, callbackGeneration: callbackGeneration))

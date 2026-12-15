@@ -244,6 +244,62 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         XCTAssertTrue(copied.contains(tail))
     }
 
+    func testConfigurationUpdateDuringClearDoesNotDropSubsequentCaptures() async throws {
+        let configuration = try makeConfiguration()
+        let timer = ManualClipboardHistoryTimer()
+        let changeCount = ClipboardChangeCount()
+        let captureIndex = Mutex(0)
+        var environment = ClipboardHistoryServiceEnvironment()
+        environment.pasteboardChangeCount = { changeCount.value }
+        environment.capturePasteboard = { _ in
+            let next = captureIndex.withLock {
+                $0 += 1
+                return $0
+            }
+            return ClipboardPasteboardCapture(
+                contents: [ClipboardHistoryContent(
+                    itemIndex: 0,
+                    type: "public.utf8-plain-text",
+                    kind: .text,
+                    data: Data("item-\(next)".utf8)
+                )],
+                sourceBundleIdentifier: nil,
+                capturedAt: Date(timeIntervalSince1970: 1)
+            )
+        }
+        environment.makeTimer = { _, action in
+            timer.action = action
+            return timer
+        }
+        let service = ClipboardHistoryService(configuration: configuration, environment: environment)
+        service.start()
+
+        changeCount.value = 1
+        timer.fire()
+        try await service.flushForQuit()
+        service.resumeAfterCanceledQuit()
+        XCTAssertEqual(service.paletteItems.first?.title, "item-1")
+
+        let clearTask = Task { @MainActor in
+            try await service.clearHistory()
+        }
+        var updatedConfig = configuration
+        updatedConfig.maxItems = 20
+        service.updateConfiguration(updatedConfig)
+        _ = try await clearTask.value
+
+        let captured = expectation(description: "Post-clear capture accepted")
+        service.onPaletteItemsChanged = { items in
+            if items.contains(where: { $0.title == "item-2" }) {
+                captured.fulfill()
+            }
+        }
+        changeCount.value = 2
+        timer.fire()
+        await fulfillment(of: [captured], timeout: failureBound)
+        XCTAssertEqual(service.paletteItems.first?.title, "item-2")
+    }
+
     private func makeConfiguration(maxItemBytes: Int = 4096) throws -> ClipboardHistoryConfiguration {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClipboardHistoryServiceTests-\(UUID().uuidString)", isDirectory: true)

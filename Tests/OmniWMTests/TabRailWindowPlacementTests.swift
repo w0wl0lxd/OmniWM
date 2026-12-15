@@ -238,4 +238,33 @@ final class TabRailWindowPlacementTests: XCTestCase {
         XCTAssertFalse(stays(target(centeredOn: CGPoint(x: left.minX - size.width, y: left.midY)), current: left))
         XCTAssertFalse(stays(target(centeredOn: CGPoint(x: left.midX, y: left.midY)), current: nil))
     }
+
+    func testWindowServerOperationsNoOpSafelyWhenWindowNumberIsInvalid() {
+        final class InvalidNumberRail: TabRailWindow {
+            override var windowNumber: Int {
+                -1
+            }
+        }
+        final class InvalidNumberPicture: NiriEdgePictureWindow {
+            override var windowNumber: Int {
+                -1
+            }
+        }
+
+        let invalidRail = InvalidNumberRail(
+            owner: owner,
+            workspaceId: workspaceId,
+            motionPolicy: MotionPolicy(animationsEnabled: false)
+        )
+        defer { invalidRail.close() }
+        invalidRail.hideInWindowServer()
+        invalidRail.orderInWindowServer(above: nil)
+        XCTAssertFalse(invalidRail.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 30)))
+
+        let invalidPicture = InvalidNumberPicture()
+        defer { invalidPicture.destroy() }
+        invalidPicture.orderInWindowServer(below: nil)
+        XCTAssertFalse(invalidPicture.moveInWindowServer(to: CGRect(x: 10, y: 10, width: 200, height: 100)))
+        invalidPicture.hide()
+    }
 }

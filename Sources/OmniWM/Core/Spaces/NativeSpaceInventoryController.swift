@@ -217,7 +217,7 @@ final class NativeSpaceInventoryController {
                         windowMembershipUpdate: .carryForwardKnown,
                         reconcilesNativeFullscreen: false
                     )
-                    controller.layoutRefreshController.resumeAfterPostUnlockTopologySample()
+                    self.resumeAfterPostUnlockSampleIfUnlocked(controller: controller)
                 }
                 if let authoritativeTopologyToApply = observation.authoritativeTopologyToApply {
                     self.applyAuthoritativeTopologyInventory(
@@ -272,6 +272,7 @@ final class NativeSpaceInventoryController {
             using: authoritativeTopologyToApply,
             windowMembershipUpdate: .query(preservesKnownOnMissing: true)
         )
+        resumeAfterPostUnlockSampleIfUnlocked(controller: controller)
         guard let request = topologyInventoryRequest else { return }
         let spaceIds = authoritativeTopologyToApply.inventorySpaceIds
         let scope = NativeSpaceInventoryScopeResolver.scope(
@@ -319,6 +320,11 @@ final class NativeSpaceInventoryController {
         topologyInventoryStabilityTask = nil
         topologyInventoryRequest = nil
         controller.layoutRefreshController.endInventoryStabilityBarrier()
+        resumeAfterPostUnlockSampleIfUnlocked(controller: controller)
+    }
+
+    private func resumeAfterPostUnlockSampleIfUnlocked(controller: WMController) {
+        guard !controller.isLockScreenActive, !controller.isFrontmostAppLockScreen() else { return }
         controller.layoutRefreshController.resumeAfterPostUnlockTopologySample()
     }
 

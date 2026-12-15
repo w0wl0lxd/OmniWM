@@ -218,7 +218,7 @@ struct Monitor: Identifiable, Hashable {
         let displayId = NSScreen.main?.displayId ?? CGMainDisplayID()
         let hasNotch = NSScreen.main?.safeAreaInsets.top ?? 0 > 0
         return Monitor(
-            id: .fallback,
+            id: ID(displayId: displayId),
             displayId: displayId,
             frame: frame,
             visibleFrame: frame,
