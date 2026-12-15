@@ -1981,7 +1981,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             try await sleeper.sleep(for: $0, onWaiting: { waiting.fulfill() })
         }
         commitSwipe(fixture)
-        fixture.controller.layoutRefreshController.resetState()
+        let refresh = fixture.controller.layoutRefreshController
+        refresh.layoutState.activeRefreshTask?.cancel()
+        refresh.layoutState.activeRefreshTask = nil
+        refresh.layoutState.activeRefresh = nil
+        refresh.layoutState.pendingRefresh = nil
 
         let flight = try XCTUnwrap(fixture.swipe.flight)
         XCTAssertEqual(flight.phase, .waitingForPlacement)
