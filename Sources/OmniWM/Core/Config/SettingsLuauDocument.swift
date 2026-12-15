@@ -145,7 +145,8 @@ extension SettingsLuauError {
             if let index = key.intValue {
                 result += "[\(index)]"
             } else {
-                result += result.isEmpty ? key.stringValue : ".\(key.stringValue)"
+                result = result.isEmpty ? SettingsLuauValue.keyLiteral(key.stringValue)
+                    : SettingsLuauValue.fieldPath(key.stringValue, in: result)
             }
         }
         return result.isEmpty ? root : result

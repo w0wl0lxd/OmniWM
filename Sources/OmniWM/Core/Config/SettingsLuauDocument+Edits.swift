@@ -207,7 +207,11 @@ extension LuauTableDocument {
         guard !retained.isEmpty else { return literal }
         let start = source[..<range.lowerBound].lastIndex(of: 10).map { $0 + 1 } ?? 0
         let indent = String(decoding: source[start ..< range.lowerBound].prefix { $0 == 32 || $0 == 9 }, as: UTF8.self)
-        return retained.map { String(decoding: source[$0], as: UTF8.self) + newline + indent }.joined() + literal
+        return retained.map { range in
+            let bytes = source[range]
+            let comment = bytes.last == 13 ? bytes.dropLast() : bytes
+            return String(decoding: comment, as: UTF8.self) + newline + indent
+        }.joined() + literal
     }
 }
 

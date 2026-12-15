@@ -24,9 +24,7 @@ enum SettingsFileObservationDirectories {
     }
 
     static func isExcludedPath(_ path: String, excludedRoot: URL = defaultExcludedRoot) -> Bool {
-        let rootPath = canonicalPath(for: excludedRoot)
-        let prefix = rootPath == "/" ? "/" : rootPath + "/"
-        return path == rootPath || path.hasPrefix(prefix)
+        SettingsDirectoryWalk(excludedRoot: excludedRoot).isExcluded(path: path)
     }
 
     static func isExcluded(_ url: URL, excludedRoot: URL = defaultExcludedRoot) -> Bool {
@@ -49,7 +47,7 @@ enum SettingsFileObservationDirectories {
     }
 
     static func paths(for fileURL: URL, excludedRoot: URL = defaultExcludedRoot) -> Set<URL> {
-        var walk = DirectoryWalk(excludedRoot: excludedRoot)
+        var walk = SettingsDirectoryWalk(excludedRoot: excludedRoot)
         return walk.directories(for: fileURL, linksOnly: false)
     }
 
@@ -57,7 +55,7 @@ enum SettingsFileObservationDirectories {
         for fileURLs: some Sequence<URL>,
         excludedRoot: URL = defaultExcludedRoot
     ) -> Set<URL> {
-        var walk = DirectoryWalk(excludedRoot: excludedRoot)
+        var walk = SettingsDirectoryWalk(excludedRoot: excludedRoot)
         var parents: Set<URL> = []
         for fileURL in fileURLs {
             parents.formUnion(walk.directories(for: fileURL, linksOnly: true))
@@ -66,7 +64,7 @@ enum SettingsFileObservationDirectories {
     }
 }
 
-private struct DirectoryWalk {
+struct SettingsDirectoryWalk {
     private enum Entry {
         case missing
         case directory(URL)
@@ -89,13 +87,12 @@ private struct DirectoryWalk {
         excludedPrefix = path == "/" ? "/" : path + "/"
     }
 
-    private func shouldInsert(_ directory: URL) -> Bool {
-        let path = directory.path
-        return path != excludedRootPath && !path.hasPrefix(excludedPrefix)
+    func isExcluded(path: String) -> Bool {
+        path == excludedRootPath || path.hasPrefix(excludedPrefix)
     }
 
     private func insertIfAllowed(_ directory: URL, into directories: inout Set<URL>) {
-        if shouldInsert(directory) {
+        if !isExcluded(path: directory.path) {
             directories.insert(directory)
         }
     }
@@ -124,8 +121,8 @@ private struct DirectoryWalk {
                 if linksOnly { insertIfAllowed(directory, into: &directories) }
                 return directories
             case let .link(target):
-                guard followedLinks < MAXSYMLINKS, let target else { return directories }
                 if linksOnly { insertIfAllowed(directory, into: &directories) }
+                guard followedLinks < MAXSYMLINKS, let target else { return directories }
                 followedLinks += 1
                 if target.hasPrefix("/") {
                     directory = URL(fileURLWithPath: "/", isDirectory: true)
@@ -135,6 +132,8 @@ private struct DirectoryWalk {
                 directory = url
                 if !linksOnly { insertIfAllowed(directory, into: &directories) }
             case .other:
+                // Replacing a non-directory ancestor can make a missing module reachable.
+                if linksOnly, !components.isEmpty { insertIfAllowed(directory, into: &directories) }
                 return directories
             }
         }
