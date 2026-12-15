@@ -89,6 +89,6 @@ final class SettingsWatchBoundaryTests: XCTestCase {
         try FileManager.default.setAttributes(attributes, ofItemAtPath: other.path)
         watch.refresh()
         try FileManager.default.setAttributes(attributes, ofItemAtPath: file.path)
-        await fulfillment(of: [changed], timeout: 5)
+        await fulfillment(of: [changed], timeout: failureBound)
     }
 }
