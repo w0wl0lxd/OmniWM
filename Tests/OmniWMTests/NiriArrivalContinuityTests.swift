@@ -109,11 +109,14 @@ final class NiriArrivalContinuityTests: XCTestCase {
         let fixture = try makeFixture()
         let manager = fixture.controller.workspaceManager
         let driver = manager.animationDriver
-        manager.withNiriViewportState(for: fixture.workspaceId) { state in
-            state.activeColumnIndex = 0
-            state.jumpOffset(to: 0)
-        }
         let columns = fixture.engine.columns(in: fixture.workspaceId)
+        let firstWindow = try XCTUnwrap(columns.first?.windowNodes.first)
+        let gap = fixture.controller.innerGap(for: fixture.monitor)
+        manager.withNiriViewportState(for: fixture.workspaceId) { state in
+            state.selectedNodeId = firstWindow.id
+            state.activeColumnIndex = 0
+            state.jumpOffset(to: -gap)
+        }
         let gliding = columns[2]
         let moving = columns[3]
         let start = CACurrentMediaTime()
@@ -160,9 +163,8 @@ final class NiriArrivalContinuityTests: XCTestCase {
                 XCTAssertEqual(try XCTUnwrap(positions[window.token]), expected, accuracy: 0.5, "\(window.token)")
             }
         }
-        let first = try XCTUnwrap(columns[0].windowNodes.first?.token)
-        let settled = try XCTUnwrap(fixture.drawnPositions(at: tick + 0.2)[first])
-        XCTAssertEqual(settled, try XCTUnwrap(base[first]), accuracy: 0.5)
+        let settled = try XCTUnwrap(fixture.drawnPositions(at: tick + 0.2)[firstWindow.token])
+        XCTAssertEqual(settled, try XCTUnwrap(base[firstWindow.token]), accuracy: 0.5)
     }
 
     func testArrivalsMoveOneWayWhenTheCommitLagsThePass() throws {

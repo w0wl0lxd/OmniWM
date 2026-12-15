@@ -221,7 +221,10 @@ final class ViewportGestureTests: XCTestCase {
         for centerMode in CenterFocusedColumn.allCases {
             for direction in [-1, 1] {
                 let driver = AnimationDriver()
-                driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: sampleTimestamp)
+                driver.beginGesture(
+                    in: workspaceId, isTrackpad: true, timestamp: sampleTimestamp,
+                    previousTimestamp: sampleTimestamp - flickDuration
+                )
                 driver.updateGesture(
                     in: workspaceId, delta: Double(direction) * flickTravel, timestamp: sampleTimestamp,
                     isTrackpad: true, viewportWidth: Double(geometry.viewportSpan)

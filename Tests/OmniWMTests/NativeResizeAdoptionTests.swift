@@ -4774,6 +4774,8 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
 
             if retiresAtNextPress {
                 fixture.controller.niriLayoutHandler.cancelAnimationMotion(for: fixture.workspaceId)
+                let blocker = blockRefreshes(fixture)
+                defer { unblockRefreshes(fixture, blocker: blocker) }
                 XCTAssertNil(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
                 fixture.handler.retireNativeTitleBarDragAtInputBoundary()
                 let correction = try XCTUnwrap(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)

@@ -31,8 +31,8 @@ extension MouseEventHandler {
     }
 
     func settleSlidePressBeforeRelease() {
-        guard !isInputSuppressed, state.leftPressWasDragged,
-              let token = slideGatedPressToken, let controller
+        guard state.leftPressWasDragged, let token = slideGatedPressToken,
+              !isInputSuppressed, let controller
         else { return }
         let sliding = isNiriSlideRunning(for: token, controller: controller)
         if sliding {
