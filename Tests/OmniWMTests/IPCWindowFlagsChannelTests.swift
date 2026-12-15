@@ -4,6 +4,7 @@
 import Foundation
 @testable import OmniWM
 import OmniWMIPC
+import os
 import XCTest
 
 @MainActor
@@ -146,15 +147,17 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
                 frame: nil
             )
         )
-        var currentTitle = "Initial"
-        controller.axEventHandler.windowTitleProvider = { _ in currentTitle }
+        let currentTitle = OSAllocatedUnfairLock(initialState: "Initial")
+        controller.axEventHandler.windowTitleProvider = { _ in
+            currentTitle.withLock { $0 }
+        }
 
         let registration = await bridge.registerStream(for: .windowsChanged)
         let firstEvent = Task { @MainActor in
             var iterator = registration.stream.makeAsyncIterator()
             return await iterator.next()
         }
-        currentTitle = "Updated"
+        currentTitle.withLock { $0 = "Updated" }
         controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid)
 
         let event = await firstEvent.value
@@ -206,15 +209,17 @@ final class IPCWindowFlagsChannelTests: XCTestCase {
                 frame: nil
             )
         )
-        var currentTitle = "Initial"
-        controller.axEventHandler.windowTitleProvider = { _ in currentTitle }
+        let currentTitle = OSAllocatedUnfairLock(initialState: "Initial")
+        controller.axEventHandler.windowTitleProvider = { _ in
+            currentTitle.withLock { $0 }
+        }
 
         let registration = await bridge.registerStream(for: .windowsChanged)
         let firstEvent = Task { @MainActor in
             var iterator = registration.stream.makeAsyncIterator()
             return await iterator.next()
         }
-        currentTitle = "Updated"
+        currentTitle.withLock { $0 = "Updated" }
         controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid)
 
         let event = await firstEvent.value
