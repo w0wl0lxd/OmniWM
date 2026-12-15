@@ -1076,6 +1076,21 @@ final class NiriEdgePeekTests: XCTestCase {
         XCTAssertEqual(column.cachedHeight, (fixture.frame.height - fixture.gap) * height - fixture.gap)
     }
 
+    func testExcludingStripEndsClearsTheirPeekRoomAndCachedSpans() {
+        let fixture = makeFixture(widths: [0.5, 0.5, 0.5])
+        let ends = [fixture.column(0), fixture.column(2)]
+        for column in ends { XCTAssertNotNil(column.stripEndPeekRoom) }
+        fixture.engine.setProjectionExclusions([fixture.tokens[0], fixture.tokens[2]], in: fixture.workspaceId)
+
+        fixture.engine.applyEdgePeekCaps(in: fixture.workspaceId, workingFrame: fixture.frame, gap: fixture.gap)
+
+        for column in ends {
+            XCTAssertNil(column.stripEndPeekRoom)
+            XCTAssertNil(column.edgePeekCap)
+            XCTAssertEqual(column.cachedWidth, 0)
+        }
+    }
+
     func testAColumnLeftOutOfTheProjectionLosesItsCapAndTheOthersKeepTheirs() {
         let fixture = makeFixture(widths: [0.5, 0.97, 0.5])
         let endCap = fixture.frame.width - peek - 2 * fixture.gap

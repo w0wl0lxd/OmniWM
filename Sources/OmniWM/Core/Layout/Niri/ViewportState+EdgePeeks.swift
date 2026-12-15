@@ -57,6 +57,7 @@ extension ViewportFittingAreas {
             if peeks.trailing > 0, trailing == nil, end > trailingEdge + pixel {
                 trailing = max(0, min(peeks.trailing, span) - (trailingEdge - start))
             }
+            if trailing != nil || (peeks.trailing <= 0 && end >= leadingEdge) { break }
             start = end + gap
         }
         return (leading, trailing ?? 0)
@@ -75,19 +76,55 @@ extension ViewportFittingAreas {
         {
             return corrected
         }
-        guard let edgePeeks, let widest = spans.max() else { return nil }
+        guard let edgePeeks, let widest = spans.max(), viewStart.isFinite,
+              widest.isFinite, gap.isFinite, gap >= 0
+        else { return nil }
+        let distance = widest + gap
+        let lower = max(range.lowerBound, viewStart - distance)
+        let upper = min(range.upperBound, viewStart + distance)
+        guard lower <= upper else { return nil }
         let pixel = 1.0 / max(scale, 1.0)
-        var distance: CGFloat = 1
-        while distance <= widest + gap {
-            for candidate in [viewStart - distance, viewStart + distance] where range.contains(candidate) {
-                let missing = missingEdgePeeks(at: candidate, spans: spans, gap: gap, peeks: edgePeeks)
-                if missing.leading <= pixel, missing.trailing <= pixel {
-                    return candidate
-                }
+        let leading = viewStart + origin(of: parent)
+        let trailing = leading + viewSpan
+        var left = [(-CGFloat.infinity, pixel - leading)]
+        var right: [(CGFloat, CGFloat)] = []
+        var start: CGFloat = 0
+        for span in spans {
+            let end = start + span
+            left.append((start + pixel - leading, end - min(edgePeeks.leading, span) + pixel - leading))
+            right.append((start + min(edgePeeks.trailing, span) - pixel - trailing, end - pixel - trailing))
+            start = end + gap
+        }
+        right.append((start - gap - pixel - trailing, .infinity))
+        if edgePeeks.leading <= 0 { left = [(-.infinity, .infinity)] }
+        if edgePeeks.trailing <= 0 { right = [(-.infinity, .infinity)] }
+        let bounds = (lower - viewStart) ... (upper - viewStart)
+        for step in pixel < 1 ? [1, pixel] : [1] {
+            if let delta = nearestPeekDelta(left: left, right: right, bounds: bounds, step: step) {
+                return viewStart + delta
             }
-            distance += 1
         }
         return nil
+    }
+
+    private func nearestPeekDelta(
+        left: [(CGFloat, CGFloat)], right: [(CGFloat, CGFloat)], bounds: ClosedRange<CGFloat>, step: CGFloat
+    ) -> CGFloat? {
+        var first = 0
+        var second = 0
+        var best: CGFloat?
+        while first < left.count, second < right.count {
+            let (after, through) = left[first]
+            let (from, before) = right[second]
+            let low = max((after / step).rounded(.down) + 1, (max(from, bounds.lowerBound) / step).rounded(.up))
+            let high = min((before / step).rounded(.up) - 1, (min(through, bounds.upperBound) / step).rounded(.down))
+            if low <= high {
+                let candidate = CGFloat.zero.clamped(to: low ... high) * step
+                if abs(candidate) < abs(best ?? .infinity) { best = candidate }
+            }
+            if through < before { first += 1 } else { second += 1 }
+        }
+        return best
     }
 }
 
@@ -99,7 +136,8 @@ extension ViewportState {
         gap: CGFloat,
         sizeKeyPath: KeyPath<NiriContainer, CGFloat>
     ) -> CGFloat {
-        areas.viewStartRestoringEdgePeeks(viewStart, spans: columns.map { $0[keyPath: sizeKeyPath] }, gap: gap)
+        guard areas.edgePeeks != nil, columns.count > 1 else { return viewStart }
+        return areas.viewStartRestoringEdgePeeks(viewStart, spans: columns.map { $0[keyPath: sizeKeyPath] }, gap: gap)
     }
 }
 
@@ -122,18 +160,14 @@ extension ViewportState {
     func edgePeekLanding(
         _ landing: NiriGestureMomentumPlan.Landing,
         _ columns: [NiriContainer],
-        geometry: NiriViewportGeometry
+        geometry: NiriViewportGeometry,
+        strip: NiriGestureStrip
     ) -> NiriGestureMomentumPlan.Landing {
         guard columns.indices.contains(landing.normalizedActiveColumn),
               columns[landing.normalizedActiveColumn].effectiveSizingMode == .normal
         else { return landing }
         let sizeKeyPath = geometry.orientation.renderedSpanKeyPath
-        let activePosition = containerPosition(
-            at: landing.normalizedActiveColumn,
-            containers: columns,
-            gap: geometry.gap,
-            sizeKeyPath: sizeKeyPath
-        )
+        let activePosition = CGFloat(strip.positions[landing.normalizedActiveColumn])
         let viewStart = viewStartRestoringEdgePeeks(
             activePosition + CGFloat(landing.finalOffset),
             columns: columns,

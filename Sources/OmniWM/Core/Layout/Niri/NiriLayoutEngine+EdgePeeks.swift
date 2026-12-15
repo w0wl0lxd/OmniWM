@@ -179,10 +179,13 @@ extension NiriLayoutEngine {
         )
         let all = columns(in: workspaceId)
         guard projected.count != all.count else { return }
+        let visible = Set(projected.map { ObjectIdentifier($0.column) })
         for column in all
-            where column.edgePeekCap != nil && !projected.contains(where: { $0.column === column })
+            where (column.edgePeekCap != nil || column.stripEndPeekRoom != nil)
+            && !visible.contains(ObjectIdentifier(column))
         {
             column.edgePeekCap = nil
+            column.stripEndPeekRoom = nil
             column.invalidateCachedPrimarySpan(orientation: orientation)
         }
     }
@@ -248,7 +251,7 @@ struct StripEndPeekRoom: Equatable {
         var position = inset + span + gap
         for farSpan in farSpans {
             if position + farSpan > viewSpan {
-                return span - max(0, position - (viewSpan - peek))
+                return max(0, span - max(0, position - (viewSpan - min(peek, farSpan))))
             }
             position += farSpan + gap
         }

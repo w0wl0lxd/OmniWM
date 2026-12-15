@@ -9,50 +9,18 @@ struct NiriGestureMomentumPlan {
         let normalizedActiveColumn: Int
     }
 
-    private let positions: [Double]
-    private let viewportSpan: Double
-    private let viewStartBounds: ClosedRange<Double>
-    private let sizeKeyPath: KeyPath<NiriContainer, CGFloat>
+    let viewportSpan: Double
+    let strip: NiriGestureStrip
+    let viewStartBounds: ClosedRange<Double>
 
-    init?(
-        columns: [NiriContainer],
-        gap: CGFloat,
-        viewportSpan: Double,
-        totalContentSpan: Double,
-        sizeKeyPath: KeyPath<NiriContainer, CGFloat>,
-        viewStartBounds: ClosedRange<Double>? = nil
-    ) {
-        guard !columns.isEmpty,
-              totalContentSpan.isFinite,
-              totalContentSpan > 0,
-              viewportSpan.isFinite,
-              viewportSpan > 0
-        else {
-            return nil
-        }
-
-        let gap = Double(gap)
-        var positions: [Double] = []
-        positions.reserveCapacity(columns.count)
-        var runningPosition = 0.0
-        for column in columns {
-            positions.append(runningPosition)
-            runningPosition += Double(column[keyPath: sizeKeyPath]) + gap
-        }
-        self.positions = positions
-        self.viewportSpan = viewportSpan
-        self.viewStartBounds = viewStartBounds ?? (0 ... max(0, totalContentSpan - viewportSpan))
-        self.sizeKeyPath = sizeKeyPath
-    }
-
-    func landing(columns: [NiriContainer], activeIndex: Int, currentOffset: Double) -> Landing {
-        let previousActiveColumn = activeIndex.clamped(to: 0 ... columns.count - 1)
-        let previousActivePosition = positions[previousActiveColumn]
+    func landing(activeIndex: Int, currentOffset: Double) -> Landing {
+        let previousActiveColumn = activeIndex.clamped(to: 0 ... strip.spans.count - 1)
+        let previousActivePosition = strip.positions[previousActiveColumn]
         let rawViewStart = previousActivePosition + currentOffset
         let viewStart = rawViewStart.clamped(to: viewStartBounds)
         let viewEnd = viewStart + viewportSpan
 
-        let currentContainerSpan = max(0, Double(columns[previousActiveColumn][keyPath: sizeKeyPath]))
+        let currentContainerSpan = strip.spans[previousActiveColumn]
         let currentColumnOverlap = visibleOverlap(
             start: previousActivePosition,
             end: previousActivePosition + currentContainerSpan,
@@ -64,14 +32,13 @@ struct NiriGestureMomentumPlan {
             normalizedActiveColumn = previousActiveColumn
         } else {
             normalizedActiveColumn = bestVisibleColumn(
-                columns: columns,
                 previousActiveColumn: previousActiveColumn,
                 viewStart: viewStart,
                 viewEnd: viewEnd
             )
         }
 
-        let normalizedActivePosition = positions[normalizedActiveColumn]
+        let normalizedActivePosition = strip.positions[normalizedActiveColumn]
         return Landing(
             finalOffset: viewStart - normalizedActivePosition,
             normalizedActiveColumn: normalizedActiveColumn
@@ -79,7 +46,6 @@ struct NiriGestureMomentumPlan {
     }
 
     private func bestVisibleColumn(
-        columns: [NiriContainer],
         previousActiveColumn: Int,
         viewStart: Double,
         viewEnd: Double
@@ -89,9 +55,8 @@ struct NiriGestureMomentumPlan {
         var bestOverlap = -Double.infinity
         var bestCenterDistance = Double.infinity
 
-        for (index, column) in columns.enumerated() {
-            let columnStart = positions[index]
-            let columnSpan = max(0, Double(column[keyPath: sizeKeyPath]))
+        for (index, columnSpan) in strip.spans.enumerated() where columnSpan > 0 {
+            let columnStart = strip.positions[index]
             let columnEnd = columnStart + columnSpan
             let overlap = visibleOverlap(
                 start: columnStart,
