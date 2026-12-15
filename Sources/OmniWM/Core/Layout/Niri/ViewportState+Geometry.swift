@@ -49,51 +49,22 @@ struct ViewportFittingAreas {
 extension ViewportFittingAreas {
     init(geometry: NiriViewportGeometry) {
         let orientation = geometry.orientation
-        let crossSpan: CGFloat = switch orientation {
-        case .horizontal:
-            geometry.workingArea?.height ?? geometry.viewFrame?.height ?? 0
-        case .vertical:
-            geometry.workingArea?.width ?? geometry.viewFrame?.width ?? 0
+        func usableFrame(_ frame: CGRect?) -> CGRect? {
+            guard let frame, frame.origin.x.isFinite, frame.origin.y.isFinite,
+                  frame.size.width.isFinite, frame.size.height.isFinite,
+                  (orientation == .horizontal ? frame.size.width : frame.size.height) > 0
+            else { return nil }
+            return frame
         }
-        let fallbackParentFrame: CGRect = switch orientation {
-        case .horizontal:
-            CGRect(x: 0, y: 0, width: geometry.viewportSpan, height: crossSpan)
-        case .vertical:
-            CGRect(x: 0, y: 0, width: crossSpan, height: geometry.viewportSpan)
-        }
-        let parentFrame = geometry.viewFrame ?? geometry.workingArea ?? fallbackParentFrame
-
-        let localWorking = CGRect(origin: .zero, size: geometry.workingArea?.size ?? parentFrame.size)
-
-        let parent: CGRect
-        if let workingArea = geometry.workingArea {
-            parent = CGRect(
-                x: parentFrame.minX - workingArea.minX,
-                y: parentFrame.minY - workingArea.minY,
-                width: parentFrame.width,
-                height: parentFrame.height
-            )
-        } else {
-            parent = CGRect(
-                origin: .zero,
-                size: parentFrame.size
-            )
-        }
-
-        let fallbackLocalSize = geometry.workingArea?.size ?? fallbackParentFrame.size
-        let fallbackLocalFrame = CGRect(origin: .zero, size: fallbackLocalSize)
-        let primarySpan: (CGRect) -> CGFloat = { rect in
-            switch orientation {
-            case .horizontal:
-                rect.width
-            case .vertical:
-                rect.height
-            }
-        }
-
+        let working = usableFrame(geometry.workingArea)
+        let fallbackSize = orientation == .horizontal
+            ? CGSize(width: geometry.viewportSpan, height: 0)
+            : CGSize(width: 0, height: geometry.viewportSpan)
+        let frame = usableFrame(geometry.viewFrame) ?? working ?? CGRect(origin: .zero, size: fallbackSize)
+        let localOrigin = working?.origin ?? frame.origin
         self.init(
-            working: primarySpan(localWorking) > 0 ? localWorking : fallbackLocalFrame,
-            parent: primarySpan(parent) > 0 ? parent : fallbackLocalFrame,
+            working: CGRect(origin: .zero, size: working?.size ?? frame.size),
+            parent: frame.offsetBy(dx: -localOrigin.x, dy: -localOrigin.y),
             orientation: orientation,
             scale: geometry.scale
         )
@@ -113,7 +84,7 @@ extension ViewportFittingAreas {
             return 0
         }
 
-        let padding = ((viewSpan - targetSpan) / 2).clamped(to: 0 ... gap)
+        let padding = ((viewSpan - targetSpan) / 2).clamped(to: 0 ... max(0, gap))
         let preferredStart = targetPos - padding
         let targetEnd = targetPos + targetSpan
         let preferredEnd = targetEnd + padding
@@ -259,8 +230,7 @@ extension ViewportState {
         sizeKeyPath: KeyPath<NiriContainer, CGFloat>
     ) -> CGFloat {
         var pos: CGFloat = 0
-        for i in 0 ..< index {
-            guard i < containers.count else { break }
+        for i in 0 ..< min(max(index, 0), containers.count) {
             pos += containers[i][keyPath: sizeKeyPath] + gap
         }
         return pos
