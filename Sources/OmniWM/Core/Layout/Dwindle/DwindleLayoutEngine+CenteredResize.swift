@@ -33,7 +33,6 @@ private struct DwindleResizePair {
 private struct DwindleResizeAffine {
     let origin: CGFloat
     let slope: CGFloat
-
     func value(at displacement: CGFloat) -> CGFloat {
         origin + slope * displacement
     }
@@ -156,44 +155,28 @@ private struct DwindleResizeSegment {
 
 extension DwindleLayoutEngine {
     func centeredResizeBindings(
-        from leaf: DwindleNode,
-        workspaceId: WorkspaceDescriptor.ID,
-        innerGap: CGFloat
+        from leaf: DwindleNode, workspaceId: WorkspaceDescriptor.ID, innerGap: CGFloat
     ) -> DwindleInteractiveResize.Centered {
         DwindleInteractiveResize.Centered(
             horizontal: centeredResizeAxis(
-                from: leaf,
-                orientation: .horizontal,
-                workspaceId: workspaceId,
-                innerGap: innerGap
+                from: leaf, orientation: .horizontal, workspaceId: workspaceId, innerGap: innerGap
             ),
             vertical: centeredResizeAxis(
-                from: leaf,
-                orientation: .vertical,
-                workspaceId: workspaceId,
-                innerGap: innerGap
+                from: leaf, orientation: .vertical, workspaceId: workspaceId, innerGap: innerGap
             )
         )
     }
 
     private func centeredResizeAxis(
-        from leaf: DwindleNode,
-        orientation: DwindleOrientation,
-        workspaceId: WorkspaceDescriptor.ID,
-        innerGap: CGFloat
+        from leaf: DwindleNode, orientation: DwindleOrientation,
+        workspaceId: WorkspaceDescriptor.ID, innerGap: CGFloat
     ) -> DwindleInteractiveResize.CenteredAxis? {
         guard let lowerMatch = controllingSplit(
-                  from: leaf,
-                  orientation: orientation,
-                  wantFirstChild: false,
-                  workspaceId: workspaceId
+                  from: leaf, orientation: orientation, wantFirstChild: false, workspaceId: workspaceId
               ),
               let lower = resizeAxis(from: lowerMatch, orientation: orientation),
               let upperMatch = controllingSplit(
-                  from: leaf,
-                  orientation: orientation,
-                  wantFirstChild: true,
-                  workspaceId: workspaceId
+                  from: leaf, orientation: orientation, wantFirstChild: true, workspaceId: workspaceId
               ),
               let upper = resizeAxis(from: upperMatch, orientation: orientation)
         else { return nil }
@@ -294,7 +277,7 @@ extension DwindleLayoutEngine {
             else if node.id == horizontalSingle?.splitId { change = horizontalSingle }
             else if node.id == verticalSingle?.splitId { change = verticalSingle }
             else { change = nil }
-            if let change, node.splitRatio != change.ratio {
+            if let change, change.ratio.isFinite, node.splitRatio != change.ratio {
                 node.kind = .split(orientation: change.orientation, ratio: change.ratio)
                 changed = true
             }
@@ -312,7 +295,7 @@ extension DwindleLayoutEngine {
         guard let axis, let ratio = axis.originRatio,
               let match = controllingSplit(
                   from: leaf, orientation: axis.orientation,
-                  wantFirstChild: resize.edges.contains(axis.orientation == .horizontal ? .right : .top),
+                  wantFirstChild: axis.wantFirstChild,
                   workspaceId: resize.workspaceId
               ), match.split.id == axis.splitId, match.child.id == axis.childId
         else { return nil }
@@ -394,16 +377,13 @@ extension DwindleLayoutEngine {
 
     private func centeredResizeGeometry(
         _ axis: DwindleInteractiveResize.CenteredAxis,
-        outer: borrowing DwindleResizeMatch,
-        inner: borrowing DwindleResizeMatch,
-        innerGap: CGFloat,
-        excludedTokens: borrowing Set<WindowToken>
+        outer: borrowing DwindleResizeMatch, inner: borrowing DwindleResizeMatch,
+        innerGap: CGFloat, excludedTokens: borrowing Set<WindowToken>
     ) -> DwindleResizeGeometry? {
         let outerAxis = axis.outerIsLower ? axis.lower : axis.upper
         let innerAxis = axis.outerIsLower ? axis.upper : axis.lower
         let projection = DwindleResizeProjection(
-            outerChildId: outer.child.id,
-            extent: DwindleResizeAffine(origin: axis.outerChildLength, slope: 1),
+            outerChildId: outer.child.id, extent: DwindleResizeAffine(origin: axis.outerChildLength, slope: 1),
             orientation: outerAxis.orientation, innerGap: innerGap
         )
         guard let outerRatio = outerAxis.originRatio, let innerRatio = innerAxis.originRatio,
@@ -416,8 +396,7 @@ extension DwindleLayoutEngine {
         else { return nil }
         return DwindleResizeGeometry(
             outer: outerBoundary, inner: innerBoundary, outerLength: outerAxis.length,
-            targetSpan: DwindleResizeAffine(origin: axis.innerChildLength, slope: 2),
-            projection: projection
+            targetSpan: DwindleResizeAffine(origin: axis.innerChildLength, slope: 2), projection: projection
         )
     }
 
@@ -427,9 +406,10 @@ extension DwindleLayoutEngine {
         requested: CGFloat,
         excludedTokens: borrowing Set<WindowToken>
     ) -> DwindleResizePair? {
+        guard geometry.outerLength.isFinite, geometry.outerLength > 0 else { return nil }
         let direction: CGFloat = requested > 0 ? 1 : -1
         var position: CGFloat = 0
-        while true {
+        for _ in 0 ..< 64 {
             var segment = DwindleResizeSegment(
                 displacement: position, direction: direction, breakpoint: requested, limit: requested
             )
@@ -442,21 +422,42 @@ extension DwindleLayoutEngine {
                 minimums: geometry.inner.minimums, fractions: geometry.inner.fractions
             )
             let blocked = direction * (segment.limit - segment.breakpoint) < 0 || segment.limit == position
-            let next = blocked ? segment.limit : segment.breakpoint
-            if blocked || next == requested {
-                return DwindleResizePair(
-                    outer: geometry.outer.change(
-                        fraction: geometry.projection.extent.value(at: next) / geometry.outerLength,
-                        displacement: next, orientation: geometry.projection.orientation
-                    ),
-                    inner: geometry.inner.change(
-                        fraction: geometry.targetSpan.value(at: next) / innerSpan.value(at: next),
-                        displacement: next, orientation: geometry.projection.orientation
-                    )
-                )
+            let candidate = blocked ? segment.limit : segment.breakpoint
+            let stalled = !blocked && candidate != requested &&
+                !(candidate.isFinite && direction * (candidate - position) > 0)
+            let next = stalled ? position : candidate
+            if blocked || stalled || next == requested {
+                return centeredResizeResult(geometry: geometry, innerSpan: innerSpan, displacement: next)
             }
             position = next
         }
+        return nil
+    }
+
+    private func centeredResizeResult(
+        geometry: DwindleResizeGeometry, innerSpan: DwindleResizeAffine, displacement next: CGFloat
+    ) -> DwindleResizePair? {
+        guard next.isFinite else { return nil }
+        let (outerFraction, innerFraction): (CGFloat, CGFloat)
+        if next == 0 {
+            (outerFraction, innerFraction) = (0, 0)
+        } else {
+            let outerSpan = geometry.projection.extent.value(at: next)
+            let innerSpanValue = innerSpan.value(at: next)
+            let targetSpan = geometry.targetSpan.value(at: next)
+            guard outerSpan.isFinite, outerSpan >= 0, innerSpanValue.isFinite, innerSpanValue > 0,
+                  targetSpan.isFinite, targetSpan >= 0
+            else { return nil }
+            (outerFraction, innerFraction) = (outerSpan / geometry.outerLength, targetSpan / innerSpanValue)
+        }
+        let orientation = geometry.projection.orientation
+        let outer = geometry.outer.change(fraction: outerFraction, displacement: next, orientation: orientation)
+        let inner = geometry.inner.change(fraction: innerFraction, displacement: next, orientation: orientation)
+        guard outer.ratio.isFinite, inner.ratio.isFinite,
+              DwindleSettings.physicalRatios.contains(outer.ratio),
+              DwindleSettings.physicalRatios.contains(inner.ratio)
+        else { return nil }
+        return DwindleResizePair(outer: outer, inner: inner)
     }
 
     private func centeredProjectedExtent(

@@ -119,10 +119,11 @@ extension NiriLayoutEngine {
     ) {
         let workspace = ensureState(for: workspaceId)
         releaseShrinkToFit(column, in: workspace)
+        let projectedCount = projectedColumns(in: workspaceId).count { !$0.windows.isEmpty }
         switch orientation {
         case .horizontal:
             if workspace.manualWidthColumnCount == nil {
-                workspace.manualWidthColumnCount = projectedColumns(in: workspaceId).count
+                workspace.manualWidthColumnCount = projectedCount
             }
             if let fittedWidth = column.fittedWidth {
                 column.width = .fixed(column.settledWidth > 0 ? column.settledWidth : fittedWidth)
@@ -131,10 +132,10 @@ extension NiriLayoutEngine {
             }
         case .vertical:
             if workspace.manualHeightColumnCount == nil {
-                workspace.manualHeightColumnCount = projectedColumns(in: workspaceId).count
+                workspace.manualHeightColumnCount = projectedCount
             }
             if let fittedHeight = column.fittedHeight {
-                column.height = .fixed(column.cachedHeight > 0 ? column.cachedHeight : fittedHeight)
+                column.height = .fixed(column.settledHeight > 0 ? column.settledHeight : fittedHeight)
                 column.fittedHeight = nil
             }
         }
