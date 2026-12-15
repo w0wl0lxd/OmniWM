@@ -255,9 +255,14 @@ final class HostedSheetTests: XCTestCase {
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
         let sheet = try await openHostedSheet(parent, fixture: fixture)
 
-        // Focus an external window first so transientSurfaceBlocksFocusFollowsMouse is false.
+        // Focus an external window first so transientSurfaceBlocksFocusFollowsMouse is false
+        // and the pending sheet focus request from openHostedSheet is settled before confirming.
+        let externalRequest = try XCTUnwrap(fixture.controller.focusWindow(fixture.external))
         XCTAssertTrue(fixture.world.confirmManagedFocus(
-            fixture.external, in: fixture.source, activateWorkspaceOnMonitor: false
+            fixture.external,
+            in: fixture.source,
+            activateWorkspaceOnMonitor: false,
+            requestId: externalRequest.requestId
         ))
         fixture.controller.setFocusFollowsMouse(true)
         fixture.controller.focusPolicyEngine.screenshotSelectionActiveProvider = { false }
