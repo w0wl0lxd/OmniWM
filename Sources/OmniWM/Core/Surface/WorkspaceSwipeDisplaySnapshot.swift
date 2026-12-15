@@ -70,7 +70,7 @@ enum WorkspaceSwipeDisplaySnapshot {
             && registry.isCaptureEligible(windowNumber: windowNumber)
     }
 
-    nonisolated private static let clearBackgroundColor = CGColor.clear
+    private nonisolated static let clearBackgroundColor = CGColor.clear
 
     nonisolated static func makeConfiguration(
         frame: CGRect, displayFrame: CGRect, backingScale: CGFloat
