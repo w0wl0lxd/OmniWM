@@ -13,6 +13,7 @@ public enum IPCResultKind: String, Codable, Equatable, Sendable {
     case apps
     case focusedWindow = "focused-window"
     case windows
+    case unmanagedWindows = "unmanaged-windows"
     case workspaces
     case displays
     case rules
@@ -71,6 +72,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case apps(IPCAppsQueryResult)
         case focusedWindow(IPCFocusedWindowQueryResult)
         case windows(IPCWindowsQueryResult)
+        case unmanagedWindows(IPCUnmanagedWindowsQueryResult)
         case workspaces(IPCWorkspacesQueryResult)
         case displays(IPCDisplaysQueryResult)
         case rules(IPCRulesQueryResult)
@@ -134,6 +136,10 @@ public struct IPCResult: Codable, Equatable, Sendable {
 
     public init(windows: IPCWindowsQueryResult) {
         self.init(kind: .windows, payload: .windows(windows))
+    }
+
+    public init(unmanagedWindows: IPCUnmanagedWindowsQueryResult) {
+        self.init(kind: .unmanagedWindows, payload: .unmanagedWindows(unmanagedWindows))
     }
 
     public init(workspaces: IPCWorkspacesQueryResult) {
@@ -215,6 +221,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case .apps: payload = try .apps(decoded())
         case .focusedWindow: payload = try .focusedWindow(decoded())
         case .windows: payload = try .windows(decoded())
+        case .unmanagedWindows: payload = try .unmanagedWindows(decoded())
         case .workspaces: payload = try .workspaces(decoded())
         case .displays: payload = try .displays(decoded())
         case .rules: payload = try .rules(decoded())
@@ -247,6 +254,7 @@ public struct IPCResult: Codable, Equatable, Sendable {
         case let .apps(payload): try container.encode(payload, forKey: .payload)
         case let .focusedWindow(payload): try container.encode(payload, forKey: .payload)
         case let .windows(payload): try container.encode(payload, forKey: .payload)
+        case let .unmanagedWindows(payload): try container.encode(payload, forKey: .payload)
         case let .workspaces(payload): try container.encode(payload, forKey: .payload)
         case let .displays(payload): try container.encode(payload, forKey: .payload)
         case let .rules(payload): try container.encode(payload, forKey: .payload)

@@ -67,6 +67,8 @@ final class CommandPaletteActionExecutor {
                     "The command is unavailable while Overview is open."
                 case .ignoredLayoutMismatch:
                     "The command is unavailable for the current layout."
+                case .ignoredMenuBarCovered:
+                    "The workspace bar covers the menu bar."
                 case .noChange:
                     "The command made no change."
                 case .staleWindowId,

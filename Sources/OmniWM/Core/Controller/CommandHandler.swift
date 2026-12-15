@@ -137,6 +137,12 @@ final class CommandHandler {
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
         case .renameWorkspace: return controller.renameActiveWorkspace(on: source.originatingMonitor)
         case let .presentation(action): return handler.perform(action, controller: controller)
+        case let .hiddenBarReveal(bundleID, seconds):
+            return controller.hiddenBarController.reveal(
+                bundleID,
+                seconds: seconds,
+                menuBarCovered: controller.isMenuBarCoveredByWorkspaceBar()
+            )
         case let .inactiveDimming(command): return controller.performInactiveDimming(command)
         case let .media(action): handler.perform(action, controller: controller)
         case let .keyboardMode(command): return controller.performKeyboardModeCommand(command)

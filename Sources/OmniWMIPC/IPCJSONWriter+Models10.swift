@@ -5,6 +5,76 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func argument(_ name: StaticString, _ value: borrowing IPCSizeChange, _ first: inout Bool) throws {
+        self.key("arguments", &first)
+        begin(123)
+        var argumentFirst = true
+        self.key(name, &argumentFirst)
+        try self.value(value)
+        end(125)
+    }
+
+    mutating func arguments(_ value: borrowing IPCSizingCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .setContainerPrimarySpan(change):
+            try argument("change", change, &first)
+        case let .setWindowPrimarySpan(change):
+            try argument("change", change, &first)
+        case let .setWindowSecondarySpan(change):
+            try argument("change", change, &first)
+        case let .setVisibleContainers(count):
+            try argument("visibleContainerCount", count, &first)
+        case .cycleSizeForward,
+             .cycleSizeBackward,
+             .cycleWindowPrimarySpanForward,
+             .cycleWindowPrimarySpanBackward,
+             .cycleWindowSecondarySpanForward,
+             .cycleWindowSecondarySpanBackward,
+             .toggleContainerFullPrimarySpan,
+             .expandContainerToAvailablePrimarySpan,
+             .resetWindowSecondarySpan:
+            break
+        }
+    }
+
+    mutating func value(_ value: borrowing IPCResizeOperation) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func argument(_ name: StaticString, _ value: borrowing IPCResizeOperation, _ first: inout Bool) throws {
+        self.key("arguments", &first)
+        begin(123)
+        var argumentFirst = true
+        self.key(name, &argumentFirst)
+        try self.value(value)
+        end(125)
+    }
+
+    mutating func arguments(_ value: borrowing IPCDwindleCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .resize(axis, operation):
+            self.key("arguments", &first)
+            begin(123)
+            var argumentFirst = true
+            self.key("axis", &argumentFirst)
+            try self.value(axis)
+            self.key("operation", &argumentFirst)
+            try self.value(operation)
+            end(125)
+        case let .resizeFocused(operation):
+            try argument("operation", operation, &first)
+        case let .resizeDirection(direction),
+             let .preselect(direction):
+            try argument("direction", direction, &first)
+        case .balanceSizes,
+             .moveToRoot,
+             .toggleSplit,
+             .swapSplit,
+             .preselectClear:
+            break
+        }
+    }
+
     mutating func argument(_ name: StaticString, _ value: borrowing IPCWorkspaceLayout, _ first: inout Bool) throws {
         self.key("arguments", &first)
         begin(123)
@@ -117,6 +187,22 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func hiddenBarRevealArguments(_ bundleID: borrowing String, _ seconds: Int?, _ first: inout Bool) throws {
+        self.key("arguments", &first)
+        begin(123)
+        var argumentFirst = true
+        self.key("bundleId", &argumentFirst)
+        try self.value(bundleID)
+        switch seconds {
+        case let fieldValue?:
+            self.key("seconds", &argumentFirst)
+            try self.value(fieldValue)
+        case nil:
+            break
+        }
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCCommandRequest) throws {
         begin(123)
         var first = true
@@ -148,6 +234,8 @@ extension IPCJSONWriter {
             try self.argument("mode", argument.rawValue, &first)
         case let .windowSwitcher(direction, scope):
             try windowSwitcherArguments(direction, scope, &first)
+        case let .hiddenBarReveal(bundleID, seconds):
+            try hiddenBarRevealArguments(bundleID, seconds, &first)
         case .monitorFocus,
              .openCommandPalette,
              .raiseAllFloatingWindows,
@@ -190,83 +278,5 @@ extension IPCJSONWriter {
             try self.value("status")
             end(125)
         }
-    }
-
-    mutating func fields0(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
-        if let fieldValue = value.app {
-            self.key("app", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.bundleId {
-            self.key("bundleId", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.current {
-            self.key("current", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.display {
-            self.key("display", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.floating {
-            self.key("floating", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.focused {
-            self.key("focused", &first)
-            try self.value(fieldValue)
-        }
-    }
-
-    mutating func fields1(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
-        if let fieldValue = value.main {
-            self.key("main", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.scratchpad {
-            self.key("scratchpad", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.visible {
-            self.key("visible", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.window {
-            self.key("window", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.workspace {
-            self.key("workspace", &first)
-            try self.value(fieldValue)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCQuerySelectors) throws {
-        begin(123)
-        var first = true
-        try fields0(value, &first)
-        try fields1(value, &first)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCQuerySort) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCQueryRequest) throws {
-        begin(123)
-        var first = true
-        self.key("fields", &first)
-        try self.value(value.fields)
-        self.key("name", &first)
-        try self.value(value.name)
-        self.key("selectors", &first)
-        try self.value(value.selectors)
-        if let fieldValue = value.sort {
-            self.key("sort", &first)
-            try self.value(fieldValue)
-        }
-        end(125)
     }
 }

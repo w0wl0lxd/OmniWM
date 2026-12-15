@@ -26,6 +26,7 @@ public enum IPCCommand: Equatable, Sendable {
     case scratchpad(IPCScratchpadCommand)
     case openMenuAnywhere
     case openSettings
+    case hiddenBarReveal(bundleID: String, seconds: Int?)
     case shellAppOpen(appID: String)
     case shellAppNewWindow(appID: String)
 
@@ -79,6 +80,8 @@ public enum IPCCommand: Equatable, Sendable {
             .openMenuAnywhere
         case .openSettings:
             .openSettings
+        case .hiddenBarReveal:
+            .hiddenBarReveal
         case .shellAppOpen:
             .shellAppOpen
         case .shellAppNewWindow:
@@ -134,6 +137,7 @@ public enum IPCCommand: Equatable, Sendable {
             self = try .scratchpad(IPCScratchpadCommand(name: name, arguments: arguments))
         case .openMenuAnywhere: self = try arguments.requireNoArguments(.openMenuAnywhere)
         case .openSettings: self = try arguments.requireNoArguments(.openSettings)
+        case .hiddenBarReveal: self = try arguments.hiddenBarReveal()
         case .shellAppOpen:
             self = try .shellAppOpen(appID: arguments.appID())
         case .shellAppNewWindow:

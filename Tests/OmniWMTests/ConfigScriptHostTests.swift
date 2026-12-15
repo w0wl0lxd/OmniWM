@@ -118,14 +118,18 @@ final class ConfigScriptHostTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chords.count, forms.count)
         let cases = try zip(chords, forms).map { chord, form in
             let (member, descriptor) = form
-            let firstPositiveIndex = "1"
-            let arguments = descriptor.arguments.map { $0.literalValues?.first ?? firstPositiveIndex }
+            let arguments = descriptor.arguments.map { kind in
+                if kind == .revealSeconds { return String(IPCHiddenBarReveal.secondsRange.lowerBound) }
+                return kind.literalValues?.first ?? "1"
+            }
             let words = descriptor.commandWords + arguments
             let request = try XCTUnwrap(IPCCommandRequest(commandWords: words), descriptor.sortKey)
             XCTAssertEqual(request.name, descriptor.name, descriptor.sortKey)
             let command = try XCTUnwrap(HotkeyCommand(direct: request.command), descriptor.sortKey)
             let literals = descriptor.commandWords.dropFirst().map(\.debugDescription)
-                + zip(descriptor.arguments, arguments).map { $0.acceptsConfigNumber ? $1 : $1.debugDescription }
+                + zip(descriptor.arguments, arguments).map { kind, value in
+                    kind.acceptsConfigNumber || kind == .revealSeconds ? value : value.debugDescription
+                }
             let parameters = literals.joined(separator: ", ")
             return ("omniwm.keymap.set('\(chord)', omniwm.cmd.\(member)(\(parameters)))", command)
         }
@@ -177,7 +181,8 @@ final class ConfigScriptHostTests: XCTestCase {
         let pastScratchpads = IPCScratchpadSlots.range.upperBound + 1
         let wrongKinds = [
             "scratchpad('toggle', \(pastScratchpads))", "switchWorkspace(1, 'slot')",
-            "setContainerPrimarySpan(1)", "appOpen(1)", "focus(1)", "setVisibleContainers(1)"
+            "setContainerPrimarySpan(1)", "appOpen(1)", "focus(1)", "setVisibleContainers(1)",
+            "hiddenBar('reveal', 'com.example.app', 1)", "hiddenBar('reveal', 'com.example.app', 31)"
         ].map { ($0, "Invalid arguments") }
         let prefix = "local cmd = omniwm.cmd"
         for (call, diagnostic) in badSelectors + wrongKinds {

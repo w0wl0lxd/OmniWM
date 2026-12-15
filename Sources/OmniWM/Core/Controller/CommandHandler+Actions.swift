@@ -56,6 +56,10 @@ extension CommandHandler {
         switch action {
         case let .moveToMonitor(direction):
             return navigation.moveWindowToMonitor(direction: direction)
+        case .moveToNextMonitor:
+            return navigation.moveWindowToMonitorInOrder(previous: false)
+        case .moveToPreviousMonitor:
+            return navigation.moveWindowToMonitorInOrder(previous: true)
         case let .moveTo(index):
             return navigation.moveFocusedWindow(toWorkspaceIndex: index)
         case let .moveToOnMonitor(index, direction):
@@ -136,6 +140,8 @@ extension CommandHandler {
     private func detachesWindow(_ action: WorkspaceAction) -> Bool {
         switch action {
         case .moveToMonitor,
+             .moveToNextMonitor,
+             .moveToPreviousMonitor,
              .moveTo,
              .moveToOnMonitor,
              .moveUp,

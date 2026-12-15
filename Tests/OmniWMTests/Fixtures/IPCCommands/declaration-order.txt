@@ -37,6 +37,8 @@ move-to-workspace-down
 move-to-workspace-on-monitor
 move-to-workspace-slot
 move-to-monitor
+move-to-monitor-next
+move-to-monitor-previous
 focus-monitor-previous
 focus-monitor-next
 focus-monitor-last
@@ -106,5 +108,6 @@ scratchpad-assign
 scratchpad-toggle
 open-menu-anywhere
 open-settings
+hidden-bar-reveal
 app-open
 app-new-window

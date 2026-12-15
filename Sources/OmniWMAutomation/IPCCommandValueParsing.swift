@@ -43,7 +43,8 @@ extension IPCSizeChange {
 extension IPCCommandArgumentValue {
     public init?(token: String, kind: IPCCommandArgumentKind) {
         switch kind {
-        case .appID:
+        case .appID,
+             .bundleID:
             guard !token.isEmpty else { return nil }
             self = .appID(token)
         case .direction:
@@ -55,8 +56,13 @@ extension IPCCommandArgumentValue {
             guard let value = Self.strictDecimalInt(token), value > 0 else { return nil }
             self = .integer(value)
         case .scratchpadIndex,
-             .visibleContainerCount:
-            let range = kind == .scratchpadIndex ? IPCScratchpadSlots.range : IPCVisibleContainerCounts.range
+             .visibleContainerCount,
+             .revealSeconds:
+            let range = switch kind {
+            case .scratchpadIndex: IPCScratchpadSlots.range
+            case .visibleContainerCount: IPCVisibleContainerCounts.range
+            default: IPCHiddenBarReveal.secondsRange
+            }
             guard let value = Self.strictDecimalInt(token), range.contains(value) else { return nil }
             self = .integer(value)
         case .layout:

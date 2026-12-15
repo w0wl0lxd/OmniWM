@@ -16,20 +16,54 @@ extension WorkspaceNavigationHandler {
         _ = moveFocusedWindowToMonitor(direction: direction, focusPolicy: .alwaysFollow)
     }
 
+    @discardableResult
+    func moveWindowToMonitorInOrder(previous: Bool) -> ExternalCommandResult {
+        moveFocusedWindowToMonitor(
+            direction: nil,
+            focusPolicy: .configured,
+            target: Self.inOrderMonitor(previous: previous)
+        )
+    }
+
+    func moveWindowToMonitorInOrder(handle: WindowHandle, previous: Bool) -> StructuralMutationOutcome {
+        moveWindowToMonitor(handle: handle, direction: nil, target: Self.inOrderMonitor(previous: previous))
+    }
+
+    private static func inOrderMonitor(previous: Bool) -> (WorkspaceManager, Monitor.ID) -> Monitor? {
+        { manager, sourceMonitorId in
+            previous ? manager.previousMonitor(from: sourceMonitorId) : manager.nextMonitor(from: sourceMonitorId)
+        }
+    }
+
     private func moveFocusedWindowToMonitor(
         direction: Direction,
         focusPolicy: WorkspaceMoveFocusPolicy
     ) -> ExternalCommandResult {
+        moveFocusedWindowToMonitor(direction: direction, focusPolicy: focusPolicy) { manager, sourceMonitorId in
+            manager.adjacentMonitor(from: sourceMonitorId, direction: direction)
+        }
+    }
+
+    private func moveFocusedWindowToMonitor(
+        direction: Direction?,
+        focusPolicy: WorkspaceMoveFocusPolicy,
+        target: (WorkspaceManager, Monitor.ID) -> Monitor?
+    ) -> ExternalCommandResult {
         guard let controller,
               let token = controller.workspaceManager.selectedManagedToken,
               let source = controller.workspaceManager.workspace(for: token),
-              let monitor = controller.workspaceManager.monitorId(for: source),
-              let adjacent = controller.workspaceManager.adjacentMonitor(from: monitor, direction: direction)
+              let sourceMonitor = controller.workspaceManager.monitorForWorkspace(source),
+              let targetMonitor = target(controller.workspaceManager, sourceMonitor.id)
         else { return .notFound }
 
         saveNiriViewportState(for: source)
+        let travelDirection = direction ?? Direction(travelingFrom: sourceMonitor, to: targetMonitor)
         guard case let .changed(mutation) = moveWindow(
-            handle: WindowHandle(id: token), from: source, to: adjacent, direction: direction, controller: controller
+            handle: WindowHandle(id: token),
+            from: source,
+            to: targetMonitor,
+            direction: travelDirection,
+            controller: controller
         ) else { return .noChange }
         finishWorkspaceMove(mutation, focusPolicy: focusPolicy)
         return .executed
@@ -39,12 +73,23 @@ extension WorkspaceNavigationHandler {
         handle: WindowHandle,
         direction: Direction
     ) -> StructuralMutationOutcome {
+        moveWindowToMonitor(handle: handle, direction: direction) { manager, sourceMonitorId in
+            manager.adjacentMonitor(from: sourceMonitorId, direction: direction)
+        }
+    }
+
+    private func moveWindowToMonitor(
+        handle: WindowHandle,
+        direction requestedDirection: Direction?,
+        target: (WorkspaceManager, Monitor.ID) -> Monitor?
+    ) -> StructuralMutationOutcome {
         guard let controller,
               let source = controller.workspaceManager.workspace(for: handle.id),
-              let monitor = controller.workspaceManager.monitorId(for: source),
-              let adjacent = controller.workspaceManager.adjacentMonitor(from: monitor, direction: direction)
+              let sourceMonitor = controller.workspaceManager.monitorForWorkspace(source),
+              let targetMonitor = target(controller.workspaceManager, sourceMonitor.id)
         else { return .unchanged }
-        return moveWindow(handle: handle, from: source, to: adjacent, direction: direction, controller: controller)
+        let direction = requestedDirection ?? Direction(travelingFrom: sourceMonitor, to: targetMonitor)
+        return moveWindow(handle: handle, from: source, to: targetMonitor, direction: direction, controller: controller)
     }
 
     private func moveWindow(

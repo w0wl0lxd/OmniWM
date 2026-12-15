@@ -34,7 +34,8 @@ final class IPCCommandWireShapeTests: XCTestCase {
 
     private func argument(_ kind: IPCCommandArgumentKind) -> IPCCommandArgumentValue {
         switch kind {
-        case .appID:
+        case .appID,
+             .bundleID:
             .appID("example")
         case .direction:
             .direction(.left)
@@ -42,6 +43,7 @@ final class IPCCommandWireShapeTests: XCTestCase {
              .columnIndex,
              .windowIndex,
              .scratchpadIndex,
+             .revealSeconds,
              .visibleContainerCount:
             .integer(2)
         case .layout:
@@ -107,6 +109,8 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"name":"move-to-workspace-down"}"#,
         #"{"arguments":{"direction":"left","workspaceNumber":2},"name":"move-to-workspace-on-monitor"}"#,
         #"{"arguments":{"direction":"left"},"name":"move-to-monitor"}"#,
+        #"{"name":"move-to-monitor-next"}"#,
+        #"{"name":"move-to-monitor-previous"}"#,
         #"{"name":"focus-monitor-previous"}"#,
         #"{"name":"focus-monitor-next"}"#,
         #"{"name":"focus-monitor-last"}"#,
@@ -176,6 +180,7 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"arguments":{"scratchpadIndex":2},"name":"scratchpad-toggle"}"#,
         #"{"name":"open-menu-anywhere"}"#,
         #"{"name":"open-settings"}"#,
+        #"{"arguments":{"bundleId":"example"},"name":"hidden-bar-reveal"}"#,
         #"{"arguments":{"appId":"example"},"name":"app-open"}"#,
         #"{"arguments":{"appId":"example"},"name":"app-new-window"}"#
     ]

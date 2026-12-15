@@ -203,6 +203,11 @@ extension WorkspaceBarManager {
         menuBarHidden || resolved.notchMode == .fillLeftOfNotch
     }
 
+    static func coversStatusItems(_ resolved: ResolvedBarSettings, on monitor: Monitor) -> Bool {
+        resolved.fullWidth
+            && WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar
+    }
+
     func anyBarRequestsMenuBarAutohide(
         _ bars: [DesiredBarSurface], controller: WMController, settings: SettingsStore
     ) -> Bool {

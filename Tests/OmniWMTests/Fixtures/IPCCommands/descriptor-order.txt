@@ -37,6 +37,8 @@ move-to-workspace-down
 move-to-workspace-on-monitor
 move-to-workspace-slot
 move-to-monitor
+move-to-monitor-next
+move-to-monitor-previous
 focus-monitor-previous
 focus-monitor-next
 focus-monitor-last
@@ -86,6 +88,8 @@ open-menu-anywhere
 open-settings
 toggle-workspace-bar
 hidden-bar-panel
+hidden-bar-reveal
+hidden-bar-reveal
 toggle-quake-terminal
 toggle-workspace-layout
 set-workspace-layout

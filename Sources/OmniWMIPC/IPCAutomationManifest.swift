@@ -45,6 +45,8 @@ extension IPCCommandArgumentKind {
         switch self {
         case .appID:
             "<app-id>"
+        case .bundleID:
+            "<bundle-id>"
         case .direction:
             "<left|right|up|down>"
         case .workspaceNumber,
@@ -53,6 +55,8 @@ extension IPCCommandArgumentKind {
              .scratchpadIndex,
              .visibleContainerCount:
             "<number>"
+        case .revealSeconds:
+            "<seconds>"
         case .layout:
             "<default|niri|dwindle>"
         case .paletteMode:
@@ -111,6 +115,7 @@ public struct IPCCommandArgumentDescriptor: Codable, Equatable, Sendable {
     public let summary: String
 
     static let appID = Self(kind: .appID, summary: "Hosted OmniShell app identifier.")
+    static let bundleID = Self(kind: .bundleID, summary: "Bundle identifier of an app hidden by Hidden Bar.")
     static let direction = Self(
         kind: .direction,
         summary: "Direction argument."
@@ -138,6 +143,10 @@ public struct IPCCommandArgumentDescriptor: Codable, Equatable, Sendable {
     static let visibleContainerCount = Self(
         kind: .visibleContainerCount,
         summary: "Number of columns that fit on screen, from 1 to 5, or 0 for Off."
+    )
+    static let revealSeconds = Self(
+        kind: .revealSeconds,
+        summary: "Seconds from 2 to 30 before the item is hidden again; omitted uses the Hidden Bar interval."
     )
     static let layout = Self(
         kind: .layout,

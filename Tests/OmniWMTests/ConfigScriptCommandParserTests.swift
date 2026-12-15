@@ -10,6 +10,8 @@ import XCTest
 final class ConfigScriptCommandParserTests: XCTestCase {
     private static let openTokens: [IPCCommandArgumentKind: [String]] = [
         .appID: ["test.app", ""],
+        .bundleID: ["com.example.app", ""],
+        .revealSeconds: ["1", "2", "30", "31", "2.5", "x"],
         .workspaceNumber: ["1", "3", "0", "-1", "x"],
         .columnIndex: ["1", "2", "0", "x"],
         .windowIndex: ["1", "2", "0", "x"],

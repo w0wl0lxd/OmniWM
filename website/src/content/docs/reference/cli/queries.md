@@ -98,6 +98,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `metrics` | — | — | Always-on runtime metrics: AX frame-write attempts and whole-attempt wall time (the setter plus its ordering/verification reads; enhanced-UI batch work and the retry element refresh are not counted) as since-launch totals plus live rows per app AX context, display tick timing, layout build counts, and process energy/CPU. Populated without an active `capture` session |
 | `focused-window` | — | — | Focused managed window snapshot |
 | `windows` | `--window`, `--workspace`, `--display`, `--focused`, `--visible`, `--floating`, `--scratchpad`, `--app`, `--bundle-id` | window fields | Managed windows |
+| `unmanaged-windows` | — | — | Visible windows outside OmniWM’s tracked set, with each window’s disposition and reason |
 | `workspaces` | `--workspace`, `--display`, `--current`, `--visible`, `--focused` | workspace fields | Configured workspaces with occupancy |
 | `displays` | `--display`, `--main`, `--current` | display fields | Connected displays with geometry |
 | `dwindle-tree` | — | — | The interaction workspace's Dwindle tree; see [Dwindle Tree](#dwindle-tree) |
@@ -109,6 +110,14 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `subscriptions` | — | — | Subscription registry |
 | `capabilities` | — | — | Full protocol capabilities, including `windowMarkActions`, `windowGatherActions`, `dwindleActions`, and `shellActions` |
 | `shell-widgets` | — | — | Luau shell widgets with their `state` (`loading`, `loaded`, `failed` or `fallback`), `placements`, `source` file and any `error`, plus `problems` found in `shell.luau` and theme files |
+
+Run `omniwmctl query unmanaged-windows --json` to inspect untracked windows without exposing their titles. The query uses the same window-server inventory as a full rescan. It excludes child windows, OmniWM’s own windows and tracked window IDs. Windows on inactive Spaces may be absent.
+
+Each row includes the PID, window ID, app when known, window-server level, accessibility subrole when available, disposition and reason. JSON includes the frame in the same bottom-left coordinates as `query windows`. The levels are normal (0), floating (3) and modal panel (8).
+
+The disposition can be `unmanaged`, `undecided`, `floating` or `managed`. The last two indicate that a currently untracked window passes the rules at query time. Admission state takes precedence, including `quarantined`, `retryExhausted` and pending retry reasons. Otherwise the reason identifies the matching rule, heuristic or missing evidence.
+
+OmniWM reads accessibility once per app in PID order on the main thread. Slow apps can pause OmniWM during the shared one-second budget. A failed read reports `accessibilityReadFailed`. Later apps skipped after the deadline report `accessibilityBudgetExhausted`. A successful read without a matching accessibility window reports `noAccessibilityWindow`.
 
 `commands` and `capabilities` include the `window mark` descriptors. List live marks with [`omniwmctl window mark list`](/reference/cli/actions/#window-marks).
 

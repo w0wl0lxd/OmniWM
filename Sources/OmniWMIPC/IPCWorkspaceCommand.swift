@@ -24,7 +24,9 @@ extension IPCWorkspaceCommand {
              .previous,
              .backAndForth,
              .moveUp,
-             .moveDown:
+             .moveDown,
+             .moveToNextMonitor,
+             .moveToPreviousMonitor:
             break
         }
     }

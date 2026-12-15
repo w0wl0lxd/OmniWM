@@ -5,6 +5,44 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
+        self.key("specificity", &first)
+        try self.value(value.specificity)
+        if let fieldValue = value.titleRegex {
+            self.key("titleRegex", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.titleSubstring {
+            self.key("titleSubstring", &first)
+            try self.value(fieldValue)
+        }
+        self.key("validationMessages", &first)
+        try self.value(value.validationMessages)
+    }
+
+    mutating func value(_ value: borrowing IPCRuleSnapshot) throws {
+        begin(123)
+        var first = true
+        try fields0(value, &first)
+        try fields1(value, &first)
+        try fields2(value, &first)
+        try fields3(value, &first)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCRuleSnapshot]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
     mutating func value(_ value: borrowing IPCRuleLayoutSuppression) throws {
         begin(123)
         var first = true
@@ -211,54 +249,5 @@ extension IPCJSONWriter {
 
     mutating func value(_ value: borrowing IPCCommandName) throws {
         try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCCommandDescriptor) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        try self.value(value.arguments)
-        self.key("commandWords", &first)
-        try self.value(value.commandWords)
-        self.key("layoutCompatibility", &first)
-        try self.value(value.layoutCompatibility)
-        self.key("name", &first)
-        try self.value(value.name)
-        self.key("path", &first)
-        try self.value(value.path)
-        self.key("summary", &first)
-        try self.value(value.summary)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCCommandDescriptor]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCDwindleActionName) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCDwindleActionDescriptor) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        try self.value(value.arguments)
-        self.key("name", &first)
-        try self.value(value.name)
-        self.key("path", &first)
-        try self.value(value.path)
-        self.key("summary", &first)
-        try self.value(value.summary)
-        end(125)
     }
 }
