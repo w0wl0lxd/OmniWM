@@ -7,6 +7,26 @@ import QuartzCore
 
 @MainActor
 class BorderLayerPanel: NSPanel {
+    @MainActor
+    private final class LayerContextHolder {
+        private var context: NSObject?
+
+        init(_ context: NSObject) {
+            self.context = context
+        }
+
+        isolated deinit {
+            invalidate()
+        }
+
+        func invalidate() {
+            if let context {
+                omniwm_layer_context_invalidate(context)
+                self.context = nil
+            }
+        }
+    }
+
     static let nativeRimFollowsWindowCorners =
         ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
 
@@ -14,7 +34,7 @@ class BorderLayerPanel: NSPanel {
     let usesNativeRim: Bool
     private(set) var placedFrame: CGRect?
     private var placementIsMoving = false
-    private var layerContext: NSObject?
+    private var layerContext: LayerContextHolder?
     private var appliedColorSpace: CGColorSpace?
     private let containerLayer = CALayer()
     private static let workspaceFadeKey = "workspaceFocusBorderFade"
@@ -76,21 +96,12 @@ class BorderLayerPanel: NSPanel {
             super.close()
             return nil
         }
-        self.layerContext = layerContext
-    }
-
-    isolated deinit {
-        if let layerContext {
-            omniwm_layer_context_invalidate(layerContext)
-            self.layerContext = nil
-        }
+        self.layerContext = LayerContextHolder(layerContext)
     }
 
     override func close() {
-        if let layerContext {
-            omniwm_layer_context_invalidate(layerContext)
-            self.layerContext = nil
-        }
+        layerContext?.invalidate()
+        layerContext = nil
         super.close()
     }
 
