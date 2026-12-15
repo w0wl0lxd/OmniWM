@@ -2112,6 +2112,34 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
     }
 
+    func testMonitorDisconnectAbortsCommittedWorkspaceSwitchGesture() throws {
+        let fixture = try makeFixture(workspaceSwipeEnabled: true, scrollGestureEnabled: false)
+        let handler = fixture.controller.mouseEventHandler
+        handler.state.lockedGestureContext = MouseInputState.LockedGestureContext(
+            workspaceId: fixture.ws1,
+            monitorId: fixture.monitor.id,
+            fingerCount: 3,
+            columnScrollCandidate: false,
+            columnScrollAxis: .horizontal,
+            workspaceAxis: .horizontal,
+            overviewAction: nil,
+            windowGestureTarget: nil,
+            startLocation: fixture.monitor.frame.center
+        )
+        handler.state.activeGestureMode = .workspaceSwitch(axis: .horizontal)
+        handler.tapInputs.gesturePhase = .committed
+
+        fixture.controller.layoutRefreshController.cleanupForMonitorDisconnect(
+            displayId: fixture.monitor.displayId,
+            migrateAnimations: false
+        )
+
+        XCTAssertEqual(handler.tapInputs.gesturePhase, .idle)
+        XCTAssertNil(handler.state.activeGestureMode)
+        XCTAssertNil(handler.state.lockedGestureContext)
+        XCTAssertEqual(fixture.controller.workspaceManager.activeWorkspace(on: fixture.monitor.id)?.id, fixture.ws1)
+    }
+
     func testResetSettlesGestureWithoutStartingPostResetRefresh() throws {
         var focusOperationCount = 0
         let fixture = try makeFixture(
