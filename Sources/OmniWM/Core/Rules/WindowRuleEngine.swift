@@ -127,6 +127,7 @@ final class WindowRuleEngine {
             || ComposedUserRules.validMinimumDimension(rule.minWidth) != nil
             || ComposedUserRules.validMinimumDimension(rule.minHeight) != nil
             || rule.borderPlacement != nil
+            || rule.exemptFromInactiveDimming == true
     }
 
     static func applyingManualOverride(

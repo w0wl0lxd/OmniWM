@@ -14,7 +14,7 @@ extension WorkspaceManager {
     }
 
     func metadataChangeIsTitleOnly(_ event: WMEvent) -> Bool {
-        guard case let .managedReplacementMetadataChanged(token, _, _, metadata?, _, _) = event,
+        guard case let .managedReplacementMetadataChanged(token, _, _, metadata?, _, _, _) = event,
               var current = managedReplacementMetadata(for: token)
         else { return false }
         current.title = metadata.title
@@ -46,9 +46,11 @@ extension WorkspaceManager {
         in workspaceId: WorkspaceDescriptor.ID,
         restoredTo restoredWorkspaceId: WorkspaceDescriptor.ID?,
         barsOnly: Bool,
-        titleOnly: Bool
+        titleOnly: Bool,
+        utilityChanged: Bool
     ) {
-        let domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
+        var domains: InvalidationDomain = restoredWorkspaceId == nil ? .focus : [.layout, .focus]
+        if utilityChanged { domains.insert(.windowRole) }
         let surfaceScope: SessionSurfaceInvalidationScope = if restoredWorkspaceId != nil {
             .full
         } else if barsOnly {
@@ -79,10 +81,10 @@ extension WorkspaceManager {
              let .windowRekeyed(token, _, workspaceId, _, _, _, _, _):
             noteGeometryTransition(for: token, in: workspaceId, domains: [.workspace, .layout, .focus])
 
-        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, _):
+        case let .managedReplacementMetadataChanged(_, workspaceId, _, _, barsOnly, utilityChanged, _):
             noteReplacementInvalidation(
                 in: workspaceId, restoredTo: plan.persistedHydration?.workspaceId,
-                barsOnly: barsOnly, titleOnly: titleOnly
+                barsOnly: barsOnly, titleOnly: titleOnly, utilityChanged: utilityChanged
             )
 
         case let .hiddenStateChanged(token, workspaceId, _, hiddenState, _):

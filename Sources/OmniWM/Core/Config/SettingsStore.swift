@@ -479,6 +479,7 @@ extension SettingsStore {
         dwindle.apply(export.dwindle)
         dwindle.monitorOverrides = export.monitorDwindleSettings
         gaps.monitorOverrides = export.monitorGapSettings.filter(\.hasOverrides)
+        borders.monitorOverrides = export.monitorBorderSettings.filter(\.hasOverrides)
 
         applyServiceSettings(export)
     }
