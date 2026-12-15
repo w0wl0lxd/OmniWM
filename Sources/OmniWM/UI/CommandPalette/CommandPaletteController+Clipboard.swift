@@ -34,7 +34,10 @@ extension CommandPaletteController {
               environment.isClipboardHistoryEnabled(wmController)
         else { return }
         isConfirmingClipboardClear = true
-        defer { isConfirmingClipboardClear = false }
+        defer {
+            restoreKeyWindowAfterModalPrompt()
+            isConfirmingClipboardClear = false
+        }
         guard environment.confirmClearClipboardHistory() else { return }
         Task { @MainActor [weak self, environment, wmController] in
             do {

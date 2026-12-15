@@ -38,12 +38,34 @@ final class NativeMenuBarOverflowWatcher {
     nonisolated static let agentBundleID = "com.apple.MenuBarAgent"
     private static let queue = DispatchQueue(label: "com.barut.OmniWM.nativeMenuBarOverflow", qos: .userInitiated)
 
+    typealias AgentLookup = @MainActor () -> NSRunningApplication?
+    typealias ObserverInstaller = @MainActor (pid_t, @escaping @MainActor @Sendable () -> Void) -> (() -> Void)?
+
     var overflow = NativeMenuBarOverflow()
     var onChange: (() -> Void)?
+    private let lookupAgent: AgentLookup
+    private let installObserver: ObserverInstaller
+    private let readOverflow: @Sendable (pid_t) -> NativeMenuBarOverflow
     private var agent: NSRunningApplication?
-    private var observer: AXObserver?
-    private var searched = false
+    private var removeInstalledObserver: (() -> Void)?
+    private var runningAppsObservation: NSKeyValueObservation?
+    private var isActive = false
     private var reads = 0
+
+    init(
+        lookupAgent: @escaping AgentLookup = {
+            NSRunningApplication.runningApplications(withBundleIdentifier: NativeMenuBarOverflowWatcher.agentBundleID)
+                .first
+        },
+        installObserver: ObserverInstaller? = nil,
+        readOverflow: @escaping @Sendable (pid_t) -> NativeMenuBarOverflow = { pid in
+            NativeMenuBarOverflow(.live(pid: pid))
+        }
+    ) {
+        self.lookupAgent = lookupAgent
+        self.installObserver = installObserver ?? Self.makeLiveObserverInstaller()
+        self.readOverflow = readOverflow
+    }
 
     isolated deinit {
         stop()
@@ -51,57 +73,104 @@ final class NativeMenuBarOverflowWatcher {
 
     func setActive(_ active: Bool) {
         guard active else { return stop() }
-        if !searched || agent?.isTerminated == true {
-            observeAgent()
+        isActive = true
+        if runningAppsObservation == nil {
+            runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    self?.reconcileAgent()
+                }
+            }
         }
+        reconcileAgent()
+    }
+
+    func reconcileAgent() {
+        guard isActive else { return }
+        let currentAgent = lookupAgent()
+        let pidChanged = currentAgent?.processIdentifier != agent?.processIdentifier
+        let agentTerminated = currentAgent?.isTerminated == true || agent?.isTerminated == true
+        let needsObserver = currentAgent != nil && removeInstalledObserver == nil
+        guard pidChanged || agentTerminated || needsObserver else { return }
+        observeAgent(currentAgent)
     }
 
     private func stop() {
+        isActive = false
+        runningAppsObservation?.invalidate()
+        runningAppsObservation = nil
         removeObserver()
         agent = nil
-        searched = false
         reads &+= 1
         overflow = NativeMenuBarOverflow()
     }
 
     private func removeObserver() {
-        guard let observer else { return }
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
-        self.observer = nil
+        removeInstalledObserver?()
+        removeInstalledObserver = nil
     }
 
-    private func observeAgent() {
+    private func observeAgent(_ nextAgent: NSRunningApplication?) {
         removeObserver()
         reads &+= 1
-        let previous = agent
-        agent = NSRunningApplication.runningApplications(withBundleIdentifier: Self.agentBundleID).first
-        searched = agent != nil || previous == nil
-        guard let pid = agent?.processIdentifier else { return publish(NativeMenuBarOverflow()) }
-        var created: AXObserver?
-        let callback: AXObserverCallback = { _, _, _, context in
-            guard let context else { return }
-            let watcher = Unmanaged<NativeMenuBarOverflowWatcher>.fromOpaque(context).takeUnretainedValue()
-            MainActor.assumeIsolated { watcher.read() }
+        agent = nextAgent
+        guard let nextAgent, !nextAgent.isTerminated else {
+            agent = nil
+            return publish(NativeMenuBarOverflow())
         }
-        guard AXObserverCreate(pid, callback, &created) == .success, let created,
-              AXObserverAddNotification(
-                  created,
-                  AXUIElementCreateApplication(pid),
-                  kAXLayoutChangedNotification as CFString,
-                  Unmanaged.passUnretained(self).toOpaque()
-              ) == .success
-        else { return publish(NativeMenuBarOverflow()) }
-        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
-        observer = created
+        guard let teardown = installObserver(nextAgent.processIdentifier, { [weak self] in self?.read() }) else {
+            return publish(NativeMenuBarOverflow())
+        }
+        removeInstalledObserver = teardown
         read()
+    }
+
+    private static func makeLiveObserverInstaller() -> ObserverInstaller {
+        { pid, onLayoutChange in
+            final class CallbackBox: Sendable {
+                let onLayoutChange: @MainActor @Sendable () -> Void
+                init(_ onLayoutChange: @escaping @MainActor @Sendable () -> Void) {
+                    self.onLayoutChange = onLayoutChange
+                }
+            }
+
+            var created: AXObserver?
+            let callback: AXObserverCallback = { _, _, _, context in
+                guard let context else { return }
+                let box = Unmanaged<CallbackBox>.fromOpaque(context).takeUnretainedValue()
+                MainActor.assumeIsolated { box.onLayoutChange() }
+            }
+            let box = CallbackBox(onLayoutChange)
+            let context = Unmanaged.passRetained(box).toOpaque()
+            guard AXObserverCreate(pid, callback, &created) == .success, let created,
+                  AXObserverAddNotification(
+                      created,
+                      AXUIElementCreateApplication(pid),
+                      kAXLayoutChangedNotification as CFString,
+                      context
+                  ) == .success
+            else {
+                Unmanaged<CallbackBox>.fromOpaque(context).release()
+                return nil
+            }
+            let source = AXObserverGetRunLoopSource(created)
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)
+            var observer: AXObserver? = created
+            return {
+                guard observer != nil else { return }
+                observer = nil
+                CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
+                Unmanaged<CallbackBox>.fromOpaque(context).release()
+            }
+        }
     }
 
     private func read() {
         guard let pid = agent?.processIdentifier else { return }
         reads &+= 1
         let read = reads
+        let readOverflow = readOverflow
         Self.queue.async { [weak self] in
-            let overflow = NativeMenuBarOverflow(.live(pid: pid))
+            let overflow = readOverflow(pid)
             Task { @MainActor [weak self] in
                 guard let self, reads == read else { return }
                 publish(overflow)

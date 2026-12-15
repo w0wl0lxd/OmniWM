@@ -92,6 +92,47 @@ final class QuakeTerminalAnimatorTests: XCTestCase {
         XCTAssertFalse(window.isAnimating)
     }
 
+    func testQuakeTerminalWindowDisablesReleaseWhenClosed() {
+        let window = QuakeTerminalWindow()
+        XCTAssertFalse(window.isReleasedWhenClosed)
+        window.close()
+    }
+
+    func testCustomFrameFadeAnimationsMarkWindowAsAnimating() {
+        let screen = FakeScreen(
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875)
+        )
+        let customFrame = CGRect(x: 200, y: 200, width: 640, height: 360)
+        let settings = makeSettings()
+        settings.quakeTerminal.animationDuration = 0.2
+        settings.quakeTerminalUseCustomFrame = true
+        settings.quakeTerminalCustomFrame = customFrame
+        let animator = QuakeTerminalAnimator(settings: settings, motionPolicy: MotionPolicy())
+        let window = QuakeTerminalWindow()
+        defer {
+            animator.invalidate()
+            window.close()
+        }
+
+        animator.animateIn(
+            window: window,
+            screen: screen,
+            customFrame: { customFrame },
+            orderFront: { _ in },
+            completion: { _ in }
+        )
+        XCTAssertTrue(window.isAnimating)
+
+        window.isAnimating = false
+        animator.animateOut(
+            window: window,
+            screen: { screen },
+            completion: { _ in }
+        )
+        XCTAssertTrue(window.isAnimating)
+    }
+
     private func makeSettings() -> SettingsStore {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMQuakeAnimatorTests-\(UUID().uuidString)", isDirectory: true)

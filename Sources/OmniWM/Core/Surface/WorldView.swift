@@ -355,19 +355,16 @@ extension WorldView {
     }
 
     func cachedBorderFrame(for entry: borrowing WindowState) -> CGRect? {
-        if let pending = controller.axManager.pendingFrameWrite(for: entry.windowId) {
-            return pending
+        if let pending = controller.axManager.pendingFrameWrite(for: entry.windowId) { return pending }
+        if entry.target.hostedMetadata != nil,
+           let frame = controller.shellAppWindowManager.frame(for: entry.token)
+        {
+            return frame
         }
         if entry.mode == .floating {
-            if let observed = entry.observedState.frame {
-                return observed
-            }
-            if let desired = entry.desiredState.floatingFrame {
-                return desired
-            }
-            if let lastFloatingFrame = entry.floatingState?.lastFrame {
-                return lastFloatingFrame
-            }
+            if let observed = entry.observedState.frame { return observed }
+            if let desired = entry.desiredState.floatingFrame { return desired }
+            if let lastFloatingFrame = entry.floatingState?.lastFrame { return lastFloatingFrame }
         } else if let applied = controller.axManager.lastAppliedFrame(for: entry.windowId) {
             return applied
         }
