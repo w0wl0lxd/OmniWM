@@ -11,7 +11,7 @@ final class WorkspaceSwipePresentation {
     weak var refreshController: LayoutRefreshController?
     var preparation: Preparation?
     private(set) var flights: [Monitor.ID: Flight] = [:]
-    private var placementDeadlines: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private(set) var placementDeadlines: [ObjectIdentifier: Task<Void, Never>] = [:]
     private weak var gestureFlight: Flight?
     private var latestSerial = 0
     private var latestGestureMonitorId: Monitor.ID?

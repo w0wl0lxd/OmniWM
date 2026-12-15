@@ -1989,14 +1989,14 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         refresh.layoutState.pendingRefresh = nil
 
         let flight = try XCTUnwrap(fixture.swipe.flight)
+        let deadline = try XCTUnwrap(fixture.swipe.placementDeadlines[ObjectIdentifier(flight)])
         XCTAssertEqual(flight.phase, .waitingForPlacement)
         XCTAssertTrue(fixture.swipe.hasPresentation)
         await fulfillment(of: [waiting], timeout: failureBound)
         XCTAssertEqual(sleeper.pendingCount, 1)
 
         sleeper.resumeNext()
-        await Task.yield()
-        await Task.yield()
+        await deadline.value
         XCTAssertFalse(fixture.swipe.hasPresentation)
     }
 
