@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
 import Foundation
 
 struct SpaceTopology: Equatable, Sendable {
@@ -150,16 +151,10 @@ struct SpaceTopology: Equatable, Sendable {
             return normalizingDisplayIdentifiers(using: monitors)
         }
 
-        let matchedDisplays = displays.compactMap { display -> DisplaySpaces? in
-            guard let canonical = DisplayUUID.canonical(display.displayIdentifier),
-                  expectedDisplayUUIDs.contains(canonical)
-            else {
-                return nil
-            }
-            var normalizedDisplay = display
-            normalizedDisplay.displayIdentifier = canonical
-            return normalizedDisplay
-        }
+        let matchedDisplays = matchedActiveDisplays(
+            using: monitors,
+            expectedDisplayUUIDs: expectedDisplayUUIDs
+        )
         let matchedIdentifiers = Set(matchedDisplays.map(\.displayIdentifier))
         guard matchedDisplays.count == monitors.count,
               matchedIdentifiers == expectedDisplayUUIDs
@@ -178,6 +173,47 @@ struct SpaceTopology: Equatable, Sendable {
         filtered.displays = matchedDisplays
         filtered.fullscreenSpaceIds = fullscreenSpaceIds.intersection(keptSpaceIds)
         return filtered
+    }
+
+    private func matchedActiveDisplays(
+        using monitors: [Monitor],
+        expectedDisplayUUIDs: Set<String>
+    ) -> [DisplaySpaces] {
+        let uuidByDisplayId = Dictionary(
+            uniqueKeysWithValues: monitors.compactMap { monitor -> (UInt32, String)? in
+                monitor.displayUUID.map { (monitor.displayId, $0) }
+            }
+        )
+        var matchedDisplays: [DisplaySpaces] = []
+        var mainDisplays: [DisplaySpaces] = []
+        for display in displays {
+            let identifier = display.displayIdentifier
+            if let canonical = DisplayUUID.canonical(identifier), expectedDisplayUUIDs.contains(canonical) {
+                var normalized = display
+                normalized.displayIdentifier = canonical
+                matchedDisplays.append(normalized)
+            } else if let displayId = UInt32(identifier), let canonical = uuidByDisplayId[displayId] {
+                var normalized = display
+                normalized.displayIdentifier = canonical
+                matchedDisplays.append(normalized)
+            } else if identifier.caseInsensitiveCompare("Main") == .orderedSame {
+                mainDisplays.append(display)
+            }
+        }
+
+        let mainMonitor = monitors.first(where: \.isMain) ?? monitors.first
+        if let mainMonitor,
+           let mainUUID = mainMonitor.displayUUID,
+           matchedDisplays.count == monitors.count - 1,
+           !matchedDisplays.contains(where: { $0.displayIdentifier == mainUUID }),
+           mainDisplays.count == 1,
+           monitors.count > 1 || mainMonitor.displayId == CGMainDisplayID()
+        {
+            var normalizedMain = mainDisplays[0]
+            normalizedMain.displayIdentifier = mainUUID
+            matchedDisplays.append(normalizedMain)
+        }
+        return matchedDisplays
     }
 
     func isWindowOnFullscreenSpace(_ windowId: Int) -> Bool {

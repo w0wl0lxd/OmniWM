@@ -322,6 +322,28 @@ extension WMController {
         ipcApplicationBridge?.enqueueEvent(.windowsChanged)
     }
 
+    func publishWindowTitleChangedIfOmittedFromWorkspaceBars(
+        for token: WindowToken,
+        bundleId: String?
+    ) {
+        guard ipcApplicationBridge?.hasSubscribers(for: .windowsChanged) == true else { return }
+        guard let entry = workspaceManager.entry(for: token) else { return }
+        let isFloating = entry.mode == .floating
+        let isScratchpad = workspaceManager.isScratchpadToken(token)
+            || workspaceManager.hiddenState(for: token)?.isScratchpad == true
+        let effectiveBundleId = bundleId ?? appInfoCache.info(for: entry.pid)?.bundleId
+        let monitors = workspaceManager.monitors
+        let visibleInAnyBar = monitors.contains { monitor in
+            let options = settings.workspaceBar.resolved(for: monitor).projectionOptions()
+            if options.excludes(bundleId: effectiveBundleId) { return false }
+            if isFloating, !isScratchpad, !options.showFloatingWindows { return false }
+            return true
+        }
+        if !visibleInAnyBar {
+            ipcApplicationBridge?.enqueueEvent(.windowsChanged)
+        }
+    }
+
     private func publishWorkspaceDataChanges(_ channels: consuming [IPCSubscriptionChannel]) {
         if channels.contains(.workspaceBar), statusBarRefreshIsEnabled {
             refreshStatusBar()

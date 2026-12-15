@@ -267,9 +267,9 @@ final class ClipboardHistoryService: @unchecked Sendable {
         guard configuration.isEnabled, generation == configurationGeneration else { return [] }
         let clearEpoch = captureEpoch &+ 1
         let snapshots = try await store.clear(epoch: clearEpoch)
+        captureEpoch = max(captureEpoch, clearEpoch)
         guard configuration.isEnabled, generation == configurationGeneration else { return [] }
         captureGeneration &+= 1
-        captureEpoch = clearEpoch
         lastChangeCount = max(lastChangeCount, changeCountAtClear)
         applyPaletteItems(snapshots)
         return snapshots

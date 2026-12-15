@@ -196,6 +196,80 @@ final class LockScreenObserverTests: XCTestCase {
         XCTAssertEqual(unlockDetections, 1)
     }
 
+    func testReconcileSessionLockIfStartedReconcilesMissedUnlock() {
+        let observer = LockScreenObserver()
+        observer.screenLockedProvider = { true }
+        var unlockDetections = 0
+        observer.onUnlockDetected = { unlockDetections += 1 }
+        observer.start()
+        defer { observer.stop() }
+
+        XCTAssertTrue(observer.isFrontmostAppLockScreen())
+
+        observer.screenLockedProvider = { false }
+        let stillLocked = observer.reconcileSessionLockIfStarted()
+
+        XCTAssertFalse(stillLocked)
+        XCTAssertFalse(observer.isFrontmostAppLockScreen())
+        XCTAssertEqual(unlockDetections, 1)
+        guard case .transitioning = observer.state else {
+            return XCTFail("expected transitioning state after missed unlock reconciliation")
+        }
+    }
+
+    func testSystemWakeWhileLockedDoesNotScheduleUnlockInventoryOrBarrier() {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "LockScreenWakeLockedTests")
+        let observer = controller.lockScreenObserver
+        observer.screenLockedProvider = { false }
+        defer {
+            observer.stop()
+            controller.serviceLifecycleManager.topologyInventory.cancel()
+            controller.layoutRefreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+
+        controller.serviceLifecycleManager.startLockScreenObserver()
+        XCTAssertFalse(controller.isLockScreenActive)
+
+        // Simulate waking into a locked session where com.apple.screenIsLocked was missed.
+        observer.screenLockedProvider = { true }
+        controller.serviceLifecycleManager.handleSystemWake()
+
+        XCTAssertTrue(controller.isLockScreenActive)
+        XCTAssertTrue(observer.isFrontmostAppLockScreen())
+        XCTAssertFalse(controller.layoutRefreshController.layoutState.inventoryStabilityBarrierActive)
+    }
+
+    func testSystemWakeAfterMissedUnlockReconcilesUnlockOnceWithoutSupersedingInventory() {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "LockScreenWakeUnlockedTests")
+        let observer = controller.lockScreenObserver
+        let inventory = controller.serviceLifecycleManager.topologyInventory
+        observer.screenLockedProvider = { true }
+        inventory.sampleProvider = { nil }
+        inventory.sleeper = { _ in
+            try await Task.sleep(for: .seconds(60))
+        }
+        defer {
+            observer.stop()
+            inventory.cancel()
+            controller.layoutRefreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+
+        controller.serviceLifecycleManager.startLockScreenObserver()
+        XCTAssertTrue(controller.isLockScreenActive)
+
+        inventory.beginPerformanceCapture()
+        observer.screenLockedProvider = { false }
+        controller.serviceLifecycleManager.handleSystemWake()
+        let snapshot = inventory.endPerformanceCapture()
+
+        XCTAssertFalse(controller.isLockScreenActive)
+        XCTAssertFalse(observer.isFrontmostAppLockScreen())
+        XCTAssertTrue(controller.layoutRefreshController.layoutState.inventoryStabilityBarrierActive)
+        XCTAssertEqual(snapshot?.supersededTerminations, 0)
+    }
+
     private func postActivation() {
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didActivateApplicationNotification,

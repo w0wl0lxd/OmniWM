@@ -30,6 +30,7 @@ final class EventInterpreter: EventIntakeSink {
 
         case .activeSpaceChanged,
              .display,
+             .displayConfigurationChanged,
              .nativeFullscreenTransitionExpired,
              .secureInputStateMayHaveChanged,
              .systemSleep,
@@ -132,6 +133,9 @@ final class EventInterpreter: EventIntakeSink {
 
         case let .display(event):
             controller.serviceLifecycleManager.monitorConfiguration.handle(event)
+
+        case let .displayConfigurationChanged(change):
+            controller.serviceLifecycleManager.monitorConfiguration.handle(change)
 
         case let .nativeFullscreenTransitionExpired(originalToken, generation):
             _ = controller.workspaceManager.expireNativeFullscreenTransition(

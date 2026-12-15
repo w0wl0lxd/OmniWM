@@ -13,6 +13,7 @@ enum IntakeEvent: Sendable {
     case activeSpaceChanged
     case cgs(CGSWindowEvent)
     case display(DisplayConfigurationObserver.DisplayEvent)
+    case displayConfigurationChanged(DisplayConfigurationObserver.ConfigurationChange)
     case hotkeyInvocation(HotkeyInvocation)
     case windowSwitcherAction(WindowSwitcherAction, generation: UInt64)
     case intentExpired(intentId: IntentID, deadlineGeneration: UInt64)

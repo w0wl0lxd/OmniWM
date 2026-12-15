@@ -217,14 +217,19 @@ final class ServiceLifecycleManager {
     func handleSystemWake() {
         guard let controller else { return }
         _ = controller.workspaceManager.recordReconcileEvent(.systemWake(source: .service))
-        controller.axEventHandler.reconcileHiddenApplications()
         controller.workspaceBarManager.cleanup(keepingShell: true)
-        controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
-        topologyInventory.schedule(reason: .unlock)
+        let wasLocked = controller.isLockScreenActive || controller.isFrontmostAppLockScreen()
         _ = controller.lockScreenObserver.reconcileSessionLockIfStarted()
-        if !controller.isLockScreenActive, !controller.isFrontmostAppLockScreen() {
-            controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
+        let isLocked = controller.isLockScreenActive || controller.isFrontmostAppLockScreen()
+        if wasLocked, !isLocked {
+            // Reconciling a missed unlock already invoked handleUnlockDetected().
+            return
         }
+        controller.axEventHandler.reconcileHiddenApplications()
+        controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
+        guard !isLocked else { return }
+        topologyInventory.schedule(reason: .unlock)
+        controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
     }
 
     func performStartupRefresh() {

@@ -326,6 +326,65 @@ final class SpaceTopologyTests: XCTestCase {
         XCTAssertEqual(afterMissingActiveDisplay.windowSpace[token.windowId], 1000)
     }
 
+    func testNormalizedAndFilteredResolvesMainAndNumericAliasesWhileDroppingStaleDisplay() throws {
+        let mainUUID = "77777777-7777-4777-8777-777777777777"
+        let secondaryUUID = "88888888-8888-4888-8888-888888888888"
+        let staleUUID = "99999999-9999-4999-8999-999999999999"
+        let mainDisplayId = CGMainDisplayID()
+        let secondaryDisplayId: CGDirectDisplayID = mainDisplayId == 62 ? 63 : 62
+        let mainMonitor = Monitor(
+            id: .init(displayId: mainDisplayId),
+            displayId: mainDisplayId,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "Main",
+            displayUUID: mainUUID,
+            isMain: true
+        )
+        let secondaryMonitor = Monitor(
+            id: .init(displayId: secondaryDisplayId),
+            displayId: secondaryDisplayId,
+            frame: CGRect(x: 1440, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 1440, y: 0, width: 1440, height: 900),
+            hasNotch: false,
+            name: "Secondary",
+            displayUUID: secondaryUUID,
+            isMain: false
+        )
+
+        let rawSingleMain = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: "Main", spaceIds: [11], currentSpaceId: 11),
+                .init(displayIdentifier: staleUUID, spaceIds: [12], currentSpaceId: 12)
+            ],
+            activeSpaceId: 11,
+            fullscreenSpaceIds: [12],
+            windowSpace: [:]
+        )
+        let filteredSingle = rawSingleMain.normalizedAndFilteredToActiveDisplays(using: [mainMonitor])
+        XCTAssertEqual(filteredSingle.displays.map(\.displayIdentifier), [mainUUID])
+        XCTAssertEqual(filteredSingle.fullscreenSpaceIds, [])
+        let singleSample = try XCTUnwrap(NativeSpaceTopologySample(topology: filteredSingle))
+        XCTAssertTrue(singleSample.matchesExpectedDisplays(count: 1, displayUUIDs: [mainUUID]))
+
+        let rawMulti = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: "Main", spaceIds: [21], currentSpaceId: 21),
+                .init(displayIdentifier: String(secondaryDisplayId), spaceIds: [22], currentSpaceId: 22),
+                .init(displayIdentifier: staleUUID, spaceIds: [23], currentSpaceId: 23)
+            ],
+            activeSpaceId: 21,
+            fullscreenSpaceIds: [22, 23],
+            windowSpace: [:]
+        )
+        let filteredMulti = rawMulti.normalizedAndFilteredToActiveDisplays(using: [mainMonitor, secondaryMonitor])
+        XCTAssertEqual(filteredMulti.displays.map(\.displayIdentifier), [mainUUID, secondaryUUID])
+        XCTAssertEqual(filteredMulti.fullscreenSpaceIds, [22])
+        let multiSample = try XCTUnwrap(NativeSpaceTopologySample(topology: filteredMulti))
+        XCTAssertTrue(multiSample.matchesExpectedDisplays(count: 2, displayUUIDs: [mainUUID, secondaryUUID]))
+    }
+
     private func makeMonitor(
         displayId: CGDirectDisplayID,
         frame: CGRect,

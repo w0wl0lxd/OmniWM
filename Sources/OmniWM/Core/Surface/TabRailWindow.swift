@@ -230,11 +230,13 @@ class TabRailWindow: NSPanel {
     }
 
     func hideInWindowServer() {
-        SkyLight.shared.transactionHide(UInt32(windowNumber))
+        guard let wid = UInt32(exactly: windowNumber), wid > 0 else { return }
+        SkyLight.shared.transactionHide(wid)
     }
 
     func orderInWindowServer(above target: UInt32?) {
-        SkyLight.shared.orderWindow(UInt32(windowNumber), relativeTo: target ?? 0)
+        guard let wid = UInt32(exactly: windowNumber), wid > 0 else { return }
+        SkyLight.shared.orderWindow(wid, relativeTo: target ?? 0)
     }
 
     func orderDirectly(above target: UInt32) {
@@ -248,8 +250,9 @@ class TabRailWindow: NSPanel {
     }
 
     func moveInWindowServer(to target: CGRect) -> Bool {
-        SkyLight.shared.transactionMove(
-            UInt32(windowNumber),
+        guard let wid = UInt32(exactly: windowNumber), wid > 0 else { return false }
+        return SkyLight.shared.transactionMove(
+            wid,
             origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin
         )
     }

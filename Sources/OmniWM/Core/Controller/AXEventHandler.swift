@@ -40,6 +40,7 @@ final class AXEventHandler {
     private var nextManagedReplacementEventSequence: UInt64 = 0
     var visibleWindowInfoProvider: () -> [WindowServerInfo]
     var windowInfoProvider: (UInt32) -> WindowServerInfo?
+    var processWindowFramesProvider: @MainActor (pid_t) -> [Int: CGRect]? = windowFrames
     var scriptWindowTitleObserver: ConfigScriptEventObservers?
     var windowTitleProvider: @MainActor (UInt32) -> String? = { AXWindowService.titlePreferFast(windowId: $0) }
     var windowInfoBatchProvider: (Set<UInt32>) async throws -> [UInt32: WindowServerInfo]?
@@ -491,9 +492,7 @@ extension AXEventHandler {
 
     func continueNativeFocusProbe(pid: pid_t) {
         handleAppActivation(
-            pid: pid,
-            source: .focusedWindowChanged,
-            origin: .probe,
+            pid: pid, source: .focusedWindowChanged, origin: .probe,
             causalObservationGeneration: latestActivationObservationGeneration
         )
     }

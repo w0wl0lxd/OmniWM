@@ -25,22 +25,30 @@ struct MonitorConfigurationHandler {
             initialMonitors: controller.workspaceManager.monitors,
             monitorSampler: currentMonitorsProvider
         )
-        observer.setEventHandler { event in
-            EventIntake.post(.display(event))
+        observer.setConfigurationChangeHandler { change in
+            EventIntake.post(.displayConfigurationChanged(change))
         }
         displayObserver = observer
         observer.sampleNow()
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
-        let currentMonitors = currentMonitorsProvider()
-        if case let .disconnected(monitorId) = event,
-           Monitor.isUsableConfiguration(currentMonitors),
-           !currentMonitors.contains(where: { $0.id == monitorId })
-        {
-            handleMonitorDisconnect(monitorId: monitorId)
+        let disconnected: [Monitor.ID] = if case let .disconnected(monitorId) = event {
+            [monitorId]
+        } else {
+            []
         }
-        applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
+        applyMonitorConfigurationChanged(
+            currentMonitors: currentMonitorsProvider(),
+            additionalDisconnectedMonitorIds: disconnected
+        )
+    }
+
+    func handle(_ change: DisplayConfigurationObserver.ConfigurationChange) {
+        applyMonitorConfigurationChanged(
+            currentMonitors: currentMonitorsProvider(),
+            additionalDisconnectedMonitorIds: change.disconnected
+        )
     }
 
     private func handleMonitorDisconnect(monitorId: Monitor.ID) {
@@ -68,7 +76,8 @@ struct MonitorConfigurationHandler {
 
     func applyMonitorConfigurationChanged(
         currentMonitors: [Monitor],
-        performPostUpdateActions: Bool = true
+        performPostUpdateActions: Bool = true,
+        additionalDisconnectedMonitorIds: [Monitor.ID] = []
     ) {
         ScreenCoordinateSpace.invalidateCache()
         ScreenCoordinateSpace.refreshCache()
@@ -78,6 +87,15 @@ struct MonitorConfigurationHandler {
                 inventory.schedule(reason: .monitorConfigurationChanged)
             }
             return
+        }
+
+        let currentIds = Set(currentMonitors.map(\.id))
+        let removedIds = Set(controller.workspaceManager.monitors.map(\.id))
+            .union(additionalDisconnectedMonitorIds)
+            .subtracting(currentIds)
+            .sorted { $0.displayId < $1.displayId }
+        for monitorId in removedIds {
+            handleMonitorDisconnect(monitorId: monitorId)
         }
 
         let topologyChanged = controller.workspaceManager.monitors != currentMonitors

@@ -123,15 +123,19 @@ final class AXManager {
                 name: app.localizedName
             )
             Task { @MainActor in
-                AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
-                AXWindowService.unpinAXElements(forPid: pid)
-                self?.managedWindowBindings.clearManagedWindowBindingRetry(for: pid)
-                self?.parkLedger.clearParkFrameState(for: pid, reason: "context-teardown")
-                if let context = AppAXContextRegistry.contexts[pid] {
-                    context.destroy()
-                }
+                self?.handleApplicationTerminated(app, pid: pid)
             }
         }
+    }
+
+    func handleApplicationTerminated(_ app: NSRunningApplication, pid: pid_t) {
+        guard AppAXContextRegistry.handleApplicationTerminated(app, pid: pid) else {
+            return
+        }
+        markAppShown(pid)
+        AXWindowService.unpinAXElements(forPid: pid)
+        managedWindowBindings.clearManagedWindowBindingRetry(for: pid)
+        parkLedger.clearParkFrameState(for: pid, reason: "context-teardown")
     }
 
     private func setupLaunchObserver() {

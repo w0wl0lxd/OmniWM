@@ -95,6 +95,82 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
     }
 
+    func testObserverRetriesUnusableSampleAndEmitsChangeWhenMonitorsSettle() async {
+        let first = makeMonitor(displayId: 1, name: "First", originX: 0, width: 1440)
+        let second = makeMonitor(displayId: 2, name: "Second", originX: 1440, width: 1440)
+        var attempts = 0
+        let observer = DisplayConfigurationObserver(initialMonitors: [first]) {
+            attempts += 1
+            if attempts == 1 {
+                return []
+            }
+            return [first, second]
+        }
+        observer.unusableSampleRetryInterval = 10_000_000
+        observer.maxUnusableSampleRetries = 3
+
+        let recovered = expectation(description: "Recovered after transient unusable sample")
+        var changes: [DisplayConfigurationObserver.ConfigurationChange] = []
+        observer.setConfigurationChangeHandler { change in
+            changes.append(change)
+            recovered.fulfill()
+        }
+
+        observer.sampleNow()
+        await fulfillment(of: [recovered], timeout: failureBound)
+
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes.first?.connected, [second])
+        XCTAssertEqual(changes.first?.disconnected, [])
+    }
+
+    func testObserverEmitsSingleAtomicConfigurationChangeForMultipleDisconnects() {
+        let first = makeMonitor(displayId: 1, name: "First", originX: 0, width: 1440)
+        let second = makeMonitor(displayId: 2, name: "Second", originX: 1440, width: 1440)
+        let third = makeMonitor(displayId: 3, name: "Third", originX: 2880, width: 1440)
+        sampledMonitors = [first, second, third]
+        let observer = DisplayConfigurationObserver(initialMonitors: sampledMonitors) { self.sampledMonitors }
+        var batches: [DisplayConfigurationObserver.ConfigurationChange] = []
+        observer.setConfigurationChangeHandler { batches.append($0) }
+
+        sampledMonitors = [first]
+        observer.sampleNow()
+
+        XCTAssertEqual(batches.count, 1)
+        XCTAssertEqual(batches.first?.disconnected, [second.id, third.id])
+        XCTAssertEqual(batches.first?.connected, [])
+    }
+
+    func testApplyMonitorConfigurationChangedCleansUpUnannouncedRemovedMonitor() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "UnannouncedRemovedMonitor")
+        let manager = controller.serviceLifecycleManager
+        defer {
+            manager.topologyInventory.cancel()
+            controller.layoutRefreshController.resetState()
+        }
+        manager.topologyInventory.sampleProvider = { nil }
+        manager.topologyInventory.sleeper = { _ in await Task.yield() }
+
+        let first = makeMonitor(displayId: 1, name: "First", originX: 0, width: 1440)
+        let second = makeMonitor(displayId: 2, name: "Second", originX: 1440, width: 1440)
+        controller.workspaceManager.applyMonitorConfigurationChange([first, second])
+        controller.niriLayoutHandler.enableNiriLayout()
+        controller.syncMonitorsToNiriEngine()
+        XCTAssertNotNil(controller.niriEngine?.monitor(for: second.id))
+
+        let resizedFirst = makeMonitor(displayId: 1, name: "First", originX: 0, width: 1600)
+        manager.monitorConfiguration.currentMonitorsProvider = { [resizedFirst] }
+        manager.monitorConfiguration.handle(.reconfigured(resizedFirst))
+
+        XCTAssertEqual(controller.workspaceManager.monitors, [resizedFirst])
+        XCTAssertNil(controller.niriEngine?.monitor(for: second.id))
+    }
+
+    func testFallbackMonitorIDMatchesItsDisplayID() {
+        let fallback = Monitor.fallback()
+        XCTAssertEqual(fallback.id.displayId, fallback.displayId)
+    }
+
     func testSafeApertureChangeResamplesNotchMetadata() async {
         let plain = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1512)
         let notched = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1512, notchRange: 666 ... 846)

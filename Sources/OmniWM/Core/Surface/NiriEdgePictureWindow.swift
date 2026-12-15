@@ -149,8 +149,9 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
     }
 
     func orderInWindowServer(below target: UInt32?) {
+        guard let wid = UInt32(exactly: windowNumber), wid > 0 else { return }
         SkyLight.shared.orderWindow(
-            UInt32(windowNumber),
+            wid,
             relativeTo: target ?? 0,
             order: target == nil ? .above : .below
         )
@@ -166,8 +167,9 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
     }
 
     func moveInWindowServer(to target: CGRect) -> Bool {
-        SkyLight.shared.transactionMove(
-            UInt32(windowNumber), origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin
+        guard let wid = UInt32(exactly: windowNumber), wid > 0 else { return false }
+        return SkyLight.shared.transactionMove(
+            wid, origin: ScreenCoordinateSpace.toWindowServer(rect: target).origin
         )
     }
 
@@ -210,7 +212,9 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         activate = nil
         visiblePictureFrame = nil
         hasOrderedIn = false
-        SkyLight.shared.transactionHide(UInt32(windowNumber))
+        if let wid = UInt32(exactly: windowNumber), wid > 0 {
+            SkyLight.shared.transactionHide(wid)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let previous = displayedContent
