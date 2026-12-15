@@ -184,20 +184,20 @@ struct SpaceTopology: Equatable, Sendable {
                 monitor.displayUUID.map { (monitor.displayId, $0) }
             }
         )
-        var matchedDisplays: [DisplaySpaces] = []
-        var mainDisplays: [DisplaySpaces] = []
-        for display in displays {
+        var matchedDisplays: [(index: Int, display: DisplaySpaces)] = []
+        var mainDisplays: [(index: Int, display: DisplaySpaces)] = []
+        for (index, display) in displays.enumerated() {
             let identifier = display.displayIdentifier
             if let canonical = DisplayUUID.canonical(identifier), expectedDisplayUUIDs.contains(canonical) {
                 var normalized = display
                 normalized.displayIdentifier = canonical
-                matchedDisplays.append(normalized)
+                matchedDisplays.append((index, normalized))
             } else if let displayId = UInt32(identifier), let canonical = uuidByDisplayId[displayId] {
                 var normalized = display
                 normalized.displayIdentifier = canonical
-                matchedDisplays.append(normalized)
+                matchedDisplays.append((index, normalized))
             } else if identifier.caseInsensitiveCompare("Main") == .orderedSame {
-                mainDisplays.append(display)
+                mainDisplays.append((index, display))
             }
         }
 
@@ -205,15 +205,15 @@ struct SpaceTopology: Equatable, Sendable {
         if let mainMonitor,
            let mainUUID = mainMonitor.displayUUID,
            matchedDisplays.count == monitors.count - 1,
-           !matchedDisplays.contains(where: { $0.displayIdentifier == mainUUID }),
+           !matchedDisplays.contains(where: { $0.display.displayIdentifier == mainUUID }),
            mainDisplays.count == 1,
            monitors.count > 1 || mainMonitor.displayId == CGMainDisplayID()
         {
-            var normalizedMain = mainDisplays[0]
+            var normalizedMain = mainDisplays[0].display
             normalizedMain.displayIdentifier = mainUUID
-            matchedDisplays.append(normalizedMain)
+            matchedDisplays.append((mainDisplays[0].index, normalizedMain))
         }
-        return matchedDisplays
+        return matchedDisplays.sorted { $0.index < $1.index }.map(\.display)
     }
 
     func isWindowOnFullscreenSpace(_ windowId: Int) -> Bool {
