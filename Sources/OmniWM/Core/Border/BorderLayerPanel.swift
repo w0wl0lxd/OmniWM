@@ -79,6 +79,13 @@ class BorderLayerPanel: NSPanel {
         self.layerContext = layerContext
     }
 
+    isolated deinit {
+        if let layerContext {
+            omniwm_layer_context_invalidate(layerContext)
+            self.layerContext = nil
+        }
+    }
+
     override func close() {
         if let layerContext {
             omniwm_layer_context_invalidate(layerContext)

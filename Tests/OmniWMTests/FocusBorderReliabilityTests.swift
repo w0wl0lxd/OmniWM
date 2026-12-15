@@ -191,6 +191,59 @@ final class FocusBorderReliabilityTests: XCTestCase {
         XCTAssertNil(controller.deferredNativeFullscreenFocus)
     }
 
+    func testResumeDeferredNativeFullscreenFocusClearsPendingWhenFrontingIsRejected() async throws {
+        let display = NiriGatherFixture.monitor(displayId: 1)
+        let base = try NiriGatherFixture(
+            prefix: "FocusBorderReliabilityFullscreenResumeRejected",
+            monitors: [display],
+            workspaces: ["1", "2"].map { .init(name: $0, monitor: display) }
+        )
+        let controller = base.controller
+        let (desktop, fullscreen) = (base.workspace("1"), base.workspace("2"))
+        base.add([1], to: desktop)
+        base.add([2], to: fullscreen)
+        XCTAssertTrue(base.manager.setActiveWorkspace(fullscreen, on: display.id))
+        try confirmFocus(2, on: "2", in: base)
+        XCTAssertTrue(base.manager.requestNativeFullscreenEnter(base.token(2), in: fullscreen))
+        XCTAssertTrue(base.manager.markNativeFullscreenSuspended(base.token(2)))
+        XCTAssertTrue(base.manager.setActiveWorkspace(desktop, on: display.id))
+        try confirmFocus(1, on: "1", in: base)
+
+        let (source, target) = (base.token(1), base.token(2))
+        var topology = SpaceTopology(
+            displays: [.init(displayIdentifier: display.id.scriptIdentifier, spaceIds: [1, 2], currentSpaceId: 2)],
+            activeSpaceId: 2,
+            fullscreenSpaceIds: [2],
+            windowSpace: [source.windowId: 1, target.windowId: 2]
+        )
+        base.manager.commitSpaceTopology(topology)
+        let now = controller.intentLedger.clock()
+        controller.intentLedger.clock = { now }
+        _ = controller.intentLedger.beginManagedRequest(token: source, workspaceId: desktop)
+        XCTAssertNotNil(controller.intentLedger.confirmManagedRequest(token: source, source: .focusedWindowChanged))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertTrue(base.manager.setActiveWorkspace(fullscreen, on: display.id))
+        controller.focusWindow(target)
+        XCTAssertNotNil(controller.deferredNativeFullscreenFocus)
+
+        // Block window fronting via a foreignTransientUI lease so performWindowFronting returns false.
+        controller.focusPolicyEngine.beginLease(
+            owner: .foreignTransientUI,
+            reason: "foreign_menu",
+            duration: nil
+        )
+        let before = base.focusRecorder.operations.count
+        topology.displays[0].currentSpaceId = 1
+        topology.activeSpaceId = 1
+        base.manager.commitSpaceTopology(topology)
+        controller.resumeDeferredNativeFullscreenFocus()
+
+        XCTAssertEqual(Array(base.focusRecorder.operations.dropFirst(before)), [])
+        XCTAssertNil(controller.deferredNativeFullscreenFocus)
+        XCTAssertFalse(controller.deferFullscreenDepartureEcho(source))
+    }
+
     // MARK: - PR #28: Extended Browser PiP Exclusions
 
     func testExtendedBrowserPictureInPictureSurfacesAreClassifiedAsExternal() {
@@ -543,6 +596,52 @@ final class FocusBorderReliabilityTests: XCTestCase {
         controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
         controller.mouseEventHandler.dispatchMouseMoved(at: targetFrame.center)
         XCTAssertEqual(focusedTokens, [other])
+    }
+
+    func testFocusFollowsMouseSuppressedDuringNativeTitleBarDwindleLiveDrag() throws {
+        var focusedTokens: [WindowToken] = []
+        let controller = WindowAdmissionTestSupport.controller(
+            prefix: "FocusBorderReliabilityFFMInteractiveGesture",
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { pid, windowId, _ in
+                    focusedTokens.append(WindowToken(pid: pid, windowId: Int(windowId)))
+                },
+                raiseWindow: { _ in }
+            )
+        )
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+        controller.setFocusFollowsMouse(true)
+        controller.niriLayoutHandler.enableNiriLayout()
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
+        let targetFrame = CGRect(
+            x: monitor.visibleFrame.minX + 60,
+            y: monitor.visibleFrame.minY + 60,
+            width: 240,
+            height: 180
+        )
+        let target = addWindow(pid: 891_027, windowId: 891_127, to: workspaceId, controller: controller)
+        let node = try XCTUnwrap(controller.niriEngine?.addWindow(token: target, to: workspaceId, afterSelection: nil))
+        node.frame = targetFrame
+        node.renderedFrame = targetFrame
+
+        var drag = MouseInputState.NativeTitleBarDrag(token: target)
+        drag.dwindleLiveDrag = true
+        controller.mouseEventHandler.state.nativeTitleBarDrag = drag
+        XCTAssertTrue(controller.mouseEventHandler.isInteractiveGestureActive)
+        controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+
+        controller.mouseEventHandler.dispatchMouseMoved(at: targetFrame.center)
+        XCTAssertTrue(focusedTokens.isEmpty)
+        XCTAssertNil(controller.mouseEventHandler.latestFocusFollowsMouseToken())
+
+        controller.mouseEventHandler.state.nativeTitleBarDrag = nil
+        XCTAssertFalse(controller.mouseEventHandler.isInteractiveGestureActive)
+        controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+        controller.mouseEventHandler.dispatchMouseMoved(at: targetFrame.center)
+        XCTAssertEqual(focusedTokens, [target])
+        XCTAssertEqual(controller.mouseEventHandler.latestFocusFollowsMouseToken(), target)
     }
 
     // MARK: - Helpers

@@ -312,7 +312,9 @@ final class IntentLedger {
     func updateEntryKind(at index: Int, to kind: IntentKind) {
         entries[index].kind = kind
     }
+}
 
+extension IntentLedger {
     func rekeyDeferredRetryRaise(from oldToken: WindowToken, to newToken: WindowToken) {
         guard var pending = deferredRetryRaise, pending.request.token == oldToken else { return }
         guard pending.job == nil else {
@@ -342,32 +344,29 @@ final class IntentLedger {
         )
         deferredRetryRaise = pending
     }
-}
 
-extension IntentLedger {
     func beginManagedRequest(
         token: WindowToken,
         workspaceId: WorkspaceDescriptor.ID,
         origin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) -> ManagedFocusRequest {
         if let index = openIndex(where: {
-            guard case let .focusWindow(currentToken, currentWorkspaceId, _) = $0.kind else {
-                return false
-            }
+            guard case let .focusWindow(currentToken, currentWorkspaceId, _) = $0.kind else { return false }
             return currentToken == token && currentWorkspaceId == workspaceId
         }) {
-            cancelDeferredRetryRaise(rearmingRequest: true)
             intentIssuanceGeneration &+= 1
             entries[index].origin = entries[index].origin.merged(with: origin)
             if !entries[index].origin.allowsSameAppHandoff,
                case .focusWindow(token, workspaceId, .awaitingSameAppActivation) = entries[index].kind
             {
-                entries[index].kind = .focusWindow(
-                    token: token,
-                    workspaceId: workspaceId,
-                    phase: .awaitingConfirmation
-                )
+                entries[index].kind = .focusWindow(token: token, workspaceId: workspaceId, phase: .awaitingConfirmation)
+            }
+            if case .focusWindow(_, _, .awaitingConfirmation) = entries[index].kind {
+                cancelDeferredRetryRaise()
+                entries[index].retryCount = 0
                 deadlineWheel?.schedule(intentId: entries[index].id, after: Self.activationSettleDeadline)
+            } else {
+                cancelDeferredRetryRaise(rearmingRequest: true)
             }
             return entries[index].asManagedFocusRequest!
         }

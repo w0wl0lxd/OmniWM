@@ -81,4 +81,32 @@ final class IntentLedgerLifecycleTests: XCTestCase {
         XCTAssertTrue(ledger.entries.isEmpty)
         XCTAssertFalse(wheel.consumeExpiration(intentId: request.requestId, generation: generation))
     }
+
+    func testReusingAwaitingConfirmationManagedRequestResetsRetryCountAndRearmsDeadline() throws {
+        let wheel = DeadlineWheel()
+        wheel.sleepUntil = { _ in throw CancellationError() }
+        defer { wheel.stop() }
+
+        let ledger = IntentLedger()
+        ledger.deadlineWheel = wheel
+        let token = WindowToken(pid: 66, windowId: 67)
+        let workspaceId = WorkspaceDescriptor.ID()
+
+        let initial = ledger.beginManagedRequest(token: token, workspaceId: workspaceId)
+        let retried = try XCTUnwrap(
+            ledger.recordRetry(
+                requestId: initial.requestId,
+                source: .focusedWindowChanged,
+                retryLimit: 5
+            )
+        )
+        XCTAssertEqual(retried.retryCount, 1)
+        let staleGeneration = wheel.schedule(intentId: initial.requestId, after: .seconds(5))
+
+        let reused = ledger.beginManagedRequest(token: token, workspaceId: workspaceId)
+
+        XCTAssertEqual(reused.requestId, initial.requestId)
+        XCTAssertEqual(reused.retryCount, 0)
+        XCTAssertFalse(wheel.consumeExpiration(intentId: initial.requestId, generation: staleGeneration))
+    }
 }
