@@ -247,4 +247,36 @@ final class HostedSheetTests: XCTestCase {
         fixture.close()
         await ShellWidgetHost.flushRetiredWork()
     }
+
+    func testFocusFollowsMouseHoveringHostedParentWithActiveSheetTargetsActiveSheet() async throws {
+        let fixture = try HostedManagementFixture()
+        defer { fixture.close() }
+        let parent = try fixture.open()
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+        let sheet = try await openHostedSheet(parent, fixture: fixture)
+
+        // Focus an external window first so transientSurfaceBlocksFocusFollowsMouse is false
+        // and the pending sheet focus request from openHostedSheet is settled before confirming.
+        let externalRequest = try XCTUnwrap(fixture.controller.focusWindow(fixture.external))
+        XCTAssertTrue(fixture.world.confirmManagedFocus(
+            fixture.external,
+            in: fixture.source,
+            activateWorkspaceOnMonitor: false,
+            requestId: externalRequest.requestId
+        ))
+        fixture.controller.setFocusFollowsMouse(true)
+        fixture.controller.focusPolicyEngine.screenshotSelectionActiveProvider = { false }
+        fixture.controller.mouseEventHandler.state.lastFocusFollowsMouseTime = .distantPast
+
+        let parentPoint = parent.window.frame.center
+        fixture.controller.mouseEventHandler.dispatchMouseMoved(
+            at: parentPoint,
+            windowIdUnderPointer: parent.token.windowId
+        )
+
+        XCTAssertEqual(fixture.controller.mouseEventHandler.latestFocusFollowsMouseToken(), sheet.token)
+        XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, sheet.token)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
 }

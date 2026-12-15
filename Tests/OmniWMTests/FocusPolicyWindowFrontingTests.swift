@@ -130,4 +130,66 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
         XCTAssertTrue(controller.workspaceManager.nativeFocusOwner.isExternal)
         XCTAssertTrue(controller.shouldSuppressManagedFocusRecovery)
     }
+
+    func testExpiredTimedLeasesPruneLazilyOnEvaluateAndQueries() {
+        var now = Date(timeIntervalSinceReferenceDate: 1000)
+        let engine = FocusPolicyEngine(nowProvider: { now })
+        engine.screenshotSelectionActiveProvider = { false }
+        let ledger = IntentLedger()
+        let wheel = DeadlineWheel()
+        wheel.sleepUntil = { _ in throw CancellationError() }
+        defer { wheel.stop() }
+        engine.intentLedger = ledger
+        engine.deadlineWheel = wheel
+
+        var leaseChanges: [FocusPolicyLeaseOwner?] = []
+        engine.onLeaseChanged = { leaseChanges.append($0?.owner) }
+
+        engine.beginLease(
+            owner: .nativeAppSwitch,
+            reason: "app_switch",
+            suppressesFocusFollowsMouse: true,
+            duration: 0.35
+        )
+        XCTAssertTrue(engine.hasLease(owner: .nativeAppSwitch))
+        XCTAssertEqual(engine.activeLease?.owner, .nativeAppSwitch)
+        XCTAssertFalse(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
+
+        // Advance past expiration without firing DeadlineWheel.
+        now = now.addingTimeInterval(0.36)
+
+        XCTAssertTrue(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
+        XCTAssertFalse(engine.hasLease(owner: .nativeAppSwitch))
+        XCTAssertNil(engine.activeLease)
+        XCTAssertEqual(leaseChanges, [.nativeAppSwitch, nil])
+        XCTAssertEqual(ledger.entries.last?.phase, .expired)
+    }
+
+    func testResetClearsActiveLeasesAndCancelsLeaseIntents() {
+        let engine = FocusPolicyEngine()
+        engine.screenshotSelectionActiveProvider = { false }
+        let ledger = IntentLedger()
+        let wheel = DeadlineWheel()
+        wheel.sleepUntil = { _ in throw CancellationError() }
+        defer { wheel.stop() }
+        engine.intentLedger = ledger
+        engine.deadlineWheel = wheel
+
+        var leaseChanges: [FocusPolicyLeaseOwner?] = []
+        engine.onLeaseChanged = { leaseChanges.append($0?.owner) }
+
+        engine.beginLease(owner: .nativeMenu, reason: "menu_anywhere", duration: 1.0)
+        engine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
+        XCTAssertEqual(engine.activeLease?.owner, .nativeMenu)
+
+        engine.reset()
+
+        XCTAssertNil(engine.activeLease)
+        XCTAssertFalse(engine.hasLease(owner: .nativeMenu))
+        XCTAssertFalse(engine.hasLease(owner: .statusPanel))
+        XCTAssertTrue(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
+        XCTAssertTrue(engine.evaluate(.managedFocusRecovery).allowsFocusChange)
+        XCTAssertEqual(leaseChanges, [.nativeMenu, nil])
+        XCTAssertEqual(ledger.entries.last?.phase, .cancelled)
+    }
 }

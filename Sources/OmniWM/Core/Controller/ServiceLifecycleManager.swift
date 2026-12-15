@@ -321,6 +321,7 @@ extension ServiceLifecycleManager {
         controller.deadlineWheel.stop()
         controller.workspaceManager.cancelNativeFullscreenTransitionTimeouts()
         controller.intentLedger.reset()
+        controller.focusPolicyEngine.reset()
         clearPendingManagedFocus(controller)
         disconnectAXCallbacks(controller)
         controller.workspaceManager.onGapsChanged = nil

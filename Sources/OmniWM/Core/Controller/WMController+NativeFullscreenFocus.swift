@@ -61,8 +61,8 @@ extension WMController {
         guard !isCurrent else { return }
         pending.hasResumed = true
         deferredNativeFullscreenFocus = pending
-        frontNativeFullscreenPlaceholder(pending.record.originalToken)
-        if deferredNativeFullscreenFocus != nil, currentDeferredNativeFullscreenFocus() == nil {
+        let fronted = frontNativeFullscreenPlaceholder(pending.record.originalToken)
+        if !fronted || (deferredNativeFullscreenFocus != nil && currentDeferredNativeFullscreenFocus() == nil) {
             deferredNativeFullscreenFocus = nil
         }
     }
@@ -93,29 +93,30 @@ extension WMController {
         return pending
     }
 
-    private func frontNativeFullscreenPlaceholder(_ originalToken: WindowToken) {
-        guard let record = suspendedNativeFullscreenRecord(originalToken) else { return }
+    @discardableResult
+    private func frontNativeFullscreenPlaceholder(_ originalToken: WindowToken) -> Bool {
+        guard let record = suspendedNativeFullscreenRecord(originalToken) else { return false }
         let currentToken = record.currentToken
         guard let entry = workspaceManager.entry(for: currentToken) else {
             traceNativeFullscreenActivationRejected(record, reason: .entryMissing)
-            return
+            return false
         }
         guard !isManagedWindowSuppressedByMacOS(currentToken) else {
             traceNativeFullscreenActivationRejected(record, reason: .appHidden)
-            return
+            return false
         }
         guard workspaceManager.showsNativeFullscreenPlaceholder(for: currentToken) else {
             traceNativeFullscreenActivationRejected(record, reason: .placeholderUnavailable)
-            return
+            return false
         }
         guard !isLockScreenActive else {
             traceNativeFullscreenActivationRejected(record, reason: .lockScreen)
-            return
+            return false
         }
         if hasStartedServices {
             guard !isFrontmostAppLockScreen() else {
                 traceNativeFullscreenActivationRejected(record, reason: .lockScreen)
-                return
+                return false
             }
         }
         NativeFullscreenPlaceholderTrace.record(
@@ -130,9 +131,8 @@ extension WMController {
             )
         )
         selectNativeFullscreenPlaceholder(entry)
-        if let axRef = entry.axRef {
-            performWindowFronting(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
-        }
+        guard let axRef = entry.axRef else { return false }
+        return performWindowFronting(pid: entry.pid, windowId: entry.windowId, axRef: axRef)
     }
 
     private func traceNativeFullscreenActivationRejected(

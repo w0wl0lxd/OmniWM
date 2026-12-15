@@ -126,7 +126,7 @@ extension MouseEventHandler {
     }
 
     private func shouldHandleFocusFollowsMouse(at location: CGPoint) -> Bool {
-        guard !state.isMoving, !state.isResizing, !isTrackpadSwipeSessionActive else { return false }
+        guard !isInteractiveGestureActive, !isTrackpadSwipeSessionActive else { return false }
         guard let controller else { return false }
         guard !consumesSubPixelJitterAfterKeyboardFocus(at: location) else { return false }
         guard !transientSurfaceBlocksFocusFollowsMouse else { return false }
@@ -359,7 +359,7 @@ extension MouseEventHandler {
     }
 
     private func focusFollowsMouseToken(for target: FocusFollowsMouseTarget) -> WindowToken {
-        switch target {
+        let token: WindowToken = switch target {
         case let .niri(_, window):
             window.token
         case let .dwindle(_, token):
@@ -367,6 +367,12 @@ extension MouseEventHandler {
         case let .floating(token):
             token
         }
+        guard let controller,
+              controller.workspaceManager.entry(for: token)?.target.hostedMetadata != nil
+        else {
+            return token
+        }
+        return controller.shellAppWindowManager.activeSheet(for: token) ?? token
     }
 
     func latestFocusFollowsMouseToken(ignoresWorkspaceAnimation: Bool = false) -> WindowToken? {
@@ -378,8 +384,7 @@ extension MouseEventHandler {
               !controller.isOverviewOpen(),
               !shouldBlockOwnWindowHover(at: sample.location, windowIdUnderPointer: sample.windowIdUnderPointer),
               !controller.settings.focus.lockModifier.isHeld(inRawFlags: sample.modifiersRawValue),
-              !state.isMoving,
-              !state.isResizing,
+              !isInteractiveGestureActive,
               !isTrackpadSwipeSessionActive,
               controller.focusPolicyEngine.evaluate(.focusFollowsMouse).allowsFocusChange,
               !externalFocusBlocksFocusFollowsMouse,

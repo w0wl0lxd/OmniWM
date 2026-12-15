@@ -2053,6 +2053,22 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testBorderLayerPanelDeallocatesWithoutExplicitClose() {
+        _ = NSApplication.shared
+        weak var weakPanel: BorderLayerPanel?
+        autoreleasepool {
+            let panel = BorderLayerPanel(
+                frame: CGRect(x: 40, y: 40, width: 200, height: 150),
+                prefersNativeRim: false
+            )
+            weakPanel = panel
+            XCTAssertNotNil(panel)
+            panel?.orderOut(nil)
+        }
+        XCTAssertNil(weakPanel)
+    }
+
+    @MainActor
     func testNativeRimCornersNormalizeToTargetSize() throws {
         let recorder = BorderOperationsRecorder()
         let window = BorderWindow(config: configRed, operations: recorder.operations())

@@ -64,7 +64,8 @@ final class FocusPolicyEngine {
     private var scopedScreenshotSelectionActive: Bool?
     var screenshotSelectionActiveProvider: (() -> Bool)?
     var activeLease: FocusPolicyLease? {
-        activeLeaseStorage
+        pruneExpiredLeases()
+        return activeLeaseStorage
     }
 
     var onLeaseChanged: ((FocusPolicyLease?) -> Void)?
@@ -76,7 +77,22 @@ final class FocusPolicyEngine {
     }
 
     func hasLease(owner: FocusPolicyLeaseOwner) -> Bool {
-        leasesByOwner[owner] != nil
+        pruneExpiredLeases()
+        return leasesByOwner[owner] != nil
+    }
+
+    func reset() {
+        let hadLeases = !leasesByOwner.isEmpty || activeLeaseStorage != nil
+        for owner in Array(leaseIntentIds.keys) {
+            retireLeaseIntent(owner: owner) { intentLedger?.cancel(id: $0) }
+        }
+        leasesByOwner.removeAll(keepingCapacity: false)
+        leaseIntentIds.removeAll(keepingCapacity: false)
+        activeLeaseStorage = nil
+        scopedScreenshotSelectionActive = nil
+        if hadLeases {
+            onLeaseChanged?(nil)
+        }
     }
 
     func beginLease(
@@ -86,6 +102,7 @@ final class FocusPolicyEngine {
         duration: TimeInterval? = 0.35,
         notify: Bool = true
     ) {
+        let pruned = pruneExpiredLeases(notify: false)
         let expiresAt = duration.map { nowProvider().addingTimeInterval($0) }
         let lease = FocusPolicyLease(
             owner: owner,
@@ -100,23 +117,27 @@ final class FocusPolicyEngine {
             leaseIntentIds[owner] = intent.id
             deadlineWheel.schedule(intentId: intent.id, after: .seconds(duration))
         }
-        reconcileActiveLease(notify: notify)
+        reconcileActiveLease(notify: notify || pruned.shouldNotify)
     }
 
     func endLease(owner: FocusPolicyLeaseOwner, notify: Bool = true) {
+        let removed = leasesByOwner.removeValue(forKey: owner) != nil
         retireLeaseIntent(owner: owner) { intentLedger?.cancel(id: $0) }
-        guard leasesByOwner.removeValue(forKey: owner) != nil else { return }
-        reconcileActiveLease(notify: notify)
+        let pruned = pruneExpiredLeases(notify: false)
+        guard removed || pruned.prunedAny else { return }
+        reconcileActiveLease(notify: notify || pruned.shouldNotify)
     }
 
     func handleLeaseDeadlineExpired(owner: FocusPolicyLeaseOwner, intentId: IntentID) {
         guard leaseIntentIds[owner] == intentId else { return }
         leaseIntentIds.removeValue(forKey: owner)
         guard leasesByOwner.removeValue(forKey: owner) != nil else { return }
-        reconcileActiveLease(notify: shouldNotifyExpiredLeaseChange(owner: owner))
+        let pruned = pruneExpiredLeases(notify: false)
+        reconcileActiveLease(notify: shouldNotifyExpiredLeaseChange(owner: owner) || pruned.shouldNotify)
     }
 
     func evaluate(_ request: FocusPolicyRequest) -> FocusPolicyDecision {
+        pruneExpiredLeases()
         switch request {
         case .focusFollowsMouse:
             if let lease = suppressingFocusFollowsMouseLease() {
@@ -150,6 +171,31 @@ final class FocusPolicyEngine {
         action()
     }
 
+    @discardableResult
+    private func pruneExpiredLeases(notify: Bool = true) -> (prunedAny: Bool, shouldNotify: Bool) {
+        guard !leasesByOwner.isEmpty else { return (false, false) }
+        let now = nowProvider()
+        var expiredOwners: [FocusPolicyLeaseOwner] = []
+        for (owner, lease) in leasesByOwner {
+            if let expiresAt = lease.expiresAt, expiresAt <= now {
+                expiredOwners.append(owner)
+            }
+        }
+        guard !expiredOwners.isEmpty else { return (false, false) }
+        var shouldNotify = false
+        for owner in expiredOwners {
+            leasesByOwner.removeValue(forKey: owner)
+            retireLeaseIntent(owner: owner) { intentLedger?.markExpired(id: $0) }
+            if shouldNotifyExpiredLeaseChange(owner: owner) {
+                shouldNotify = true
+            }
+        }
+        if notify {
+            reconcileActiveLease(notify: shouldNotify)
+        }
+        return (true, shouldNotify)
+    }
+
     private func retireLeaseIntent(
         owner: FocusPolicyLeaseOwner,
         _ retire: (IntentID) -> Intent?
@@ -164,7 +210,7 @@ final class FocusPolicyEngine {
     }
 
     private func reconcileActiveLease(notify: Bool) {
-        let nextLease = effectiveLease()
+        let nextLease = currentEffectiveLease()
         guard nextLease != activeLeaseStorage else { return }
         activeLeaseStorage = nextLease
         if notify {
@@ -172,7 +218,7 @@ final class FocusPolicyEngine {
         }
     }
 
-    private func effectiveLease() -> FocusPolicyLease? {
+    private func currentEffectiveLease() -> FocusPolicyLease? {
         for owner in Self.effectiveLeasePriority {
             if let lease = leasesByOwner[owner] {
                 return lease
