@@ -68,9 +68,37 @@ enum TitleBarHitTest {
         }
     }
 
+    struct ProbeIO {
+        var now: () -> CFTimeInterval = CACurrentMediaTime
+        var createApplication: (pid_t) -> AXUIElement = AXUIElementCreateApplication
+        var setMessagingTimeout: (AXUIElement, Float) -> Void = { element, timeout in
+            AXUIElementSetMessagingTimeout(element, timeout)
+        }
+
+        var copyElementAtPosition: (AXUIElement, Float, Float) -> (AXError, AXUIElement?) = { app, x, y in
+            var found: AXUIElement?
+            let error = AXUIElementCopyElementAtPosition(app, x, y, &found)
+            return (error, found)
+        }
+
+        var copyAttributeValue: (AXUIElement, CFString) -> (AXError, CFTypeRef?) = { element, name in
+            var value: CFTypeRef?
+            let error = AXUIElementCopyAttributeValue(element, name, &value)
+            return (error, value)
+        }
+
+        static var live: ProbeIO {
+            ProbeIO()
+        }
+    }
+
     static func hit(pid: pid_t, at point: CGPoint) -> TitleBarHit? {
-        let probe = AccessibilityProbe(deadline: CACurrentMediaTime() + budget)
-        let hit = probe.hit(pid: pid, at: ScreenCoordinateSpace.toWindowServer(point: point))
+        hit(pid: pid, atWindowServerPoint: ScreenCoordinateSpace.toWindowServer(point: point), io: .live)
+    }
+
+    static func hit(pid: pid_t, atWindowServerPoint location: CGPoint, io: ProbeIO) -> TitleBarHit? {
+        let probe = AccessibilityProbe(deadline: io.now() + budget, io: io)
+        let hit = probe.hit(pid: pid, at: location)
         return probe.ranOutOfTime || probe.readFailed ? nil : hit
     }
 
@@ -88,20 +116,22 @@ enum TitleBarHitTest {
 
 private final class AccessibilityProbe {
     private let deadline: CFTimeInterval
+    private let io: TitleBarHitTest.ProbeIO
     private(set) var ranOutOfTime = false
     private(set) var readFailed = false
 
-    init(deadline: CFTimeInterval) {
+    init(deadline: CFTimeInterval, io: TitleBarHitTest.ProbeIO) {
         self.deadline = deadline
+        self.io = io
     }
 
     func hit(pid: pid_t, at location: CGPoint) -> TitleBarHit? {
-        let app = AXUIElementCreateApplication(pid)
-        guard limit(app) else { return nil }
-        var found: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(app, Float(location.x), Float(location.y), &found) == .success,
-              let element = found
-        else { return nil }
+        let app = io.createApplication(pid)
+        guard let element: AXUIElement = withTimeout(on: app, {
+            let (error, found) = io.copyElementAtPosition(app, Float(location.x), Float(location.y))
+            guard error == .success else { return nil }
+            return found
+        }) else { return nil }
         let role = string(element, kAXRoleAttribute)
         guard let bar = window(of: element).flatMap(barFrame(of:)) else {
             return TitleBarHit(role: role)
@@ -117,14 +147,15 @@ private final class AccessibilityProbe {
         )
     }
 
-    private func limit(_ element: AXUIElement) -> Bool {
-        let remaining = deadline - CACurrentMediaTime()
+    private func withTimeout<T>(on element: AXUIElement, _ body: () -> T?) -> T? {
+        let remaining = deadline - io.now()
         guard remaining > 0 else {
             ranOutOfTime = true
-            return false
+            return nil
         }
-        AXUIElementSetMessagingTimeout(element, min(TitleBarHitTest.messagingTimeout, Float(remaining)))
-        return true
+        io.setMessagingTimeout(element, min(TitleBarHitTest.messagingTimeout, Float(remaining)))
+        defer { io.setMessagingTimeout(element, 0) }
+        return body()
     }
 
     private func window(of element: AXUIElement) -> AXUIElement? {
@@ -154,28 +185,30 @@ private final class AccessibilityProbe {
     private func toolbarFrame(of window: AXUIElement) -> CGRect? {
         guard let value = attribute(window, kAXChildrenAttribute),
               let children = value as? [AXUIElement],
-              let toolbar = children.first(where: { string($0, kAXRoleAttribute) == kAXToolbarRole })
+              let toolbar = children.first(where: {
+                  string($0, kAXRoleAttribute, recordsFailure: false) == kAXToolbarRole
+              })
         else { return nil }
         return frame(of: toolbar)
     }
 
-    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        guard limit(element) else { return nil }
-        var value: CFTypeRef?
-        let error = AXUIElementCopyAttributeValue(element, name as CFString, &value)
-        guard error == .success else {
-            if TitleBarHitTest.isFailedRead(error) { readFailed = true }
-            return nil
+    private func attribute(_ element: AXUIElement, _ name: String, recordsFailure: Bool = true) -> CFTypeRef? {
+        withTimeout(on: element) {
+            let (error, value) = io.copyAttributeValue(element, name as CFString)
+            guard error == .success else {
+                if recordsFailure, TitleBarHitTest.isFailedRead(error) { readFailed = true }
+                return nil
+            }
+            return value
         }
-        return value
     }
 
     private func elementAttribute(_ element: AXUIElement, _ name: String) -> AXUIElement? {
         AXUIElement.from(attribute(element, name))
     }
 
-    private func string(_ element: AXUIElement, _ name: String) -> String? {
-        attribute(element, name) as? String
+    private func string(_ element: AXUIElement, _ name: String, recordsFailure: Bool = true) -> String? {
+        attribute(element, name, recordsFailure: recordsFailure) as? String
     }
 
     private func frame(of element: AXUIElement) -> CGRect? {

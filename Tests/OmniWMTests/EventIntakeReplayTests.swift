@@ -204,6 +204,83 @@ final class EventIntakeReplayTests: XCTestCase {
     }
 
     @MainActor
+    func testAXTitleCoalescingReplacesStaleGenerationWithLatestAndClearsOnCGSClose() {
+        let intake = EventIntake()
+        let sink = RecordingSink()
+        intake.open(sink: sink)
+        defer { intake.close() }
+
+        intake.enqueue(.axWindow(.titleChanged(pid: 10, windowId: 7, callbackGeneration: 1)))
+        intake.enqueue(.axWindow(.titleChanged(pid: 20, windowId: 7, callbackGeneration: 2)))
+        intake.drainNow()
+
+        XCTAssertEqual(sink.received.count, 1)
+        guard case let .axWindow(.titleChanged(pid, windowId, generation)) = sink.received[0].event else {
+            return XCTFail("Expected coalesced AX titleChanged event, got \(sink.received)")
+        }
+        XCTAssertEqual(pid, 20)
+        XCTAssertEqual(windowId, 7)
+        XCTAssertEqual(generation, 2)
+
+        sink.received.removeAll()
+
+        intake.enqueue(.axWindow(.titleChanged(pid: 20, windowId: 7, callbackGeneration: 2)))
+        intake.enqueue(.axWindow(.titleChanged(pid: 20, windowId: 8, callbackGeneration: 2)))
+        intake.enqueue(.cgs(.closed(windowId: 7)))
+        intake.enqueue(.axWindow(.titleChanged(pid: 30, windowId: 7, callbackGeneration: 3)))
+        intake.drainNow()
+
+        struct ObservedTitle: Equatable {
+            let pid: pid_t
+            let windowId: UInt32
+            let generation: UInt64?
+        }
+
+        let titles = sink.received.compactMap { stamped -> ObservedTitle? in
+            if case let .axWindow(.titleChanged(pid, windowId, generation)) = stamped.event {
+                return ObservedTitle(pid: pid, windowId: windowId, generation: generation)
+            }
+            return nil
+        }
+        XCTAssertEqual(
+            titles,
+            [
+                ObservedTitle(pid: 20, windowId: 8, generation: 2),
+                ObservedTitle(pid: 30, windowId: 7, generation: 3)
+            ]
+        )
+    }
+
+    @MainActor
+    func testDrainWithDeallocatedSinkCompletesQueuedIPCCommands() {
+        let intake = EventIntake()
+        var sink: RecordingSink? = RecordingSink()
+        intake.open(sink: sink!)
+        defer { intake.close() }
+
+        final class ResultBox: @unchecked Sendable {
+            var results: [ExternalCommandResult] = []
+        }
+        let box = ResultBox()
+        let enqueued = intake.enqueue(
+            .ipcCommand(
+                IPCCommandIntake(
+                    perform: { _ in .executed },
+                    completion: { result in
+                        box.results.append(result)
+                    }
+                )
+            )
+        )
+        XCTAssertTrue(enqueued)
+
+        sink = nil
+        intake.drainNow()
+
+        XCTAssertEqual(box.results, [.ignoredDisabled])
+    }
+
+    @MainActor
     func testCGSTitleEventsCoalescePerWindowAndClearOnDestroy() {
         let intake = EventIntake()
         let sink = RecordingSink()

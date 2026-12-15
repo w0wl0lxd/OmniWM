@@ -93,7 +93,7 @@ extension AppAXContext {
         let batchId = UUID()
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .ordinary)
 
-        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [self, execution] job in
+        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [weak self, execution] job in
             AppAXContextRuntimeMetrics.shared.noteOrdinaryStarted(drain.items)
             let results = execution.execute(drain, job: job)
             scheduleOnMainRunLoop { [weak self] in
@@ -117,7 +117,7 @@ extension AppAXContext {
         nonisolated(unsafe) let appThread = thread
         let execution = makeFrameDrainExecution(drainId: drain.id, lane: .park)
 
-        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [self, execution] job in
+        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [weak self, execution] job in
             AppAXContextRuntimeMetrics.shared.noteParkStarted(drain.items)
             let results = execution.execute(drain, job: job)
             scheduleOnMainRunLoop { [weak self] in
@@ -141,7 +141,7 @@ extension AppAXContext {
         nonisolated(unsafe) let appThread = thread
         let batchId = UUID()
         let execution = frameDelivery.closingExecution(metricsToken: writeMetricsToken)
-        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [self] job in
+        let batchJob = appThread.runInLoopAsync(autoCheckCancelled: false) { [weak self, execution] job in
             let cancelledCount = execution.execute(drain, job: job)
             scheduleOnMainRunLoop { [weak self] in
                 guard let self else { return }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
 import CoreGraphics
 @testable import OmniWM
 import XCTest
@@ -316,6 +317,53 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertTrue(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: false)))
         XCTAssertFalse(TitleBarHitTest.isTitleBar(inBar("AXTextArea", elementWithinBar: true)))
         XCTAssertFalse(TitleBarHitTest.isTitleBar(TitleBarHit(role: "AXTextArea", placement: .outsideBar)))
+    }
+
+    func testTitleBarHitResetsMessagingTimeoutsAndIgnoresFailingNonToolbarChildRoleReads() {
+        let pid: pid_t = 941_090
+        let appElement = AXUIElementCreateApplication(pid)
+        let windowElement = AXUIElementCreateApplication(pid + 1)
+        let closeButtonElement = AXUIElementCreateApplication(pid + 2)
+        let failingChildElement = AXUIElementCreateApplication(pid + 3)
+        var windowRect = CGRect(x: 100, y: 100, width: 600, height: 400)
+        var closeRect = CGRect(x: 112, y: 108, width: 14, height: 14)
+        let windowAttributes: [String: CFTypeRef?] = [
+            kAXWindowAttribute: windowElement,
+            kAXRoleAttribute: kAXWindowRole as CFString,
+            kAXSubroleAttribute: kAXStandardWindowSubrole as CFString,
+            "AXFrame": AXValueCreate(.cgRect, &windowRect),
+            kAXCloseButtonAttribute: closeButtonElement,
+            kAXChildrenAttribute: [failingChildElement] as CFArray
+        ]
+        let closeFrameValue = AXValueCreate(.cgRect, &closeRect)
+
+        var recordedTimeouts: [(AXUIElement, Float)] = []
+        let io = TitleBarHitTest.ProbeIO(
+            now: { 10.0 },
+            createApplication: { _ in appElement },
+            setMessagingTimeout: { recordedTimeouts.append(($0, $1)) },
+            copyElementAtPosition: { _, _, _ in (.success, windowElement) },
+            copyAttributeValue: { element, attribute in
+                let name = attribute as String
+                if CFEqual(element, windowElement) {
+                    return windowAttributes[name].map { (.success, $0) } ?? (.attributeUnsupported, nil)
+                }
+                if CFEqual(element, closeButtonElement), name == "AXFrame" { return (.success, closeFrameValue) }
+                if CFEqual(element, failingChildElement), name == kAXRoleAttribute { return (.cannotComplete, nil) }
+                return (.attributeUnsupported, nil)
+            }
+        )
+
+        let hit = TitleBarHitTest.hit(pid: pid, atWindowServerPoint: CGPoint(x: 200, y: 112), io: io)
+        XCTAssertEqual(hit, inBar(kAXWindowRole, subrole: kAXStandardWindowSubrole, elementWithinBar: false))
+        XCTAssertTrue(TitleBarHitTest.isTitleBar(hit))
+        XCTAssertFalse(recordedTimeouts.isEmpty)
+        XCTAssertEqual(recordedTimeouts.count % 2, 0)
+        for index in stride(from: 0, to: recordedTimeouts.count, by: 2) {
+            XCTAssertGreaterThan(recordedTimeouts[index].1, 0)
+            XCTAssertTrue(CFEqual(recordedTimeouts[index].0, recordedTimeouts[index + 1].0))
+            XCTAssertEqual(recordedTimeouts[index + 1].1, 0)
+        }
     }
 
     private func inBar(_ role: String, subrole: String? = nil, elementWithinBar: Bool) -> TitleBarHit {

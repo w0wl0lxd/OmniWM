@@ -57,6 +57,17 @@ extension AXWindowService {
         }
     }
 
+    static func resolvedBatchedSizeConstraints(
+        result: AXError,
+        values: CFArray?,
+        currentSize: () -> CGSize?
+    ) -> WindowSizeConstraints {
+        guard result == .success, let values else {
+            return .unconstrained
+        }
+        return resolvedSizeConstraints(sizeConstraintInputs(from: values, currentSize: currentSize()))
+    }
+
     private static func fetchSizeConstraintsBatched(
         _ window: AXWindowRef,
         currentSize: CGSize? = nil
@@ -78,20 +89,10 @@ extension AXWindowService {
             &values
         )
 
-        let observedSize = currentSize ?? (try? frame(window).size)
-        let inputs = if result == .success, let values {
-            sizeConstraintInputs(from: values, currentSize: observedSize)
-        } else {
-            AXWindowConstraintInputs(
-                hasGrowArea: false,
-                hasZoomButton: false,
-                subrole: nil,
-                minSize: nil,
-                maxSize: nil,
-                currentSize: observedSize
-            )
-        }
-
-        return resolvedSizeConstraints(inputs)
+        return resolvedBatchedSizeConstraints(
+            result: result,
+            values: values,
+            currentSize: { currentSize ?? (try? frame(window).size) }
+        )
     }
 }
