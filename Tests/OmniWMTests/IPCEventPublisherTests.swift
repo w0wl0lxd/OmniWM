@@ -224,4 +224,39 @@ final class IPCEventPublisherTests: XCTestCase {
         let statistics = await harness.publisher.statistics
         XCTAssertEqual(statistics.snapshotsBuilt, 0)
     }
+
+    func testRemoveStreamFinishesContinuation() async {
+        let broker = IPCEventBroker()
+        let registration = await broker.registerStream(for: .focus)
+        XCTAssertTrue(broker.hasSubscribers(for: .focus))
+
+        let finished = Task {
+            var count = 0
+            for await _ in registration.stream {
+                count += 1
+            }
+            return count
+        }
+
+        await broker.removeStream(id: registration.id, from: .focus)
+        let received = await finished.value
+        XCTAssertEqual(received, 0)
+        XCTAssertFalse(broker.hasSubscribers(for: .focus))
+    }
+
+    func testRegisterStreamAfterFinishAllReturnsTerminatedStreamWithoutDemand() async {
+        let broker = IPCEventBroker()
+        let initialEpoch = broker.subscriptionEpoch(for: .focus)
+        await broker.finishAll()
+
+        let registration = await broker.registerStream(for: .focus)
+        var received = 0
+        for await _ in registration.stream {
+            received += 1
+        }
+
+        XCTAssertEqual(received, 0)
+        XCTAssertFalse(broker.hasSubscribers(for: .focus))
+        XCTAssertEqual(broker.subscriptionEpoch(for: .focus), initialEpoch)
+    }
 }

@@ -333,7 +333,8 @@ extension WindowSwitcherController {
     }
 
     func refreshWindows() {
-        guard isVisible else { return }
+        guard isVisible, let controller else { return }
+        items = buildItems(controller: controller)
         reconcileItems()
         render()
     }

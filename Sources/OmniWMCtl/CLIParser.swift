@@ -45,6 +45,7 @@ enum CLIParser {
 
         let requestId = UUID().uuidString
         let commandArguments = Array(normalized.arguments.dropFirst())
+        let commandEndOfOptionsIndex = normalized.endOfOptionsIndex.map { max(0, $0 - 1) }
         var outputFormat = normalized.outputFormat ?? CLIOutputFormat.defaultFormat(for: command)
         let invocation: CLIInvocation
 
@@ -62,7 +63,12 @@ enum CLIParser {
             invocation = .local(.help)
             outputFormat = .text
         default:
-            invocation = .remote(try parseRemoteRequest(command: command, id: requestId, arguments: commandArguments))
+            invocation = .remote(try parseRemoteRequest(
+                command: command,
+                id: requestId,
+                arguments: commandArguments,
+                endOfOptionsIndex: commandEndOfOptionsIndex
+            ))
         }
 
         return ParsedCLICommand(
@@ -73,7 +79,12 @@ enum CLIParser {
         )
     }
 
-    private static func parseRemoteRequest(command: String, id: String, arguments: [String]) throws -> IPCRequest {
+    private static func parseRemoteRequest(
+        command: String,
+        id: String,
+        arguments: [String],
+        endOfOptionsIndex: Int?
+    ) throws -> IPCRequest {
         switch command {
         case "ping",
              "version",
@@ -92,7 +103,7 @@ enum CLIParser {
         case "capture":
             return try parseCaptureRequest(id: id, arguments: arguments)
         case "workspace":
-            return try parseWorkspaceRequest(id: id, arguments: arguments)
+            return try parseWorkspaceRequest(id: id, arguments: arguments, endOfOptionsIndex: endOfOptionsIndex)
         case "window":
             return try parseWindowRequest(id: id, arguments: arguments)
         case "dwindle":
@@ -134,52 +145,23 @@ enum CLIParser {
         return IPCRequest(id: id, command: request)
     }
 
-    private static func parseWorkspaceRequest(id: String, arguments: [String]) throws -> IPCRequest {
+    private static func parseWorkspaceRequest(
+        id: String,
+        arguments: [String],
+        endOfOptionsIndex: Int?
+    ) throws -> IPCRequest {
         guard !arguments.isEmpty else {
             throw CLIParseError.usage(usageText)
         }
 
         for descriptor in IPCAutomationManifest.workspaceActionDescriptors(matching: arguments) {
-            let actionWords = descriptor.actionWords
-            let remaining = Array(arguments.dropFirst(actionWords.count))
-
-            let workspace: IPCWorkspaceRequest
-            switch descriptor.name {
-            case .focusName:
-                guard remaining.count == descriptor.arguments.count,
-                      let targetValue = remaining.first
-                else {
-                    continue
-                }
-                workspace = .focusName(target: WorkspaceTarget(resolvingInput: targetValue))
-            case .moveToMonitor:
-                let flags = remaining.filter { $0.hasPrefix("--") }
-                guard flags.allSatisfy(descriptor.optionalFlags.contains),
-                      flags.count == Set(flags).count
-                else {
-                    continue
-                }
-
-                let positionals = remaining.filter { !$0.hasPrefix("--") }
-                guard positionals.count == descriptor.arguments.count else {
-                    continue
-                }
-
-                workspace = .moveToMonitor(
-                    target: WorkspaceTarget(resolvingInput: positionals[0]),
-                    direction: try CLIArgumentParser.parseDirection(positionals[1]),
-                    force: flags.contains("--force")
-                )
-            case .rename:
-                guard remaining.count == descriptor.arguments.count,
-                      !remaining.contains(where: { $0.hasPrefix("--") })
-                else {
-                    continue
-                }
-                workspace = .rename(
-                    target: WorkspaceTarget(resolvingInput: remaining[0]),
-                    displayName: remaining[1]
-                )
+            let remaining = Array(arguments.dropFirst(descriptor.actionWords.count))
+            guard let workspace = try workspaceRequest(
+                for: descriptor,
+                remaining: remaining,
+                endOfOptionsIndex: endOfOptionsIndex
+            ) else {
+                continue
             }
             return IPCRequest(id: id, workspace: workspace)
         }
@@ -351,4 +333,39 @@ enum CLIParser {
 
         return lines.joined(separator: "\n")
     }()
+}
+
+extension CLIParser {
+    private static func workspaceRequest(
+        for descriptor: IPCWorkspaceActionDescriptor,
+        remaining: [String],
+        endOfOptionsIndex: Int?
+    ) throws -> IPCWorkspaceRequest? {
+        switch descriptor.name {
+        case .focusName:
+            guard remaining.count == descriptor.arguments.count, let targetValue = remaining.first else { return nil }
+            return .focusName(target: WorkspaceTarget(resolvingInput: targetValue))
+        case .moveToMonitor:
+            let flags = remaining.filter { $0.hasPrefix("--") }
+            guard flags.allSatisfy(descriptor.optionalFlags.contains), flags.count == Set(flags).count else {
+                return nil
+            }
+            let positionals = remaining.filter { !$0.hasPrefix("--") }
+            guard positionals.count == descriptor.arguments.count else { return nil }
+            return .moveToMonitor(
+                target: WorkspaceTarget(resolvingInput: positionals[0]),
+                direction: try CLIArgumentParser.parseDirection(positionals[1]),
+                force: flags.contains("--force")
+            )
+        case .rename:
+            guard remaining.count == descriptor.arguments.count else { return nil }
+            let hasUnescapedOptionToken = remaining.indices.contains { offset in
+                let argumentIndex = descriptor.actionWords.count + offset
+                let isLiteral = endOfOptionsIndex.map { argumentIndex >= $0 } ?? false
+                return !isLiteral && remaining[offset].hasPrefix("--")
+            }
+            guard !hasUnescapedOptionToken else { return nil }
+            return .rename(target: WorkspaceTarget(resolvingInput: remaining[0]), displayName: remaining[1])
+        }
+    }
 }

@@ -61,6 +61,7 @@ final class IPCEventDemandTracker: @unchecked Sendable {
 actor IPCEventBroker {
     private var continuations: [IPCSubscriptionChannel: [UUID: AsyncStream<IPCEventEnvelope>.Continuation]] = [:]
     private let demandTracker: IPCEventDemandTracker
+    private var isFinished = false
 
     init(demandTracker: IPCEventDemandTracker = IPCEventDemandTracker()) {
         self.demandTracker = demandTracker
@@ -68,6 +69,13 @@ actor IPCEventBroker {
 
     func registerStream(for channel: IPCSubscriptionChannel) -> IPCEventStreamRegistration {
         let id = UUID()
+        if isFinished {
+            let stream = AsyncStream<IPCEventEnvelope> { continuation in
+                continuation.finish()
+            }
+            return IPCEventStreamRegistration(channel: channel, id: id, stream: stream)
+        }
+
         var capturedContinuation: AsyncStream<IPCEventEnvelope>.Continuation?
         let stream = AsyncStream<IPCEventEnvelope>(bufferingPolicy: .bufferingNewest(1)) { continuation in
             capturedContinuation = continuation
@@ -101,6 +109,7 @@ actor IPCEventBroker {
     }
 
     func finishAll() {
+        isFinished = true
         let currentContinuations = continuations.values.flatMap(\.values)
         continuations.removeAll()
         demandTracker.reset()
@@ -118,10 +127,11 @@ actor IPCEventBroker {
     }
 
     private func removeContinuation(id: UUID, from channel: IPCSubscriptionChannel) {
-        guard continuations[channel]?.removeValue(forKey: id) != nil else { return }
+        guard let continuation = continuations[channel]?.removeValue(forKey: id) else { return }
         demandTracker.decrement(channel)
         if continuations[channel]?.isEmpty == true {
             continuations.removeValue(forKey: channel)
         }
+        continuation.finish()
     }
 }

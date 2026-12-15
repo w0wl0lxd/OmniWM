@@ -26,9 +26,14 @@ actor ShellThumbnailProducer {
         )
     }
 
+    private struct PendingRequest {
+        let request: QLThumbnailGenerator.Request
+        let continuation: CheckedContinuation<CGImage, any Error>
+    }
+
     private let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.thumbnails.decode", qos: .utility)
     private let generator: Generator
-    private var requests: [UUID: QLThumbnailGenerator.Request] = [:]
+    private var requests: [UUID: PendingRequest] = [:]
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
     }
@@ -78,10 +83,11 @@ actor ShellThumbnailProducer {
                     representationTypes: [.thumbnail, .icon]
                 )
                 thumbnail.contentType = UTType(source.uti)
-                requests[id] = thumbnail
+                requests[id] = PendingRequest(request: thumbnail, continuation: continuation)
                 if Task.isCancelled || cancelled.withLock({ $0 }) {
-                    requests.removeValue(forKey: id)
-                    continuation.resume(throwing: CancellationError())
+                    if let pending = requests.removeValue(forKey: id) {
+                        pending.continuation.resume(throwing: CancellationError())
+                    }
                     return
                 }
                 generator.generate(thumbnail) { [self] representation, error in
@@ -90,7 +96,7 @@ actor ShellThumbnailProducer {
                     else {
                         result = .failure(ShellResourceFailure(error?.localizedDescription ?? "thumbnail unavailable"))
                     }
-                    Task { await self.finish(id, result: result, continuation: continuation) }
+                    Task { await self.finish(id, result: result) }
                 }
             }
         } onCancel: {
@@ -100,17 +106,13 @@ actor ShellThumbnailProducer {
     }
 
     private func cancel(_ id: UUID) {
-        if let request = requests[id] {
-            generator.cancel(request)
-        }
+        guard let pending = requests.removeValue(forKey: id) else { return }
+        generator.cancel(pending.request)
+        pending.continuation.resume(throwing: CancellationError())
     }
 
-    private func finish(
-        _ id: UUID,
-        result: Result<CGImage, ShellResourceFailure>,
-        continuation: CheckedContinuation<CGImage, any Error>
-    ) {
-        requests.removeValue(forKey: id)
-        continuation.resume(with: result.mapError { $0 as any Error })
+    private func finish(_ id: UUID, result: Result<CGImage, ShellResourceFailure>) {
+        guard let pending = requests.removeValue(forKey: id) else { return }
+        pending.continuation.resume(with: result.mapError { $0 as any Error })
     }
 }

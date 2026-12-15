@@ -54,7 +54,7 @@ struct CLIQueryArguments {
             }
 
             if selector.expectsValue {
-                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("--") else {
+                guard index + 1 < arguments.count else {
                     throw CLIParseError.usage(CLIParser.usageText)
                 }
                 selectors = selectors.setting(selector, value: arguments[index + 1])

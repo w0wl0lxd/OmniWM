@@ -330,6 +330,20 @@ final class CommandPalettePanel {
 }
 
 extension CommandPalettePanel {
+    func close() {
+        cancelPendingDismissal()
+        closeShell()
+        if let panel {
+            panel.delegate = nil
+            panel.orderOut(nil)
+            panel.contentView = nil
+            ownedWindowRegistry.unregister(panel)
+            panel.close()
+        }
+        container = nil
+        panel = nil
+    }
+
     func scaledDuration(_ baseDuration: TimeInterval) -> TimeInterval {
         baseDuration / motionPolicy.animationSpeed
     }

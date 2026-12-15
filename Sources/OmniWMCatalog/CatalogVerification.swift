@@ -102,9 +102,20 @@ package enum CatalogVerification {
             && value.split(separator: ".").allSatisfy { Int($0) != nil }
     }
 
+    package static let previewImageExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "webp", "gif", "apng", "heic", "heics"
+    ]
+
     package static func isFlexPath(_ path: String) -> Bool {
-        path.lowercased().hasSuffix(".luau") || path == "README.md" || path.hasPrefix("previews/")
-            || licenseFileNames.contains(path)
+        if path.lowercased().hasSuffix(".luau") || path == "README.md" || licenseFileNames.contains(path) {
+            return true
+        }
+        guard path.hasPrefix("previews/") else { return false }
+        let fileName = path.dropFirst("previews/".count)
+        guard !fileName.isEmpty, !fileName.contains("/") else { return false }
+        guard let dot = fileName.lastIndex(of: "."), dot != fileName.startIndex else { return false }
+        let ext = fileName[fileName.index(after: dot)...].lowercased()
+        return previewImageExtensions.contains(ext)
     }
 
     package static func pathKey(_ path: String) -> String {

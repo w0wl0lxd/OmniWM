@@ -177,6 +177,15 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    isolated deinit {
+        removeEventMonitor()
+        clipboardPreviewTask?.cancel()
+        clipboardPreviewTask = nil
+        actionExecutor.cancelPendingCommand()
+        nativeMenu.cancel()
+        presentation.close()
+    }
+
     func toggle(wmController: WMController, mode: CommandPaletteMode? = nil) {
         guard isVisible else {
             show(wmController: wmController, mode: mode)
@@ -298,7 +307,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         }
         updateSelectionAfterFilterChange()
     }
+}
 
+extension CommandPaletteController {
     private func refreshFilteredItems() {
         filteredItems = switch selectedMode {
         case .windows:
@@ -338,9 +349,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
             }
         })
     }
-}
 
-extension CommandPaletteController {
     func dismissForLauncherSelection() {
         dismiss(reason: .selection)
     }
@@ -417,7 +426,7 @@ extension CommandPaletteController {
         wmController.hotkeys.setPaletteShortcutChords([])
     }
 
-    private func clearPresentedContent() {
+    func clearPresentedContent() {
         menuSession.resetCache()
         actionFeedbackText = nil
         searchText = ""
@@ -449,11 +458,11 @@ extension CommandPaletteController {
     }
 
     func handlesLocalKey(_ event: NSEvent) -> Bool {
-        !isPresentingModalPrompt && !nativeMenu.isTracking
+        !isConfirmingClipboardClear && !isPresentingModalPrompt && !nativeMenu.isTracking
             && ((launcherQuickLook == nil && shellDesktopFocus == nil) || event.window === presentation.panel)
     }
 
-    private func removeEventMonitor() {
+    func removeEventMonitor() {
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil

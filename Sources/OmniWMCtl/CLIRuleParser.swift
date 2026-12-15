@@ -72,7 +72,7 @@ enum CLIRuleParser {
             default:
                 break
             }
-            guard index < arguments.count, !arguments[index].hasPrefix("--") else {
+            guard index < arguments.count else {
                 throw CLIParseError.usage(CLIParser.usageText)
             }
             try parsed.set(flag: flag, value: arguments[index])

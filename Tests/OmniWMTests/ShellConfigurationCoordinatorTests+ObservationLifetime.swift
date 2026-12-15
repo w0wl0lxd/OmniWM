@@ -363,4 +363,44 @@ extension ShellConfigurationCoordinatorTests {
         XCTAssertTrue(try observationDescriptors(under: root).isEmpty)
         XCTAssertFalse(observation.isUsingNativeObservation)
     }
+
+    func testFailedStartIncrementsGenerationSoStaleCallbackIsIgnoredAfterRetry() async throws {
+        let root = try observationRoot()
+        let streams = ObservationStreams()
+        let failFirst = Mutex(true)
+        let firstReleased = expectation(description: "Failed stream releases its context")
+        streams.released { id in
+            if id == 0 { firstReleased.fulfill() }
+        }
+        var changes = 0
+        let observation = ShellDirectoryObservation(
+            createStream: streams.create,
+            startStream: { stream in
+                let shouldFail = failFirst.withLock { value in
+                    let current = value
+                    value = false
+                    return current
+                }
+                if shouldFail { return false }
+                return FSEventStreamStart(stream)
+            }
+        ) {
+            changes += 1
+        }
+        defer { observation.cancel() }
+
+        observation.sync(paths: [root], recursivePaths: [root])
+        XCTAssertFalse(observation.isUsingNativeObservation)
+        await fulfillment(of: [firstReleased], timeout: failureBound)
+        for task in streams.tasks { await task.value }
+
+        observation.sync(paths: [root], recursivePaths: [root])
+        XCTAssertTrue(observation.isUsingNativeObservation)
+        XCTAssertEqual(streams.callbacks.count, 2)
+
+        let staleCallback = streams.callbacks[0]
+        let changesBeforeStale = changes
+        await staleCallback.onEvents([root.path], [UInt32(kFSEventStreamEventFlagMustScanSubDirs)]).value
+        XCTAssertEqual(changes, changesBeforeStale)
+    }
 }

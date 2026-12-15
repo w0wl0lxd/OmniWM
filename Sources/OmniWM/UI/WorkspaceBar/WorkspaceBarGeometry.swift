@@ -113,15 +113,14 @@ struct WorkspaceBarGeometry: Equatable {
         }
         var width = max(fittingLength, Self.minimumIslandWidth)
         let centerX = effectivePosition == .bottom ? monitor.visibleFrame.midX : monitor.frame.midX
-        var x = centerX - width / 2
+        let x: CGFloat
         if let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) {
-            x = anchor
+            x = max(anchor, anchor + CGFloat(resolved.xOffset))
             width = min(width, availableWidth(monitor: monitor, resolved: resolved))
+        } else {
+            x = centerX - width / 2 + CGFloat(resolved.xOffset)
         }
-        var y = originY(for: monitor)
-
-        x += CGFloat(resolved.xOffset)
-        y += CGFloat(resolved.yOffset)
+        let y = originY(for: monitor) + CGFloat(resolved.yOffset)
 
         return CGRect(x: x, y: y, width: width, height: barHeight)
     }
@@ -200,7 +199,8 @@ struct WorkspaceBarGeometry: Equatable {
         guard let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) else {
             return monitor.frame.width
         }
-        return max(0, monitor.frame.maxX - anchor - CGFloat(resolved.xOffset))
+        let originX = max(anchor, anchor + CGFloat(resolved.xOffset))
+        return max(0, monitor.frame.maxX - originX)
     }
 
     private func rightOfNotchAnchor(monitor: Monitor, resolved: ResolvedBarSettings) -> CGFloat? {

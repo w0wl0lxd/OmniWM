@@ -415,4 +415,55 @@ final class ShellResourceThumbnailTests: XCTestCase {
         }
         XCTAssertEqual(started.withLock { $0 }, 0)
     }
+
+    func testProducerResumesImmediatelyWithCancellationWhenCancelledInFlight() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("note.txt")
+        try Data("not an image".utf8).write(to: file)
+
+        let started = expectation(description: "QuickLook request launched")
+        let cancelledCount = Mutex(0)
+        let producer = ShellThumbnailProducer(generator: .init(
+            generate: { _, _ in
+                started.fulfill()
+            },
+            cancel: { _ in
+                cancelledCount.withLock { $0 += 1 }
+            }
+        ))
+        let source = ShellResourceStore.ThumbnailSource(
+            pin: ShellResourceStore.Pin(id: UUID(), values: [.file(file)]),
+            backing: UUID(),
+            file: file,
+            uti: UTType.plainText.identifier
+        )
+        let request = try ShellThumbnailRequest(
+            resource: ShellResourceID(),
+            owner: owner,
+            revision: 1,
+            points: 32,
+            scale: 2
+        )
+
+        let task = Task {
+            try await producer.produce(source, request: request)
+        }
+        await fulfillment(of: [started], timeout: failureBound)
+        task.cancel()
+
+        do {
+            _ = try await task.value
+            XCTFail("cancelled in-flight thumbnail task must throw")
+        } catch is CancellationError {
+            // Expected immediate cancellation path even when QuickLook never invokes completion.
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+        XCTAssertEqual(cancelledCount.withLock { $0 }, 1)
+    }
 }
