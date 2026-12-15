@@ -1982,6 +1982,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         }
         commitSwipe(fixture)
         let refresh = fixture.controller.layoutRefreshController
+        refresh.layoutState.refreshGeneration &+= 1
         refresh.layoutState.activeRefreshTask?.cancel()
         refresh.layoutState.activeRefreshTask = nil
         refresh.layoutState.activeRefresh = nil
