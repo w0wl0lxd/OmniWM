@@ -269,6 +269,77 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
         XCTAssertTrue(controller.dwindleLayoutHandler.animationSessionByDisplay.isEmpty)
     }
 
+    func testRejectedDwindleGeometryCancelsPlannedMotionAndQueuesRecovery() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let engine = seedDwindleMotion(
+            controller: controller, workspaceId: workspaceId, token: WindowToken(pid: 981_121, windowId: 981_221)
+        )
+        let refresh = controller.layoutRefreshController
+        defer { refresh.resetState() }
+        refresh.displayLinkActivationForTests = { _ in true }
+        let current = try makeCandidate(
+            controller: controller,
+            workspaceId: workspaceId,
+            engine: engine,
+            targetFrames: [:]
+        )
+        XCTAssertTrue(refresh.executeLayoutPlan(makePlan(
+            controller: controller, workspaceId: workspaceId, disposition: .replace(current), startAnimation: true
+        )))
+        let handler = controller.dwindleLayoutHandler
+        XCTAssertTrue(handler.hasDwindleAnimationRunning(in: workspaceId))
+        let stale = try makeCandidate(
+            controller: controller, workspaceId: workspaceId, engine: engine,
+            targetFrames: [:], tabRailWidth: current.geometry.tabRailWidth + 1
+        )
+        let plan = makePlan(controller: controller, workspaceId: workspaceId, disposition: .replace(stale))
+
+        XCTAssertTrue(refresh.executeLayoutPlans([plan], suppressWindowActivation: false).isEmpty)
+
+        XCTAssertFalse(engine.hasActiveAnimations(in: workspaceId, at: CACurrentMediaTime()))
+        XCTAssertTrue(handler.animationDisplayIds(for: workspaceId).isEmpty)
+        let recovery = try XCTUnwrap(refresh.layoutState.pendingRefresh ?? refresh.layoutState.activeRefresh)
+        XCTAssertEqual(recovery.reason, .staleLayoutPlan)
+        XCTAssertEqual(recovery.affectedWorkspaceIds, [workspaceId])
+        XCTAssertFalse(handler.suspendStaleAnimation(workspaceId: workspaceId, displayId: current.geometry.displayId))
+    }
+
+    func testRejectedOldEngineTargetPreservesReplacementMotion() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let oldEngine = DwindleLayoutEngine()
+        controller.dwindleEngine = oldEngine
+        let engine = seedDwindleMotion(
+            controller: controller, workspaceId: workspaceId, token: WindowToken(pid: 981_122, windowId: 981_222)
+        )
+        let stale = try makeCandidate(
+            controller: controller, workspaceId: workspaceId, engine: oldEngine, targetFrames: [:]
+        )
+        let refresh = controller.layoutRefreshController
+        defer { refresh.resetState() }
+        refresh.displayLinkActivationForTests = { _ in true }
+        let current = try makeCandidate(
+            controller: controller,
+            workspaceId: workspaceId,
+            engine: engine,
+            targetFrames: [:]
+        )
+        XCTAssertTrue(refresh.executeLayoutPlan(makePlan(
+            controller: controller, workspaceId: workspaceId, disposition: .replace(current), startAnimation: true
+        )))
+
+        XCTAssertFalse(refresh.executeLayoutPlan(makePlan(
+            controller: controller, workspaceId: workspaceId, disposition: .replace(stale)
+        )))
+
+        XCTAssertTrue(engine.hasActiveAnimations(in: workspaceId, at: CACurrentMediaTime()))
+        XCTAssertTrue(controller.dwindleLayoutHandler.hasDwindleAnimationRunning(in: workspaceId))
+        let recovery = try XCTUnwrap(refresh.layoutState.pendingRefresh ?? refresh.layoutState.activeRefresh)
+        XCTAssertEqual(recovery.reason, .staleLayoutPlan)
+        XCTAssertEqual(recovery.affectedWorkspaceIds, [workspaceId])
+    }
+
     func testLayoutOperationInvalidatesDwindleAnimationGeneration() throws {
         let controller = WindowAdmissionTestSupport.controller()
         let workspaceId = try XCTUnwrap(
@@ -475,6 +546,19 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
         guard case .clear = disposition else {
             return XCTFail("inactive relayout must clear rather than publish an animation target")
         }
+        let stale = try makeCandidate(
+            controller: controller, workspaceId: inactiveWorkspaceId, engine: engine,
+            targetFrames: [:], tabRailWidth: activeCandidate.geometry.tabRailWidth + 1
+        )
+        var rejected = plan
+        rejected.dwindleAnimationTargetDisposition = .clear(
+            engineIdentifier: stale.engineIdentifier, geometry: stale.geometry
+        )
+        XCTAssertFalse(controller.layoutRefreshController.executeLayoutPlan(rejected))
+        XCTAssertEqual(
+            controller.dwindleLayoutHandler.animationSessionByDisplay[monitor.displayId]?.workspaceId,
+            activeWorkspaceId
+        )
         XCTAssertNotNil(controller.layoutRefreshController.executeLayoutPlanReturningAcceptedSeq(plan))
 
         XCTAssertEqual(
@@ -849,7 +933,8 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
         controller: WMController,
         workspaceId: WorkspaceDescriptor.ID,
         engine: DwindleLayoutEngine,
-        targetFrames: [WindowToken: CGRect]
+        targetFrames: [WindowToken: CGRect],
+        tabRailWidth: CGFloat = TabRailStyle.compact.reservedWidth
     ) throws -> DwindleAnimationTargetCandidate {
         let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
         let monitorSnapshot = controller.layoutRefreshController.buildMonitorSnapshot(for: monitor)
@@ -864,7 +949,7 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
                 fullscreenLayoutFrame: monitorSnapshot.fullscreenLayoutFrame,
                 scale: monitorSnapshot.scale,
                 settings: controller.resolvedDwindleSettings(for: monitor),
-                tabRailWidth: TabRailStyle.compact.reservedWidth
+                tabRailWidth: tabRailWidth
             ),
             targetFrames: targetFrames
         )

@@ -272,14 +272,21 @@ extension LayoutRefreshController {
         else {
             return nil
         }
-        if let disposition = plan.dwindleAnimationTargetDisposition,
-           !dwindleHandler.canAcceptAnimationTarget(
-               disposition,
-               workspaceId: plan.workspaceId,
-               monitor: plan.monitor
-           )
-        {
-            return nil
+        if let disposition = plan.dwindleAnimationTargetDisposition {
+            switch dwindleHandler.animationTargetStatus(
+                disposition, workspaceId: plan.workspaceId, monitor: plan.monitor
+            ) {
+            case .current:
+                break
+            case .staleGeometry:
+                // Relayout planning has already started curves on this engine.
+                controller.dwindleEngine?.cancelAnimations(in: plan.workspaceId)
+                suspendStaleDwindleAnimation(workspaceId: plan.workspaceId, displayId: plan.monitor.displayId)
+                return nil
+            case .superseded:
+                requestRelayout(reason: .staleLayoutPlan, affectedWorkspaceIds: [plan.workspaceId])
+                return nil
+            }
         }
         controller.workspaceManager.quietArrivalTokens.subtract(plan.quietArrivalTokens)
         return acceptLayoutPlan(plan, suppressWindowActivation: suppressWindowActivation, controller: controller)
