@@ -26,43 +26,39 @@ import QuartzCore
         self.controller = controller
     }
 
-    func canAcceptAnimationTarget(
+    enum AnimationTargetStatus {
+        case current
+        case staleGeometry
+        case superseded
+    }
+
+    func animationTargetStatus(
         _ disposition: DwindleAnimationTargetDisposition,
         workspaceId: WorkspaceDescriptor.ID,
         monitor: LayoutMonitorSnapshot
-    ) -> Bool {
+    ) -> AnimationTargetStatus {
+        let engineIdentifier: ObjectIdentifier
+        let geometry: DwindleAnimationGeometryContext
         switch disposition {
-        case let .clear(engineIdentifier, geometry):
-            guard let controller,
-                  let engine = controller.dwindleEngine,
-                  let currentMonitor = controller.workspaceManager.monitor(byId: monitor.monitorId),
-                  let currentGeometry = geometryContext(
-                      monitor: currentMonitor,
-                      settings: controller.resolvedDwindleSettings(for: currentMonitor)
-                  )
-            else {
-                return false
-            }
-            return ObjectIdentifier(engine) == engineIdentifier
-                && geometry == currentGeometry
-                && geometry == geometryContext(monitor: monitor, settings: geometry.settings)
+        case let .clear(identifier, context):
+            engineIdentifier = identifier
+            geometry = context
         case let .replace(candidate):
-            guard let controller,
-                  let engine = controller.dwindleEngine,
-                  let currentMonitor = controller.workspaceManager.monitor(byId: monitor.monitorId),
-                  let currentGeometry = geometryContext(
-                      monitor: currentMonitor,
-                      settings: controller.resolvedDwindleSettings(for: currentMonitor)
-                  ),
-                  candidate.workspaceId == workspaceId,
-                  candidate.engineIdentifier == ObjectIdentifier(engine),
-                  candidate.geometry == currentGeometry,
-                  candidate.geometry == geometryContext(monitor: monitor, settings: candidate.geometry.settings)
-            else {
-                return false
-            }
-            return true
+            guard candidate.workspaceId == workspaceId else { return .superseded }
+            engineIdentifier = candidate.engineIdentifier
+            geometry = candidate.geometry
         }
+        guard let controller, let engine = controller.dwindleEngine,
+              ObjectIdentifier(engine) == engineIdentifier
+        else { return .superseded }
+        guard let currentMonitor = controller.workspaceManager.monitor(byId: monitor.monitorId),
+              geometry == geometryContext(
+                  monitor: currentMonitor,
+                  settings: controller.resolvedDwindleSettings(for: currentMonitor)
+              ),
+              geometry == geometryContext(monitor: monitor, settings: geometry.settings)
+        else { return .staleGeometry }
+        return .current
     }
 
     func acceptAnimationTarget(
@@ -110,7 +106,9 @@ import QuartzCore
         workspaceId: WorkspaceDescriptor.ID,
         displayId: CGDirectDisplayID
     ) -> Bool {
-        animationSessionByDisplay.removeValue(forKey: displayId)
+        if animationSessionByDisplay[displayId]?.workspaceId == workspaceId {
+            animationSessionByDisplay.removeValue(forKey: displayId)
+        }
         if dwindleAnimationByDisplay[displayId]?.0 == workspaceId {
             dwindleAnimationByDisplay.removeValue(forKey: displayId)
         }
