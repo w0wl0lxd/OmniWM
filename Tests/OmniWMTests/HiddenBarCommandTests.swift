@@ -176,6 +176,7 @@ final class HiddenBarCommandTests: XCTestCase {
         XCTAssertEqual(try fixture.reveal([fixture.bundleID, "30"]), .noChange)
         XCTAssertEqual(try fixture.isAllowed(), false)
         XCTAssertTrue(fixture.hiddenBar.revealedBundleIDs.isEmpty)
+        XCTAssertFalse(fixture.hiddenBar.reconcealment.holdsReveal(of: fixture.bundleID))
     }
 
     @MainActor
@@ -203,6 +204,12 @@ final class HiddenBarCommandTests: XCTestCase {
 
     @MainActor
     func testARevealAfterAMenuPauseKeepsThePausedTime() async throws {
+        try await assertPausedReveal(repeatingAt: .seconds(26))
+        try await assertPausedReveal(repeatingAt: .seconds(35))
+    }
+
+    @MainActor
+    private func assertPausedReveal(repeatingAt repeatTime: Duration) async throws {
         let fixture = try makeRevealFixture()
         fixture.hiddenBar.applyConcealment()
         let startedAt = fixture.now
@@ -215,7 +222,8 @@ final class HiddenBarCommandTests: XCTestCase {
         fixture.hiddenBar.reconcealment.menuGuardSleeper = { [weak fixture] delay in
             guard let fixture else { return }
             fixture.now = fixture.now.advanced(by: delay)
-            if laterReveal == nil, startedAt.duration(to: fixture.now) >= .seconds(26) {
+            if laterReveal == nil, startedAt.duration(to: fixture.now) >= repeatTime {
+                XCTAssertTrue(fixture.hiddenBar.reconcealment.holdsReveal(of: fixture.bundleID))
                 laterReveal = try fixture.reveal([fixture.bundleID, "30"])
             }
         }

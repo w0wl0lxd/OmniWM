@@ -34,7 +34,9 @@ final class HiddenBarController {
     private var activeActivation: ActiveActivation?
     var temporarilyRevealed: Set<String> = [] {
         didSet {
-            if !oldValue.isEmpty, temporarilyRevealed.isEmpty, holdsMenuAccess {
+            guard !oldValue.isEmpty, temporarilyRevealed.isEmpty else { return }
+            reconcealment.releaseHeldReveals()
+            if holdsMenuAccess {
                 holdsMenuAccess = false
                 _ = setMenuAccess(false)
             }
@@ -471,7 +473,6 @@ extension HiddenBarController {
 
     private func clearTemporaryReveals() {
         reconcealment.cancel(reason: .cancelled)
-        reconcealment.releaseHeldReveals()
         activationGeneration += 1
         activationTask?.cancel()
         activationTask = nil

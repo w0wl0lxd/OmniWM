@@ -16,8 +16,15 @@ final class HiddenBarReconcealment {
 
     private struct HeldReveal {
         let bundleIDs: Set<String>
-        let start: ContinuousClock.Instant
-        let end: ContinuousClock.Instant
+        var start: ContinuousClock.Instant
+        var end: ContinuousClock.Instant
+
+        mutating func pause(from lastSample: ContinuousClock.Instant, until now: ContinuousClock.Instant) {
+            guard end > lastSample, now > lastSample else { return }
+            let elapsed = lastSample.duration(to: now)
+            start = start.advanced(by: elapsed)
+            end = end.advanced(by: elapsed)
+        }
     }
 
     private weak var controller: HiddenBarController?
@@ -96,6 +103,7 @@ final class HiddenBarReconcealment {
 
     func releaseHeldReveals() {
         heldReveal = nil
+        deadline = nil
     }
 
     private func seconds(until end: ContinuousClock.Instant?) -> Double {
@@ -131,12 +139,16 @@ final class HiddenBarReconcealment {
                 return false
             }
             let now = menuGuardNow()
-            countdown.remaining = HiddenBarMenuGuardPolicy.rehideRemaining(
+            let remaining = HiddenBarMenuGuardPolicy.rehideRemaining(
                 remaining: countdown.remaining,
                 elapsed: countdown.lastSample.duration(to: now),
                 previousMenuOpen: countdown.previousMenuOpen,
                 menuOpen: menuOpen
             )
+            if remaining == countdown.remaining {
+                heldReveal?.pause(from: countdown.lastSample, until: now)
+            }
+            countdown.remaining = remaining
             countdown.lastSample = now
             countdown.previousMenuOpen = menuOpen
             deadline = now.advanced(by: countdown.remaining)
