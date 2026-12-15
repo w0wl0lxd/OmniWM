@@ -5,6 +5,46 @@ import AppKit
 import Foundation
 
 extension MouseEventHandler {
+    private static let slideDragSlop: CGFloat = 4
+
+    func keepsSlideForPress(at location: CGPoint) -> Bool {
+        guard let press = state.leftPressLocation,
+              abs(location.x - press.x) < Self.slideDragSlop,
+              abs(location.y - press.y) < Self.slideDragSlop,
+              let token = slideGatedPressToken,
+              let controller
+        else { return false }
+        return isNiriSlideRunning(for: token, controller: controller)
+    }
+
+    private var slideGatedPressToken: WindowToken? {
+        if let drag = state.nativeTitleBarDrag {
+            return drag.phase == .armed ? drag.token : nil
+        }
+        return state.awaitsNativeTitleBarDragTarget ? state.nativeTitleBarDragFallbackToken : nil
+    }
+
+    private func isNiriSlideRunning(for token: WindowToken, controller: WMController) -> Bool {
+        guard let pressed = controller.workspaceManager.entry(for: token) else { return false }
+        return controller.niriLayoutHandler.hasScrollAnimation(for: pressed.workspaceId)
+            && engineRunningNiriSlide(in: pressed.workspaceId, controller: controller) != nil
+    }
+
+    func settleSlidePressBeforeRelease() {
+        guard !isInputSuppressed, state.leftPressWasDragged,
+              let token = slideGatedPressToken, let controller
+        else { return }
+        let sliding = isNiriSlideRunning(for: token, controller: controller)
+        if sliding {
+            controller.axManager.forceApplyNextFrame(for: token.windowId)
+        }
+        if state.nativeTitleBarDrag == nil {
+            state.nativeResizeStart?.wasDragged = true
+        } else if !sliding {
+            beginNativeTitleBarDragIfNeeded(button: .left)
+        }
+    }
+
     func retireNativeTitleBarDragAtInputBoundary() {
         guard let drag = state.nativeTitleBarDrag else {
             discardNativeTitleBarDragState()
@@ -15,7 +55,14 @@ extension MouseEventHandler {
               let entry = controller.workspaceManager.entry(for: drag.token),
               entry.mode == .tiling
         else {
-            discardNativeTitleBarDragState()
+            if drag.phase == .armed, state.leftPressWasDragged {
+                clearNativeTitleBarDrag()
+                if let entry = controller?.workspaceManager.entry(for: drag.token), entry.mode == .tiling {
+                    requestNativeTitleBarDragCorrection(for: entry)
+                }
+            } else {
+                discardNativeTitleBarDragState()
+            }
             return
         }
         if drag.phase == .awaitingFrameChange,
@@ -91,8 +138,9 @@ extension MouseEventHandler {
             discardNativeTitleBarDragState()
             return
         }
+        let pressWasDragged = state.leftPressWasDragged
         discardNativeTitleBarDragState()
-        if drag.phase != .armed || drag.receivedFrameChange,
+        if drag.phase != .armed || drag.receivedFrameChange || pressWasDragged,
            let controller,
            controller.workspaceManager.entry(for: drag.token)?.mode == .tiling
         {
@@ -140,6 +188,7 @@ extension MouseEventHandler {
         if button == .left, let location {
             state.nativeCrossDisplayMove?.releaseLocation = location
         }
+        if button == .left { settleSlidePressBeforeRelease() }
         guard button == .left,
               state.nativeTitleBarDrag == nil,
               state.awaitsNativeTitleBarDragTarget,
