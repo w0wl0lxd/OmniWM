@@ -705,16 +705,23 @@ final class NiriLayoutHistoryControllerTests: XCTestCase {
         _ = controller.workspaceManager.commitWorkspaceSelection(
             nodeId: window0.id, focusedToken: tokens[0], in: workspaceId, onMonitor: monitor.id
         )
+        let initialOffset: CGFloat = -100
         controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
-            state.viewOffset = -100
+            state.viewOffset = initialOffset
         }
-        let initialOffset = controller.workspaceManager.niriViewportState(for: workspaceId).viewOffset
 
         let start = controller.niriLayoutHandler.layoutChangeStart(in: workspaceId)
         controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
             engine.root(for: workspaceId)?.insertChild(engine.findColumn(containing: window1, in: workspaceId)!, at: 0)
         }
         controller.niriLayoutHandler.recordLayoutChange(since: start)
+        _ = controller.workspaceManager.commitWorkspaceSelection(
+            nodeId: window1.id, focusedToken: tokens[1], in: workspaceId, onMonitor: monitor.id
+        )
+        controller.workspaceManager.withNiriViewportState(for: workspaceId) { state in
+            state.activeColumnIndex = 0
+            state.viewOffset = initialOffset
+        }
 
         XCTAssertTrue(controller.niriLayoutHandler.stepLayoutHistory(.undo, in: workspaceId))
         // Column 0's vertical span is fully within [0, 1800], so undo must NOT spuriously scroll viewOffset.

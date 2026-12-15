@@ -40,7 +40,7 @@ extension WorkspaceNavigationHandler {
     private func cancelUncommittedFlightIfNeeded(on monitorId: Monitor.ID, in controller: WMController) {
         let swipe = controller.layoutRefreshController.workspaceSwipe
         if let existing = swipe.flights[monitorId], !existing.committing {
-            swipe.cancel(existing, reason: "keyboard")
+            swipe.cancel(existing, reason: "keyboard", settlingFocus: false)
         }
     }
 

@@ -624,7 +624,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertTrue(swipe.hasPresentation)
             XCTAssertNil(root.animationKeys())
             swipe.finishHandoff(flight, confirmed: false)
-            swipe.tick(displayId: monitor.displayId, timestamp: duration)
+            swipe.tick(displayId: monitor.displayId, timestamp: keyboard ? duration : duration + 1)
             XCTAssertFalse(swipe.hasPresentation)
             XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, token)
             XCTAssertEqual(root.animationKeys()?.count, 1)
@@ -1977,8 +1977,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let sleeper = ManualSleeper()
         let waiting = expectation(description: "Placement deadline entered the controlled sleep")
         fixture.swipe.placementSleep = {
-            waiting.fulfill()
-            try await sleeper.sleep(for: $0)
+            try await sleeper.sleep(for: $0, onWaiting: { waiting.fulfill() })
         }
         commitSwipe(fixture)
 
