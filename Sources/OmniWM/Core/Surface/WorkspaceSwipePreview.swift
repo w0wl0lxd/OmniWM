@@ -90,9 +90,9 @@ final class WorkspaceSwipePreview {
     private var scene: Scene?
     private var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
-    private var panel: WorkspaceSwipePreviewPanel?
-    private var sourceLayer: CALayer?
-    private var destinationLayer: CALayer?
+    private(set) var panel: WorkspaceSwipePreviewPanel?
+    private(set) var sourceLayer: CALayer?
+    private(set) var destinationLayer: CALayer?
     var contents: [WindowHandle: [Content]] = [:]
     private(set) var isWarming = false
 
@@ -168,7 +168,7 @@ final class WorkspaceSwipePreview {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         root.addSublayer(makeWallpaperLayer(wallpaper, monitorFrame: scene.monitorFrame, frame: frame))
-        installLayers(scene, root: root, wallpaper: wallpaper, frames: frames, snapshot: snapshot)
+        installLayers(scene, root: root, frames: frames, snapshot: snapshot)
         self.panel = panel
         self.scene = scene
         self.presentation = presentation
@@ -190,7 +190,7 @@ final class WorkspaceSwipePreview {
 
     func replace(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
         guard isVisible, let root = panel?.contentView?.layer, hasCaptureAccess(),
-              let wallpaper = backdrop.image(for: monitor)
+              backdrop.image(for: monitor) != nil
         else { return false }
         let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
@@ -209,7 +209,7 @@ final class WorkspaceSwipePreview {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot)) {} }
-        installLayers(scene, root: root, wallpaper: wallpaper, frames: frames, snapshot: nil)
+        installLayers(scene, root: root, frames: frames, snapshot: nil)
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
@@ -228,15 +228,14 @@ final class WorkspaceSwipePreview {
     }
 
     private func installLayers(
-        _ scene: Scene, root: CALayer, wallpaper: CGImage,
+        _ scene: Scene, root: CALayer,
         frames: [WindowHandle: OverviewPreviewFrame], snapshot: SourceSnapshot?
     ) {
         let source = snapshot == nil ? scene.source : []
         let ranks = source.count > 1 || scene.destination.count > 1
             ? SkyLight.shared.onScreenWindowRanksFrontToBack() : [:]
         let layout = LayerLayout(
-            frame: scene.key.frame, monitorFrame: scene.monitorFrame, wallpaper: wallpaper,
-            scale: scene.windowScale, ranks: ranks
+            frame: scene.key.frame, scale: scene.windowScale, ranks: ranks
         )
         let sourceLayer: CALayer
         if let snapshot {

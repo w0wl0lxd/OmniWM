@@ -97,8 +97,6 @@ extension WorkspaceSwipePreview {
 
     struct LayerLayout {
         let frame: CGRect
-        let monitorFrame: CGRect
-        let wallpaper: CGImage
         let scale: CGFloat
         let ranks: [UInt32: Int]
     }
@@ -111,7 +109,6 @@ extension WorkspaceSwipePreview {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: frame.size)
         layer.masksToBounds = true
-        layer.addSublayer(makeWallpaperLayer(layout.wallpaper, monitorFrame: layout.monitorFrame, frame: frame))
         Self.forEachBackToFrontIndex(in: items, ranks: layout.ranks) { index in
             let item = items[index]
             guard let preview = frames[item.handle] else { return }
