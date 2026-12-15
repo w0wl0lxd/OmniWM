@@ -191,6 +191,53 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertEqual(sample.relativeProjectedOffset, sample.relativeOffset)
     }
 
+    func testGestureEndAfterJitteryStillTailProjectsCurrentOffset() {
+        let driver = AnimationDriver()
+        driver.beginGesture(in: workspaceId, isTrackpad: true)
+        for (delta, timestamp) in [(120.0, 1.00), (0.1, 1.04)] {
+            driver.updateGesture(
+                in: workspaceId,
+                delta: delta,
+                timestamp: timestamp,
+                isTrackpad: true,
+                viewportWidth: AnimationDriver.gestureWorkingAreaMovement
+            )
+        }
+
+        let sample = driver.sampleGestureEnd(
+            in: workspaceId,
+            isTrackpad: true,
+            viewportWidth: AnimationDriver.gestureWorkingAreaMovement,
+            timestamp: 1.09
+        )!
+
+        XCTAssertEqual(sample.relativeProjectedOffset, sample.relativeOffset)
+    }
+
+    func testGestureEndAfterALongJitteryHoldProjectsCurrentOffset() {
+        let driver = AnimationDriver()
+        driver.beginGesture(in: workspaceId, isTrackpad: true)
+        let deltas = Array(repeating: 8.0, count: 10) + (0 ..< 8).map { $0.isMultiple(of: 2) ? 0.05 : -0.05 } + [0.05]
+        for (index, delta) in deltas.enumerated() {
+            driver.updateGesture(
+                in: workspaceId,
+                delta: delta,
+                timestamp: 1 + Double(index) * 0.008,
+                isTrackpad: true,
+                viewportWidth: AnimationDriver.gestureWorkingAreaMovement
+            )
+        }
+
+        let sample = driver.sampleGestureEnd(
+            in: workspaceId,
+            isTrackpad: true,
+            viewportWidth: AnimationDriver.gestureWorkingAreaMovement,
+            timestamp: 1 + Double(deltas.count - 1) * 0.008 + 0.009
+        )!
+
+        XCTAssertEqual(sample.relativeProjectedOffset, sample.relativeOffset)
+    }
+
     func testBelowFloorGestureEndCommitsCompletedDeceleration() {
         let driver = AnimationDriver()
         driver.beginGesture(in: workspaceId, isTrackpad: true)
@@ -221,7 +268,7 @@ final class AnimationDriverTests: XCTestCase {
 
     func testFlingGestureEndProjectsAndCommitsDeceleration() {
         let driver = AnimationDriver()
-        driver.beginGesture(in: workspaceId, isTrackpad: true)
+        driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: 1.00, previousTimestamp: 0.98)
         driver.updateGesture(
             in: workspaceId,
             delta: 120,
@@ -236,7 +283,7 @@ final class AnimationDriverTests: XCTestCase {
             viewportWidth: AnimationDriver.gestureWorkingAreaMovement,
             timestamp: 1.04
         )!
-        let expectedVelocity = 120.0 / (1.04 - 1.00)
+        let expectedVelocity = 120.0 / (1.00 - 0.98)
 
         XCTAssertEqual(
             sample.relativeProjectedOffset - sample.relativeOffset,
