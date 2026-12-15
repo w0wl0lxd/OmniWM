@@ -10,13 +10,24 @@ final class OverviewPreviewStartRecoveryTests: XCTestCase {
     @MainActor
     private final class DiscoveryProbe {
         var calls = 0
+        var cancellations = 0
         var onDiscover: @MainActor () -> Void = {}
+        var onCancel: @MainActor () -> Void = {}
         private var pending: [CheckedContinuation<Void, Never>] = []
 
         func discover() async -> [SCWindow] {
             calls += 1
             onDiscover()
-            await withCheckedContinuation { pending.append($0) }
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { pending.append($0) }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.cancellations += 1
+                    self.onCancel()
+                    self.answerAll()
+                }
+            }
             return []
         }
 
@@ -163,5 +174,94 @@ final class OverviewPreviewStartRecoveryTests: XCTestCase {
         XCTAssertEqual(firstCount, 0)
         XCTAssertNil(secondCount)
         XCTAssertEqual(probe.calls, 1)
+    }
+
+    func testDiscoveryTimeoutCancelsUnderlyingDiscoveryTask() async {
+        let sleeper = OverviewPreviewManualSleeper()
+        let probe = DiscoveryProbe()
+        defer {
+            probe.answerAll()
+            sleeper.resumeAll()
+        }
+        let cancelled = expectation(description: "losing discovery task cancelled on timeout")
+        probe.onCancel = { cancelled.fulfill() }
+        let coordinator = makeCoordinator(probe, sleeper)
+        let released = expectation(description: "caller released on timeout")
+        let lookup = await beginDiscovery(on: coordinator, probe, released: released)
+
+        sleeper.resumeNext()
+        await fulfillment(of: [released, cancelled], timeout: failureBound)
+        let count = await lookup.value
+        XCTAssertNil(count)
+        XCTAssertEqual(probe.cancellations, 1)
+    }
+
+    func testCancellingOnlyDiscoveryWaiterReleasesPromptlyAndCancelsDiscovery() async {
+        let sleeper = OverviewPreviewManualSleeper()
+        let probe = DiscoveryProbe()
+        defer {
+            probe.answerAll()
+            sleeper.resumeAll()
+        }
+        let cancelled = expectation(description: "abandoned discovery cancelled")
+        probe.onCancel = { cancelled.fulfill() }
+        let coordinator = makeCoordinator(probe, sleeper)
+        let released = expectation(description: "cancelled caller released promptly")
+        let lookup = await beginDiscovery(on: coordinator, probe, released: released)
+
+        lookup.cancel()
+        await fulfillment(of: [released, cancelled], timeout: failureBound)
+        let count = await lookup.value
+        XCTAssertNil(count)
+        XCTAssertEqual(probe.cancellations, 1)
+    }
+
+    func testCancellingOneDiscoveryWaiterKeepsSharedDiscoveryAliveForRemainingCaller() async {
+        let sleeper = OverviewPreviewManualSleeper()
+        let probe = DiscoveryProbe()
+        defer {
+            probe.answerAll()
+            sleeper.resumeAll()
+        }
+        let coordinator = makeCoordinator(probe, sleeper)
+        let firstReleased = expectation(description: "cancelled waiter released")
+        let first = await beginDiscovery(on: coordinator, probe, released: firstReleased)
+        let second = await joinDiscovery(on: coordinator)
+
+        first.cancel()
+        await fulfillment(of: [firstReleased], timeout: failureBound)
+        XCTAssertEqual(probe.cancellations, 0)
+
+        probe.answerAll()
+        let firstCount = await first.value
+        let secondCount = await second.value
+        XCTAssertNil(firstCount)
+        XCTAssertNil(secondCount)
+        XCTAssertEqual(probe.calls, 1)
+        XCTAssertEqual(probe.cancellations, 0)
+    }
+
+    func testDiscoveryToleratesDuplicateWindowRecordsFromScreenCaptureKit() {
+        let duplicateToken = token
+        let otherToken = WindowToken(pid: token.pid, windowId: token.windowId + 1)
+        let ineligibleToken = WindowToken(pid: token.pid, windowId: token.windowId + 2)
+        let entries: [(token: WindowToken?, label: String)] = [
+            (duplicateToken, "first"),
+            (duplicateToken, "latest"),
+            (otherToken, "other"),
+            (ineligibleToken, "ineligible"),
+            (nil, "ownerless")
+        ]
+
+        let indexed = PreviewCaptureCoordinator.indexDiscoveredWindows(
+            entries,
+            token: \.token,
+            isCaptureEligible: { $0 != ineligibleToken.windowId }
+        )
+
+        XCTAssertEqual(indexed.count, 2)
+        XCTAssertEqual(indexed[duplicateToken]?.label, "latest")
+        XCTAssertEqual(indexed[otherToken]?.label, "other")
+        XCTAssertNil(indexed[ineligibleToken])
     }
 }

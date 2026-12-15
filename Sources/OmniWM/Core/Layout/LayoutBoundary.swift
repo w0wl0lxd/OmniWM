@@ -108,6 +108,17 @@ struct NiriWorkspaceSnapshot {
     var showsSharedEdgePreviews: Bool {
         monitor.orientation == .horizontal && edgePictures.isAvailable
     }
+
+    var workingArea: WorkingAreaContext {
+        WorkingAreaContext(
+            workingFrame: niriWorkingFrame,
+            singleWindowFrame: monitor.workingFrame,
+            borderSafeFillFrame: monitor.borderSafeFillFrame,
+            fullscreenLayoutFrame: fullscreenLayoutFrame,
+            viewFrame: monitor.frame,
+            scale: monitor.scale
+        )
+    }
 }
 
 struct DwindleWorkspaceSnapshot {
@@ -428,7 +439,7 @@ struct RefreshPostLayoutAction {
             return
         }
         if let target = keyboardFocusTarget, let keyboardFocusController {
-            keyboardFocusController.focusWindow(target.token)
+            keyboardFocusController.focusWindow(target.token, origin: .workspaceSwipeHandoff)
         }
         action()
     }

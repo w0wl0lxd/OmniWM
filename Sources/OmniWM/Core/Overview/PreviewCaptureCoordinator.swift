@@ -24,19 +24,6 @@ final class PreviewCaptureCoordinator {
         }
     }
 
-    @MainActor
-    private final class DiscoveryRace {
-        var continuation: CheckedContinuation<Void, Never>?
-        var outcome: Result<[SCWindow], any Error>?
-
-        func finish(_ outcome: Result<[SCWindow], any Error>?) {
-            guard let continuation else { return }
-            self.outcome = outcome
-            self.continuation = nil
-            continuation.resume()
-        }
-    }
-
     private struct RetainedFrame {
         let bytes: Int
         var lastUse: UInt64 = 0
@@ -145,15 +132,15 @@ final class PreviewCaptureCoordinator {
 
     typealias WindowDiscovery = @MainActor () async throws -> [SCWindow]
 
-    private static let discoveryTimeout: Duration = .seconds(3)
+    static let discoveryTimeout: Duration = .seconds(3)
 
-    private let ownedWindowRegistry: OwnedWindowRegistry
-    private let discoverWindows: WindowDiscovery
-    private let sleep: @MainActor (Duration) async throws -> Void
+    let ownedWindowRegistry: OwnedWindowRegistry
+    let discoverWindows: WindowDiscovery
+    let sleep: @MainActor (Duration) async throws -> Void
     private let memoryPressure: any DispatchSourceMemoryPressure
     private var captures: [WeakCapture] = []
-    private var windowsByToken: [WindowToken: SCWindow] = [:]
-    private var discoveryTask: Task<Int?, Never>?
+    var windowsByToken: [WindowToken: SCWindow] = [:]
+    var discoverySession: DiscoverySession?
     private var clock: UInt64 = 0
     private var pins: [UInt32: Pin] = [:]
     private var reservedBytes = 0
@@ -228,63 +215,6 @@ final class PreviewCaptureCoordinator {
     func nextUse() -> UInt64 {
         clock &+= 1
         return clock
-    }
-
-    func window(for token: WindowToken) async -> (window: SCWindow?, discoveredCount: Int?) {
-        if let window = windowsByToken[token] { return (window, nil) }
-        if let discoveryTask {
-            _ = await discoveryTask.value
-            return (windowsByToken[token], nil)
-        }
-        let task = Task { @MainActor [weak self] () -> Int? in
-            guard let self else { return nil }
-            do {
-                guard let windows = try await discoverWindowsWithinTimeout() else {
-                    FallbackFiringRecorder.shared.note(.capture, "overviewContentTimeout")
-                    return nil
-                }
-                windowsByToken = Dictionary(uniqueKeysWithValues: windows.compactMap { window in
-                    guard let app = window.owningApplication,
-                          ownedWindowRegistry.isCaptureEligible(windowNumber: Int(window.windowID))
-                    else { return nil }
-                    return (WindowToken(pid: app.processID, windowId: Int(window.windowID)), window)
-                })
-                return windowsByToken.count
-            } catch {
-                ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-                FallbackFiringRecorder.shared.note(.capture, "overviewContentException")
-                return nil
-            }
-        }
-        discoveryTask = task
-        let discoveredCount = await task.value
-        discoveryTask = nil
-        return (windowsByToken[token], discoveredCount)
-    }
-
-    private func discoverWindowsWithinTimeout() async throws -> [SCWindow]? {
-        let race = DiscoveryRace()
-        await withCheckedContinuation { continuation in
-            race.continuation = continuation
-            let timeout = Task { @MainActor [sleep] in
-                do {
-                    try await sleep(Self.discoveryTimeout)
-                } catch {
-                    return
-                }
-                race.finish(nil)
-            }
-            Task { @MainActor [discoverWindows] in
-                do {
-                    let windows = try await discoverWindows()
-                    race.finish(.success(windows))
-                } catch {
-                    race.finish(.failure(error))
-                }
-                timeout.cancel()
-            }
-        }
-        return try race.outcome?.get()
     }
 
     func sharedPreview(

@@ -77,13 +77,18 @@ extension ShellWidgetSurface {
         guard layout.core.contains(target) else { return nil }
         let absolute = CGRect(layout.core.absoluteFrame(of: target))
         let local = layout.core.layoutFrame(of: target)
+        let scale: Float = if scaled, absolute.width > 0, rect.width.isFinite {
+            Float(rect.width / absolute.width)
+        } else {
+            1
+        }
         return SurfacePresentation.Group(
             frame: Rect(
                 x: local.x + Float(rect.minX - absolute.minX),
                 y: local.y + Float(rect.minY - absolute.minY),
                 width: Float(rect.width), height: Float(rect.height)
             ),
-            scale: scaled ? Float(rect.width / absolute.width) : 1,
+            scale: scale,
             visible: true
         )
     }
@@ -269,9 +274,14 @@ extension ShellWidgetSurface {
 
     func stillPresentation(_ current: ShellManipulationState) -> ShellManipulationPresentation {
         let actual = CGRect(layout.core.absoluteFrame(of: current.target))
+        let scale: CGFloat = if current.recipe.mode == .scale, actual.width > 0, current.preview.width.isFinite {
+            current.preview.width / actual.width
+        } else {
+            1
+        }
         return .still(
             translation: CGPoint(x: current.preview.minX - actual.minX, y: current.preview.minY - actual.minY),
-            scale: current.recipe.mode == .scale ? current.preview.width / actual.width : 1,
+            scale: scale,
             clip: current.recipe.mode == .resize
                 ? ShellManipulationClip(size: current.preview.size, outline: outline(of: current.recipe)) : nil
         )

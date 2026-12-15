@@ -265,6 +265,32 @@ final class RuntimeStateStoreTests: XCTestCase {
         XCTAssertEqual(fileMode?.intValue, 0o600)
     }
 
+    func testInactiveDimmingRecordsBypassDebounceAndAdvancePersistedRevision() async throws {
+        let directory = makeDirectory()
+        let sleeps = Mutex(0)
+        let store = RuntimeStateStore(
+            directory: directory,
+            debounce: SaveDebounce(delay: .seconds(30)) { _ in
+                sleeps.withLock { $0 += 1 }
+                try await Task.sleep(for: .seconds(30))
+            }
+        )
+        store.updaterSkippedReleaseTag = "debounced"
+        let record = InactiveDimmingRecord(windowId: 42, pid: 100, start: 999)
+        store.inactiveDimmingRecords = [record]
+
+        await store.waitForPendingSave()
+
+        XCTAssertTrue(store.hasPersisted(through: store.latestRevision))
+        XCTAssertEqual(try persistedState(store).inactiveDimmingRecords, [record])
+
+        store.inactiveDimmingRecords = []
+        store.inactiveDimmingRecords = [record]
+        await store.waitForPendingSave()
+
+        XCTAssertTrue(store.hasPersisted(through: store.latestRevision))
+    }
+
     private func makeDirectory() -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("RuntimeStateStoreTests-\(UUID().uuidString)")

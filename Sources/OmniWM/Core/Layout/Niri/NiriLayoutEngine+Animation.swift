@@ -88,19 +88,7 @@ extension NiriLayoutEngine {
             displacement = -offset
         }
 
-        let movement = switch context.orientation {
-        case .horizontal: CGPoint(x: displacement, y: 0)
-        case .vertical: CGPoint(x: 0, y: displacement)
-        }
-        for col in animatedColumns where !col.offsetMoveAnimCurrent(displacement, orientation: context.orientation) {
-            col.animateMoveFrom(
-                displacement: movement,
-                clock: animationClock,
-                config: context.motion.scaled(windowMovementAnimationConfig),
-                displayRefreshRate: displayRefreshRate(in: context.workspaceId),
-                animated: context.motion.animationsEnabled
-            )
-        }
+        animateShiftedColumns(animatedColumns, displacement: displacement, context: context)
     }
 
     func animateColumnsForAddition(
@@ -132,14 +120,23 @@ extension NiriLayoutEngine {
             animatedColumns = cols[..<addedIdx]
             displacement = offset
         }
-        for col in consume animatedColumns where !col.offsetMoveAnimCurrent(
+        animateShiftedColumns(consume animatedColumns, displacement: displacement, context: context)
+    }
+
+    private func animateShiftedColumns(
+        _ columns: consuming ArraySlice<NiriContainer>,
+        displacement: CGFloat,
+        context: NiriInteractionContext
+    ) {
+        let movement = switch context.orientation {
+        case .horizontal: CGPoint(x: displacement, y: 0)
+        case .vertical: CGPoint(x: 0, y: displacement)
+        }
+        for col in consume columns where !col.offsetMoveAnimCurrent(
             displacement,
-            orientation: context.orientation
+            orientation: context.orientation,
+            clock: animationClock
         ) {
-            let movement = switch context.orientation {
-            case .horizontal: CGPoint(x: displacement, y: 0)
-            case .vertical: CGPoint(x: 0, y: displacement)
-            }
             col.animateMoveFrom(
                 displacement: movement,
                 clock: animationClock,
@@ -190,7 +187,10 @@ extension NiriLayoutEngine {
         var anyRunning = false
         for column in columns {
             if column.tickMoveAnimation(at: time) { anyRunning = true }
-            if column.isParked { column.finishWidthAnimation() }
+            if column.isParked {
+                column.finishWidthAnimation()
+                column.finishHeightAnimation()
+            }
             if column.tickWidthAnimation(at: time) { anyRunning = true }
             if column.tickHeightAnimation(at: time) { anyRunning = true }
         }

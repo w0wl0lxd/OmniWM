@@ -936,18 +936,34 @@ final class DurableParkTests: XCTestCase {
             ),
             historicalFrame
         )
-        for reason in [HiddenReason.workspaceInactive, .scratchpad] {
-            XCTAssertNil(
-                LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
-                    hiddenState: HiddenState(
-                        proportionalPosition: proportionalPosition,
-                        referenceMonitorId: monitor.id,
-                        reason: reason
-                    ),
-                    frameChange: plannedFrame
-                )
+        let inactiveState = HiddenState(
+            proportionalPosition: proportionalPosition,
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        XCTAssertEqual(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: inactiveState,
+                frameChange: plannedFrame
+            ),
+            plannedFrame
+        )
+        XCTAssertNil(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: inactiveState,
+                frameChange: nil
             )
-        }
+        )
+        XCTAssertNil(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: HiddenState(
+                    proportionalPosition: proportionalPosition,
+                    referenceMonitorId: monitor.id,
+                    reason: .scratchpad
+                ),
+                frameChange: plannedFrame
+            )
+        )
         controller.workspaceManager.setHiddenState(hiddenState, for: token)
         controller.layoutRefreshController.fastFrameProvider = { queriedToken, _ in
             queriedToken == token ? plannedFrame : nil

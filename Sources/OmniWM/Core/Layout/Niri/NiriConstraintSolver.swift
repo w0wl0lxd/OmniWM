@@ -114,28 +114,43 @@ extension NiriAxisSolver {
         windows: [Input],
         availableSpace: CGFloat
     ) -> [Output] {
-        let maxMinConstraint = windows.map(\.minConstraint).max() ?? 1
-        let fixedValue = windows.first(where: { $0.hasFixedValue && $0.fixedValue != nil })?.fixedValue
+        let safeAvailableSpace = sanitizedNonNegative(availableSpace)
+        var maxMinConstraint: CGFloat = Self.minimumRenderableSpan
+        var fixedValue: CGFloat?
+        var maxMaxConstraint: CGFloat?
+
+        for window in windows {
+            let minConstraint = sanitizedMinimum(window.minConstraint)
+            if minConstraint > maxMinConstraint {
+                maxMinConstraint = minConstraint
+            }
+            if fixedValue == nil, window.hasFixedValue, let rawFixed = window.fixedValue {
+                fixedValue = sanitizedNonNegative(rawFixed)
+            }
+            if let maxC = sanitizedMaximum(window.hasMaxConstraint ? window.maxConstraint : nil) {
+                maxMaxConstraint = maxMaxConstraint.map { min($0, maxC) } ?? maxC
+            }
+        }
 
         var sharedValue: CGFloat = if let fixed = fixedValue {
             max(fixed, maxMinConstraint)
         } else {
-            max(availableSpace, maxMinConstraint)
+            max(safeAvailableSpace, maxMinConstraint)
         }
 
-        let maxMaxConstraint = windows.compactMap {
-            sanitizedMaximum($0.hasMaxConstraint ? $0.maxConstraint : nil)
-        }
-        .min()
         if let maxC = maxMaxConstraint {
             sharedValue = min(sharedValue, max(maxC, maxMinConstraint))
         }
 
-        sharedValue = max(Self.minimumRenderableSpan, sharedValue)
+        sharedValue = sharedValue.isFinite
+            ? max(Self.minimumRenderableSpan, sharedValue)
+            : Self.minimumRenderableSpan
 
         return windows.map { window in
-            let wasConstrained = sharedValue == window.minConstraint ||
-                (window.hasMaxConstraint && sharedValue == window.maxConstraint)
+            let minConstraint = sanitizedMinimum(window.minConstraint)
+            let maxConstraint = sanitizedMaximum(window.hasMaxConstraint ? window.maxConstraint : nil)
+            let wasConstrained = sharedValue == minConstraint ||
+                (maxConstraint != nil && sharedValue == maxConstraint)
             return Output(value: sharedValue, wasConstrained: wasConstrained)
         }
     }

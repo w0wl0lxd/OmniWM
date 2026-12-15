@@ -1314,7 +1314,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertFalse(targetFlight.committing)
             XCTAssertTrue(swipe.flights[monitor.id] === interactionFlight)
 
-            XCTAssertTrue(controller.workspaceManager.setInteractionMonitor(monitor.id))
+            _ = controller.workspaceManager.setInteractionMonitor(monitor.id)
+            XCTAssertEqual(controller.workspaceManager.interactionMonitorId, monitor.id)
             let result = controller.workspaceNavigationHandler.switchWorkspace(index: 3, anywhere: anywhere)
             XCTAssertEqual(result, .executed)
             XCTAssertNil(swipe.flights[other.id], "anywhere=\(anywhere)")
@@ -1980,6 +1981,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             try await sleeper.sleep(for: $0, onWaiting: { waiting.fulfill() })
         }
         commitSwipe(fixture)
+        fixture.controller.layoutRefreshController.resetState()
 
         let flight = try XCTUnwrap(fixture.swipe.flight)
         XCTAssertEqual(flight.phase, .waitingForPlacement)

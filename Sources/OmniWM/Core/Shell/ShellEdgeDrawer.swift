@@ -251,7 +251,71 @@ final class ShellEdgeDrawer {
         }
     }
 
+    static func sectionLimits(
+        naturalSizes: [CGSize],
+        available: CGSize,
+        spacing: CGFloat = ShellEdgeDrawer.spacing
+    ) -> [CGSize?] {
+        let maxWidth = max(0, available.width)
+        let maxHeight = max(0, available.height)
+        let visibleIndices = naturalSizes.indices.filter {
+            naturalSizes[$0].width > 0 && naturalSizes[$0].height > 0
+        }
+        guard !visibleIndices.isEmpty else {
+            return Array(repeating: nil, count: naturalSizes.count)
+        }
+        let totalSpacing = spacing * CGFloat(max(0, visibleIndices.count - 1))
+        let heightBudget = max(0, maxHeight - totalSpacing)
+        var heightCaps = [Int: CGFloat]()
+        let totalNaturalHeight = visibleIndices.reduce(CGFloat(0)) { $0 + naturalSizes[$1].height }
+        if totalNaturalHeight > heightBudget {
+            var remaining = visibleIndices
+            var remainingBudget = heightBudget
+            while !remaining.isEmpty {
+                let share = remainingBudget / CGFloat(remaining.count)
+                let fitting = remaining.filter { naturalSizes[$0].height <= share }
+                if fitting.isEmpty {
+                    for index in remaining {
+                        heightCaps[index] = share
+                    }
+                    break
+                }
+                for index in fitting {
+                    remainingBudget = max(0, remainingBudget - naturalSizes[index].height)
+                }
+                remaining.removeAll { naturalSizes[$0].height <= share }
+            }
+        }
+        return naturalSizes.indices.map { index in
+            let natural = naturalSizes[index]
+            guard natural.width > 0, natural.height > 0 else { return nil }
+            let capHeight = heightCaps[index]
+            let needsWidthCap = natural.width > maxWidth
+            let needsHeightCap = capHeight != nil
+            guard needsWidthCap || needsHeightCap else { return nil }
+            return CGSize(
+                width: needsWidthCap ? maxWidth : .infinity,
+                height: capHeight ?? .infinity
+            )
+        }
+    }
+
+    private func applySectionLimits(padding: CGFloat) {
+        let available = chrome
+            ? CGSize(
+                width: max(0, screen.visibleFrame.width - Self.margin * 2 - padding * 2),
+                height: max(0, screen.visibleFrame.height - Self.margin * 2 - padding * 2)
+            )
+            : area.size
+        let limits = Self.sectionLimits(naturalSizes: sections.map(\.surface.naturalSize), available: available)
+        for (section, limit) in zip(sections, limits) {
+            section.surface.setRootLimit(limit)
+        }
+    }
+
     private func layout() {
+        let padding = chrome ? Self.padding : 0
+        applySectionLimits(padding: padding)
         let visible = sections.filter { $0.surface.size.width > 0 && $0.surface.size.height > 0 }
         defer { for section in visible { section.surface.realizeTextInputFocus() } }
         guard !visible.isEmpty else {
@@ -259,7 +323,6 @@ final class ShellEdgeDrawer {
             target = nil
             return
         }
-        let padding = chrome ? Self.padding : 0
         let content = visible.map(\.surface.size.width).max() ?? 0
         var y = padding
         for section in sections {

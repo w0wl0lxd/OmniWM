@@ -33,6 +33,10 @@ final class PanelDismissalMonitor {
     private var eventMonitors: [Any] = []
     private var screenObserver: NSObjectProtocol?
 
+    isolated deinit {
+        stop()
+    }
+
     func start(
         panels: [NSPanel],
         isExemptWindow: @escaping (NSWindow) -> Bool,

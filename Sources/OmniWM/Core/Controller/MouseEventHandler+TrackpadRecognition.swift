@@ -24,6 +24,37 @@ extension MouseEventHandler {
         }
     }
 
+    func workspaceSwipeAxisUnits(_ axis: WorkspaceSwipeAxis, x: CGFloat, y: CGFloat) -> CGFloat {
+        axis == .horizontal ? x : y * state.gestureSurfaceAspectRatio
+    }
+
+    func workspaceSwipeTravel(_ axis: WorkspaceSwipeAxis, x: CGFloat, y: CGFloat) -> CGFloat {
+        let sensitivity = tapInputs.gesturePhase == .committed
+            ? state.workspaceSwipeSensitivity
+            : CGFloat(controller?.settings.gestures.workspaceSwipeSensitivityUntracked ?? 1)
+        return workspaceSwipeAxisUnits(axis, x: x, y: y) * sensitivity
+    }
+
+    func beginWorkspaceSwipe(axis: WorkspaceSwipeAxis, metrics: GestureFrameMetrics, timestamp: TimeInterval) {
+        guard let controller else { return }
+        state.workspaceSwipeSensitivity = CGFloat(controller.settings.gestures.workspaceSwipeSensitivityUntracked)
+        let swipe = controller.layoutRefreshController.workspaceSwipe
+        guard swipe.begin(
+            axis: axis,
+            cumulative: workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY),
+            timestamp: timestamp,
+            recognitionMovement: SwipeEvent(
+                delta: workspaceSwipeTravel(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY),
+                timestamp: metrics.previousTimestamp
+            )
+        ) else { return }
+        if swipe.flight != nil {
+            state.workspaceSwipePresented = true
+        } else {
+            state.workspaceSwipeFired = true
+        }
+    }
+
     func handleGestureEvent(_ snapshot: GestureEventSnapshot) {
         let location = snapshot.location
         let phase = NSEvent.Phase(rawValue: snapshot.phaseRawValue)
@@ -93,15 +124,14 @@ extension MouseEventHandler {
             let since = state.gestureFingerCountMismatchSince ?? snapshot.timestamp
             state.gestureFingerCountMismatchSince = since
             let held = snapshot.timestamp - since
-            if activeTouchCount > 0, held < (state.activeGestureMode?.fingerCountGrace ?? 0) {
-                return
-            }
+            if withinFingerCountGrace(touches: activeTouchCount, required: requiredFingers, held: held) { return }
             MouseTrace.record("gesture: \(requiredFingers) -> \(activeTouchCount) fingers, ending")
             TrackpadScrollTrace.record(.termination(
                 reason: "finger-count", required: requiredFingers, fingers: activeTouchCount, held: held
             ))
-            if activeTouchCount < requiredFingers {
-                finalizeCommittedGestureAfterTouchRelease(timestamp: snapshot.timestamp)
+            let lostFingers = activeTouchCount < requiredFingers
+            if lostFingers || state.activeGestureMode?.isWorkspaceSwitch == true {
+                finalizeCommittedGestureAfterTouchRelease(timestamp: snapshot.timestamp, allowFlick: lostFingers)
                 return
             }
         } else if tapInputs.gesturePhase == .armed,
@@ -138,6 +168,13 @@ extension MouseEventHandler {
         if wasOverviewCandidate {
             state.suppressGestureStartUntilAllTouchesLift = true
         }
+    }
+
+    private func withinFingerCountGrace(touches: Int, required: Int, held: TimeInterval) -> Bool {
+        guard touches > 0, let mode = state.activeGestureMode,
+              touches > required || mode.isWindowInteraction
+        else { return false }
+        return held < mode.fingerCountGrace
     }
 
     private func gestureFramePreconditionsSatisfied(at location: CGPoint) -> Bool {
@@ -217,9 +254,14 @@ extension MouseEventHandler {
                monitorId: context.monitorId, timestamp: timestamp
            ) == true
         {
+            if let controller {
+                state.workspaceSwipeSensitivity = CGFloat(
+                    controller.settings.gestures.workspaceSwipeSensitivityUntracked
+                )
+            }
             tapInputs.gesturePhase = .committed
             state.activeGestureMode = .workspaceSwitch(axis: axis)
-            state.workspaceSwipeFired = true
+            state.workspaceSwipePresented = true
         }
     }
 
@@ -298,7 +340,7 @@ extension MouseEventHandler {
            tapInputs.gesturePhase == .armed || state.activeGestureMode == .workspaceSwitch(axis: axis)
         {
             state.workspaceSwipeTracker.push(
-                delta: Double(axis == .horizontal ? metrics.rawDeltaX : metrics.rawDeltaY),
+                delta: Double(workspaceSwipeAxisUnits(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY)),
                 timestamp: timestamp
             )
         }

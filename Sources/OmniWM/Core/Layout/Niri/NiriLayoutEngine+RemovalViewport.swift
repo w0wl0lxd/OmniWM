@@ -37,7 +37,7 @@ extension NiriLayoutEngine {
             centerMode: preservesCenteredView && state.hasExplicitAlignment ? .never : settings.centerFocusedColumn,
             keepsStripEndsOnScreen: policies.keepsStripEndsOnScreen, preservesCenteredView: preservesCenteredView
         )
-        let scale = bounds == nil ? displayScale(in: context.workspaceId) : 2.0
+        let scale = max(displayScale(in: context.workspaceId), 1.0)
         let offset = settle.correction(
             overscrollBounds: bounds,
             centersStrip: centresWholeStrip(cols, context: context),

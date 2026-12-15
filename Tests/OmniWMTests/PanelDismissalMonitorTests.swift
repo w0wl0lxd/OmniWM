@@ -265,6 +265,30 @@ final class PanelDismissalMonitorTests: XCTestCase {
         XCTAssertEqual(dismissals, 1)
     }
 
+    func testDeinitStopsObserversWithoutExplicitStop() async {
+        let builtIn = [CGRect(x: 0, y: 0, width: 1800, height: 1169)]
+        let docked = builtIn + [CGRect(x: 1800, y: 0, width: 1920, height: 1080)]
+        PanelDismissalMonitor.screenFrames = { builtIn }
+        var dismissals = 0
+        weak var weakMonitor: PanelDismissalMonitor?
+        let panel = makePanel()
+        do {
+            let monitor = PanelDismissalMonitor()
+            weakMonitor = monitor
+            monitor.start(
+                panels: [panel],
+                isExemptWindow: { _ in false },
+                onDismiss: { dismissals += 1 }
+            )
+        }
+
+        XCTAssertNil(weakMonitor)
+        PanelDismissalMonitor.screenFrames = { docked }
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        await Task.yield()
+        XCTAssertEqual(dismissals, 0)
+    }
+
     private func makePanel(x: CGFloat = 0) -> NonactivatingPanel {
         NonactivatingPanel(
             contentRect: CGRect(x: x, y: 0, width: 280, height: 300),

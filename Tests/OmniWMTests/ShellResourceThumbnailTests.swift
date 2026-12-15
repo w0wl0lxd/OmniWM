@@ -368,4 +368,51 @@ final class ShellResourceThumbnailTests: XCTestCase {
         XCTAssertEqual(service.cache.bitmap(binding)?.width, 32)
         await service.close()
     }
+
+    func testProducerSkipsLaunchingQuickLookWhenCancelledBeforeStart() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString,
+            isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("note.txt")
+        try Data("not an image".utf8).write(to: file)
+
+        let started = Mutex(0)
+        let producer = ShellThumbnailProducer(generator: .init(
+            generate: { _, completion in
+                started.withLock { $0 += 1 }
+                completion(nil, ShellResourceFailure("unexpected launch"))
+            },
+            cancel: { _ in }
+        ))
+        let source = ShellResourceStore.ThumbnailSource(
+            pin: ShellResourceStore.Pin(id: UUID(), values: [.file(file)]),
+            backing: UUID(),
+            file: file,
+            uti: UTType.plainText.identifier
+        )
+        let request = try ShellThumbnailRequest(
+            resource: ShellResourceID(),
+            owner: owner,
+            revision: 1,
+            points: 32,
+            scale: 2
+        )
+
+        let task = Task {
+            try await producer.produce(source, request: request)
+        }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("cancelled thumbnail task must throw")
+        } catch is CancellationError {
+            // Expected cancellation path.
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+        XCTAssertEqual(started.withLock { $0 }, 0)
+    }
 }
