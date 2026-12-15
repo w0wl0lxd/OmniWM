@@ -70,19 +70,28 @@ enum SettingsLuauValue: Hashable, Decodable, Sendable {
             if value.isInfinite { return value.sign == .minus ? "(-1 / 0)" : "(1 / 0)" }
             return String(value)
         case let .string(value): return Self.quoted(value)
-        case let .list(values): return Self.table(values.map { $0.literal(depth: depth + 1) }, depth: depth)
+        case let .list(values): return Self.table(values.lazy.map { $0.literal(depth: depth + 1) }, depth: depth)
         case let .record(fields):
-            let entries = fields.sorted { $0.key < $1.key }.map { key, value in
+            let entries = fields.sorted { $0.key < $1.key }.lazy.map { key, value in
                 "\(Self.keyLiteral(key)) = \(value.literal(depth: depth + 1))"
             }
             return Self.table(entries, depth: depth)
         }
     }
 
-    private static func table(_ entries: [String], depth: Int) -> String {
+    private static func table(_ entries: some Collection<String>, depth: Int) -> String {
         guard !entries.isEmpty else { return "{}" }
         let indent = String(repeating: "    ", count: depth)
-        return "{\n" + entries.map { indent + "    " + $0 + ",\n" }.joined() + indent + "}"
+        let child = indent + "    "
+        var result = "{\n"
+        for entry in entries {
+            result += child
+            result += entry
+            result += ",\n"
+        }
+        result += indent
+        result += "}"
+        return result
     }
 
     private static let reserved = Set(
@@ -106,11 +115,15 @@ enum SettingsLuauValue: Hashable, Decodable, Sendable {
 
     static func fieldPath(_ key: String, in parent: String) -> String {
         let field = keyLiteral(key)
-        return field.hasPrefix("[") ? parent + field : "\(parent).\(field)"
+        return parent.isEmpty || field.hasPrefix("[") ? parent + field : "\(parent).\(field)"
     }
 
     static func quoted(_ value: String) -> String {
+        if value.utf8.allSatisfy({ $0 >= 32 && $0 != 127 && $0 != 34 && $0 != 92 }) {
+            return "\"" + value + "\""
+        }
         var result = "\""
+        result.reserveCapacity(value.utf8.count + 2)
         for scalar in value.unicodeScalars {
             switch scalar {
             case "\"": result += "\\\""
@@ -118,7 +131,7 @@ enum SettingsLuauValue: Hashable, Decodable, Sendable {
             case "\n": result += "\\n"
             case "\r": result += "\\r"
             case "\t": result += "\\t"
-            case _ where scalar.value < 32: result += String(format: "\\x%02X", scalar.value)
+            case _ where scalar.value < 32 || scalar.value == 127: result += String(format: "\\x%02X", scalar.value)
             default: result.unicodeScalars.append(scalar)
             }
         }
