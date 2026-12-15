@@ -19,6 +19,11 @@ class BorderLayerPanel: NSPanel {
             invalidate()
         }
 
+        func setColorSpace(_ colorSpace: CGColorSpace?) {
+            guard let context else { return }
+            omniwm_layer_context_set_color_space(context, colorSpace)
+        }
+
         func invalidate() {
             if let context {
                 omniwm_layer_context_invalidate(context)
@@ -184,7 +189,7 @@ class BorderLayerPanel: NSPanel {
     func setDisplayColorSpace(_ colorSpace: CGColorSpace?) {
         guard let layerContext, appliedColorSpace !== colorSpace else { return }
         appliedColorSpace = colorSpace
-        omniwm_layer_context_set_color_space(layerContext, colorSpace)
+        layerContext.setColorSpace(colorSpace)
     }
 
     private func reassertPlacement() {
