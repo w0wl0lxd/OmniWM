@@ -41,13 +41,11 @@ extension NiriLayoutHandler {
                 )
             ) else { continue }
 
-            plans.append(
-                buildRelayoutPlan(
-                    snapshot: snapshot,
-                    engine: engine,
-                    monitor: monitor
-                )
-            )
+            let passTime = engine.beginLayoutPass(in: wsId)
+            defer { engine.endLayoutPass(in: wsId) }
+            var plan = buildRelayoutPlan(snapshot: snapshot, engine: engine, monitor: monitor)
+            plan.sessionPatch.animationTime = passTime
+            plans.append(plan)
         }
 
         return plans
@@ -149,7 +147,7 @@ extension NiriLayoutHandler {
         if shouldPreparePictures(snapshot: snapshot, animationTime: sampledAnimationTime) {
             diff.picturePreparation = picturePreparation(
                 engine: engine, snapshot: snapshot, state: snapshot.viewportState,
-                isSettled: isSettled, time: sampledAnimationTime ?? CACurrentMediaTime()
+                isSettled: isSettled, time: sampledAnimationTime ?? engine.sampleTime(in: snapshot.workspaceId)
             )
         }
         let isInteractiveResize = animationTime == nil && engine.interactiveResize?.workspaceId == snapshot.workspaceId
@@ -344,7 +342,8 @@ extension NiriLayoutHandler {
                 pass.engine.animateColumnsForAddition(
                     columnIndex: addedData.colIdx,
                     context: pass.interactionContext,
-                    state: state
+                    state: state,
+                    keepsViewOrigin: !removal.removedColumn
                 )
             }
         }
@@ -421,10 +420,11 @@ extension NiriLayoutHandler {
 
         let area = snapshot.workingArea
 
+        let sampleTime = sampledAnimationTime ?? engine.sampleTime(in: snapshot.workspaceId)
         let offsets = controller?.workspaceManager.animationDriver.renderOffsets(
             in: snapshot.workspaceId,
             semanticOffset: snapshot.viewportState.viewOffset,
-            at: sampledAnimationTime ?? CACurrentMediaTime()
+            at: sampleTime
         )
 
         return engine.calculateCombinedLayoutUsingPools(
@@ -434,6 +434,7 @@ extension NiriLayoutHandler {
             state: snapshot.viewportState,
             workingArea: area,
             animationTime: sampledAnimationTime,
+            sampleTime: sampleTime,
             viewOffsetOverride: offsets?.liveOffset,
             settledVisibilityOffset: offsets?.settledVisibilityOffset,
             isSettled: isSettled, edgeTuck: edgeTuck,

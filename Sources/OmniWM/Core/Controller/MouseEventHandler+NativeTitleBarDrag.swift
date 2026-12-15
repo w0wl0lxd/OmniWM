@@ -74,6 +74,7 @@ extension MouseEventHandler {
         {
             state.leftPressWasDragged = true
         }
+        if keepsSlideForPress(at: location) { return }
         if let start = state.nativeResizeStart, !start.wasDragged,
            abs(location.x - start.location.x) <= FrameTolerance.frameWrite,
            abs(location.y - start.location.y) <= FrameTolerance.frameWrite
@@ -321,7 +322,10 @@ extension MouseEventHandler {
                 || point.y < frame.minY + inset || point.y >= frame.maxY - inset)
     }
 
-    private func finishNiriSlideBeforeDrag(in workspaceId: WorkspaceDescriptor.ID, controller: WMController) {
+    func engineRunningNiriSlide(
+        in workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> NiriLayoutEngine? {
         guard controller.isNiriStrip(workspaceId),
               let engine = controller.niriEngine,
               !engine.isLiveColumnMoveActive(in: workspaceId),
@@ -332,7 +336,12 @@ extension MouseEventHandler {
                   engine: engine,
                   workspaceId: workspaceId
               )
-        else { return }
+        else { return nil }
+        return engine
+    }
+
+    private func finishNiriSlideBeforeDrag(in workspaceId: WorkspaceDescriptor.ID, controller: WMController) {
+        guard let engine = engineRunningNiriSlide(in: workspaceId, controller: controller) else { return }
         controller.niriLayoutHandler.cancelAnimationMotion(for: workspaceId)
         refreshLiveColumnLayout(in: workspaceId, engine: engine)
         MouseTrace.record("drag finished the running slide ws=\(workspaceId)")
@@ -356,7 +365,9 @@ extension MouseEventHandler {
     }
 
     func finishNativeTitleBarDragIfNeeded(button: MouseButton) {
-        guard button == .left, var drag = prepareNativeTitleBarDragForSettlement(button: button) else { return }
+        guard button == .left else { return }
+        settleSlidePressBeforeRelease()
+        guard var drag = prepareNativeTitleBarDragForSettlement(button: button) else { return }
         switch drag.phase {
         case .armed,
              .dragging:

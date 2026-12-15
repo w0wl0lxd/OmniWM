@@ -67,6 +67,7 @@ final class NiriLayoutEngine {
 
     var windowMovementAnimationConfig: SpringConfig = .niriWindowMovement
     var animationClock: AnimationClock?
+    var sampleClock: ((WorkspaceDescriptor.ID) -> TimeInterval)?
     var onFullscreenChange: ((WindowToken, Bool) -> Void)? {
         didSet {
             for state in states.values { state.onFullscreenChange = onFullscreenChange }
@@ -159,6 +160,7 @@ final class NiriLayoutEngine {
         }
         let state = NiriWorkspaceState(workspaceId: workspaceId)
         state.onFullscreenChange = onFullscreenChange
+        state.root.sampleLead = { [weak self] in self?.sampleLead(in: workspaceId) ?? 0 }
         states[workspaceId] = state
         return state
     }

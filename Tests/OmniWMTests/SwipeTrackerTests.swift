@@ -71,6 +71,38 @@ final class SwipeTrackerTests: XCTestCase {
         XCTAssertEqual(narrow.velocity(), 30 / (1.14 - 1.10))
     }
 
+    func testReleaseVelocityDoesNotDependOnTheLiftTime() {
+        let tracker = SwipeTracker()
+        let last = 1 + 12 * 0.008
+        for frame in 0 ... 12 {
+            tracker.push(delta: 8, timestamp: 1 + Double(frame) * 0.008)
+        }
+        let velocity = tracker.velocity()
+
+        for liftDelay in [0, 0.008, 0.024, 0.048, 0.064, 0.072] {
+            XCTAssertEqual(tracker.flickVelocity(atRelease: last + liftDelay), velocity, "\(liftDelay)")
+        }
+        XCTAssertEqual(tracker.flickVelocity(atRelease: last + 0.1), 0)
+    }
+
+    func testJitterInAStillTailDoesNotRestoreTheFlick() {
+        for (historyLimit, move) in [(0.080, 120.0), (0.150, 0.3)] {
+            let jitter = move / 1200
+            let still = Self.releaseVelocity(historyLimit: historyLimit, move: move, tail: 0)
+            let jittery = Self.releaseVelocity(historyLimit: historyLimit, move: move, tail: jitter)
+
+            XCTAssertEqual(jittery, still, accuracy: 2 * jitter / 0.05, "\(historyLimit)")
+        }
+    }
+
+    private static func releaseVelocity(historyLimit: TimeInterval, move: Double, tail: Double) -> Double {
+        let tracker = SwipeTracker(historyLimit: historyLimit)
+        tracker.push(delta: 0, timestamp: 0.99)
+        tracker.push(delta: move, timestamp: 1.00)
+        tracker.push(delta: tail, timestamp: 1.04)
+        return tracker.flickVelocity(atRelease: 1.09)
+    }
+
     func testNonfiniteSamplesAreRejectedWithoutPoisoningState() {
         let tracker = SwipeTracker()
 

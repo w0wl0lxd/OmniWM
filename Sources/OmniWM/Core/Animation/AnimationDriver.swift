@@ -12,6 +12,27 @@ final class AnimationDriver {
     private var nextGestureSessionID: UInt64 = 1
     private static let gestureLivenessInterval: TimeInterval = 1
     var gestureLivenessNow: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
+    private var sampleTimes: [WorkspaceDescriptor.ID: TimeInterval] = [:]
+    var mediaTime: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
+
+    func sampleTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
+        let time = max(mediaTime(), sampleTimes[workspaceId] ?? -.infinity)
+        if hasMotion(in: workspaceId), !hasGesture(in: workspaceId) {
+            sampleTimes[workspaceId] = time
+        }
+        return time
+    }
+
+    func advanceSampleTime(in workspaceId: WorkspaceDescriptor.ID, to targetTime: TimeInterval) -> TimeInterval {
+        guard targetTime.isFinite else { return targetTime }
+        let time = max(targetTime, sampleTimes[workspaceId] ?? -.infinity)
+        sampleTimes[workspaceId] = time
+        return time
+    }
+
+    func endSampling(in workspaceId: WorkspaceDescriptor.ID) {
+        sampleTimes.removeValue(forKey: workspaceId)
+    }
 
     func hasMotion(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         motions[workspaceId] != nil
@@ -46,11 +67,10 @@ final class AnimationDriver {
     }
 
     func liveViewOffset(
-        in workspaceId: WorkspaceDescriptor.ID,
-        semanticOffset: CGFloat,
-        at time: TimeInterval = CACurrentMediaTime()
+        in workspaceId: WorkspaceDescriptor.ID, semanticOffset: CGFloat, at time: TimeInterval? = nil
     ) -> CGFloat? {
-        renderOffsets(in: workspaceId, semanticOffset: semanticOffset, at: time).liveOffset
+        let sample = time ?? sampleTime(in: workspaceId)
+        return renderOffsets(in: workspaceId, semanticOffset: semanticOffset, at: sample).liveOffset
     }
 
     func renderOffsets(
@@ -91,8 +111,9 @@ final class AnimationDriver {
         in workspaceId: WorkspaceDescriptor.ID,
         localState: ViewportState,
         storeOffset: CGFloat,
-        at time: TimeInterval = CACurrentMediaTime()
+        at time: TimeInterval? = nil
     ) -> CGFloat {
+        let time = time ?? sampleTime(in: workspaceId)
         let transition = localState.offsetTransition
         switch transition.kind {
         case .spring,
@@ -123,7 +144,8 @@ final class AnimationDriver {
     func beginGesture(
         in workspaceId: WorkspaceDescriptor.ID,
         isTrackpad: Bool,
-        timestamp: TimeInterval = CACurrentMediaTime()
+        timestamp: TimeInterval = CACurrentMediaTime(),
+        previousTimestamp: TimeInterval? = nil
     ) -> GestureSessionID? {
         let livenessTimestamp = gestureLivenessNow()
         guard timestamp.isFinite, livenessTimestamp.isFinite else {
@@ -137,6 +159,9 @@ final class AnimationDriver {
             sessionID: sessionID,
             livenessTimestamp: livenessTimestamp
         )
+        if let previousTimestamp, previousTimestamp < timestamp {
+            gesture.tracker.seed(nil, endingAt: previousTimestamp)
+        }
         motions[workspaceId] = .gesture(gesture)
         return sessionID
     }
@@ -170,8 +195,7 @@ final class AnimationDriver {
     ) -> GestureEndSample? {
         guard case let .gesture(gesture) = motions[workspaceId] else { return nil }
         if let isTrackpad, gesture.isTrackpad != isTrackpad { return nil }
-        gesture.update(
-            delta: 0,
+        gesture.release(
             timestamp: timestamp ?? CACurrentMediaTime(),
             viewportWidth: viewportWidth,
             livenessTimestamp: gestureLivenessNow()
@@ -227,6 +251,7 @@ final class AnimationDriver {
     func removeMotions<S: Sequence>(for workspaceIds: S) where S.Element == WorkspaceDescriptor.ID {
         for workspaceId in workspaceIds {
             motions.removeValue(forKey: workspaceId)
+            endSampling(in: workspaceId)
         }
     }
 }
@@ -244,6 +269,7 @@ extension AnimationDriver {
         let sessionID: GestureSessionID
         private(set) var normFactor: Double = 1.0
         private(set) var lastUpdateTime: TimeInterval
+        private var releaseTime: TimeInterval?
 
         init(
             isTrackpad: Bool,
@@ -261,7 +287,8 @@ extension AnimationDriver {
         }
 
         var velocity: Double {
-            let scaledVelocity = tracker.velocity() * normFactor
+            let trackedVelocity = releaseTime.map(tracker.flickVelocity(atRelease:)) ?? tracker.velocity()
+            let scaledVelocity = trackedVelocity * normFactor
             guard scaledVelocity.isFinite else { return 0 }
             return abs(scaledVelocity) < Self.minimumFlingVelocity ? 0 : scaledVelocity
         }
@@ -283,6 +310,17 @@ extension AnimationDriver {
                   livenessTimestamp.isFinite
             else { return }
             guard tracker.push(delta: delta, timestamp: timestamp) else { return }
+            releaseTime = nil
+            noteUpdate(viewportWidth: viewportWidth, livenessTimestamp: livenessTimestamp)
+        }
+
+        func release(timestamp: TimeInterval, viewportWidth: Double, livenessTimestamp: TimeInterval) {
+            guard timestamp.isFinite, viewportWidth.isFinite, livenessTimestamp.isFinite else { return }
+            releaseTime = timestamp
+            noteUpdate(viewportWidth: viewportWidth, livenessTimestamp: livenessTimestamp)
+        }
+
+        private func noteUpdate(viewportWidth: Double, livenessTimestamp: TimeInterval) {
             lastUpdateTime = livenessTimestamp
             if isTrackpad {
                 let nextNormFactor = viewportWidth / AnimationDriver.gestureWorkingAreaMovement
@@ -332,8 +370,9 @@ extension AnimationDriver {
         previous: ViewportState?,
         next: ViewportState,
         transition: OffsetTransition,
-        at time: TimeInterval = CACurrentMediaTime()
+        at time: TimeInterval? = nil
     ) {
+        let time = time ?? sampleTime(in: workspaceId)
         recordViewportCommitTrace(
             workspaceId: workspaceId,
             previous: previous,

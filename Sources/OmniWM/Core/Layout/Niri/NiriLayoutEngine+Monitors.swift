@@ -96,6 +96,31 @@ extension NiriLayoutEngine {
         monitorForWorkspace(workspaceId)?.refreshRate ?? 60.0
     }
 
+    func sampleTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
+        root(for: workspaceId)?.passTimes?.sample ?? sampleClock?(workspaceId) ?? CACurrentMediaTime()
+    }
+
+    func sampleLead(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
+        max(0, sampleTime(in: workspaceId) - CACurrentMediaTime())
+    }
+
+    func animationTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
+        root(for: workspaceId)?.passTimes?.start
+            ?? (animationClock?.now() ?? CACurrentMediaTime()) + sampleLead(in: workspaceId)
+    }
+
+    func beginLayoutPass(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
+        let wall = CACurrentMediaTime()
+        let sample = sampleTime(in: workspaceId)
+        let start = (animationClock?.now() ?? wall) + max(0, sample - wall)
+        ensureRoot(for: workspaceId).passTimes = (sample, start)
+        return sample
+    }
+
+    func endLayoutPass(in workspaceId: WorkspaceDescriptor.ID) {
+        root(for: workspaceId)?.passTimes = nil
+    }
+
     func effectiveVisibleContainerCount(in workspaceId: WorkspaceDescriptor.ID) -> Int {
         effectiveSettings(in: workspaceId).visibleContainerCount
     }

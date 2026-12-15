@@ -83,7 +83,7 @@ final class LayoutMotionWave2Tests: XCTestCase {
             animated: true
         )
 
-        XCTAssertTrue(container.offsetMoveAnimCurrent(100, orientation: .horizontal, clock: clock))
+        XCTAssertTrue(container.offsetMoveAnimCurrent(100, orientation: .horizontal, at: clock.now()))
         XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
 
         let animation = try XCTUnwrap(container.moveAnimation?.animation)
@@ -96,7 +96,7 @@ final class LayoutMotionWave2Tests: XCTestCase {
             displayRefreshRate: 60.0
         )
         container.moveAnimation = MoveAnimation(animation: nearEndAnimation, fromOffset: 300)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: clock))
+        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, at: clock.now()))
         XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
 
         let finishedAnimation = SpringAnimation(
@@ -108,7 +108,7 @@ final class LayoutMotionWave2Tests: XCTestCase {
             displayRefreshRate: 60.0
         )
         container.moveAnimation = MoveAnimation(animation: finishedAnimation, fromOffset: 300)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, clock: clock))
+        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, at: clock.now()))
         XCTAssertNil(container.moveAnimation)
     }
 

@@ -474,6 +474,11 @@ extension WorkspaceManager {
             } else {
                 captured = world.installNiriEngine(newValue, monitors: monitors)
             }
+            newValue?.sampleClock = { [weak self] workspaceId in
+                MainActor.assumeIsolated {
+                    self?.animationDriver.sampleTime(in: workspaceId) ?? CACurrentMediaTime()
+                }
+            }
             if captured {
                 schedulePersistedWindowRestoreCatalogSave()
             }
@@ -508,7 +513,11 @@ extension WorkspaceManager {
         world.layoutTopology(for: workspaceId)
     }
 
-    func applyViewportInBatch(_ state: ViewportState, for workspaceId: WorkspaceDescriptor.ID) {
+    func applyViewportInBatch(
+        _ state: ViewportState,
+        for workspaceId: WorkspaceDescriptor.ID,
+        at time: TimeInterval? = nil
+    ) {
         let previous = recordedViewportStates[workspaceId]
         var committed = state
         committed.clearOffsetTransition()
@@ -524,7 +533,8 @@ extension WorkspaceManager {
             workspaceId: workspaceId,
             previous: previous,
             next: recordedViewportStates[workspaceId] ?? committed,
-            transition: state.offsetTransition
+            transition: state.offsetTransition,
+            at: time
         )
     }
 
