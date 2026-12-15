@@ -172,7 +172,8 @@ extension IPCCommandArgumentKind {
         case .workspaceNumber,
              .columnIndex,
              .windowIndex,
-             .scratchpadIndex: true
+             .scratchpadIndex,
+             .revealSeconds: true
         default: false
         }
     }

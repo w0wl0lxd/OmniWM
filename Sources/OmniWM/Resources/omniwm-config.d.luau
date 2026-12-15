@@ -846,7 +846,9 @@ export type ConfigCommands = {
     read focusWindowInColumn: (window_index: string | number) -> ConfigAction,
     read focusWindowOrWorkspaceDown: () -> ConfigAction,
     read focusWindowOrWorkspaceUp: () -> ConfigAction,
-    read hiddenBar: (word2: "panel") -> ConfigAction,
+    read hiddenBar: ((word2: "panel") -> ConfigAction)
+        & ((word2: "reveal", bundle_id: string) -> ConfigAction)
+        & ((word2: "reveal", bundle_id: string, reveal_seconds: string | number) -> ConfigAction),
     read mediaNext: () -> ConfigAction,
     read mediaPlayPause: () -> ConfigAction,
     read mediaPrevious: () -> ConfigAction,
@@ -858,7 +860,9 @@ export type ConfigCommands = {
     read moveColumnToWorkspace: ((word2: "down") -> ConfigAction)
         & ((word2: "up") -> ConfigAction)
         & ((workspace_number: string | number) -> ConfigAction),
-    read moveToMonitor: (direction: "left" | "right" | "up" | "down") -> ConfigAction,
+    read moveToMonitor: ((word2: "next") -> ConfigAction)
+        & ((word2: "prev") -> ConfigAction)
+        & ((direction: "left" | "right" | "up" | "down") -> ConfigAction),
     read moveToRoot: () -> ConfigAction,
     read moveToWorkspace: ((word2: "down") -> ConfigAction)
         & ((word2: "on-monitor", workspace_number: string | number, direction: "left" | "right" | "up" | "down") -> ConfigAction)

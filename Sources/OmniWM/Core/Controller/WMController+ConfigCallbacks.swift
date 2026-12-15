@@ -234,6 +234,8 @@ extension HotkeyCommand {
              .workspace(.moveUp),
              .workspace(.moveDown),
              .workspace(.moveToMonitor),
+             .workspace(.moveToNextMonitor),
+             .workspace(.moveToPreviousMonitor),
              .workspace(.moveToSlot): .focused
         default: .none
         }

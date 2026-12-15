@@ -2,9 +2,86 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
-import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func fields0(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
+        if let fieldValue = value.app {
+            self.key("app", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.bundleId {
+            self.key("bundleId", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.current {
+            self.key("current", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.display {
+            self.key("display", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.floating {
+            self.key("floating", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.focused {
+            self.key("focused", &first)
+            try self.value(fieldValue)
+        }
+    }
+
+    mutating func fields1(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
+        if let fieldValue = value.main {
+            self.key("main", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.scratchpad {
+            self.key("scratchpad", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.visible {
+            self.key("visible", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.window {
+            self.key("window", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.workspace {
+            self.key("workspace", &first)
+            try self.value(fieldValue)
+        }
+    }
+
+    mutating func value(_ value: borrowing IPCQuerySelectors) throws {
+        begin(123)
+        var first = true
+        try fields0(value, &first)
+        try fields1(value, &first)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCQuerySort) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCQueryRequest) throws {
+        begin(123)
+        var first = true
+        self.key("fields", &first)
+        try self.value(value.fields)
+        self.key("name", &first)
+        try self.value(value.name)
+        self.key("selectors", &first)
+        try self.value(value.selectors)
+        if let fieldValue = value.sort {
+            self.key("sort", &first)
+            try self.value(fieldValue)
+        }
+        end(125)
+    }
+
     mutating func fields0(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
         if let fieldValue = value.appNameSubstring {
             self.key("appNameSubstring", &first)
@@ -178,80 +255,5 @@ extension IPCJSONWriter {
         self.key("name", &first)
         try self.value("apply")
         end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCRuleRequest) throws {
-        switch value {
-        case let .add(rule):
-            try ruleRequestAdd(rule)
-        case let .replace(id, rule):
-            try ruleRequestReplace(id, rule)
-        case let .remove(id):
-            try ruleRequestRemove(id)
-        case let .move(id, position):
-            try ruleRequestMove(id, position)
-        case let .apply(target):
-            try ruleRequestApply(target)
-        }
-    }
-
-    mutating func value(_ value: borrowing WorkspaceTarget) throws {
-        switch value {
-        case let .rawID(text):
-            begin(123)
-            var first = true
-            self.key("kind", &first)
-            try self.value("raw-id")
-            self.key("value", &first)
-            try self.value(text)
-            end(125)
-        case let .displayName(text):
-            begin(123)
-            var first = true
-            self.key("kind", &first)
-            try self.value("display-name")
-            self.key("value", &first)
-            try self.value(text)
-            end(125)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCWorkspaceRequest) throws {
-        switch value {
-        case let .focusName(target):
-            begin(123)
-            var first = true
-            self.key("name", &first)
-            try self.value("focus-name")
-            self.key("workspaceTarget", &first)
-            try self.value(target)
-            end(125)
-        case let .moveToMonitor(target, direction, force):
-            begin(123)
-            var first = true
-            self.key("direction", &first)
-            try self.value(direction)
-            self.key("force", &first)
-            try self.value(force)
-            self.key("name", &first)
-            try self.value("move-to-monitor")
-            self.key("workspaceTarget", &first)
-            try self.value(target)
-            end(125)
-        case let .rename(target, displayName):
-            begin(123)
-            var first = true
-            self.key("displayName", &first)
-            try self.value(displayName)
-            self.key("name", &first)
-            try self.value("rename")
-            self.key("workspaceTarget", &first)
-            try self.value(target)
-            end(125)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCCycleDirection) throws {
-        try self.value(value.rawValue)
     }
 }

@@ -244,6 +244,7 @@ enum ActionCatalog {
              .windowMark,
              .renameWorkspace,
              .presentation,
+             .hiddenBarReveal,
              .inactiveDimming,
              .media,
              .keyboardMode,
@@ -299,6 +300,7 @@ enum ActionCatalog {
         case let .windowMark(action): action.actionDisplayName()
         case .renameWorkspace: renameWorkspaceTitle
         case let .presentation(command): command.actionDisplayName()
+        case let .hiddenBarReveal(bundleID, _): "Reveal Hidden Bar Item (\(bundleID))"
         case let .inactiveDimming(command): command.actionDisplayName()
         case let .media(command): command.actionDisplayName()
         case let .keyboardMode(command): command.actionDisplayName()

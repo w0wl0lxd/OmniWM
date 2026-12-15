@@ -68,6 +68,7 @@ enum HotkeyCommand: Equatable, Hashable {
     case renameWorkspace
 
     case presentation(IPCPresentationCommand)
+    case hiddenBarReveal(bundleID: String, seconds: Int?)
     case inactiveDimming(IPCInactiveDimmingCommand)
     case media(IPCMediaCommand)
     case keyboardMode(IPCKeyboardModeCommand)

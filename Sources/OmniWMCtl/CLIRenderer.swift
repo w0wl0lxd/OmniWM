@@ -56,6 +56,7 @@ enum CLIRenderer {
             return .internalError
         case .disabled,
              .overviewOpen,
+             .menuBarCovered,
              .layoutMismatch,
              .protocolMismatch,
              .unauthorized,
@@ -237,6 +238,8 @@ enum CLIRenderer {
             return CLIStateRenderer.formattedFocusedWindow(payload, format: format)
         case let .windows(payload):
             return CLIStateRenderer.formattedWindows(payload, format: format)
+        case let .unmanagedWindows(payload):
+            return formattedUnmanagedWindows(payload, format: format)
         case let .workspaces(payload):
             return CLIStateRenderer.formattedWorkspaces(payload, format: format)
         case let .displays(payload):
@@ -309,6 +312,29 @@ enum CLIRenderer {
 }
 
 extension CLIRenderer {
+    private static func formattedUnmanagedWindows(
+        _ payload: IPCUnmanagedWindowsQueryResult,
+        format: CLIOutputFormat
+    ) -> String {
+        let rows = payload.windows.map { window in
+            [
+                String(window.pid),
+                String(window.windowId),
+                window.app?.name ?? "-",
+                String(window.level),
+                window.subrole ?? "-",
+                window.disposition.rawValue,
+                window.reason
+            ]
+        }
+
+        return CLITableRenderer.formatRows(
+            headers: ["PID", "WINDOW", "APP", "LEVEL", "SUBROLE", "DISPOSITION", "REASON"],
+            rows: rows,
+            format: format
+        )
+    }
+
     private static func formattedQueries(_ payload: IPCQueriesQueryResult, format: CLIOutputFormat) -> String {
         let rows = payload.queries.map { query in
             [

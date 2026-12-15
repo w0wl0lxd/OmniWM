@@ -11,6 +11,8 @@ enum WorkspaceAction: Equatable, Hashable {
     case moveUp
     case moveDown
     case moveToMonitor(Direction)
+    case moveToNextMonitor
+    case moveToPreviousMonitor
     case switchTo(Int)
     case switchAnywhere(Int)
     case switchSlot(Int)
@@ -38,6 +40,8 @@ extension WorkspaceAction {
         case .next: "Switch to Next Workspace"
         case .previous: "Switch to Previous Workspace"
         case let .moveToMonitor(direction): Self.moveToMonitorTitle(direction)
+        case .moveToNextMonitor: "Move Focused Window to Next Monitor in Order"
+        case .moveToPreviousMonitor: "Move Focused Window to Previous Monitor in Order"
         case let .moveWorkspaceToMonitor(direction): Self.moveWorkspaceToMonitorTitle(direction)
         case let .swapWithMonitor(direction): Self.swapWithMonitorTitle(direction)
         case .backAndForth: "Switch to Last Active Workspace"
@@ -117,6 +121,10 @@ extension WorkspaceAction {
             .workspace(.moveDown)
         case .moveToMonitor:
             .workspace(.moveToMonitor)
+        case .moveToNextMonitor:
+            .workspace(.moveToNextMonitor)
+        case .moveToPreviousMonitor:
+            .workspace(.moveToPreviousMonitor)
         case .moveWorkspaceToMonitor:
             nil
         case .swapWithMonitor:

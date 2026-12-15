@@ -58,6 +58,7 @@ final class IPCCommandBoundaryTests: XCTestCase {
             ("move-to-workspace-on-monitor", "workspaceNumber"), ("set-workspace-layout", "layout"),
             ("open-command-palette-mode", "mode"),
             ("resize", "axis"), ("resize-focused", "operation"), ("set-container-primary-span", "change"),
+            ("hidden-bar-reveal", "bundleId"),
             ("app-open", "appId"), ("app-new-window", "appId"),
             ("set-inactive-dimming", "enabled"), ("set-inactive-dimming-direction", "direction"),
             ("set-inactive-dimming-strength", "strength")
@@ -128,7 +129,7 @@ final class IPCCommandBoundaryTests: XCTestCase {
         }
 
         for kind: IPCCommandArgumentKind in [
-            .workspaceNumber, .columnIndex, .windowIndex, .scratchpadIndex, .visibleContainerCount
+            .workspaceNumber, .columnIndex, .windowIndex, .scratchpadIndex, .visibleContainerCount, .revealSeconds
         ] {
             for malformed in ["+1", "01", "00", " 1", "1 ", "-1", String(Int.max) + "0"] {
                 XCTAssertNil(IPCCommandArgumentValue(token: malformed, kind: kind), "\(kind): \(malformed)")
@@ -201,8 +202,11 @@ final class IPCCommandBoundaryTests: XCTestCase {
 
     private func argument(_ kind: IPCCommandArgumentKind) -> IPCCommandArgumentValue {
         switch kind {
-        case .appID:
+        case .appID,
+             .bundleID:
             .appID("example")
+        case .revealSeconds:
+            .integer(2)
         case .direction:
             .direction(.left)
         case .workspaceNumber,

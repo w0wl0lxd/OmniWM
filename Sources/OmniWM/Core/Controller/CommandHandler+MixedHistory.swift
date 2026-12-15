@@ -32,6 +32,8 @@ extension CommandHandler {
                  .moveUp,
                  .moveDown,
                  .moveToMonitor,
+                 .moveToNextMonitor,
+                 .moveToPreviousMonitor,
                  .moveToSlot: .everyNiriWorkspace
             default: nil
             }
@@ -69,6 +71,8 @@ extension CommandHandler {
                  .moveUp,
                  .moveDown,
                  .moveToMonitor,
+                 .moveToNextMonitor,
+                 .moveToPreviousMonitor,
                  .moveToSlot: break
             default: return nil
             }

@@ -11,7 +11,7 @@ sidebar:
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<uuid>",
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
   "authorizationToken": "<token>",
@@ -222,13 +222,13 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": true,
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
   "status": "<success|executed|ignored|error|subscribed>",
   "result": {
-    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|workspaces|displays|dwindle-tree|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|inactive-dimming>",
+    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|unmanaged-windows|workspaces|displays|dwindle-tree|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|inactive-dimming>",
     "payload": { ... }
   }
 }
@@ -258,7 +258,7 @@ Authorization, protocol, validation, and routing failures keep the originating r
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<request-id>",
   "ok": false,
   "kind": "query",
@@ -275,7 +275,7 @@ Events are sent on subscription connections after the initial response.
 
 ```json
 {
-  "version": 25,
+  "version": 26,
   "id": "<event-id>",
   "kind": "event",
   "channel": "focus",
@@ -319,6 +319,7 @@ This envelope is produced locally by the CLI, so it does not include IPC fields 
 | `ignored_disabled` | Window manager is disabled, or the requested Overview or Quake Terminal feature is off |
 | `ignored_overview` | Overview is open, so `CommandHandler` rejects external/IPC commands (except `toggle-overview`) before normal execution |
 | `layout_mismatch` | Command incompatible with the active workspace layout |
+| `menu_bar_covered` | A visible full-width workspace bar covers the menu bar on a display. Hidden Bar returns `ignored` for the reveal request. |
 | `unauthorized` | Missing or invalid authorization token |
 | `stale_window_id` | Well-formed window ID belongs to a different IPC session; for a Dwindle tree, also a malformed ID or one that names no managed window |
 | `not_found` | Target window, workspace, monitor, or rule does not exist |

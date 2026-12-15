@@ -23,6 +23,7 @@ extension HotkeyCommand {
         case let .windowState(command): self = .windowState(command)
         case .openMenuAnywhere: self = .openMenuAnywhere
         case .openSettings: self = .openSettings
+        case let .hiddenBarReveal(bundleID, seconds): self = .hiddenBarReveal(bundleID: bundleID, seconds: seconds)
         case let .shellAppOpen(appID): self = .shellAppOpen(appID)
         case let .shellAppNewWindow(appID): self = .shellAppNewWindow(appID)
         case let .workspace(action): self.init(workspace: action)
@@ -58,6 +59,8 @@ extension HotkeyCommand {
             guard slot > 0 else { return nil }
             self = .workspace(.moveToSlot(slot))
         case let .moveToMonitor(direction): self = .workspace(.moveToMonitor(Direction(ipc: direction)))
+        case .moveToNextMonitor: self = .workspace(.moveToNextMonitor)
+        case .moveToPreviousMonitor: self = .workspace(.moveToPreviousMonitor)
         case .next: self = .workspace(.next)
         case .previous: self = .workspace(.previous)
         case .backAndForth: self = .workspace(.backAndForth)

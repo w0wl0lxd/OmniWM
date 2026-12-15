@@ -18,6 +18,9 @@ extension IPCAutomationManifest {
         if form.name == .windowSwitcher, form.arguments.contains(.switcherScope) {
             return "Open the window switcher in a scope, or move its selection if open; releasing the modifiers commits."
         }
+        if form.name == .hiddenBarReveal, form.arguments.contains(.revealSeconds) {
+            return "Show a hidden app's menu-bar items for a number of seconds, then hide them again."
+        }
         guard let summary = commandSummaries[form.name] else {
             preconditionFailure("Missing command summary for \(form.name.rawValue)")
         }
@@ -30,11 +33,13 @@ extension IPCAutomationManifest {
     ) -> IPCCommandArgumentDescriptor {
         switch kind {
         case .appID: .appID
+        case .bundleID: .bundleID
         case .direction: .direction
         case .columnIndex: .columnIndex
         case .windowIndex: .windowIndex
         case .scratchpadIndex: .scratchpadIndex
         case .visibleContainerCount: .visibleContainerCount
+        case .revealSeconds: .revealSeconds
         case .layout: .layout
         case .paletteMode: .paletteMode
         case .switcherDirection: .switcherDirection
@@ -94,6 +99,8 @@ extension IPCAutomationManifest {
         .workspace(.moveToOnMonitor): "Move the focused window to a workspace already assigned to the requested adjacent monitor.",
         .workspace(.moveToSlot): "Move the focused window to the workspace at a one-based position in the interaction monitor's workspace list.",
         .workspace(.moveToMonitor): "Move the focused window to the active workspace on the adjacent monitor.",
+        .workspace(.moveToNextMonitor): "Move the focused window to the active workspace on the next monitor in order.",
+        .workspace(.moveToPreviousMonitor): "Move the focused window to the active workspace on the previous monitor in order.",
         .monitorFocus(.previous): "Move interaction focus to the previous monitor.",
         .monitorFocus(.next): "Move interaction focus to the next monitor.",
         .monitorFocus(.last): "Move interaction focus back to the previous monitor.",
@@ -142,6 +149,7 @@ extension IPCAutomationManifest {
         .openSettings: "Open OmniWM Settings, or bring it forward if it's open.",
         .presentation(.workspaceBar): "Toggle runtime workspace bar visibility.",
         .presentation(.hiddenBar): "Toggle the hidden-bar items panel.",
+        .hiddenBarReveal: "Show a hidden app's menu-bar items, then hide them again.",
         .presentation(.quakeTerminal): "Toggle the configured Quake terminal.",
         .workspaceLayout(.toggle): "Toggle the current workspace between Niri and Dwindle.",
         .workspaceLayout(.set): "Set the current workspace layout explicitly.",

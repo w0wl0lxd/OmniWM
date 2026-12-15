@@ -26,6 +26,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
     case scratchpad(IPCScratchpadCommandName)
     case openMenuAnywhere
     case openSettings
+    case hiddenBarReveal
     case shellAppOpen
     case shellAppNewWindow
 
@@ -79,6 +80,8 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
             "open-menu-anywhere"
         case .openSettings:
             "open-settings"
+        case .hiddenBarReveal:
+            "hidden-bar-reveal"
         case .shellAppOpen:
             "app-open"
         case .shellAppNewWindow:
@@ -106,6 +109,8 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
             self = .openMenuAnywhere
         case "open-settings":
             self = .openSettings
+        case "hidden-bar-reveal":
+            self = .hiddenBarReveal
         case "app-open":
             self = .shellAppOpen
         case "app-new-window":
@@ -157,6 +162,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
         names.append(contentsOf: IPCScratchpadCommandName.allCases.map(Self.scratchpad))
         names.append(.openMenuAnywhere)
         names.append(.openSettings)
+        names.append(.hiddenBarReveal)
         names.append(.shellAppOpen)
         names.append(.shellAppNewWindow)
         return names

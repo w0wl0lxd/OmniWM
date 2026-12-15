@@ -136,9 +136,11 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command focus-monitor next` | — | shared | Move focus to the next monitor |
 | `command focus-monitor last` | — | shared | Move focus back to the previous monitor |
 | `command move-to-monitor` | `<left\|right\|up\|down>` | shared | Move the focused window to the active workspace on an adjacent monitor |
+| `command move-to-monitor next` | — | shared | Move the focused window to the active workspace on the next monitor in order |
+| `command move-to-monitor prev` | — | shared | Move the focused window to the active workspace on the previous monitor in order |
 | `command swap-workspace-with-monitor` | `<left\|right\|up\|down>` | shared | Swap active workspace with the workspace on an adjacent monitor |
 
-`command move-to-monitor` does not wrap when no monitor exists in the requested direction. It honors **Follow Window to Monitor** and operates independently of **Move Window Across Monitor at Edge**.
+`command move-to-monitor` does not wrap when no monitor exists in the requested direction. The `next` and `prev` variants follow the order of `focus-monitor` and wrap at either end. With one monitor they return `not_found`. All variants honor **Follow Window to Monitor** and operate independently of **Move Window Across Monitor at Edge**.
 
 ### Container and Column Operations
 
@@ -223,6 +225,8 @@ See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and 
 | `command open-settings` | — | shared | Open OmniWM Settings, or bring it forward if it's open |
 | `command toggle-workspace-bar` | — | shared | Toggle workspace bar visibility |
 | `command hidden-bar panel` | — | shared | Toggle the panel containing configured hidden menu-bar items |
+| `command hidden-bar reveal` | `<bundle-id>` | shared | Show a hidden app's menu-bar items for the configured Hidden Bar interval |
+| `command hidden-bar reveal` | `<bundle-id> <seconds>` | shared | Show a hidden app's menu-bar items for 2 to 30 seconds |
 | `command toggle-quake-terminal` | — | shared | Toggle the configured Quake terminal |
 | `command toggle-overview` | — | shared | Open Overview when it is closed, or dismiss it onto the current selection when it is open |
 | `command toggle-system-stats` | — | shared | Toggle the system stats popup when a workspace-bar System Stats button is available |
@@ -232,6 +236,16 @@ See [cycling widths](/features/macos-fusion/#resizing) for how `cycle-size` and 
 | `command set-inactive-dimming strength` | `<0-1>` | shared | **Unreleased.** Set how far inactive windows move, from `0` to `1` (`0.05` is 5%), and save the setting |
 
 For example, run `omniwmctl command hidden-bar panel` to show or dismiss the Hidden Bar panel.
+
+Run `omniwmctl command hidden-bar reveal com.example.app 10` to show all menu-bar items of a running app configured in [Hidden Bar](/features/hidden-bar/). Concealment requires macOS 27 or later and Full Disk Access. If OmniWM hides the native menu bar, revealing items temporarily restores it across displays. Tiled windows can resize while it shows.
+
+Revealed apps share a timer that pauses while a native menu is open. A repeated reveal preserves the longer remaining time, with a 30-second cap from the first request plus menu pauses. The timer runs for at least two seconds. When a Hidden Bar menu or click ends, items stay visible through both the requested time and the configured re-hide interval.
+
+- `not_found` means the app is absent from the hidden list or has stopped running.
+- `ignored_disabled` means OmniWM, Hidden Bar or the workspace bar is off, or concealment is unavailable.
+- `ignored_overview` means Overview is open.
+- `menu_bar_covered` means a visible full-width workspace bar overlaps the menu bar on any display when the request arrives.
+- `no_change` means OmniWM could not show the items or menu bar. A failed reveal hides that app again unless its Hidden Bar menu is open.
 
 ### Keyboard Modes
 

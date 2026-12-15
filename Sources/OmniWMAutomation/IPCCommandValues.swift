@@ -105,12 +105,14 @@ public enum IPCCommandRequestConstructionError: Error, Equatable, Sendable {
 
 public enum IPCCommandArgumentKind: String, Codable, CaseIterable, Equatable, Sendable {
     case appID = "app-id"
+    case bundleID = "bundle-id"
     case direction
     case workspaceNumber = "workspace-number"
     case columnIndex = "column-index"
     case windowIndex = "window-index"
     case scratchpadIndex = "scratchpad-index"
     case visibleContainerCount = "visible-container-count"
+    case revealSeconds = "reveal-seconds"
     case layout
     case paletteMode = "palette-mode"
     case switcherDirection = "switcher-direction"
@@ -136,6 +138,8 @@ public enum IPCCommandArgumentKind: String, Codable, CaseIterable, Equatable, Se
         case .switchState: IPCSwitchState.allCases.map(\.rawValue)
         case .dimmingDirection: IPCInactiveDimmingDirection.allCases.map(\.rawValue)
         case .appID,
+             .bundleID,
+             .revealSeconds,
              .workspaceNumber,
              .columnIndex,
              .windowIndex,

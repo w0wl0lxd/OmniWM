@@ -23,6 +23,13 @@ extension KeyedDecodingContainer where Key == IPCCommandCodingKeys {
         switch try firstArgumentKind(for: name) {
         case nil: return []
         case .appID: return try [.appID(decode(IPCAppIDArguments.self, forKey: .arguments).appId)]
+        case .bundleID:
+            let values = try decode(IPCHiddenBarRevealArguments.self, forKey: .arguments)
+            var arguments: [IPCCommandArgumentValue] = [.appID(values.bundleId)]
+            if let seconds = values.seconds {
+                arguments.append(.integer(seconds))
+            }
+            return arguments
         case .direction: return try [.direction(decode(IPCDirectionArguments.self, forKey: .arguments).direction)]
         case .layout: return try [.layout(decode(IPCLayoutArguments.self, forKey: .arguments).layout)]
         case .paletteMode: return try [.paletteMode(decode(IPCPaletteModeArguments.self, forKey: .arguments).mode)]
@@ -55,7 +62,9 @@ extension KeyedDecodingContainer where Key == IPCCommandCodingKeys {
             return try [.dimmingDirection(decode(IPCDimmingDirectionArguments.self, forKey: .arguments).direction)]
         case .dimmingStrength:
             return try [.dimmingStrength(decode(IPCDimmingStrengthArguments.self, forKey: .arguments).strength)]
-        case .switcherScope: throw IPCCommandRequestConstructionError.invalidArgumentType
+        case .switcherScope,
+             .revealSeconds:
+            throw IPCCommandRequestConstructionError.invalidArgumentType
         }
     }
 
@@ -110,6 +119,10 @@ struct IPCCommandArgumentWriter {
         scope: IPCWindowSwitcherScope?
     ) throws {
         try container.encode(IPCWindowSwitcherArguments(direction: direction, scope: scope), forKey: .arguments)
+    }
+
+    mutating func encode(revealing bundleID: String, seconds: Int?) throws {
+        try container.encode(IPCHiddenBarRevealArguments(bundleId: bundleID, seconds: seconds), forKey: .arguments)
     }
 
     mutating func encode(sizeChange value: IPCSizeChange) throws {
@@ -205,6 +218,11 @@ private struct IPCPaletteModeArguments: Codable, Equatable, Sendable {
 private struct IPCWindowSwitcherArguments: Codable, Equatable, Sendable {
     let direction: IPCWindowSwitcherDirection
     let scope: IPCWindowSwitcherScope?
+}
+
+private struct IPCHiddenBarRevealArguments: Codable, Equatable, Sendable {
+    let bundleId: String
+    let seconds: Int?
 }
 
 private struct IPCResizeArguments: Codable, Equatable, Sendable {

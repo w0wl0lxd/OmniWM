@@ -53,6 +53,17 @@ struct IPCCommandArgumentSource {
         return .windowSwitcher(direction: direction, scope: scope)
     }
 
+    func hiddenBarReveal() throws(IPCCommandRequestConstructionError) -> IPCCommand {
+        guard (1 ... 2).contains(values.count), case let .appID(bundleID) = values[0], !bundleID.isEmpty else {
+            throw .invalidArgumentType
+        }
+        guard values.count == 2 else { return .hiddenBarReveal(bundleID: bundleID, seconds: nil) }
+        guard case let .integer(seconds) = values[1], IPCHiddenBarReveal.secondsRange.contains(seconds) else {
+            throw .invalidArgumentType
+        }
+        return .hiddenBarReveal(bundleID: bundleID, seconds: seconds)
+    }
+
     func sizeChange() throws(IPCCommandRequestConstructionError) -> IPCSizeChange {
         guard values.count == 1,
               case let .sizeChange(value) = values[0],

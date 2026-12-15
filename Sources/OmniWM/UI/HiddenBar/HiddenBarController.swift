@@ -34,7 +34,9 @@ final class HiddenBarController {
     private var activeActivation: ActiveActivation?
     var temporarilyRevealed: Set<String> = [] {
         didSet {
-            if !oldValue.isEmpty, temporarilyRevealed.isEmpty, holdsMenuAccess {
+            guard !oldValue.isEmpty, temporarilyRevealed.isEmpty else { return }
+            reconcealment.releaseHeldReveals()
+            if holdsMenuAccess {
                 holdsMenuAccess = false
                 _ = setMenuAccess(false)
             }
@@ -223,12 +225,12 @@ final class HiddenBarController {
         )
     }
 
-    private func releaseMenuReveal(
+    func releaseMenuReveal(
         _ bundleID: String,
         disposition: HiddenBarMenuSession.RevealDisposition = .conceal
     ) {
         if disposition == .conceal {
-            concealRevealed([bundleID])
+            concealRevealed(reconcealment.holdsReveal(of: bundleID) ? [] : [bundleID])
         }
         if !temporarilyRevealed.isEmpty {
             reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
@@ -395,7 +397,7 @@ extension HiddenBarController {
         finishActivation(activation)
     }
 
-    private func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
+    func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
         guard settings.effectiveHiddenBarEnabled, hider.available else { return false }
         let hidden = Set(settings.hiddenBar.hiddenBundleIDs)
         let snapshot = HiddenBarRunningAppsSnapshot.current()
@@ -487,6 +489,10 @@ extension HiddenBarController {
         guard !temporarilyRevealed.isEmpty || revealedBundleIDs.isEmpty || takeMenuAccessForReveal() else { return }
         temporarilyRevealed = revealedBundleIDs
         reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
+    }
+
+    var activationBundleID: String? {
+        activeActivation?.bundleID
     }
 
     var temporarilyRevealedBundleIDsForTests: Set<String> {
