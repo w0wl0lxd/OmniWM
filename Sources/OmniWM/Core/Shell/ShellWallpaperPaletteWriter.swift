@@ -3,6 +3,45 @@
 
 import AppKit
 import os
+import Synchronization
+
+private struct ShellWallpaperRecordState: Sendable {
+    var generation: UInt64 = 0
+    var scheme: ShellWallpaperScheme?
+    var written: ShellWallpaperPalette.StillWallpaper?
+    var unreadable: ShellWallpaperPalette.StillWallpaper?
+    var pixels: [UInt32]?
+}
+
+private struct StillRefreshContext {
+    let aerial: Bool
+    let onlyIfChanged: Bool
+    let scheme: ShellWallpaperScheme
+    let destination: URL
+    let record: ShellWallpaperRecord
+    let lifetime: OSAllocatedUnfairLock<Bool>
+    let read: (URL) -> CGImage?
+    let capture: (Bool, URL?) -> Void
+    let updateRecheck: (Bool) -> Void
+    let publish: () -> Void
+}
+
+private final class ShellWallpaperRecord: Sendable {
+    let state = Mutex(ShellWallpaperRecordState())
+
+    func readStill(_ still: ShellWallpaperPalette.StillWallpaper, using read: (URL) -> CGImage?) -> CGImage? {
+        let image = read(still.url)
+        let shouldLog = state.withLock { state in
+            let log = image == nil && state.unreadable != still
+            state.unreadable = image == nil ? still : nil
+            return log
+        }
+        if shouldLog {
+            Log.shell.error("Failed to read the wallpaper file for the wallpaper palette")
+        }
+        return image
+    }
+}
 
 @MainActor
 final class ShellWallpaperPaletteWriter {
@@ -16,23 +55,6 @@ final class ShellWallpaperPaletteWriter {
     static let recheckInterval: TimeInterval = 60
     private nonisolated static let queue = DispatchQueue(label: "com.barut.OmniWM.shell.wallpaper", qos: .utility)
 
-    private final class Record: @unchecked Sendable {
-        var generation: UInt64 = 0
-        var scheme: ShellWallpaperScheme?
-        var written: ShellWallpaperPalette.StillWallpaper?
-        var unreadable: ShellWallpaperPalette.StillWallpaper?
-        var pixels: [UInt32]?
-
-        func readStill(_ still: ShellWallpaperPalette.StillWallpaper, using read: (URL) -> CGImage?) -> CGImage? {
-            let image = read(still.url)
-            if image == nil, unreadable != still {
-                Log.shell.error("Failed to read the wallpaper file for the wallpaper palette")
-            }
-            unreadable = image == nil ? still : nil
-            return image
-        }
-    }
-
     private let destination: URL
     private let source: @MainActor () -> Lookup
     private let read: @Sendable (URL) -> CGImage?
@@ -44,8 +66,9 @@ final class ShellWallpaperPaletteWriter {
     private var observers: [(center: NotificationCenter, token: NSObjectProtocol)] = []
     private var scheme: ShellWallpaperScheme
     private var recheck: DispatchSourceTimer?
+    private var needsRecheck = true
     private var paused = false
-    private let record = Record()
+    private let record = ShellWallpaperRecord()
     private var refreshLifetime: OSAllocatedUnfairLock<Bool>?
     var onWrite: (@MainActor () -> Void)?
 
@@ -114,6 +137,7 @@ final class ShellWallpaperPaletteWriter {
                 MainActor.assumeIsolated { self?.setPaused(asleep) }
             })
         }
+        needsRecheck = true
         startRecheckTimer()
         refreshLifetime = OSAllocatedUnfairLock(initialState: true)
         refresh()
@@ -124,16 +148,27 @@ final class ShellWallpaperPaletteWriter {
         paused = isPaused
         guard observation != nil else { return }
         if paused {
-            recheck?.cancel()
-            recheck = nil
+            stopRecheckTimer()
         } else {
-            startRecheckTimer()
+            if needsRecheck {
+                startRecheckTimer()
+            }
             refreshIfChanged()
         }
     }
 
+    private func setNeedsRecheck(_ required: Bool, generation: UInt64) {
+        guard observation != nil, record.state.withLock({ $0.generation == generation }) else { return }
+        needsRecheck = required
+        if required {
+            startRecheckTimer()
+        } else {
+            stopRecheckTimer()
+        }
+    }
+
     private func startRecheckTimer() {
-        guard !paused, recheck == nil else { return }
+        guard !paused, needsRecheck, recheck == nil else { return }
         let recheck = DispatchSource.makeTimerSource(queue: .main)
         recheck.schedule(
             deadline: .now() + Self.recheckInterval,
@@ -147,6 +182,11 @@ final class ShellWallpaperPaletteWriter {
         self.recheck = recheck
     }
 
+    private func stopRecheckTimer() {
+        recheck?.cancel()
+        recheck = nil
+    }
+
     func setScheme(_ next: ShellWallpaperScheme) {
         guard next != scheme else { return }
         scheme = next
@@ -157,14 +197,14 @@ final class ShellWallpaperPaletteWriter {
         refreshLifetime?.withLock { $0 = false }
         refreshLifetime = nil
         paused = false
+        needsRecheck = true
         observation?.cancel()
         observation = nil
         for observer in observers {
             observer.center.removeObserver(observer.token)
         }
         observers = []
-        recheck?.cancel()
-        recheck = nil
+        stopRecheckTimer()
     }
 
     func refresh() {
@@ -186,18 +226,25 @@ final class ShellWallpaperPaletteWriter {
         let publish = writeNotification(for: refreshLifetime)
         perform { [weak self] in
             guard refreshLifetime.withLock({ $0 }) else { return }
-            record.generation &+= 1
-            let generation = record.generation
-            let capture = { (aerial: Bool, fallbackFile: URL?) in
-                let fileFallback: ShellWallpaperPalette.FileFallback = if aerial || Self.exists(destination) {
-                    .automatic
-                } else if let fallbackFile {
-                    .file(fallbackFile)
-                } else {
-                    .appKit
-                }
+            let generation = record.state.withLock { state in
+                state.generation &+= 1
+                return state.generation
+            }
+            let updateRecheck: @Sendable (Bool) -> Void = { required in
                 deliver {
                     guard refreshLifetime.withLock({ $0 }) else { return }
+                    self?.setNeedsRecheck(required, generation: generation)
+                }
+            }
+            let capture: @Sendable (Bool, URL?) -> Void = { aerial, fallbackFile in
+                let fileFallback = Self.fileFallback(
+                    aerial: aerial,
+                    fallbackFile: fallbackFile,
+                    destination: destination
+                )
+                deliver {
+                    guard refreshLifetime.withLock({ $0 }) else { return }
+                    self?.setNeedsRecheck(true, generation: generation)
                     self?.refreshImage(
                         onlyIfChanged: onlyIfChanged, aerial: aerial, fileFallback: fileFallback, generation: generation
                     )
@@ -207,25 +254,65 @@ final class ShellWallpaperPaletteWriter {
             case let .capture(aerial, fallbackFile):
                 capture(aerial, fallbackFile)
             case let .still(still, aerial):
-                let needsRead = still != record.written || record.unreadable == still
-                    || scheme != record.scheme || !Self.exists(destination)
-                guard !onlyIfChanged || needsRead else { return }
-                guard let image = record.readStill(still, using: read) else {
-                    capture(aerial, nil)
-                    return
-                }
-                let pixels = ShellWallpaperPalette.pixels(of: image)
-                guard refreshLifetime.withLock({ $0 }),
-                      let changed = Self.write(pixels: pixels, scheme: scheme, to: destination)
-                else {
-                    return
-                }
-                record.scheme = scheme
-                record.written = still
-                record.pixels = nil
-                if changed { publish() }
+                Self.handleStill(still, context: StillRefreshContext(
+                    aerial: aerial,
+                    onlyIfChanged: onlyIfChanged,
+                    scheme: scheme,
+                    destination: destination,
+                    record: record,
+                    lifetime: refreshLifetime,
+                    read: read,
+                    capture: capture,
+                    updateRecheck: updateRecheck,
+                    publish: publish
+                ))
             }
         }
+    }
+
+    private nonisolated static func fileFallback(
+        aerial: Bool,
+        fallbackFile: URL?,
+        destination: URL
+    ) -> ShellWallpaperPalette.FileFallback {
+        if aerial || exists(destination) {
+            return .automatic
+        }
+        if let fallbackFile {
+            return .file(fallbackFile)
+        }
+        return .appKit
+    }
+
+    private nonisolated static func handleStill(
+        _ still: ShellWallpaperPalette.StillWallpaper,
+        context: StillRefreshContext
+    ) {
+        let needsRead = context.record.state.withLock { state in
+            still != state.written || state.unreadable == still || context.scheme != state.scheme
+        } || !exists(context.destination)
+        guard !context.onlyIfChanged || needsRead else {
+            context.updateRecheck(false)
+            return
+        }
+        guard let image = context.record.readStill(still, using: context.read) else {
+            context.capture(context.aerial, nil)
+            return
+        }
+        let pixels = ShellWallpaperPalette.pixels(of: image)
+        guard context.lifetime.withLock({ $0 }),
+              let changed = write(pixels: pixels, scheme: context.scheme, to: context.destination)
+        else {
+            context.updateRecheck(true)
+            return
+        }
+        context.record.state.withLock { state in
+            state.scheme = context.scheme
+            state.written = still
+            state.pixels = nil
+        }
+        context.updateRecheck(false)
+        if changed { context.publish() }
     }
 
     private func refreshImage(
@@ -243,8 +330,12 @@ final class ShellWallpaperPaletteWriter {
         let record = record
         let publish = writeNotification(for: refreshLifetime)
         perform {
-            guard refreshLifetime.withLock({ $0 }), record.generation == generation,
-                  !onlyIfChanged || pixels != record.pixels || scheme != record.scheme || !Self.exists(destination),
+            guard refreshLifetime.withLock({ $0 }) else { return }
+            let shouldWrite = record.state.withLock { state in
+                state.generation == generation
+                    && (!onlyIfChanged || pixels != state.pixels || scheme != state.scheme)
+            } || (record.state.withLock { $0.generation == generation } && !Self.exists(destination))
+            guard shouldWrite,
                   let changed = Self.write(
                       pixels: pixels,
                       scheme: scheme,
@@ -253,9 +344,11 @@ final class ShellWallpaperPaletteWriter {
                   ),
                   changed || !onlyIfMissing
             else { return }
-            record.scheme = scheme
-            record.pixels = pixels
-            record.written = nil
+            record.state.withLock { state in
+                state.scheme = scheme
+                state.pixels = pixels
+                state.written = nil
+            }
             if changed { publish() }
         }
     }

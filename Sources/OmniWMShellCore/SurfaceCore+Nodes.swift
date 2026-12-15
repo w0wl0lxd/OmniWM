@@ -151,6 +151,7 @@ extension SurfaceCore {
         paintChanged = paintChanged || old.marquee != new.marquee
         if old.scrolls != new.scrolls {
             scrollOffset[slotIndex] = 0
+            scrollLimit[slotIndex] = 0
             patches.ops.append(.setScroll(handle(slot), offset: 0, vertical: node.layout.axis == .column))
         }
         let textChanged = old.text != new.text || old.style != new.style || old.color != new.color
@@ -160,7 +161,8 @@ extension SurfaceCore {
             || old.evenOdd != new.evenOdd
             || old.textureRef != new.textureRef
             || old.resourceImageRef != new.resourceImageRef || old.thumbnail != new.thumbnail
-        let needsMeasure = old.reserve != new.reserve
+        let needsMeasure = old.scrolls != new.scrolls
+            || old.reserve != new.reserve
             || old.marquee != new.marquee
             || old.style != new.style
             || old.maxWidth != new.maxWidth

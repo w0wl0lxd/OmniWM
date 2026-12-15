@@ -162,6 +162,59 @@ final class ShellIslandInputTests: XCTestCase {
         XCTAssertNil(host.islandInputMonitors)
     }
 
+    func testOutsidePressEvaluatesLivePresentedFrameDuringRevealAnimation() throws {
+        _ = NSApplication.shared
+        let monitor = Monitor(
+            id: .init(displayId: 95102), displayId: 95102,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 868),
+            hasNotch: false, name: "Island reveal outside press"
+        )
+        let source = """
+        function render(ctx)
+            local open = ctx.data.seconds == 1
+            return ui.stack{w=300,h=150,align='topLeading',
+                open and ui.stack{key='panel',reveal={response=0.4,bounce=0},align='topLeading',dx=50,dy=20,w=200,h=100,
+                    ui.box{key='content',w=200,h=100,
+                        morph={anchor={x=0,y=0},stops={{at=0,scale=0.1,opacity=0},{at=0.05,scale=0.1,opacity=1},{at=1,scale=1,opacity=1}}},
+                        onOutsidePress=function() end}} or nil}
+        end
+        """
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: true))
+        let widget = try ShellRenderedWidget(name: "island-reveal-outside", source: source, resources: resources)
+        @MainActor final class ClockBox {
+            var now: CFTimeInterval = 100
+        }
+        let clock = ClockBox()
+        widget.surface.clock = { clock.now }
+        widget.surface.sequence = 1
+        widget.render(ShellBarData())
+        let island = ShellIsland(
+            surface: widget.surface, monitor: monitor, size: CGSize(width: 300, height: 150),
+            registry: OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
+        )
+        defer { island.close() }
+        var events: [ShellClick] = []
+        widget.surface.onAction = { events.append($0) }
+        island.update(monitor: monitor, size: CGSize(width: 300, height: 150), visible: true, level: .normal)
+        widget.set("seconds") { $0.number(1) }
+        widget.surface.sequence = 2
+        widget.render(ShellBarData())
+        XCTAssertTrue(island.hasOutsidePress)
+        let screenPoint: (CGPoint) -> CGPoint = {
+            CGPoint(x: island.geometry.frame.minX + $0.x, y: island.geometry.frame.maxY - $0.y)
+        }
+        var event = ShellEvent()
+        event.kind = .outsidePress
+        island.outsidePress(at: screenPoint(CGPoint(x: 280, y: 140)), event: event)
+        XCTAssertTrue(events.isEmpty)
+        clock.now += 0.35
+        island.outsidePress(at: screenPoint(CGPoint(x: 150, y: 70)), event: event)
+        XCTAssertTrue(events.isEmpty, "clicking inside the live expanded reveal frame must not trigger outsidePress")
+        island.outsidePress(at: screenPoint(CGPoint(x: 280, y: 140)), event: event)
+        XCTAssertEqual(events.count, 1)
+    }
+
     private func attach(_ fixture: Fixture, to host: ShellWidgetHost) {
         host.config.island = ShellIslandConfig()
         host.islandWindows[fixture.monitor.id] = fixture.island

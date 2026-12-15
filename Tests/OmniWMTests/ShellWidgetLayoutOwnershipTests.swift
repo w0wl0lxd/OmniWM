@@ -153,4 +153,22 @@ final class ShellWidgetLayoutOwnershipTests: XCTestCase {
         let scene = surface.scene
         XCTAssertEqual(ShellLayerScene.engineQueue.sync { scene.layers.count }, 1)
     }
+
+    func testResetClearsWireNodesAndSequencesSoRedrawCannotReplayStaleGeneration() throws {
+        let fixture = try Fixture()
+        fixture.render(20)
+        let surface = fixture.mount()
+        XCTAssertFalse(fixture.instance.nodes.isEmpty)
+        XCTAssertEqual(fixture.instance.sequences[ShellWidgetView.bar.rawValue], 1)
+
+        let freshText = ShellTextStore()
+        fixture.instance.reset(text: freshText)
+        XCTAssertTrue(fixture.instance.nodes.isEmpty)
+        XCTAssertEqual(fixture.instance.sequences[ShellWidgetView.bar.rawValue], 0)
+        XCTAssertEqual(surface.size, .zero)
+
+        fixture.instance.redraw(text: freshText)
+        XCTAssertEqual(surface.size, .zero)
+        XCTAssertNil(surface.command(at: CGPoint(x: 5, y: 5)))
+    }
 }

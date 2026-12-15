@@ -711,6 +711,36 @@ final class ShellWallpaperPaletteTests: XCTestCase {
         XCTAssertNil(released, "a started writer is released with its recheck")
     }
 
+    func testStillWallpaperStopsPeriodicRecheckTimerUntilCaptureIsNeeded() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = StillFile(ShellWallpaperPalette.StillWallpaper(
+            url: root.appendingPathComponent("sunset.png"), size: 4096, modified: Date(timeIntervalSince1970: 1000)
+        ))
+        let source = SourceBox(.still(file.check(), aerial: false))
+        let decoder = Decoder(Self.sunset)
+        let captured = Wallpaper(Self.forest)
+        let writer = makeWriter(
+            into: root,
+            source: { source.current },
+            read: { decoder.read($0) },
+            image: { _, _ in ShellWallpaperPalette.ScreenImage(captured.image) }
+        )
+        defer { writer.stop() }
+
+        writer.start()
+        XCTAssertEqual(palette(in: root), palette(of: Self.sunset))
+        XCTAssertFalse(writer.isRechecking, "static still wallpapers watched by FSEvents do not need a 60s timer")
+
+        writer.setPaused(true)
+        writer.setPaused(false)
+        XCTAssertFalse(writer.isRechecking, "resuming for an unchanged still wallpaper must not restart the 60s timer")
+
+        source.show(.capture(aerial: false))
+        writer.refresh()
+        XCTAssertTrue(writer.isRechecking, "switching to a captured wallpaper must re-enable periodic rechecking")
+    }
+
     func testAnOlderCaptureDoesNotOverwriteANewerPalette() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
