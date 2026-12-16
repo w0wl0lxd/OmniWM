@@ -13,6 +13,7 @@ struct HotkeySettingsView: View {
     @State private var captureRejection: String?
     @State private var hyperTriggerError: String?
     @State private var searchText: String = ""
+    @State private var filter = HotkeySettingsDisplayModel.Filter.all
     @State private var confirmsResetToDefaults = false
     @State private var inputMonitoringStatus = HotkeyInputMonitoringStatus(
         granted: HotkeyCenter.inputMonitoringAccessGranted()
@@ -22,15 +23,16 @@ struct HotkeySettingsView: View {
         let globalBindings = controller.hotkeys.configuration.bindings
         let presentationShortcuts = controller.presentationShortcuts()
         let groups = HotkeySettingsDisplayModel.search(
-            searchText, bindings: settings.hotkeyBindings, presentationShortcuts: presentationShortcuts
+            searchText, bindings: settings.hotkeyBindings, presentationShortcuts: presentationShortcuts,
+            filter: filter
         )
         let scriptBindings = HotkeySettingsDisplayModel.search(
             searchText,
-            scriptBindings: controller.configScript?.acceptedBindings ?? []
+            scriptBindings: controller.configScript?.acceptedBindings ?? [], filter: filter
         )
         let scriptCommands = HotkeySettingsDisplayModel.search(
             searchText,
-            scriptCommands: controller.configScript?.acceptedCommands ?? []
+            scriptCommands: controller.configScript?.acceptedCommands ?? [], filter: filter
         )
         let shiftedCharacters = SecureInputShortcutRisk.currentLayoutShiftedCharacters()
         let hotkeyMouseButtons = OverviewInputSettingsValidation.hotkeyMouseButtons(settings.hotkeyBindings)
@@ -49,124 +51,101 @@ struct HotkeySettingsView: View {
                     Text(verbatim: diagnostic).textSelection(.enabled)
                 }
             }
-            Section("Controls") {
-                LabeledContent("System Hyper Trigger") {
-                    Picker("System Hyper Trigger", selection: systemHyperTriggerBinding) {
-                        Text("None").tag(SystemHyperTrigger.none)
-                        ForEach(SystemHyperTrigger.selectableKeyCodes, id: \.self) { code in
-                            Text(KeySymbolMapper.keyName(code)).tag(SystemHyperTrigger.key(code))
-                        }
-                        ForEach(SystemHyperTrigger.selectableMouseButtons, id: \.self) { button in
-                            Text("Mouse Button \(button)").tag(SystemHyperTrigger.mouseButton(button))
-                                .disabled(
-                                    settings.overview.mouseButton == button || hotkeyMouseButtons.contains(button)
-                                )
-                        }
-                    }
-                    .id("System Hyper Trigger")
-                    .labelsHidden()
-                    .frame(minWidth: 160)
-                    .onChange(of: settings.systemHyperTrigger) { _, _ in
-                        controller.updateHotkeyBindings(settings.hotkeyBindings, force: true)
-                    }
-                    .accessibilityLabel("System Hyper trigger")
-                    .accessibilityValue(settings.systemHyperTrigger.humanReadableString)
-                }
-                .settingsField(.generalSystemHyperTrigger)
-                if let hyperTriggerError {
-                    SettingsCaption(hyperTriggerError)
-                }
-                if let triggerFailure = controller.systemHyperTriggerFailure {
-                    SettingsCaption(systemHyperTriggerFailureMessage(triggerFailure))
-                }
-                SettingsCaption(
-                    "Hold this key or button to act as \(settings.hyperKeyModifiers.symbolsString) (Hyper). Needs Input Monitoring permission. Leave as None to use a Hyper key set up elsewhere, such as Karabiner."
-                )
+            HotkeySearchSection(
+                query: $searchText,
+                filter: $filter,
+                count: groups.reduce(scriptBindings.count + scriptCommands.count) { $0 + $1.bindings.count }
+            )
 
-                LabeledContent("Hyper Key Modifiers") {
-                    HStack(spacing: 12) {
-                        hyperModifierToggle("⌃ Control", flag: UInt32(controlKey))
-                        hyperModifierToggle("⌥ Option", flag: UInt32(optionKey))
-                        hyperModifierToggle("⇧ Shift", flag: UInt32(shiftKey))
-                        hyperModifierToggle("⌘ Command", flag: UInt32(cmdKey))
-                    }
-                    .fixedSize()
-                    .onChange(of: settings.hyperKeyModifiers) { _, _ in
-                        controller.updateHotkeyBindings(settings.hotkeyBindings, force: true)
-                    }
-                }
-                .settingsField(.generalHyperKeyModifiers)
-                SettingsCaption(
-                    "Modifiers that make up the Hyper chord. Unchecked modifiers stay free to combine with Hyper in shortcuts, such as Hyper+Shift when Shift is excluded."
-                )
-
-                LabeledContent("Input Monitoring") {
-                    HStack(spacing: 10) {
-                        Text(inputMonitoringStatus.displayText)
-                            .foregroundStyle(inputMonitoringStatus == .granted ? Color.secondary : Color.orange)
-                        Button("Request Permission") {
-                            refreshInputMonitoringStatus(requestIfNeeded: true)
+            if filter == .all, searchText.isEmpty {
+                Section("Controls") {
+                    LabeledContent("System Hyper Trigger") {
+                        Picker("System Hyper Trigger", selection: systemHyperTriggerBinding) {
+                            Text("None").tag(SystemHyperTrigger.none)
+                            ForEach(SystemHyperTrigger.selectableKeyCodes, id: \.self) { code in
+                                Text(KeySymbolMapper.keyName(code)).tag(SystemHyperTrigger.key(code))
+                            }
+                            ForEach(SystemHyperTrigger.selectableMouseButtons, id: \.self) { button in
+                                Text("Mouse Button \(button)").tag(SystemHyperTrigger.mouseButton(button))
+                                    .disabled(
+                                        settings.overview.mouseButton == button || hotkeyMouseButtons.contains(button)
+                                    )
+                            }
                         }
-                        .id("Request Permission")
+                        .id("System Hyper Trigger")
+                        .labelsHidden()
+                        .frame(minWidth: 160)
+                        .onChange(of: settings.systemHyperTrigger) { _, _ in
+                            controller.updateHotkeyBindings(settings.hotkeyBindings, force: true)
+                        }
+                        .accessibilityLabel("System Hyper trigger")
+                        .accessibilityValue(settings.systemHyperTrigger.humanReadableString)
                     }
-                }
+                    .settingsField(.generalSystemHyperTrigger)
+                    if let hyperTriggerError {
+                        SettingsCaption(hyperTriggerError)
+                    }
+                    if let triggerFailure = controller.systemHyperTriggerFailure {
+                        SettingsCaption(systemHyperTriggerFailureMessage(triggerFailure))
+                    }
+                    SettingsCaption(
+                        "Hold this key or button to act as \(settings.hyperKeyModifiers.symbolsString) (Hyper). Needs Input Monitoring permission. Leave as None to use a Hyper key set up elsewhere, such as Karabiner."
+                    )
 
-                Toggle("Pause Palette Paste During Secure Input", isOn: $settings.pausePalettePasteDuringSecureInput)
+                    LabeledContent("Hyper Key Modifiers") {
+                        HStack(spacing: 12) {
+                            hyperModifierToggle("⌃ Control", flag: UInt32(controlKey))
+                            hyperModifierToggle("⌥ Option", flag: UInt32(optionKey))
+                            hyperModifierToggle("⇧ Shift", flag: UInt32(shiftKey))
+                            hyperModifierToggle("⌘ Command", flag: UInt32(cmdKey))
+                        }
+                        .fixedSize()
+                        .onChange(of: settings.hyperKeyModifiers) { _, _ in
+                            controller.updateHotkeyBindings(settings.hotkeyBindings, force: true)
+                        }
+                    }
+                    .settingsField(.generalHyperKeyModifiers)
+                    SettingsCaption(
+                        "Modifiers that make up the Hyper chord. Unchecked modifiers stay free to combine with Hyper in shortcuts, such as Hyper+Shift when Shift is excluded."
+                    )
+
+                    LabeledContent("Input Monitoring") {
+                        HStack(spacing: 10) {
+                            Text(inputMonitoringStatus.displayText)
+                                .foregroundStyle(inputMonitoringStatus == .granted ? Color.secondary : Color.orange)
+                            Button("Request Permission") {
+                                refreshInputMonitoringStatus(requestIfNeeded: true)
+                            }
+                            .id("Request Permission")
+                        }
+                    }
+
+                    Toggle(
+                        "Pause Palette Paste During Secure Input",
+                        isOn: $settings.pausePalettePasteDuringSecureInput
+                    )
                     .id("Pause Palette Paste During Secure Input")
                     .settingsField(.generalPausePalettePasteDuringSecureInput)
-                SettingsCaption(
-                    "While macOS Secure Input is on, the command palette doesn’t paste clipboard entries. Turn off if an app holds Secure Input in the background. Keyboard modes and shortcuts marked “Paused during Secure Input” stay paused either way."
-                )
+                    SettingsCaption(
+                        "While macOS Secure Input is on, the command palette doesn’t paste clipboard entries. Turn off if an app holds Secure Input in the background. Keyboard modes and shortcuts marked “Paused during Secure Input” stay paused either way."
+                    )
 
-                Toggle("Automatically Show Secure Input Explanation", isOn: $settings.showSecureInputExplanation)
-                    .id("Automatically Show Secure Input Explanation")
-                    .settingsField(.generalShowSecureInputExplanation)
+                    Toggle("Automatically Show Secure Input Explanation", isOn: $settings.showSecureInputExplanation)
+                        .id("Automatically Show Secure Input Explanation")
+                        .settingsField(.generalShowSecureInputExplanation)
 
-                LabeledContent("Defaults") {
-                    Button("Reset to Defaults", role: .destructive) {
-                        confirmsResetToDefaults = true
-                    }
-                    .id("Reset to Defaults")
-                    .settingsField(.hotkeys)
-                }
-            }
-            .id("Controls")
-
-            keyboardModesSection
-
-            Section("Shortcuts") {
-                LabeledContent("Search") {
-                    HStack(spacing: 8) {
-                        TextField("Command, shortcut, or scope", text: $searchText)
-                            .id("Command, shortcut, or scope")
-                            .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Search hotkeys")
-
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Label("Clear search", systemImage: "xmark.circle.fill")
-                                    .labelStyle(.iconOnly)
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Clear search")
-                            .accessibilityLabel("Clear hotkey search")
+                    LabeledContent("Defaults") {
+                        Button("Reset to Defaults", role: .destructive) {
+                            confirmsResetToDefaults = true
                         }
+                        .id("Reset to Defaults")
+                        .settingsField(.hotkeys)
                     }
                 }
+                .id("Controls")
 
-                SettingsCaption(
-                    "Click a shortcut, then press keys or an extra mouse button. Buttons used by System Hyper or Overview must be unassigned there first."
-                )
-                SettingsCaption(HotkeyBindingRow.secureInputTip)
-
-                if groups.isEmpty, scriptBindings.isEmpty, scriptCommands.isEmpty {
-                    Text("No matching hotkeys.")
-                        .foregroundStyle(.secondary)
-                }
+                keyboardModesSection
             }
-            .id("Shortcuts")
 
             if !scriptBindings.isEmpty {
                 ScriptShortcutSection(
@@ -220,7 +199,10 @@ struct HotkeySettingsView: View {
             }
         }
         .onChange(of: navigation.route, initial: true) { _, route in
-            guard route.section == .hotkeys, let id = route.itemID else { return }
+            guard route.section == .hotkeys else { return }
+            filter = .all
+            searchText = ""
+            guard let id = route.itemID else { return }
             if let binding = settings.hotkeyBindings.first(where: { $0.id == id }) {
                 searchText = binding.command.displayName
             } else if let spec = ActionCatalog.spec(for: id) {
@@ -232,6 +214,8 @@ struct HotkeySettingsView: View {
                 granted: HotkeyCenter.inputMonitoringAccessGranted()
             )
         }
+        .onChange(of: filter) { _, _ in cancelRecording() }
+        .onChange(of: searchText) { _, _ in cancelRecording() }
         .onChange(of: recordingTarget) { _, _ in
             syncHotkeyRecordingState()
         }
@@ -410,7 +394,7 @@ extension HotkeySettingsView {
                 "While paused, only Pause or Resume Shortcuts and Leave Keyboard Mode keep working."
             )
             SettingsCaption(
-                "In Prefix and Window mode, single keys run commands. After you give Begin Prefix or Enter or Leave Window Mode a shortcut, set mode keys beside the commands below. Needs Input Monitoring permission."
+                "In Prefix and Window mode, single keys run commands. After you give Begin Prefix or Enter or Leave Window Mode a shortcut, set mode keys beside the commands. Needs Input Monitoring permission."
             )
         }
         .id("Keyboard Modes")

@@ -57,3 +57,70 @@ private struct AlignedSettingsLabelStyle: LabeledContentStyle {
         }
     }
 }
+
+struct HotkeySearchSection: View {
+    @Binding var query: String
+    @Binding var filter: HotkeySettingsDisplayModel.Filter
+    let count: Int
+
+    private var resultLabel: String {
+        switch count {
+        case 0: "No matching hotkeys."
+        case 1: "1 result"
+        default: "\(count) results"
+        }
+    }
+
+    var body: some View {
+        Section("Shortcuts") {
+            HStack(spacing: 8) {
+                TextField("Command, shortcut, or scope", text: $query)
+                    .id("Command, shortcut, or scope")
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Search hotkeys")
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Label("Clear search", systemImage: "xmark.circle.fill")
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Clear search")
+                    .accessibilityLabel("Clear hotkey search")
+                }
+                Picker("Show shortcuts", selection: $filter) {
+                    ForEach(HotkeySettingsDisplayModel.Filter.allCases, id: \.self) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 140)
+                .accessibilityLabel("Show shortcuts")
+            }
+            HStack {
+                Text(resultLabel)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Spacer()
+                if filter != .all || !query.isEmpty {
+                    Button("Clear filters") {
+                        filter = .all
+                        query = ""
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            if filter == .assigned || filter == .unassigned {
+                SettingsCaption("Assignment refers to the main shortcut. A command can also have a mode key.")
+            }
+            if filter == .all, query.isEmpty {
+                SettingsCaption(
+                    "Try Ctrl+Opt+Space to find a shortcut. Click a shortcut, then press keys or an extra mouse button. Buttons used by System Hyper or Overview must be unassigned there first."
+                )
+                SettingsCaption(HotkeyBindingRow.secureInputTip)
+            }
+        }
+        .id("Shortcuts")
+    }
+}

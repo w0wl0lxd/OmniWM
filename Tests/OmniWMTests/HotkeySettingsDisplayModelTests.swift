@@ -6,6 +6,54 @@ import Carbon
 import XCTest
 
 final class HotkeySettingsDisplayModelTests: XCTestCase {
+    func testFilterUsesPrimaryTriggerAndPreservesPresentationDefaults() throws {
+        let reveal = try XCTUnwrap(HotkeyBindingRegistry.defaults().first { $0.command == .paletteShortcut(.reveal) })
+        let clear = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "move.left", binding: .unassigned))
+        var withModeKey = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "move.right", binding: .unassigned))
+        withModeKey.modeKey = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: 0)
+        let bindings = [clear, withModeKey, reveal]
+        func matches(_ filter: HotkeySettingsDisplayModel.Filter, _ query: String = "") -> [HotkeyBinding] {
+            HotkeySettingsDisplayModel.search(query, bindings: bindings, filter: filter).flatMap(\.bindings)
+        }
+        XCTAssertEqual(matches(.unassigned), [clear, withModeKey])
+        XCTAssertEqual(matches(.assigned), [reveal])
+        XCTAssertEqual(matches(.modeKeys), [withModeKey])
+        XCTAssertEqual(matches(.unassigned, "left"), [clear])
+        XCTAssertEqual(matches(.unassigned, "right"), [withModeKey])
+        XCTAssertTrue(matches(.unassigned, "down").isEmpty)
+        XCTAssertEqual(matches(.unassigned, "move"), [clear, withModeKey])
+        XCTAssertTrue(matches(.scripts).isEmpty)
+        XCTAssertTrue(matches(.assigned, "left").isEmpty)
+    }
+
+    func testSearchUnderstandsReorderedAbbreviatedModifiersAndModeKeys() throws {
+        let chord = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Control+Option+Space"))
+        var row = try XCTUnwrap(HotkeyBindingRegistry.makeBinding(id: "move.left", binding: chord))
+        row.modeKey = KeyBinding(keyCode: UInt32(kVK_F18), modifiers: 0)
+        for query in ["opt + CTRL + space", "Ctrl+Alt+Space", "F18"] {
+            XCTAssertEqual(searchIDs(query, bindings: [row]), [row.id], query)
+        }
+        XCTAssertTrue(searchIDs("Cmd+Alt+Space", bindings: [row]).isEmpty)
+        row.modeKey = nil
+        XCTAssertTrue(searchIDs("F18", bindings: [row]).isEmpty)
+    }
+
+    func testScriptFilterDistinguishesNamedCommandsFromBindings() throws {
+        let key = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Shift+Command+J"))
+        let row = ConfigScriptBinding(
+            rawChord: "Shift+Command+J", chord: key, command: .focusNavigation(.previous),
+            commandText: "previous", line: 3, mode: 1, modeName: "Desktop", label: "Jump Back"
+        )
+        let command = ConfigScriptNamedCommand(name: "Arrange", function: 1, source: "init.luau", line: 4)
+        for term in ["Cmd+Shift+J", "desktop", "jump back"] {
+            XCTAssertEqual(HotkeySettingsDisplayModel.search(term, scriptBindings: [row], filter: .scripts), [row])
+        }
+        XCTAssertEqual(HotkeySettingsDisplayModel.search("", scriptBindings: [row], filter: .modeKeys), [row])
+        XCTAssertTrue(HotkeySettingsDisplayModel.search("", scriptBindings: [row], filter: .unassigned).isEmpty)
+        XCTAssertEqual(HotkeySettingsDisplayModel.search("", scriptCommands: [command], filter: .scripts), [command])
+        XCTAssertTrue(HotkeySettingsDisplayModel.search("", scriptCommands: [command], filter: .assigned).isEmpty)
+    }
+
     func testSearchFindsSizingColumnAndNormalCommands() {
         let sizing = [
             "resizeContainerPrimarySpan.shrink",
