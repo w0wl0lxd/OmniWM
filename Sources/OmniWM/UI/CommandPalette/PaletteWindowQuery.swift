@@ -49,7 +49,7 @@ struct PaletteWindowQuery {
 
     private var filters: [Filter] = []
     let text: String
-    let words: [String]
+    private let words: [String]
 
     var hasFilters: Bool {
         !filters.isEmpty
@@ -83,6 +83,22 @@ struct PaletteWindowQuery {
         }
         words = terms
         text = filters.isEmpty ? query : terms.joined(separator: " ")
+    }
+
+    func matchesWords(in item: CommandPaletteWindowItem) -> Bool {
+        guard words.count > 1 else { return false }
+        return words.allSatisfy { word in
+            // A relaxed match for "Window 7" must not bring back "Window 197".
+            let numeric = word.allSatisfy(\.isNumber)
+            func containsWord(_ field: String) -> Bool {
+                if numeric {
+                    return field.split(whereSeparator: { !$0.isNumber }).contains(Substring(word))
+                }
+                return field.localizedCaseInsensitiveContains(word)
+            }
+            return containsWord(item.title) || containsWord(item.appName) || containsWord(item.workspaceName)
+                || item.markNames.contains(where: containsWord) || (item.isAppHidden && "hidden".contains(word))
+        }
     }
 
     func matches(_ item: CommandPaletteWindowItem) -> Bool {

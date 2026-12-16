@@ -40,10 +40,7 @@ enum CommandPaletteSearch {
                 markedMatches.append(item)
             } else if let rank = windowSearchRank(item, query: query) {
                 otherMatches.append(.init(item: item, rank: rank, recency: recency))
-            } else if parsed.words.count > 1, parsed.words.allSatisfy({ word in
-                windowSearchRank(item, query: word) != nil ||
-                    item.markNames.contains { $0.localizedCaseInsensitiveContains(word) }
-            }) {
+            } else if parsed.matchesWords(in: item) {
                 partialMatches.append(item)
             }
         }

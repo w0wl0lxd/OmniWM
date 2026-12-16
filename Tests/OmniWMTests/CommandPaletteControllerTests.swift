@@ -604,6 +604,15 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(CommandPaletteSearch.filterWindowItems(items, query: "app:Quarterly").isEmpty)
     }
 
+    func testRelaxedWindowSearchKeepsNumericTermsWhole() {
+        let seven = makeWindowItem(windowId: 92_208, title: "Window 7")
+        let other = makeWindowItem(windowId: 92_209, title: "Window 197")
+        for query in ["Window 7", "Drafts 7"] {
+            let matches = CommandPaletteSearch.filterWindowItems([other, seven], query: query)
+            XCTAssertEqual(matches.map(\.id), [seven.id], query)
+        }
+    }
+
     func testWindowPhrasesRankBeforeCrossFieldMatchesAndPreserveRecency() {
         let first = makeWindowItem(windowId: 92_205, title: "Invoices", appName: "Safari")
         let next = makeWindowItem(windowId: 92_206, title: "Other invoices", appName: "Safari")
