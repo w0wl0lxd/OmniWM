@@ -28,24 +28,25 @@ enum CommandPaletteSearch {
         _ items: [CommandPaletteWindowItem],
         query rawQuery: String
     ) -> [CommandPaletteWindowItem] {
-        let trimmedQuery = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedQuery.isEmpty {
-            return items
-        }
-        let query = trimmedQuery.lowercased()
+        let parsed = PaletteWindowQuery(rawQuery)
+        let query = parsed.text
+        if query.isEmpty { return parsed.hasFilters ? items.filter { parsed.matches($0) } : items }
 
+        var partialMatches: [CommandPaletteWindowItem] = []
         var markedMatches: [CommandPaletteWindowItem] = []
         var otherMatches: [WindowSearchMatch] = []
-        for (recency, item) in items.enumerated() {
+        for (recency, item) in items.enumerated() where parsed.matches(item) {
             if item.markNames.contains(where: { $0.localizedCaseInsensitiveContains(query) }) {
                 markedMatches.append(item)
             } else if let rank = windowSearchRank(item, query: query) {
                 otherMatches.append(.init(item: item, rank: rank, recency: recency))
+            } else if parsed.matchesWords(in: item) {
+                partialMatches.append(item)
             }
         }
         return markedMatches + otherMatches.sorted {
             $0.rank == $1.rank ? $0.recency < $1.recency : $0.rank < $1.rank
-        }.map(\.item)
+        }.map(\.item) + partialMatches
     }
 
     private static func windowSearchRank(_ item: CommandPaletteWindowItem, query: String) -> Int? {

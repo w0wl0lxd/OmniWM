@@ -4,6 +4,7 @@
 import AppKit
 
 enum CommandPalettePresentation {
+    static let noWindowMatches = "No matching windows. Try fewer words or remove a filter."
     static let unavailableMenuStatusText =
         "Open the palette while another app is frontmost to search its menus."
 
@@ -18,7 +19,7 @@ enum CommandPalettePresentation {
 
     static func searchPlaceholder(for mode: CommandPaletteMode) -> String {
         switch mode {
-        case .windows: "Search windows..."
+        case .windows: "Find windows by name, app:Kitty, ws:2 or is:hidden"
         case .menu: "Search menu items..."
         case .clipboard: "Search clipboard history..."
         case .commands: "Search OmniWM commands..."

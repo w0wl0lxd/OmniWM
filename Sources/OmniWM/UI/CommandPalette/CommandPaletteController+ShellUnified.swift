@@ -22,7 +22,8 @@ extension CommandPaletteController {
         }
         guard !unifiedResults.isEmpty else {
             data.state = isUnifiedSearchLoading ? "loading" : "empty"
-            data.emptyText = isUnifiedSearchLoading ? "Searching…" : "No results"
+            let empty = hasUnifiedWindowFilters ? CommandPalettePresentation.noWindowMatches : "No results"
+            data.emptyText = isUnifiedSearchLoading ? "Searching…" : empty
             data.emptySymbol = "magnifyingglass"
             return
         }

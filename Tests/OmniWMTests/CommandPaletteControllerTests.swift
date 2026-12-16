@@ -576,6 +576,51 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(CommandPaletteSearch.filterWindowItems(refreshedItems, query: "later").isEmpty)
     }
 
+    func testWindowFiltersCombineWithTextAndExactWorkspaceNames() {
+        let match = makeWindowItem(
+            windowId: 92_201, appName: "Visual Studio Code", markNames: ["client work"], workspace: "2"
+        )
+        let other = makeWindowItem(windowId: 92_202, appName: "Visual Studio Code", workspace: "20")
+        let items = [other, match]
+        for query in [
+            "ws:2", "app:\"Visual Studio Code\" ws:2", "WORKSPACE:2 title:review",
+            "mark:\"client work\" quarterly", "work quarterly code", "is:marked", "app:studio is:marked"
+        ] {
+            XCTAssertEqual(CommandPaletteSearch.filterWindowItems(items, query: query).map(\.id), [match.id], query)
+        }
+        XCTAssertEqual(CommandPaletteSearch.filterWindowItems(items, query: "is:unmarked").map(\.id), [other.id])
+        XCTAssertTrue(CommandPaletteSearch.filterWindowItems(items, query: "ws:2 app:Notes").isEmpty)
+    }
+
+    func testWindowFiltersDistinguishHiddenAppsFromTitlesAndLeaveURLsLiteral() {
+        let hidden = makeWindowItem(windowId: 92_203, hidden: true)
+        let visible = makeWindowItem(windowId: 92_204, title: "Hidden https://example.org")
+        let items = [visible, hidden]
+        XCTAssertEqual(CommandPaletteSearch.filterWindowItems(items, query: "is:hidden").map(\.id), [hidden.id])
+        XCTAssertEqual(
+            CommandPaletteSearch.filterWindowItems(items, query: "https://example.org").map(\.id),
+            [visible.id]
+        )
+        XCTAssertTrue(CommandPaletteSearch.filterWindowItems(items, query: "app:Quarterly").isEmpty)
+    }
+
+    func testRelaxedWindowSearchKeepsNumericTermsWhole() {
+        let seven = makeWindowItem(windowId: 92_208, title: "Window 7")
+        let other = makeWindowItem(windowId: 92_209, title: "Window 197")
+        for query in ["Window 7", "Drafts 7"] {
+            let matches = CommandPaletteSearch.filterWindowItems([other, seven], query: query)
+            XCTAssertEqual(matches.map(\.id), [seven.id], query)
+        }
+    }
+
+    func testWindowPhrasesRankBeforeCrossFieldMatchesAndPreserveRecency() {
+        let first = makeWindowItem(windowId: 92_205, title: "Invoices", appName: "Safari")
+        let next = makeWindowItem(windowId: 92_206, title: "Other invoices", appName: "Safari")
+        let phrase = makeWindowItem(windowId: 92_207, title: "Safari invoices")
+        let results = CommandPaletteSearch.filterWindowItems([first, next, phrase], query: "Safari invoices")
+        XCTAssertEqual(results.map(\.id), [phrase.id, first.id, next.id])
+    }
+
     func testWindowSearchMatchesAnyLiteralMarkNameAndPreservesExistingFields() {
         let item = makeWindowItem(windowId: 92_110, markNames: ["editor", "late-review"])
         let items = [item]
@@ -784,7 +829,9 @@ final class CommandPaletteControllerTests: XCTestCase {
         windowId: Int,
         title: String = "Quarterly review",
         appName: String = "Drafts",
-        markNames: [String] = []
+        markNames: [String] = [],
+        workspace: String = "Research",
+        hidden: Bool = false
     ) -> CommandPaletteWindowItem {
         let token = WindowToken(pid: 92_010, windowId: windowId)
         return CommandPaletteWindowItem(
@@ -792,8 +839,8 @@ final class CommandPaletteControllerTests: XCTestCase {
             handle: WindowHandle(id: token),
             title: title,
             appName: appName,
-            workspaceName: "Research",
-            isAppHidden: false,
+            workspaceName: workspace,
+            isAppHidden: hidden,
             markNames: markNames
         )
     }

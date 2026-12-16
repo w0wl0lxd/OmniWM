@@ -21,7 +21,7 @@ extension CommandPaletteController {
         case .windows:
             return searchText.isEmpty
                 ? "No windows available"
-                : "No windows found. Check the mark name or try a title, app, or workspace."
+                : CommandPalettePresentation.noWindowMatches
         case .menu:
             if !isMenuModeAvailable {
                 return menuStatusText
