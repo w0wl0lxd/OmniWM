@@ -21,7 +21,7 @@ struct CLISubscriptionParser {
     static func parse(arguments: [String], allowExec: Bool) throws -> CLISubscriptionArguments {
         var parser = Self()
         try parser.read(arguments: arguments, allowExec: allowExec)
-        guard parser.allChannels || !parser.channels.isEmpty else {
+        guard parser.allChannels != parser.sawChannelList else {
             throw CLIParseError.usage(CLIParser.usageText)
         }
 
@@ -46,13 +46,12 @@ struct CLISubscriptionParser {
             let argument = arguments[index]
 
             if allowExec, argument == "--exec" {
-                let remaining = Array(arguments.dropFirst(index + 1))
-                guard !remaining.isEmpty, execArguments == nil else {
+                let remaining = arguments.dropFirst(index + 1)
+                guard let executable = remaining.first, !executable.isEmpty else {
                     throw CLIParseError.usage(CLIParser.usageText)
                 }
-                execArguments = remaining
-                index = arguments.count
-                break
+                execArguments = Array(remaining)
+                return
             }
 
             switch argument {
@@ -80,16 +79,14 @@ struct CLISubscriptionParser {
     }
 
     private static func parseChannels(_ argument: String) throws -> [IPCSubscriptionChannel] {
-        let parsedChannels = argument
-            .split(separator: ",")
-            .map(String.init)
-        guard !parsedChannels.isEmpty else {
-            throw CLIParseError.usage(CLIParser.usageText)
+        var seen: Set<IPCSubscriptionChannel> = []
+        var result: [IPCSubscriptionChannel] = []
+        for token in argument.split(separator: ",", omittingEmptySubsequences: false) {
+            guard let channel = IPCSubscriptionChannel(rawValue: String(token)) else {
+                throw CLIParseError.usage(CLIParser.usageText)
+            }
+            if seen.insert(channel).inserted { result.append(channel) }
         }
-        let resolvedChannels = parsedChannels.compactMap(IPCSubscriptionChannel.init(rawValue:))
-        guard resolvedChannels.count == parsedChannels.count else {
-            throw CLIParseError.usage(CLIParser.usageText)
-        }
-        return resolvedChannels
+        return result
     }
 }

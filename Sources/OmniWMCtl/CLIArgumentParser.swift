@@ -35,7 +35,7 @@ enum CLIArgumentParser {
     }
 
     static func parseScratchpadIndex(_ rawValue: String) throws -> Int {
-        guard let value = Int(rawValue), IPCScratchpadSlots.range.contains(value) else {
+        guard case let .integer(value)? = IPCCommandArgumentValue(token: rawValue, kind: .scratchpadIndex) else {
             throw CLIParseError.usage(CLIParser.usageText)
         }
         return value

@@ -17,7 +17,8 @@ struct CLIRuntimeEnvironment: Sendable {
 
 enum CLIRuntime {
     static func run(arguments: [String], environment: CLIRuntimeEnvironment = .live) async -> Int32 {
-        let outputFormat = CLIParser.outputFormat(arguments: arguments)
+        let normalized = CLINormalizedArguments(arguments: arguments)
+        let outputFormat = normalized.effectiveFormat
 
         do {
             if let command = arguments.dropFirst().first, command == "__launch" || command == "__environment" {
@@ -35,7 +36,7 @@ enum CLIRuntime {
                 CLIRenderer.write(CLIRenderedOutput(data: Data(text.utf8), destination: .standardOutput))
                 return CLIExitCode.success.rawValue
             }
-            let parsed = try CLIParser.parse(arguments: arguments)
+            let parsed = try CLIParser.parse(normalized: normalized)
 
             switch parsed.invocation {
             case let .local(action):

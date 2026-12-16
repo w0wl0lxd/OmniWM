@@ -6,15 +6,15 @@ import OmniWMAutomation
 import OmniWMIPC
 
 enum CLICompletionCatalog {
-    private static let subscribeFlags = ["--all", "--no-send-initial", "--reconnect"]
-    private static let watchFlags = ["--all", "--no-send-initial", "--reconnect", "--exec"]
+    static let subscribeFlags = ["--no-send-initial", "--reconnect"]
+    static let watchFlags = subscribeFlags + ["--exec"]
 
     static var subscribeTokens: [String] {
-        sortedUnique(subscriptionNames + subscribeFlags)
+        sortedUnique(subscriptionNames + subscribeFlags + ["--all"])
     }
 
     static var watchTokens: [String] {
-        sortedUnique(subscriptionNames + watchFlags)
+        subscribeTokens
     }
 
     static var topLevelCommands: [String] {
@@ -188,18 +188,19 @@ enum CLICompletionCatalog {
         )
     }
 
-    static var valueFlags: [String] {
+    static let valueFlags: Set<String> = {
         let selectors = IPCQuerySelectorName.allCases.filter(\.expectsValue).map(\.flag)
         let ruleOptions = IPCAutomationManifest.ruleActionDescriptors.flatMap(\.options)
             .filter { $0.valuePlaceholder != nil }.map(\.flag)
-        return sortedUnique(["--format", "--fields", "--sort", windowGatherReachFlag] + selectors + ruleOptions)
-    }
+        return Set(["--format", "--fields", "--sort", windowGatherReachFlag] + selectors + ruleOptions)
+    }()
 
     static var flagValuesByName: [String: [String]] {
         var values = [
             "--format": CLIOutputFormat.allCases.map(\.rawValue),
             "--sort": IPCQuerySort.allCases.map(\.rawValue),
-            windowGatherReachFlag: windowGatherReaches
+            windowGatherReachFlag: windowGatherReaches,
+            "--scratchpad": IPCScratchpadSlots.range.map(String.init)
         ]
         for option in IPCAutomationManifest.ruleDefinitionOptionDescriptors {
             guard let placeholder = option.valuePlaceholder, placeholder.contains("|") else { continue }

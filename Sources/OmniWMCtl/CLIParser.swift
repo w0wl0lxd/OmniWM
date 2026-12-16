@@ -38,7 +38,10 @@ struct ParsedCLICommand: Equatable, Sendable {
 
 enum CLIParser {
     static func parse(arguments: [String]) throws -> ParsedCLICommand {
-        let normalized = CLINormalizedArguments(arguments: arguments)
+        try parse(normalized: CLINormalizedArguments(arguments: arguments))
+    }
+
+    static func parse(normalized: CLINormalizedArguments) throws -> ParsedCLICommand {
         guard !normalized.hasInvalidFormat, let command = normalized.arguments.first else {
             throw CLIParseError.usage(usageText)
         }
@@ -46,7 +49,7 @@ enum CLIParser {
         let requestId = UUID().uuidString
         let commandArguments = Array(normalized.arguments.dropFirst())
         let commandEndOfOptionsIndex = normalized.endOfOptionsIndex.map { max(0, $0 - 1) }
-        var outputFormat = normalized.outputFormat ?? CLIOutputFormat.defaultFormat(for: command)
+        var outputFormat = normalized.effectiveFormat
         let invocation: CLIInvocation
 
         switch command {
@@ -134,8 +137,7 @@ enum CLIParser {
     }
 
     static func outputFormat(arguments: [String]) -> CLIOutputFormat {
-        let normalized = CLINormalizedArguments(arguments: arguments)
-        return normalized.outputFormat ?? CLIOutputFormat.defaultFormat(for: normalized.arguments.first)
+        CLINormalizedArguments(arguments: arguments).effectiveFormat
     }
 
     private static func parseCommandRequest(id: String, arguments: [String]) throws -> IPCRequest {
@@ -346,16 +348,10 @@ extension CLIParser {
             guard remaining.count == descriptor.arguments.count, let targetValue = remaining.first else { return nil }
             return .focusName(target: WorkspaceTarget(resolvingInput: targetValue))
         case .moveToMonitor:
-            let flags = remaining.filter { $0.hasPrefix("--") }
-            guard flags.allSatisfy(descriptor.optionalFlags.contains), flags.count == Set(flags).count else {
-                return nil
-            }
-            let positionals = remaining.filter { !$0.hasPrefix("--") }
-            guard positionals.count == descriptor.arguments.count else { return nil }
-            return .moveToMonitor(
-                target: WorkspaceTarget(resolvingInput: positionals[0]),
-                direction: try CLIArgumentParser.parseDirection(positionals[1]),
-                force: flags.contains("--force")
+            return try workspaceMove(
+                descriptor: descriptor,
+                remaining: remaining,
+                endOfOptionsIndex: endOfOptionsIndex
             )
         case .rename:
             guard remaining.count == descriptor.arguments.count else { return nil }
@@ -367,5 +363,30 @@ extension CLIParser {
             guard !hasUnescapedOptionToken else { return nil }
             return .rename(target: WorkspaceTarget(resolvingInput: remaining[0]), displayName: remaining[1])
         }
+    }
+
+    private static func workspaceMove(
+        descriptor: IPCWorkspaceActionDescriptor,
+        remaining: [String],
+        endOfOptionsIndex: Int?
+    ) throws -> IPCWorkspaceRequest? {
+        var force = false
+        var positionals: [String] = []
+        for (offset, token) in remaining.enumerated() {
+            let literal = endOfOptionsIndex.map { descriptor.actionWords.count + offset >= $0 } ?? false
+            if !literal, token.hasPrefix("--") {
+                guard token == "--force", !force else { return nil }
+                force = true
+            } else {
+                guard positionals.count < 2 else { return nil }
+                positionals.append(token)
+            }
+        }
+        guard positionals.count == 2 else { return nil }
+        return .moveToMonitor(
+            target: WorkspaceTarget(resolvingInput: positionals[0]),
+            direction: try CLIArgumentParser.parseDirection(positionals[1]),
+            force: force
+        )
     }
 }
