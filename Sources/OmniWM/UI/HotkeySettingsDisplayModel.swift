@@ -241,7 +241,14 @@ enum HotkeySettingsDisplayModel {
     ) -> Bool {
         guard !normalizedQuery.isEmpty else { return true }
         if let terms = ActionCatalog.normalizedSearchTerms(for: binding.id) {
-            if terms.contains(where: { $0.contains(normalizedQuery) }) { return true }
+            // Shared usage such as "command move <left|right|up|down>" describes
+            // every variant. Only the command words identify this shortcut.
+            if terms.contains(where: { term in
+                guard term.hasPrefix("command "), let start = term.firstIndex(of: "<") else {
+                    return term.contains(normalizedQuery)
+                }
+                return term[..<start].contains(normalizedQuery)
+            }) { return true }
         } else if ActionCatalog.normalizedSearchTerm(binding.command.displayName).contains(normalizedQuery)
             || ActionCatalog.normalizedSearchTerm(binding.command.layoutCompatibility.rawValue)
             .contains(normalizedQuery)

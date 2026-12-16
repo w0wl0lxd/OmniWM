@@ -19,6 +19,9 @@ final class HotkeySettingsDisplayModelTests: XCTestCase {
         XCTAssertEqual(matches(.assigned), [reveal])
         XCTAssertEqual(matches(.modeKeys), [withModeKey])
         XCTAssertEqual(matches(.unassigned, "left"), [clear])
+        XCTAssertEqual(matches(.unassigned, "right"), [withModeKey])
+        XCTAssertTrue(matches(.unassigned, "down").isEmpty)
+        XCTAssertEqual(matches(.unassigned, "move"), [clear, withModeKey])
         XCTAssertTrue(matches(.scripts).isEmpty)
         XCTAssertTrue(matches(.assigned, "left").isEmpty)
     }
