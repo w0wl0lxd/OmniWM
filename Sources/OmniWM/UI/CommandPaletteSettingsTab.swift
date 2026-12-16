@@ -33,6 +33,20 @@ struct CommandPaletteSettingsTab: View {
                 }
             }
 
+            if !settings.commandPalette.disabledModes.contains(.windows) {
+                Section("Find a Window") {
+                    SettingsCaption(
+                        "Combine words from an app, window title, workspace or mark. For example, try “Safari invoices”."
+                    )
+                    SettingsCaption(
+                        "Use app:Kitty ws:2 to find Kitty on workspace 2. Quote names with spaces, like app:\"Visual Studio Code\"."
+                    )
+                    SettingsCaption(
+                        "Narrow results with title:, mark:, is:marked, is:unmarked or is:hidden. Filters limit unified search to windows when Windows is included."
+                    )
+                }
+            }
+
             Section("Unified Search") {
                 Toggle("Enable Unified Search", isOn: Bindable(settings.commandPalette).unifiedSearch)
                     .settingsField(.commandPaletteUnifiedSearch)

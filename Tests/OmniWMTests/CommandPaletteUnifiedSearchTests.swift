@@ -77,6 +77,36 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertEqual(fixture.palette.selectedMode, .clipboard)
     }
 
+    func testWindowFiltersCancelOutstandingLauncherResultsAndResumeOnClear() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.windows, .applications, .files])
+        defer { fixture.cleanup() }
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        _ = try fixture.show()
+        let palette = fixture.palette
+        palette.searchText = "report"
+        palette.searchText = "is:unmarked"
+        XCTAssertTrue(palette.unifiedPendingSearches.isEmpty)
+        XCTAssertFalse(palette.isUnifiedSearchLoading)
+        XCTAssertEqual(recorder.fileSubmissions.map(\.query), ["report"])
+        XCTAssertEqual(recorder.appSubmissions.map(\.query), ["report"])
+        publishFiles(recorder, ["report.pdf"])
+        publishApplications(recorder, [("Report", "com.example.Report")])
+        XCTAssertEqual(Set(palette.currentSelectionList()), Set(tokens.map { .window($0) }))
+        palette.searchText = "report"
+        XCTAssertEqual(recorder.fileSubmissions.count, 2)
+        publishFiles(recorder, ["report.pdf"])
+        XCTAssertTrue(palette.currentSelectionList().contains(.file(.results, "/tmp/report.pdf")))
+    }
+
+    func testWindowFiltersDoNotTakeOverFileOnlySearch() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        fixture.palette.searchText = "app:notes"
+        XCTAssertEqual(recorder.fileSubmissions.last?.query, "app:notes")
+        XCTAssertFalse(fixture.palette.hasUnifiedWindowFilters)
+    }
+
     func testEmptyQueryListsWindowsOnlyWhenWindowsIsSearched() throws {
         let (fixture, _) = makeFixture()
         defer { fixture.cleanup() }

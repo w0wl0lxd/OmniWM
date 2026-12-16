@@ -27,6 +27,10 @@ extension CommandPaletteController {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    var hasUnifiedWindowFilters: Bool {
+        unifiedSearchedModes.contains(.windows) && searchText.contains(":") && PaletteWindowQuery(searchText).hasFilters
+    }
+
     var showsUnifiedWindowList: Bool {
         unifiedQuery.isEmpty && unifiedSearchedModes.contains(.windows)
     }
@@ -39,7 +43,8 @@ extension CommandPaletteController {
     }
 
     var isUnifiedSearchLoading: Bool {
-        (isMenuLoading && unifiedSearchedModes.contains(.menu)) || isApplicationLoading || isFileLoading
+        !hasUnifiedWindowFilters &&
+            ((isMenuLoading && unifiedSearchedModes.contains(.menu)) || isApplicationLoading || isFileLoading)
     }
 
     func unifiedSearchTextDidChange(from oldValue: String) {
@@ -58,10 +63,11 @@ extension CommandPaletteController {
             unifiedResults = UnifiedSearchResults()
             return
         }
+        let modes: [CommandPaletteMode] = hasUnifiedWindowFilters ? [.windows] : unifiedSearchedModes
         unifiedResults = UnifiedSearch.compose(
             query: searchText,
-            searchedModes: unifiedSearchedModes,
-            results: Dictionary(uniqueKeysWithValues: unifiedSearchedModes.map { ($0, unifiedCandidates(for: $0)) }),
+            searchedModes: modes,
+            results: Dictionary(uniqueKeysWithValues: modes.map { ($0, unifiedCandidates(for: $0)) }),
             learnedPicks: unifiedLearnedPicks,
             keepingVisible: unifiedSelectionFollowsFirstRow ? nil : selectedItemID
         )
@@ -137,7 +143,7 @@ extension CommandPaletteController {
     private func startUnifiedLauncherSearches() {
         launcherRequestGeneration &+= 1
         let generation = launcherRequestGeneration
-        guard let wmController, !unifiedQuery.isEmpty else {
+        guard let wmController, !unifiedQuery.isEmpty, !hasUnifiedWindowFilters else {
             environment.stopApplicationSearch()
             environment.stopFileSearch()
             clearLauncherResults()
