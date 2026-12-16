@@ -78,19 +78,23 @@ enum MonitorRouting {
         func adjacent(from source: Monitor.ID, direction: Direction, wrapAround: Bool) -> Adjacency {
             guard let originIndex = monitors.firstIndex(where: { $0.id == source }) else { return .fallBackToMacOS }
             let origin = cells[originIndex]
-            var nearest: (index: Int, offset: Int)?
-            var farthestBehind: (index: Int, offset: Int)?
+            let start = origin.position(along: direction)
+            var nearest: (index: Int, position: Int)?
+            var wrapped: (index: Int, position: Int)?
             for index in cells.indices where index != originIndex && cells[index].sharesLine(
                 with: origin,
                 direction: direction
             ) {
-                let offset = cells[index].offset(from: origin, direction: direction)
-                if offset > 0, offset < nearest?.offset ?? .max { nearest = (index, offset) }
-                if offset < farthestBehind?.offset ?? .max { farthestBehind = (index, offset) }
+                let position = cells[index].position(along: direction)
+                if position > start {
+                    if let nearest, nearest.position <= position { continue }
+                    nearest = (index, position)
+                } else if wrapAround, nearest == nil, position < (wrapped?.position ?? start) {
+                    wrapped = (index, position)
+                }
             }
-            if let nearest { return .monitor(monitors[nearest.index]) }
-            guard wrapAround, let farthestBehind else { return .edge }
-            return .monitor(monitors[farthestBehind.index])
+            guard let target = nearest ?? wrapped else { return .edge }
+            return .monitor(monitors[target.index])
         }
     }
 
@@ -98,6 +102,7 @@ enum MonitorRouting {
         _ layout: [MonitorRoutingSettings],
         for monitors: [Monitor]
     ) -> [MonitorRoutingSettings]? {
+        guard layout.count >= monitors.count else { return nil }
         var completeLayout: [MonitorRoutingSettings] = []
         completeLayout.reserveCapacity(monitors.count)
         var occupiedCells = Set<GridCell>()
@@ -116,22 +121,25 @@ enum MonitorRouting {
     }
 
     static func seedLayout(from monitors: [Monitor]) -> [MonitorRoutingSettings] {
-        let columns = sortedDistinct(monitors.map(\.frame.center.x), ascending: true)
-        let rows = sortedDistinct(monitors.map(\.frame.center.y), ascending: false)
+        let columns = axisRanks(monitors.lazy.map(\.frame.midX), by: <)
+        let rows = axisRanks(monitors.lazy.map(\.frame.midY), by: >)
         return monitors.map { monitor in
             MonitorRoutingSettings(
                 monitorName: monitor.name,
                 monitorDisplayUUID: monitor.displayUUID,
                 monitorDisplayId: monitor.displayId,
-                gridColumn: columns.firstIndex(of: monitor.frame.center.x) ?? 0,
-                gridRow: rows.firstIndex(of: monitor.frame.center.y) ?? 0
+                gridColumn: columns[monitor.frame.midX] ?? 0,
+                gridRow: rows[monitor.frame.midY] ?? 0
             )
         }
     }
 
-    private static func sortedDistinct(_ values: [CGFloat], ascending: Bool) -> [CGFloat] {
-        let unique = Array(Set(values))
-        return ascending ? unique.sorted() : unique.sorted(by: >)
+    private static func axisRanks(
+        _ values: some Sequence<CGFloat>,
+        by precedes: (CGFloat, CGFloat) -> Bool
+    ) -> [CGFloat: Int] {
+        let coordinates = Set(values.lazy.filter(\.isFinite)).sorted(by: precedes)
+        return Dictionary(uniqueKeysWithValues: zip(coordinates, coordinates.indices))
     }
 }
 
@@ -148,12 +156,14 @@ private struct GridCell: Hashable {
         }
     }
 
-    func offset(from origin: GridCell, direction: Direction) -> Int {
+    // Reverse the ordering with a bitwise complement so Int.min is valid.
+    // Comparing coordinates directly avoids overflow across the full signed range.
+    func position(along direction: Direction) -> Int {
         switch direction {
-        case .right: column - origin.column
-        case .left: origin.column - column
-        case .down: row - origin.row
-        case .up: origin.row - row
+        case .right: column
+        case .left: ~column
+        case .down: row
+        case .up: ~row
         }
     }
 }

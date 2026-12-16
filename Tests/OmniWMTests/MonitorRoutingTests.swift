@@ -127,6 +127,84 @@ final class MonitorRoutingTests: XCTestCase {
         XCTAssertEqual(adjacent(from: c, .right, layout: layout, monitors: monitors, wrap: false), .edge)
     }
 
+    func testMaximumDistanceDoesNotActAsMissingNeighbor() {
+        let a = makeMonitor(1, "A")
+        let b = makeMonitor(2, "B")
+        let layout = [routing(1, "A", 0, 0), routing(2, "B", .max, 0)]
+        XCTAssertEqual(adjacent(from: a, .right, layout: layout, monitors: [a, b]), .monitor(b))
+        XCTAssertEqual(adjacent(from: b, .left, layout: layout, monitors: [a, b]), .monitor(a))
+    }
+
+    func testFullRangeGridRoutesAndWrapsInBothAxes() {
+        let a = makeMonitor(1, "A")
+        let b = makeMonitor(2, "B")
+        let horizontal = [routing(1, "A", .min, 1), routing(2, "B", .max, 1)]
+        let vertical = [routing(1, "A", 1, .min), routing(2, "B", 1, .max)]
+        for (layout, forward, reverse) in [(horizontal, Direction.right, Direction.left), (vertical, .down, .up)] {
+            XCTAssertEqual(adjacent(from: a, forward, layout: layout, monitors: [a, b]), .monitor(b))
+            XCTAssertEqual(adjacent(from: b, reverse, layout: layout, monitors: [a, b]), .monitor(a))
+            XCTAssertEqual(adjacent(from: b, forward, layout: layout, monitors: [a, b]), .edge)
+            XCTAssertEqual(adjacent(from: a, reverse, layout: layout, monitors: [a, b], wrap: true), .monitor(b))
+            XCTAssertEqual(adjacent(from: b, forward, layout: layout, monitors: [a, b], wrap: true), .monitor(a))
+        }
+    }
+
+    func testSparseGridChoosesNearestBeforeWrappingInAnyInputOrder() {
+        let left = makeMonitor(1, "Left")
+        let origin = makeMonitor(2, "Origin")
+        let near = makeMonitor(3, "Near")
+        let far = makeMonitor(4, "Far")
+        let layout = [
+            routing(1, "Left", .min, 0), routing(2, "Origin", -1, 0),
+            routing(3, "Near", .max - 1, 0), routing(4, "Far", .max, 0)
+        ]
+        for monitors in [[left, far, origin, near], [near, origin, far, left]] {
+            XCTAssertEqual(
+                adjacent(from: origin, .right, layout: layout, monitors: monitors, wrap: true),
+                .monitor(near)
+            )
+            XCTAssertEqual(adjacent(from: far, .right, layout: layout, monitors: monitors, wrap: true), .monitor(left))
+        }
+    }
+
+    func testUnknownSourceFallsBackEvenWhenWrapEnabled() {
+        let monitors = [makeMonitor(1, "A"), makeMonitor(2, "B")]
+        let layout = [routing(1, "A", 0, 0), routing(2, "B", 1, 0)]
+        XCTAssertEqual(
+            adjacent(from: makeMonitor(3, "A"), .right, layout: layout, monitors: monitors, wrap: true),
+            .fallBackToMacOS
+        )
+    }
+
+    func testSeedLayoutRanksDistinctCentersAndPreservesDisplayOrder() {
+        let uuid = "11111111-1111-4111-8111-111111111111"
+        let monitors = [
+            makeMonitor(3, "Bottom", frame: CGRect(x: 0, y: -150, width: 100, height: 100)),
+            makeMonitor(1, "Left", displayUUID: uuid, frame: CGRect(x: -120, y: 10, width: 40, height: 80)),
+            makeMonitor(2, "Right", frame: CGRect(x: -50, y: 0, width: 200, height: 100))
+        ]
+        let layout = MonitorRouting.seedLayout(from: monitors)
+        XCTAssertEqual(layout.map(\.gridColumn), [1, 0, 1])
+        XCTAssertEqual(layout.map(\.gridRow), [1, 0, 0])
+        XCTAssertEqual(layout.map(\.monitorDisplayId), [3, 1, 2])
+        XCTAssertEqual(layout[1].monitorDisplayUUID, uuid)
+        XCTAssertEqual(adjacent(from: monitors[0], .up, layout: layout, monitors: monitors), .monitor(monitors[2]))
+    }
+
+    func testNonfiniteCentersDoNotShiftConnectedDisplayRanks() {
+        let layout = MonitorRouting.seedLayout(from: [
+            makeMonitor(
+                1,
+                "Transient",
+                frame: CGRect(x: -CGFloat.infinity, y: CGFloat.infinity, width: 20, height: 20)
+            ),
+            makeMonitor(2, "Low", frame: CGRect(x: 0, y: 0, width: 20, height: 20)),
+            makeMonitor(3, "High", frame: CGRect(x: 200, y: 200, width: 20, height: 20))
+        ])
+        XCTAssertEqual(layout.map(\.gridColumn), [0, 0, 1])
+        XCTAssertEqual(layout.map(\.gridRow), [0, 1, 0])
+    }
+
     func testInvalidCustomLayoutsFallBackToMacOS() {
         let a = makeMonitor(1, "A")
         let b = makeMonitor(2, "B")
