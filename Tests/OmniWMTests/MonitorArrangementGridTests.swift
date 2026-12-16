@@ -15,8 +15,8 @@ final class MonitorArrangementGridTests: XCTestCase {
                 let frame = MonitorArrangementGeometry.cellFrame(column: column, row: row, fit: fit, spacing: spacing)
                 let center = CGPoint(x: frame.midX, y: frame.midY)
                 let nearest = MonitorArrangementGeometry.nearestCell(toPoint: center, fit: fit, spacing: spacing)
-                XCTAssertEqual(nearest.column, column)
-                XCTAssertEqual(nearest.row, row)
+                XCTAssertEqual(nearest?.column, column)
+                XCTAssertEqual(nearest?.row, row)
             }
         }
     }
@@ -81,7 +81,41 @@ final class MonitorArrangementGridTests: XCTestCase {
     func testNearestCellHandlesDegenerateFit() {
         let fit = MonitorArrangementGeometry.gridFit(columns: 1, rows: 1, in: .zero, padding: 0, spacing: 0)
         let nearest = MonitorArrangementGeometry.nearestCell(toPoint: .zero, fit: fit, spacing: 0)
-        XCTAssertEqual(nearest.column, 0)
-        XCTAssertEqual(nearest.row, 0)
+        XCTAssertNil(nearest)
+    }
+
+    func testDragSnapsSymmetricallyFromCellCenter() {
+        let fit = MonitorArrangementGeometry.GridFit(
+            cellSize: CGSize(width: 100, height: 60), origin: CGPoint(x: 12, y: 20)
+        )
+        for sign: CGFloat in [-1, 1] {
+            for fraction: CGFloat in [0, 0.1, 0.49, 0.51, 1] {
+                let point = CGPoint(x: 62 + sign * fraction * 108, y: 50 + sign * fraction * 68)
+                let nearest = MonitorArrangementGeometry.nearestCell(toPoint: point, fit: fit, spacing: 8)
+                let expected = fraction < 0.5 ? 0 : Int(sign)
+                XCTAssertEqual(nearest?.column, expected)
+                XCTAssertEqual(nearest?.row, expected)
+            }
+        }
+    }
+
+    func testZeroSpacingCentersAndMidpoints() {
+        let fit = MonitorArrangementGeometry.GridFit(cellSize: CGSize(width: 80, height: 80), origin: .zero)
+        for (x, expected) in [(40, 0), (80, 1), (120, 1), (0, -1)] {
+            let cell = MonitorArrangementGeometry.nearestCell(toPoint: CGPoint(x: x, y: 40), fit: fit, spacing: 0)
+            XCTAssertEqual(cell?.column, expected)
+            XCTAssertEqual(cell?.row, 0)
+        }
+    }
+
+    func testUnrepresentableDragsAreIgnored() {
+        let fit = MonitorArrangementGeometry.GridFit(cellSize: CGSize(width: 80, height: 80), origin: .zero)
+        for coordinate: CGFloat in [.infinity, -.infinity, .nan, .greatestFiniteMagnitude] {
+            let point = CGPoint(x: coordinate, y: 40)
+            XCTAssertNil(MonitorArrangementGeometry.nearestCell(toPoint: point, fit: fit, spacing: 8))
+        }
+        for gap: CGFloat in [-80, .infinity, .nan] {
+            XCTAssertNil(MonitorArrangementGeometry.nearestCell(toPoint: .zero, fit: fit, spacing: gap))
+        }
     }
 }

@@ -19,7 +19,7 @@ struct MonitorArrangementCanvas: View {
             )
             ZStack(alignment: .topLeading) {
                 ForEach(Array(monitors.enumerated()), id: \.element.id) { index, monitor in
-                    if rects.indices.contains(index) {
+                    if rects.indices.contains(index), !rects[index].isEmpty {
                         MonitorArrangementTile(
                             displayLabel: displayLabels[monitor.id],
                             fallbackName: monitor.name,
@@ -153,24 +153,11 @@ struct RoutingArrangementCanvas: View {
         }
     }
 
-    private var minColumn: Int {
-        tiles.map(\.column).min() ?? 0
-    }
-
-    private var minRow: Int {
-        tiles.map(\.row).min() ?? 0
-    }
-
-    private var columnCount: Int {
-        (tiles.map(\.column).max() ?? 0) - minColumn + 1
-    }
-
-    private var rowCount: Int {
-        (tiles.map(\.row).max() ?? 0) - minRow + 1
-    }
-
     var body: some View {
         GeometryReader { proxy in
+            // Both editors supply compact zero-based cells.
+            let columnCount = (tiles.lazy.map(\.column).max() ?? 0) + 1
+            let rowCount = (tiles.lazy.map(\.row).max() ?? 0) + 1
             let fit = MonitorArrangementGeometry.gridFit(
                 columns: columnCount,
                 rows: rowCount,
@@ -184,8 +171,8 @@ struct RoutingArrangementCanvas: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(zip(tiles, sizes)), id: \.0.id) { tile, size in
                     let frame = MonitorArrangementGeometry.cellFrame(
-                        column: tile.column - minColumn,
-                        row: tile.row - minRow,
+                        column: tile.column,
+                        row: tile.row,
                         fit: fit,
                         spacing: spacing
                     )
@@ -209,7 +196,7 @@ struct RoutingArrangementCanvas: View {
                     )
                     .zIndex(draggingID == tile.id ? 1 : 0)
                     .onTapGesture { onSelect(tile.id) }
-                    .gesture(dragGesture(for: tile, frame: frame, fit: fit))
+                    .gesture(dragGesture(for: tile, frame: frame, fit: fit, columns: columnCount, rows: rowCount))
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -223,10 +210,13 @@ struct RoutingArrangementCanvas: View {
     private func dragGesture(
         for tile: Tile,
         frame: CGRect,
-        fit: MonitorArrangementGeometry.GridFit
+        fit: MonitorArrangementGeometry.GridFit,
+        columns: Int,
+        rows: Int
     ) -> some Gesture {
         DragGesture()
             .onChanged { value in
+                guard value.translation.width.isFinite, value.translation.height.isFinite else { return }
                 if draggingID != tile.id {
                     draggingID = tile.id
                     onSelect(tile.id)
@@ -238,12 +228,14 @@ struct RoutingArrangementCanvas: View {
                     x: frame.midX + value.translation.width,
                     y: frame.midY + value.translation.height
                 )
-                let nearest = MonitorArrangementGeometry.nearestCell(toPoint: center, fit: fit, spacing: spacing)
-                let column = min(max(nearest.column, -1), columnCount)
-                let row = min(max(nearest.row, -1), rowCount)
                 draggingID = nil
                 dragTranslation = .zero
-                onPlace(tile.id, minColumn + column, minRow + row)
+                guard let nearest = MonitorArrangementGeometry.nearestCell(toPoint: center, fit: fit, spacing: spacing)
+                else { return }
+                let column = min(max(nearest.column, -1), columns)
+                let row = min(max(nearest.row, -1), rows)
+                guard column != tile.column || row != tile.row else { return }
+                onPlace(tile.id, column, row)
             }
     }
 }

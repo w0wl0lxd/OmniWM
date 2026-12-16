@@ -30,46 +30,22 @@ struct MonitorSettingsTab: View {
         return sortedMonitors.first(where: { $0.id == monitorID })
     }
 
-    private var routingEditorLayout: MonitorSettingsTabModel.RoutingEditorLayout {
-        MonitorSettingsTabModel.routingEditorLayout(
-            arrangements: settings.monitors.arrangements,
-            monitors: sortedMonitors
-        )
-    }
-
-    private var routingTiles: [RoutingArrangementCanvas.Tile] {
-        let layout = routingEditorLayout.settings
-        return zip(sortedMonitors, layout).map { monitor, entry in
-            RoutingArrangementCanvas.Tile(
-                monitor: monitor,
-                column: entry.gridColumn,
-                row: entry.gridRow,
-                displayLabel: displayLabels[monitor.id]
-            )
-        }
-    }
-
-    private var routingRows: [RoutingAccessibleEditor.Row] {
-        sortedMonitors.map { monitor in
-            RoutingAccessibleEditor.Row(
-                id: monitor.id,
-                name: displayLabels[monitor.id]?.accessibilityName ?? monitor.name
-            )
-        }
-    }
-
-    private var routingNeighborPreview: [(direction: String, name: String)] {
-        guard let monitor = selectedConnectedMonitor else { return [] }
+    private func routingNeighborPreview(
+        monitors: [Monitor],
+        layout: [MonitorRoutingSettings],
+        labels: [Monitor.ID: MonitorDisplayLabel]
+    ) -> [(direction: String, name: String)] {
+        guard let selected = MonitorSettingsTabModel.normalizedSelection(selectedMonitor, monitors: monitors)
+        else { return [] }
+        let grid = MonitorRouting.Grid(layout: layout, monitors: monitors)
         let directions: [(String, Direction)] = [
-            ("Left", .left),
-            ("Right", .right),
-            ("Up", .up),
-            ("Down", .down)
+            ("Left", .left), ("Right", .right), ("Up", .up), ("Down", .down)
         ]
         return directions.map { label, direction in
-            let neighbor = routingNeighbor(of: monitor, direction)
-            let name = neighbor.flatMap { displayLabels[$0.id]?.name } ?? neighbor?.name ?? "None"
-            return (label, name)
+            guard let grid, case let .monitor(neighbor) = grid.adjacent(
+                from: selected, direction: direction, wrapAround: false
+            ) else { return (label, "None") }
+            return (label, labels[neighbor.id]?.accessibilityName ?? neighbor.name)
         }
     }
 
@@ -169,8 +145,19 @@ struct MonitorSettingsTab: View {
             .pickerStyle(.segmented)
 
             if settings.monitors.routingMode == .custom {
-                let layout = routingEditorLayout
+                let monitors = sortedMonitors
+                let layout = MonitorSettingsTabModel.routingEditorLayout(
+                    arrangements: settings.monitors.arrangements, monitors: monitors
+                )
                 let row = layout.arrangementID?.uuidString
+                let labels = MonitorSettingsTabModel.displayLabels(for: monitors)
+                let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout.settings)
+                let routingTiles = monitors.compactMap { monitor -> RoutingArrangementCanvas.Tile? in
+                    guard let cell = cells[monitor.id] else { return nil }
+                    return RoutingArrangementCanvas.Tile(
+                        monitor: monitor, column: cell.column, row: cell.row, displayLabel: labels[monitor.id]
+                    )
+                }
                 if routingTiles.isEmpty {
                     Text(
                         connectedMonitors.isEmpty ?
@@ -183,21 +170,37 @@ struct MonitorSettingsTab: View {
                         tiles: routingTiles,
                         selected: effectiveSelectedMonitorID,
                         onSelect: { selectedMonitor = $0 },
-                        onPlace: { placeRouting($0, column: $1, row: $2) },
+                        onPlace: { id, column, row in
+                            placeRouting(
+                                id,
+                                at: .init(column: column, row: row),
+                                monitors: monitors,
+                                layout: layout.settings
+                            )
+                        },
                         alignment: settings.pointer.crossingAlignment
                     )
                     .settingsField(.routingArrangements, row: row, leaf: "monitors")
 
-                    if !routingNeighborPreview.isEmpty {
-                        ForEach(routingNeighborPreview, id: \.direction) { entry in
+                    let preview = routingNeighborPreview(monitors: monitors, layout: layout.settings, labels: labels)
+                    if !preview.isEmpty {
+                        ForEach(preview, id: \.direction) { entry in
                             LabeledContent(entry.direction) {
                                 Text(entry.name).foregroundStyle(.secondary)
                             }
                         }
                     }
 
-                    RoutingAccessibleEditor(rows: routingRows, onMove: { moveRouting($0, $1) })
-                        .settingsField(.routingArrangements, row: row, leaf: "monitors")
+                    let routingRows = monitors.map { monitor in
+                        RoutingAccessibleEditor.Row(
+                            id: monitor.id, name: labels[monitor.id]?.accessibilityName ?? monitor.name
+                        )
+                    }
+                    RoutingAccessibleEditor(rows: routingRows, onMove: { id, direction in
+                        guard let source = cells[id] else { return }
+                        placeRouting(id, at: source.moved(direction), monitors: monitors, layout: layout.settings)
+                    })
+                    .settingsField(.routingArrangements, row: row, leaf: "monitors")
                 }
 
                 if !sortedMonitors.isEmpty {
@@ -320,20 +323,6 @@ struct MonitorSettingsTab: View {
 }
 
 extension MonitorSettingsTab {
-    private func routingNeighbor(of monitor: Monitor, _ direction: Direction) -> Monitor? {
-        switch MonitorRouting.gridAdjacent(
-            from: monitor,
-            direction: direction,
-            layout: routingEditorLayout.settings,
-            monitors: sortedMonitors,
-            wrapAround: false
-        ) {
-        case let .monitor(neighbor): neighbor
-        case .edge,
-             .fallBackToMacOS: nil
-        }
-    }
-
     private func ensureRoutingSeeded() {
         guard settings.monitors.routingMode == .custom else { return }
         guard MonitorSettingsTabModel.shouldSeedRouting(
@@ -347,41 +336,27 @@ extension MonitorSettingsTab {
         settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: connectedMonitors), for: connectedMonitors)
     }
 
-    private func placeRouting(_ monitorID: Monitor.ID, column: Int, row: Int) {
-        let monitors = sortedMonitors
-        let layout = routingEditorLayout.settings
-        var cells: [Monitor.ID: MonitorSetupDraft.Cell] = [:]
-        for (monitor, entry) in zip(monitors, layout) {
-            cells[monitor.id] = .init(column: entry.gridColumn, row: entry.gridRow)
-        }
-        MonitorRoutingGridEditor.place(
-            monitorID,
-            at: .init(column: column, row: row),
-            cells: &cells
+    private func placeRouting(
+        _ monitorID: Monitor.ID,
+        at destination: MonitorSetupDraft.Cell,
+        monitors: [Monitor],
+        layout: [MonitorRoutingSettings]
+    ) {
+        guard settings.monitors.routingMode == .custom, monitors == sortedMonitors else { return }
+        let current = MonitorSettingsTabModel.routingEditorLayout(
+            arrangements: settings.monitors.arrangements, monitors: monitors
         )
+        guard layout == current.settings else { return }
+        let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout)
+        guard cells[monitorID] != nil else { return }
+        var edited = cells
+        MonitorRoutingGridEditor.place(monitorID, at: destination, cells: &edited)
+        guard edited != cells else { return }
         let updated = MonitorSettingsTabModel.routingSettingsAfterEdit(
             monitors: monitors,
-            cells: cells.mapValues { (column: $0.column, row: $0.row) }
+            cells: edited.mapValues { (column: $0.column, row: $0.row) }
         )
         settings.monitors.storeRoutingLayout(updated, for: monitors)
-    }
-
-    private func moveRouting(_ monitorID: Monitor.ID, _ direction: Direction) {
-        let monitors = sortedMonitors
-        let layout = routingEditorLayout.settings
-        guard let index = monitors.firstIndex(where: { $0.id == monitorID }),
-              layout.indices.contains(index)
-        else { return }
-        let entry = layout[index]
-        var column = entry.gridColumn
-        var row = entry.gridRow
-        switch direction {
-        case .left: column -= 1
-        case .right: column += 1
-        case .up: row -= 1
-        case .down: row += 1
-        }
-        placeRouting(monitorID, column: column, row: row)
     }
 }
 
