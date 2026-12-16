@@ -9,6 +9,29 @@ final class MonitorSetupModelTests: XCTestCase {
     private let displayUUIDA = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
     private let displayUUIDB = "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"
 
+    func testEditorCompactsExtremeCoordinatesWithoutChangingSavedPositions() throws {
+        let monitors = sideBySideMonitors()
+        let layout = [
+            routing(for: monitors[0], column: .max, row: .min),
+            routing(for: monitors[1], column: .min, row: .min)
+        ]
+        var cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout)
+        let right = try XCTUnwrap(cells[monitors[0].id])
+        XCTAssertEqual(right, .init(column: 1, row: 0))
+        XCTAssertEqual(cells[monitors[1].id], .init(column: 0, row: 0))
+        MonitorRoutingGridEditor.place(monitors[0].id, at: right.moved(.left), cells: &cells)
+        XCTAssertEqual(cells[monitors[1].id], right)
+        XCTAssertEqual(layout[0].gridColumn, .max)
+        XCTAssertEqual(layout[1].gridRow, .min)
+    }
+
+    func testOverlappingFallbackTilesRemainIndividuallyEditable() {
+        let monitors = threeSideBySideMonitors()
+        let layout = monitors.map { routing(for: $0, column: 0, row: 0) }
+        let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout)
+        XCTAssertEqual(monitors.compactMap { cells[$0.id]?.column }, [0, 1, 2])
+    }
+
     func testCompleteActiveCustomLayoutSeedsDraftAndPreservesMouseWarpChoice() {
         let monitors = sideBySideMonitors()
         let routing = [

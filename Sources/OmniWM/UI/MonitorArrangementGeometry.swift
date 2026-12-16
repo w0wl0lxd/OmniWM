@@ -86,8 +86,9 @@ enum MonitorArrangementGeometry {
     }
 
     static func routingTileSizes(for monitors: [Monitor], alignment: MouseWarpAlignment, cell: CGSize) -> [CGSize] {
+        guard alignment != .proportional else { return Array(repeating: cell, count: monitors.count) }
         let physicalSizes = monitors.compactMap(\.physicalSize)
-        guard alignment != .proportional, physicalSizes.count == monitors.count else {
+        guard physicalSizes.count == monitors.count else {
             return Array(repeating: cell, count: monitors.count)
         }
         return routingTileSizes(for: physicalSizes, cellSide: cell.width)
@@ -121,11 +122,15 @@ enum MonitorArrangementGeometry {
         )
     }
 
-    static func nearestCell(toPoint point: CGPoint, fit: GridFit, spacing: CGFloat) -> (column: Int, row: Int) {
-        guard fit.cellSize.width > 0, fit.cellSize.height > 0 else { return (0, 0) }
-        let column = ((point.x - fit.origin.x) / (fit.cellSize.width + spacing)).rounded()
-        let row = ((point.y - fit.origin.y) / (fit.cellSize.height + spacing)).rounded()
-        return (Int(column), Int(row))
+    // A drag reports the tile center, so measure from the first cell's center.
+    // Reject unrepresentable coordinates before converting gesture data to integers.
+    static func nearestCell(toPoint point: CGPoint, fit: GridFit, spacing: CGFloat) -> (column: Int, row: Int)? {
+        let size = fit.cellSize
+        guard size.width > 0, size.height > 0, spacing.isFinite, spacing >= 0 else { return nil }
+        let column = (point.x - fit.origin.x - size.width / 2) / (size.width + spacing)
+        let row = (point.y - fit.origin.y - size.height / 2) / (size.height + spacing)
+        guard let x = Int(exactly: column.rounded()), let y = Int(exactly: row.rounded()) else { return nil }
+        return (x, y)
     }
 
     private static func boundingBox(of frames: [CGRect]) -> CGRect {

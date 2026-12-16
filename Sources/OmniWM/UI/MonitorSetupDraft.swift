@@ -67,22 +67,7 @@ struct MonitorSetupDraft {
             arrangementID = nil
         }
 
-        var initialCells: [Monitor.ID: Cell] = [:]
-        initialCells.reserveCapacity(monitors.count)
-        var occupiedCells = Set<Cell>()
-        occupiedCells.reserveCapacity(monitors.count)
-
-        for (monitor, settings) in zip(monitors, initialLayout) {
-            var cell = Cell(column: settings.gridColumn, row: settings.gridRow)
-            while occupiedCells.contains(cell) {
-                cell.column += 1
-            }
-            occupiedCells.insert(cell)
-            initialCells[monitor.id] = cell
-        }
-
-        cells = initialCells
-        normalizeAndCompact()
+        cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: initialLayout)
     }
 
     var isCardinallyConnected: Bool {
@@ -189,13 +174,30 @@ struct MonitorSetupDraft {
         }
         workspaceConfigurations[index].monitorAssignment = assignment
     }
-
-    private mutating func normalizeAndCompact() {
-        MonitorRoutingGridEditor.normalizeAndCompact(&cells)
-    }
 }
 
 enum MonitorRoutingGridEditor {
+    // Both editors work in dense coordinates. Keep saved coordinates untouched until an edit.
+    static func editableCells(
+        monitors: [Monitor], layout: [MonitorRoutingSettings]
+    ) -> [Monitor.ID: MonitorSetupDraft.Cell] {
+        var initialCells: [Monitor.ID: MonitorSetupDraft.Cell] = [:]
+        initialCells.reserveCapacity(monitors.count)
+        var occupiedCells = Set<MonitorSetupDraft.Cell>()
+        occupiedCells.reserveCapacity(monitors.count)
+
+        for (monitor, settings) in zip(monitors, layout) {
+            var cell = MonitorSetupDraft.Cell(column: settings.gridColumn, row: settings.gridRow)
+            while !occupiedCells.insert(cell).inserted {
+                cell.column = cell.column == .max ? .min : cell.column + 1
+            }
+            initialCells[monitor.id] = cell
+        }
+
+        normalizeAndCompact(&initialCells)
+        return initialCells
+    }
+
     static func place(
         _ monitorID: Monitor.ID,
         at destination: MonitorSetupDraft.Cell,
