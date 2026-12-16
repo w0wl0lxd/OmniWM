@@ -71,7 +71,7 @@ struct CLIQueryArguments {
             throw CLIParseError.usage(CLIParser.usageText)
         }
         let parsedFields = arguments[index + 1]
-            .split(separator: ",")
+            .split(separator: ",", omittingEmptySubsequences: false)
             .map(String.init)
         guard !parsedFields.isEmpty,
               !descriptor.fields.isEmpty,

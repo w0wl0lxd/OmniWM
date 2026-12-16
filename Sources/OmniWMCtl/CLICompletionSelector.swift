@@ -4,47 +4,90 @@
 enum CLICompletionSelector {
     private typealias Catalog = CLICompletionCatalog
 
-    static func suggestions(words: [String], filterPrefix: Bool = true) -> [String] {
-        guard words.count > 1, let prefix = words.last else { return [] }
-        let valueFlags = Catalog.valueFlags
+    private struct Context {
         var positionals: [String] = []
         var flags: Set<String> = []
         var valueFlag: String?
-        for token in words.dropFirst().dropLast() {
-            if valueFlag != nil {
-                valueFlag = nil
-            } else if token == "--exec" {
-                return []
-            } else if valueFlags.contains(token) {
-                flags.insert(token)
-                valueFlag = token
-            } else if token.hasPrefix("--") {
-                flags.insert(token)
-            } else {
-                positionals.append(token)
+        var tiled = false
+
+        var family: String {
+            positionals.first ?? ""
+        }
+
+        var action: String {
+            positionals.dropFirst().first ?? ""
+        }
+
+        init?(_ words: ArraySlice<String>) {
+            for token in words {
+                if let valueFlag {
+                    if valueFlag == "--layout" { tiled = token == "tile" }
+                    self.valueFlag = nil
+                } else if token == "--" || token == "--exec" {
+                    return nil
+                } else if token.hasPrefix("--") {
+                    flags.insert(token)
+                    if Catalog.valueFlags.contains(token), !(family == "query" && token == "--scratchpad") {
+                        valueFlag = token
+                    }
+                } else {
+                    positionals.append(token)
+                }
             }
+            if CLINormalizedArguments.isShellPayload(positionals) { return nil }
         }
-        let family = positionals.first ?? ""
-        let action = positionals.dropFirst().first ?? ""
-        let completingFields = valueFlag == "--fields" && family == "query"
-        var choices: [String]
-        if completingFields {
-            choices = Catalog.queryFieldsByName[action] ?? []
-        } else if let valueFlag {
-            choices = Catalog.flagValuesByName[valueFlag] ?? []
-        } else {
-            choices = candidates(positionals: positionals)
-            if prefix.hasPrefix("--") { choices += ["--format", "--json"] }
+
+        func values(for flag: String) -> [String] {
+            if flag == "--format", family == "subscribe" {
+                return CLIOutputFormat.allCases.filter(\.prefersJSON).map(\.rawValue)
+            }
+            if flag == "--sort", family != "query" || action != "windows" { return [] }
+            let values = Catalog.flagValuesByName[flag] ?? []
+            if flag == "--layout", flags.contains("--scratchpad") { return values.filter { $0 != "tile" } }
+            return values
         }
-        if completingFields || (valueFlag == nil && ["subscribe", "watch"].contains(family) && prefix.contains(",")) {
-            return commaSuggestions(choices, prefix: prefix)
+
+        var ruleFlags: [String] {
+            if positionals.count == 1 { return Catalog.ruleActionNames }
+            if action == "apply" {
+                let targets = Catalog.ruleApplyFlags
+                return flags.isDisjoint(with: targets) ? targets : []
+            }
+            guard action == "add" || (action == "replace" && positionals.count >= 3) else { return [] }
+            let workspaceFlags = ["--assign-to-workspace", "--assign-to-workspace-for-all-windows"]
+            if flags.contains("--scratchpad") {
+                return Catalog.ruleDefinitionFlags.filter { !workspaceFlags.contains($0) }
+            }
+            if tiled || !flags.isDisjoint(with: workspaceFlags) {
+                return Catalog.ruleDefinitionFlags.filter { $0 != "--scratchpad" }
+            }
+            return Catalog.ruleDefinitionFlags
         }
-        return Set(choices.filter { !flags.contains($0) && (!filterPrefix || $0.hasPrefix(prefix)) }).sorted()
     }
 
-    private static func candidates(positionals: [String]) -> [String] {
+    static func suggestions(words: [String], filterPrefix: Bool = true) -> [String] {
+        guard words.count > 1, let prefix = words.last,
+              let context = Context(words.dropFirst().dropLast()) else { return [] }
+        if context.valueFlag == "--fields", context.family == "query" {
+            return commaSuggestions(Catalog.queryFieldsByName[context.action] ?? [], prefix: prefix)
+        }
+        var choices: [String]
+        if let flag = context.valueFlag {
+            choices = context.values(for: flag)
+        } else {
+            choices = candidates(context)
+            if ["subscribe", "watch"].contains(context.family), prefix.contains(",") {
+                return commaSuggestions(choices, prefix: prefix)
+            }
+            if prefix.hasPrefix("--") { choices += ["--format", "--json"] }
+        }
+        return Set(choices.filter { !context.flags.contains($0) && (!filterPrefix || $0.hasPrefix(prefix)) }).sorted()
+    }
+
+    private static func candidates(_ context: Context) -> [String] {
+        let positionals = context.positionals
         guard let family = positionals.first else { return Catalog.topLevelCommands }
-        let action = positionals.dropFirst().first ?? ""
+        let action = context.action
         switch family {
         case "completion":
             return positionals.count == 1 ? CLIShell.allCases.map(\.rawValue) : []
@@ -52,14 +95,7 @@ enum CLICompletionSelector {
             return positionals.count == 1 ? Catalog.queryNames : Catalog.queryFlagsByName[action] ?? []
         case "command":
             return commandCandidates(positionals: positionals, action: action)
-        case "rule":
-            if positionals.count == 1 { return Catalog.ruleActionNames }
-            switch action {
-            case "add",
-                 "replace": return Catalog.ruleDefinitionFlags
-            case "apply": return Catalog.ruleApplyFlags
-            default: return []
-            }
+        case "rule": return context.ruleFlags
         case "capture":
             if positionals.count == 1 { return Catalog.captureActionNames }
             return positionals.count == 2 && action == "start" ? Catalog.captureProfiles : []
@@ -71,10 +107,12 @@ enum CLICompletionSelector {
             return positionals.count == 1 ? Catalog.dwindleActionNames : []
         case "shell":
             return positionals.count == 1 ? Catalog.shellActionNames : []
-        case "subscribe":
-            return Catalog.subscribeTokens
-        case "watch":
-            return Catalog.watchTokens
+        case "subscribe",
+             "watch":
+            if positionals.count > 1 || context.flags.contains("--all") {
+                return family == "watch" ? Catalog.watchFlags : Catalog.subscribeFlags
+            }
+            return family == "watch" ? Catalog.watchTokens : Catalog.subscribeTokens
         default:
             return []
         }
@@ -110,11 +148,12 @@ enum CLICompletionSelector {
 
     private static func commaSuggestions(_ choices: [String], prefix: String) -> [String] {
         let parts = prefix.split(separator: ",", omittingEmptySubsequences: false)
-        let selected = parts.dropLast()
+        let selected = Set(parts.dropLast().map(String.init))
+        guard selected.isSubset(of: choices.filter { !$0.hasPrefix("--") }) else { return [] }
         let partial = parts.last ?? ""
-        let leading = selected.isEmpty ? "" : selected.joined(separator: ",") + ","
+        let leading = String(prefix.dropLast(partial.count))
         return Set(choices.compactMap { choice in
-            guard !choice.hasPrefix("--"), !selected.contains(Substring(choice)), choice.hasPrefix(partial) else {
+            guard !choice.hasPrefix("--"), !selected.contains(choice), choice.hasPrefix(partial) else {
                 return nil
             }
             return leading + choice

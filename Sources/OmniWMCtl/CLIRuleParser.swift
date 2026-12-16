@@ -5,9 +5,10 @@ import Foundation
 import OmniWMIPC
 
 enum CLIRuleParser {
-    private static var ruleDefinitionOptionFlags: Set<String> {
-        Set(IPCAutomationManifest.ruleDefinitionOptionDescriptors.map(\.flag))
-    }
+    private static let ruleDefinitionOptionFlags = Set(
+        IPCAutomationManifest.ruleDefinitionOptionDescriptors
+            .map(\.flag)
+    )
 
     static func parseRuleRequest(id: String, arguments: [String]) throws -> IPCRequest {
         guard let actionToken = arguments.first,

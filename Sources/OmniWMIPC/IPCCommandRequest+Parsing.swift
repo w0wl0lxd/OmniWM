@@ -40,7 +40,8 @@ extension IPCWindowRequest {
         case .moveToWorkspace:
             self.init(name: action, windowId: words[1], workspaceTarget: WorkspaceTarget(resolvingInput: argument))
         case .moveColumnToIndex:
-            guard let index = Int(argument), index > 0 else { return nil }
+            guard case let .integer(index)? = IPCCommandArgumentValue(token: argument, kind: .columnIndex)
+            else { return nil }
             self.init(name: action, windowId: words[1], columnIndex: index)
         case .moveColumn:
             guard let direction = IPCDirection(rawValue: argument) else { return nil }
@@ -55,7 +56,8 @@ extension IPCWindowRequest {
             guard let cycle = IPCCycleDirection(rawValue: argument) else { return nil }
             self.init(name: action, windowId: words[1], cycle: cycle)
         case .assignToScratchpad:
-            guard let index = Int(argument), IPCScratchpadSlots.range.contains(index) else { return nil }
+            guard case let .integer(index)? = IPCCommandArgumentValue(token: argument, kind: .scratchpadIndex)
+            else { return nil }
             self.init(name: action, windowId: words[1], scratchpadIndex: index)
         case .focus,
              .navigate,
