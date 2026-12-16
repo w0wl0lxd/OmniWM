@@ -126,6 +126,34 @@ enum HotkeyInputMonitoringStatus: Equatable {
 enum HotkeySettingsDisplayModel {
     private static let defaultText = "Default"
     private static let unassignedText = "Unassigned"
+    enum Filter: String, CaseIterable {
+        case all = "All"
+        case assigned = "Assigned"
+        case unassigned = "Unassigned"
+        case modeKeys = "Mode Keys"
+        case scripts = "Scripts"
+
+        func includes(_ binding: HotkeyBinding) -> Bool {
+            switch self {
+            case .all: true
+            case .assigned: !binding.binding.isUnassigned
+            case .unassigned: binding.binding.isUnassigned
+            case .modeKeys: binding.modeKey != nil
+            case .scripts: false
+            }
+        }
+
+        func includes(_ binding: ConfigScriptBinding) -> Bool {
+            switch self {
+            case .all,
+                 .scripts: true
+            case .assigned: !binding.chord.isUnassigned
+            case .unassigned: binding.chord.isUnassigned
+            case .modeKeys: binding.modeKey != nil || binding.mode != nil
+            }
+        }
+    }
+
     struct Group: Identifiable {
         let category: HotkeyCategory
         let bindings: [HotkeyBinding]
@@ -138,14 +166,21 @@ enum HotkeySettingsDisplayModel {
     static func search(
         _ query: String,
         bindings: [HotkeyBinding],
-        presentationShortcuts: PresentationShortcuts? = nil
+        presentationShortcuts: PresentationShortcuts? = nil,
+        filter: Filter = .all
     ) -> [Group] {
         let normalizedQuery = ActionCatalog.normalizedSearchTerm(query)
+        let chord = searchChord(query)
         var bindingsByCategory: [HotkeyCategory: [HotkeyBinding]] = [:]
-        for binding in bindings {
+        for binding in bindings where filter.includes(binding) {
             guard ActionCatalog.visibility(for: binding.id).map({ ![.unassignable, .niriSettings].contains($0) })
                 ?? true,
-                matchesSearch(normalizedQuery, binding: binding, presentationShortcuts: presentationShortcuts)
+                matchesSearch(
+                    normalizedQuery,
+                    chord: chord,
+                    binding: binding,
+                    presentationShortcuts: presentationShortcuts
+                )
             else { continue }
             bindingsByCategory[binding.category, default: []].append(binding)
         }
@@ -154,18 +189,28 @@ enum HotkeySettingsDisplayModel {
         }
     }
 
-    static func search(_ query: String, scriptBindings: [ConfigScriptBinding]) -> [ConfigScriptBinding] {
+    static func search(
+        _ query: String, scriptBindings: [ConfigScriptBinding], filter: Filter = .all
+    ) -> [ConfigScriptBinding] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return scriptBindings }
-        return scriptBindings.filter {
-            $0.rawChord.localizedCaseInsensitiveContains(term)
-                || $0.modeKey?.humanReadableString.localizedCaseInsensitiveContains(term) == true
-                || $0.commandText.localizedCaseInsensitiveContains(term)
-                || $0.sourceLocation.localizedCaseInsensitiveContains(term)
+        let chord = searchChord(term)
+        return scriptBindings.filter { binding in
+            guard filter.includes(binding) else { return false }
+            if term.isEmpty { return true }
+            if let chord, binding.chord == chord || binding.modeKey == chord { return true }
+            return binding.rawChord.localizedCaseInsensitiveContains(term)
+                || binding.modeKey?.humanReadableString.localizedCaseInsensitiveContains(term) == true
+                || binding.modeName?.localizedCaseInsensitiveContains(term) == true
+                || binding.label?.localizedCaseInsensitiveContains(term) == true
+                || binding.commandText.localizedCaseInsensitiveContains(term)
+                || binding.sourceLocation.localizedCaseInsensitiveContains(term)
         }
     }
 
-    static func search(_ query: String, scriptCommands: [ConfigScriptNamedCommand]) -> [ConfigScriptNamedCommand] {
+    static func search(
+        _ query: String, scriptCommands: [ConfigScriptNamedCommand], filter: Filter = .all
+    ) -> [ConfigScriptNamedCommand] {
+        guard filter == .all || filter == .scripts else { return [] }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return scriptCommands }
         return scriptCommands.filter {
@@ -173,8 +218,24 @@ enum HotkeySettingsDisplayModel {
         }
     }
 
+    private static func searchChord(_ query: String) -> KeyBinding? {
+        guard query.contains("+") else { return nil }
+        let parts = query.components(separatedBy: "+").map { component in
+            let word = component.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch word.lowercased() {
+            case "cmd": return "Command"
+            case "ctrl": return "Control"
+            case "alt",
+                 "opt": return "Option"
+            default: return word
+            }
+        }
+        return KeySymbolMapper.fromHumanReadable(parts.joined(separator: "+"))
+    }
+
     private static func matchesSearch(
         _ normalizedQuery: String,
+        chord: KeyBinding?,
         binding: HotkeyBinding,
         presentationShortcuts: PresentationShortcuts?
     ) -> Bool {
@@ -188,11 +249,13 @@ enum HotkeySettingsDisplayModel {
             return true
         }
         func matches(_ trigger: HotkeyTrigger) -> Bool {
-            ActionCatalog.normalizedSearchTerm(displayString(for: trigger)).contains(normalizedQuery)
+            if let chord, trigger.chordBinding == chord { return true }
+            return ActionCatalog.normalizedSearchTerm(displayString(for: trigger)).contains(normalizedQuery)
                 || ActionCatalog.normalizedSearchTerm(humanReadableString(for: trigger)).contains(normalizedQuery)
         }
 
         if matches(binding.binding) { return true }
+        if let modeKey = binding.modeKey, matches(.chord(modeKey)) { return true }
         guard binding.binding == .presentationDefault else { return false }
         if let shortcut = ActionCatalog.spec(for: binding.command)?.defaultBinding, matches(.chord(shortcut)) {
             return true
