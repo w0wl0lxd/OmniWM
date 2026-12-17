@@ -77,10 +77,10 @@ final class WorkspaceSwipePresentation {
         chainMonitorId = nil
         if let existing, !existing.committing,
            existing.motion.target != nil, existing.motion.catchMotion(
-               cumulativeUnits: 0, timestamp: timestamp, animationTime: mediaTime
+               cumulativeUnits: 0, timestamp: timestamp, animationTime: max(mediaTime, existing.lastPresentTime)
            )
         {
-            existing.progress = existing.motion.progress(at: mediaTime)
+            present(existing, at: mediaTime)
             existing.phase = .tracking
             gestureFlight = existing
             trace("caught", progress: existing.progress)
@@ -173,8 +173,9 @@ final class WorkspaceSwipePresentation {
     @discardableResult
     func release(timestamp: TimeInterval, allowFlick: Bool) -> Bool {
         guard let flight, !flight.committing else { return false }
+        let start = max(mediaTimeProvider(), flight.lastPresentTime)
         guard flight.motion.release(
-            timestamp: timestamp, allowFlick: allowFlick, animationTime: mediaTimeProvider(),
+            timestamp: timestamp, allowFlick: allowFlick, animationTime: start,
             motion: controller?.motionPolicy.snapshot() ?? .enabled
         ) else {
             cancel(flight, reason: "invalid-release")
@@ -250,7 +251,7 @@ final class WorkspaceSwipePresentation {
             commit(flight)
             guard isCurrent(flight), flight.committing else { return }
         }
-        if flight.motion.isComplete(at: timestamp) {
+        if flight.carry == nil, flight.motion.isComplete(at: timestamp) {
             if flight.committing {
                 finishSettlingMotion(flight)
             } else if flight.motion.target == 1 {
@@ -315,6 +316,7 @@ extension WorkspaceSwipePresentation {
         if let predecessor {
             flight.chained = true
             if predecessor.axis == flight.axis {
+                flight.lastPresentTime = predecessor.lastPresentTime
                 flight.carry = { predecessor.residual(at: $0) }
             }
             _ = activateDisplayLink(for: flight)

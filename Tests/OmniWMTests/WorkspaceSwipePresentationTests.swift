@@ -276,13 +276,13 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
                     let destinationOffset = flight.offset(destination: true)
                     switch axis {
                     case .horizontal:
-                        let distance = monitor.visibleFrame.width * 1.1 / 2
+                        let distance = monitor.visibleFrame.width * 1.04 / 2
                         XCTAssertEqual(sourceOffset.dy, 0)
                         XCTAssertEqual(destinationOffset.dy, 0)
                         XCTAssertEqual(sourceOffset.dx, next ? -distance : distance)
                         XCTAssertEqual(destinationOffset.dx, next ? distance : -distance)
                     case .vertical:
-                        let distance = monitor.visibleFrame.height * 1.1 / 2
+                        let distance = monitor.visibleFrame.height * 1.04 / 2
                         XCTAssertEqual(sourceOffset.dx, 0)
                         XCTAssertEqual(destinationOffset.dx, 0)
                         XCTAssertEqual(sourceOffset.dy, next ? distance : -distance)
@@ -629,6 +629,33 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertEqual(controller.surfaceReconciler.appliedScene.border?.token, token)
             XCTAssertEqual(root.animationKeys()?.count, 1)
         }
+    }
+
+    func testKeyboardReversalKeepsBothPositionsAndMomentumAcrossAnEarlyClockSample() throws {
+        var time = 0.0
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { time })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let next = try XCTUnwrap(controller.workspaceManager.nextWorkspaceInOrder(
+            on: monitor.id, from: source, wrapAround: true
+        ))
+        XCTAssertTrue(swipe.animateSwitch(to: next.id, on: monitor.id, isNext: true))
+        let first = try XCTUnwrap(swipe.flights[monitor.id])
+        XCTAssertEqual(first.offset(destination: false), .zero)
+        swipe.tick(displayId: monitor.displayId, timestamp: 0.04)
+        let previousSource = first.offset(destination: false).dy
+        let previousDestination = first.offset(destination: true).dy
+        time = 0.035
+        swipe.present(first, at: time)
+        XCTAssertEqual(first.offset(destination: true).dy, previousDestination)
+        XCTAssertTrue(swipe.animateSwitch(to: source, on: monitor.id, isNext: false))
+        let reverse = try XCTUnwrap(swipe.flights[monitor.id])
+        XCTAssertEqual(reverse.offset(destination: false).dy, previousDestination, accuracy: 1e-8)
+        XCTAssertEqual(reverse.offset(destination: true).dy, previousSource, accuracy: 1e-8)
+        swipe.tick(displayId: monitor.displayId, timestamp: 0.0401)
+        XCTAssertGreaterThan(reverse.offset(destination: false).dy, previousDestination)
+        swipe.tick(displayId: monitor.displayId, timestamp: 2)
+        XCTAssertEqual(reverse.offset(destination: true), .zero)
+        XCTAssertNil(reverse.carry)
     }
 
     func testKeyboardSwitchDuringSlideChainsFromTheDestination() throws {
@@ -1554,7 +1581,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let flight = try XCTUnwrap(swipe.flight)
         XCTAssertEqual(flight.destination.id, last)
         XCTAssertNotEqual(flight.destination.id, source)
-        XCTAssertEqual(flight.offset(destination: true).dy, monitor.visibleFrame.height * 1.1)
+        XCTAssertEqual(flight.offset(destination: true).dy, monitor.visibleFrame.height * 1.04)
         swipe.cancel(reason: "test-complete")
     }
 
@@ -1937,6 +1964,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let handoff = WorkspaceSwipePresentation.Handoff(flight: flight)
 
         XCTAssertEqual(handoff.windowIds, [11])
+        let drifting = Self.sourceFrame.offsetBy(dx: Self.sourceFrame.width * 0.8, dy: 0)
+        XCTAssertFalse(handoff.shortfalls(in: [11: Self.windowInfo(id: 11, appKitFrame: drifting)]).isEmpty)
         XCTAssertFalse(handoff.shortfalls(in: [
             11: Self.windowInfo(id: 11, appKitFrame: Self.sourceFrame),
             12: Self.windowInfo(id: 12, appKitFrame: edgeSliver)
@@ -1966,6 +1995,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let handoff = WorkspaceSwipePresentation.Handoff(flight: flight)
 
         XCTAssertFalse(handoff.shortfalls(in: [:]).isEmpty)
+        let shifted = Self.sourceFrame.offsetBy(dx: 5, dy: 0)
+        XCTAssertFalse(handoff.shortfalls(in: [21: Self.windowInfo(id: 21, appKitFrame: shifted)]).isEmpty)
+        var hidden = Self.windowInfo(id: 21, appKitFrame: Self.sourceFrame)
+        hidden.isOrderedIn = false
+        XCTAssertFalse(handoff.shortfalls(in: [21: hidden]).isEmpty)
         XCTAssertTrue(handoff.shortfalls(in: [
             21: Self.windowInfo(id: 21, appKitFrame: Self.sourceFrame)
         ]).isEmpty)

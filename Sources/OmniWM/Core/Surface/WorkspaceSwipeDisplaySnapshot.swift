@@ -70,8 +70,6 @@ enum WorkspaceSwipeDisplaySnapshot {
             && registry.isCaptureEligible(windowNumber: windowNumber)
     }
 
-    private nonisolated static let clearBackgroundColor = CGColor.clear
-
     nonisolated static func makeConfiguration(
         frame: CGRect, displayFrame: CGRect, backingScale: CGFloat
     ) -> SCStreamConfiguration? {
@@ -82,10 +80,8 @@ enum WorkspaceSwipeDisplaySnapshot {
         config.sourceRect = rect.offsetBy(dx: -displayFrame.minX, dy: -displayFrame.minY)
         config.width = pixels.width
         config.height = pixels.height
-        config.showsCursor = false
-        config.capturesAudio = false
-        config.backgroundColor = clearBackgroundColor
-        config.shouldBeOpaque = false
+        PreviewCaptureFormat.configure(config)
+        config.ignoreShadowsDisplay = false
         return config
     }
 

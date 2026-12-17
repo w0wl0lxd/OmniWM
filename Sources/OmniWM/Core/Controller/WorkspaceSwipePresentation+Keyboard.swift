@@ -58,7 +58,7 @@ extension WorkspaceSwipePresentation {
             trace("keyboard-fallback-preview-unavailable")
             return false
         }
-        return launch(flight, after: predecessor, at: now)
+        return launch(flight, after: predecessor)
     }
 
     private func keyboardSlideAxis(
@@ -100,17 +100,18 @@ extension WorkspaceSwipePresentation {
         return false
     }
 
-    private func launch(_ flight: Flight, after predecessor: Flight?, at now: TimeInterval) -> Bool {
+    private func launch(_ flight: Flight, after predecessor: Flight?) -> Bool {
         guard let controller else { return false }
         install(flight, after: predecessor, tracksGesture: false)
-        flight.motion.animateToDestination(startTime: now, motion: controller.motionPolicy.snapshot())
+        let start = max(mediaTimeProvider(), flight.lastPresentTime)
+        flight.motion.animateToDestination(startTime: start, motion: controller.motionPolicy.snapshot())
         flight.phase = .settling
         guard activateDisplayLink(for: flight) else {
             cancel(flight, reason: "display-link-unavailable")
             return false
         }
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
-        present(flight, at: now)
+        present(flight, at: start)
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }
         prefetchChainTargets(after: flight)

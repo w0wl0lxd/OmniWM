@@ -6,6 +6,78 @@ import IOSurface
 import QuartzCore
 
 extension WorkspaceSwipePreview {
+    struct SourceSnapshot: Sendable {
+        let key: WorkspaceSwipeDisplaySnapshot.Key
+        let image: CGImage
+        let reservation: PreviewCaptureCoordinator.Reservation
+    }
+
+    @MainActor
+    final class TrailingWorkspace {
+        let layer: CALayer
+        let separation: CGVector
+        private let frames: PreviewCaptureCoordinator.Presentation?
+        private let snapshot: SourceSnapshot?
+
+        init?(
+            source: CALayer?, destination: CALayer?, frames: PreviewCaptureCoordinator.Presentation?,
+            snapshot: SourceSnapshot?
+        ) {
+            guard let source, let destination, !destination.isHidden,
+                  source.frame.intersects(source.bounds)
+            else { return nil }
+            layer = source
+            self.frames = frames
+            self.snapshot = snapshot
+            let start = source.affineTransform()
+            let end = destination.affineTransform()
+            separation = CGVector(dx: start.tx - end.tx, dy: start.ty - end.ty)
+        }
+    }
+
+    func updateTrailing(source: CGVector, destination: CGVector, scale: CGFloat) {
+        guard let trailing else { return }
+        let stride = CGVector(dx: source.dx - destination.dx, dy: source.dy - destination.dy)
+        let offset = CGVector(dx: source.dx + stride.dx, dy: source.dy + stride.dy)
+        let bounds = trailing.layer.bounds
+        if stride.dx * trailing.separation.dx + stride.dy * trailing.separation.dy > 0,
+           bounds.offsetBy(dx: offset.dx, dy: offset.dy).intersects(bounds)
+        {
+            trailing.layer.setAffineTransform(Self.translation(offset, scale: scale))
+        } else {
+            self.trailing = nil
+            CATransaction.setCompletionBlock { withExtendedLifetime(trailing) {} }
+            trailing.layer.removeFromSuperlayer()
+        }
+    }
+
+    struct Item {
+        let handle: WindowHandle
+        let token: WindowToken
+        let frame: CGRect
+        let floating: Bool
+        let focusRank: Int?
+
+        init(handle: WindowHandle, frame: CGRect, floating: Bool = false, focusRank: Int? = nil) {
+            self.floating = floating
+            self.focusRank = focusRank
+            self.handle = handle
+            token = handle.token
+            self.frame = frame
+        }
+
+        func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
+            let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(
+                of: frame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(backingScale)
+            )
+            return OverviewPreviewRequest(
+                handle: handle,
+                pixelWidth: pixels.width,
+                pixelHeight: pixels.height
+            )
+        }
+    }
+
     @MainActor
     final class Content {
         let layer = CALayer()
@@ -22,6 +94,11 @@ extension WorkspaceSwipePreview {
             self.isSource = isSource
             layer.frame = frame
             layer.contentsScale = scale
+            layer.preferredDynamicRange = .standard
+            layer.isOpaque = false
+            layer.shadowOpacity = 0.22
+            layer.shadowRadius = 10
+            layer.shadowOffset = CGSize(width: 0, height: -3)
             layer.contentsGravity = .resize
             layer.contents = preview.surface
             layer.contentsRect = preview.layerContentsRect
@@ -65,9 +142,22 @@ extension WorkspaceSwipePreview {
         }
     }
 
+    static func translation(_ offset: CGVector, scale: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(
+            translationX: (offset.dx * scale).rounded() / scale,
+            y: (offset.dy * scale).rounded() / scale
+        )
+    }
+
     static func forEachBackToFrontIndex(in items: [Item], ranks: [UInt32: Int], draw: (Int) -> Void) {
+        let fallback = items.indices.sorted { lhs, rhs in
+            let left = items[lhs]
+            let right = items[rhs]
+            if left.floating != right.floating { return right.floating }
+            return (left.focusRank ?? .max) > (right.focusRank ?? .max)
+        }
         guard items.count > 1, !ranks.isEmpty else {
-            items.indices.forEach(draw)
+            fallback.forEach(draw)
             return
         }
         func rank(at index: Int) -> Int? {
@@ -75,7 +165,7 @@ extension WorkspaceSwipePreview {
             return ranks[id]
         }
         withTemporaryAllocation(of: (index: Int, rank: Int).self, capacity: items.count) { ranked in
-            for index in items.indices {
+            for index in fallback {
                 if let rank = rank(at: index) { ranked.append((index, rank)) }
             }
             var elements = ranked.mutableSpan
@@ -84,7 +174,7 @@ extension WorkspaceSwipePreview {
                 order.sort { $0.rank > $1.rank }
             }
             var next = 0
-            for index in items.indices {
+            for index in fallback {
                 if rank(at: index) == nil {
                     draw(index)
                 } else {
@@ -117,6 +207,7 @@ extension WorkspaceSwipePreview {
                 frame: item.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), scale: scale
             )
             contents[item.handle, default: []].append(content)
+            if !source { destinationRanks[item.token] = items.count - destinationRanks.count }
             layer.addSublayer(content.layer)
         }
         return layer
@@ -126,6 +217,7 @@ extension WorkspaceSwipePreview {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: snapshot.key.frame.size)
         layer.contentsScale = snapshot.key.scale
+        layer.preferredDynamicRange = .standard
         layer.contentsGravity = .resize
         layer.contents = snapshot.image
         return layer
@@ -149,21 +241,26 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
     private var waitingForSourceFrames: Set<ObjectIdentifier>
 
     func showIfReady() {
-        if waitingForSourceFrames.isEmpty { orderFrontRegardless() }
+        if waitingForSourceFrames.isEmpty { reveal() }
+    }
+
+    private func reveal() {
+        displayIfNeeded()
+        orderFrontRegardless()
     }
 
     func showAfterRefreshing(_ handle: WindowHandle) -> Bool {
         guard !waitingForSourceFrames.isEmpty, waitingForSourceFrames.remove(ObjectIdentifier(handle)) != nil,
               waitingForSourceFrames.isEmpty
         else { return false }
-        orderFrontRegardless()
+        reveal()
         return true
     }
 
     func showWithSourceSnapshot() {
         guard !waitingForSourceFrames.isEmpty else { return }
         cancelPendingReveal()
-        orderFrontRegardless()
+        reveal()
     }
 
     func cancelPendingReveal() {
@@ -178,6 +275,7 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
+        colorSpace = .sRGB
         isFloatingPanel = true
         isOpaque = false
         backgroundColor = .clear

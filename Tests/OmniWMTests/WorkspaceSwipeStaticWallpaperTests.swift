@@ -2,7 +2,9 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import CoreVideo
 @testable import OmniWM
+import ScreenCaptureKit
 import XCTest
 
 @MainActor
@@ -51,7 +53,14 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         XCTAssertEqual(preview.sourceLayer?.affineTransform().tx, -80)
         XCTAssertEqual(preview.destinationLayer?.affineTransform().tx, 240)
 
+        let original = try XCTUnwrap(preview.sourceLayer)
         XCTAssertTrue(preview.replace(source: destination, destination: source, monitor: monitor))
+        XCTAssertEqual(preview.sourceLayer?.affineTransform().tx, 240)
+        preview.update(sourceOffset: CGVector(dx: 220, dy: 0), destinationOffset: CGVector(dx: 540, dy: 0))
+        XCTAssertTrue(original.superlayer === root)
+        XCTAssertEqual(original.affineTransform().tx, -100)
+        preview.update(sourceOffset: .zero, destinationOffset: CGVector(dx: -320, dy: 0))
+        XCTAssertNil(original.superlayer)
         XCTAssertTrue(root.sublayers?.first === wallpaperLayer)
         XCTAssertEqual(tree(root).filter { showsContents(of: wallpaperLayer, in: $0) }.count, 1)
         XCTAssertFalse(try movingLayers(preview).contains { showsContents(of: wallpaperLayer, in: $0) })
@@ -108,7 +117,16 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         let config = try XCTUnwrap(WorkspaceSwipeDisplaySnapshot.makeConfiguration(
             frame: frame, displayFrame: frame, backingScale: 2
         ))
-        XCTAssertEqual(config.backgroundColor.alpha, 0)
+        let window = SCStreamConfiguration()
+        PreviewCaptureFormat.configure(window)
+        for format in [config, window] {
+            XCTAssertEqual(format.colorSpaceName as String, CGColorSpace.sRGB as String)
+            XCTAssertEqual(format.pixelFormat, kCVPixelFormatType_32BGRA)
+            XCTAssertEqual(format.captureDynamicRange, .SDR)
+            XCTAssertFalse(format.shouldBeOpaque)
+            XCTAssertEqual(format.backgroundColor.alpha, 0)
+        }
+        XCTAssertFalse(config.ignoreShadowsDisplay)
         XCTAssertFalse(config.shouldBeOpaque)
         XCTAssertEqual(config.width, Int(frame.width * 2))
         XCTAssertEqual(config.height, Int(frame.height * 2))
