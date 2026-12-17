@@ -6,29 +6,6 @@ import QuartzCore
 
 @MainActor
 final class WorkspaceSwipePreview {
-    struct Item {
-        let handle: WindowHandle
-        let token: WindowToken
-        let frame: CGRect
-
-        init(handle: WindowHandle, frame: CGRect) {
-            self.handle = handle
-            token = handle.token
-            self.frame = frame
-        }
-
-        func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
-            let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(
-                of: frame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(backingScale)
-            )
-            return OverviewPreviewRequest(
-                handle: handle,
-                pixelWidth: pixels.width,
-                pixelHeight: pixels.height
-            )
-        }
-    }
-
     private struct Scene {
         let key: WorkspaceSwipeDisplaySnapshot.Key
         let monitorFrame: CGRect
@@ -54,11 +31,19 @@ final class WorkspaceSwipePreview {
 
         var sharpBytes: Int {
             var bytes = key.estimatedBytes
-            for item in source {
-                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
+            var sizes: [WindowHandle: CGSize] = [:]
+            for item in source + destination {
+                let previous = sizes[item.handle] ?? .zero
+                sizes[item.handle] = CGSize(
+                    width: max(previous.width, item.frame.width), height: max(previous.height, item.frame.height)
+                )
             }
-            for item in destination {
-                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
+            for size in sizes.values {
+                let cost = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+                    of: CGRect(origin: .zero, size: size), scale: key.scale
+                )
+                guard cost <= Int.max - bytes else { return .max }
+                bytes += cost
             }
             return bytes
         }
@@ -69,12 +54,6 @@ final class WorkspaceSwipePreview {
                 return $0.captureRequest(backingScale: scale ?? windowScale)
             }
         }
-    }
-
-    struct SourceSnapshot: Sendable {
-        let key: WorkspaceSwipeDisplaySnapshot.Key
-        let image: CGImage
-        let reservation: PreviewCaptureCoordinator.Reservation
     }
 
     private let ownedWindowRegistry: OwnedWindowRegistry
@@ -94,6 +73,8 @@ final class WorkspaceSwipePreview {
     private(set) var sourceLayer: CALayer?
     private(set) var destinationLayer: CALayer?
     var contents: [WindowHandle: [Content]] = [:]
+    var destinationRanks: [WindowToken: Int] = [:]
+    var trailing: TrailingWorkspace?
     private(set) var isWarming = false
 
     var isVisible: Bool {
@@ -160,6 +141,8 @@ final class WorkspaceSwipePreview {
         let root = CALayer()
         root.frame = CGRect(origin: .zero, size: frame.size)
         root.masksToBounds = true
+        root.contentsScale = scene.key.scale
+        root.preferredDynamicRange = .standard
         let view = NSView(frame: root.frame)
         view.wantsLayer = true
         view.layer = root
@@ -203,13 +186,23 @@ final class WorkspaceSwipePreview {
         else { return false }
 
         let previous = self.presentation
+        let outgoing = trailing
         let snapshot = sourceSnapshot
+        let carriedLayer = destinationLayer
         dropSourceSnapshot()
         contents.removeAll()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot)) {} }
+        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot, outgoing)) {} }
+        outgoing?.layer.removeFromSuperlayer()
+        trailing = TrailingWorkspace(
+            source: sourceLayer,
+            destination: carriedLayer,
+            frames: previous,
+            snapshot: snapshot
+        )
         installLayers(scene, root: root, frames: frames, snapshot: nil)
+        if let carriedLayer { sourceLayer?.transform = carriedLayer.transform }
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
@@ -232,8 +225,14 @@ final class WorkspaceSwipePreview {
         frames: [WindowHandle: OverviewPreviewFrame], snapshot: SourceSnapshot?
     ) {
         let source = snapshot == nil ? scene.source : []
-        let ranks = source.count > 1 || scene.destination.count > 1
+        var ranks = source.count > 1 || scene.destination.count > 1
             ? SkyLight.shared.onScreenWindowRanksFrontToBack() : [:]
+        for item in source {
+            if let rank = destinationRanks[item.token], let id = UInt32(exactly: item.token.windowId) {
+                ranks[id] = rank
+            }
+        }
+        destinationRanks.removeAll(keepingCapacity: true)
         let layout = LayerLayout(
             frame: scene.key.frame, scale: scene.windowScale, ranks: ranks
         )
@@ -250,7 +249,7 @@ final class WorkspaceSwipePreview {
             items: scene.destination, source: false, layout: layout, frames: frames
         )
         destinationLayer.isHidden = true
-        self.sourceLayer?.removeFromSuperlayer()
+        if self.sourceLayer !== trailing?.layer { self.sourceLayer?.removeFromSuperlayer() }
         self.destinationLayer?.removeFromSuperlayer()
         root.addSublayer(sourceLayer)
         root.addSublayer(destinationLayer)
@@ -282,27 +281,29 @@ final class WorkspaceSwipePreview {
     }
 
     func update(sourceOffset: CGVector, destinationOffset: CGVector) {
-        guard panel != nil,
+        guard let scale = scene?.key.scale,
               sourceOffset.dx.isFinite, sourceOffset.dy.isFinite,
               destinationOffset.dx.isFinite, destinationOffset.dy.isFinite
         else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        sourceLayer?.setAffineTransform(CGAffineTransform(translationX: sourceOffset.dx, y: sourceOffset.dy))
-        let dest = CGAffineTransform(translationX: destinationOffset.dx, y: destinationOffset.dy)
-        destinationLayer?.setAffineTransform(dest)
+        sourceLayer?.setAffineTransform(Self.translation(sourceOffset, scale: scale))
+        destinationLayer?.setAffineTransform(Self.translation(destinationOffset, scale: scale))
         destinationLayer?.isHidden = false
+        updateTrailing(source: sourceOffset, destination: destinationOffset, scale: scale)
         CATransaction.commit()
     }
 
     func stop() {
         isWarming = false
         let previous = presentation
+        let outgoing = trailing
+        trailing = nil
         let snapshot = sourceSnapshotLayer == nil ? nil : sourceSnapshot
         dropSourceSnapshot()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot)) {} }
+        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot, outgoing)) {} }
         if let panel {
             ownedWindowRegistry.unregister(panel)
             panel.orderOut(nil)
@@ -314,6 +315,7 @@ final class WorkspaceSwipePreview {
         destinationLayer = nil
         presentation = nil
         contents.removeAll()
+        destinationRanks.removeAll()
         capture.clear()
         CATransaction.commit()
     }
@@ -382,6 +384,7 @@ extension WorkspaceSwipePreview {
             sourceSnapshotTask = nil
             sourceFallback = nil
             let snapshot = SourceSnapshot(key: key, image: image, reservation: reservation)
+            guard !isVisible else { return }
             sourceSnapshot = snapshot
             if let scene, scene.key == key {
                 adoptSourceSnapshot(snapshot, for: scene)
@@ -484,7 +487,7 @@ extension WorkspaceSwipePreview {
     private func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
         guard let frame, let presentation, let layers = contents[handle] else { return }
         for content in layers where content.request.token == handle.token && frame.covers(content.request) {
-            guard content.preview !== frame else { continue }
+            guard content.preview !== frame, !content.isSource || !isVisible else { continue }
             presentation.retainAdmitted(frame)
             CATransaction.begin()
             CATransaction.setDisableActions(true)

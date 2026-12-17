@@ -62,10 +62,11 @@ extension WorkspaceSwipePresentation {
     }
 
     func present(_ flight: Flight, at timestamp: TimeInterval) {
-        flight.progress = flight.motion.progress(at: timestamp)
-        let carryTime = max(timestamp, flight.lastPresentTime)
-        flight.lastPresentTime = carryTime
-        if let carried = flight.carry?(carryTime) {
+        guard timestamp.isFinite else { return }
+        let time = max(timestamp, flight.lastPresentTime)
+        flight.progress = flight.motion.progress(at: time)
+        flight.lastPresentTime = time
+        if let carried = flight.carry?(time) {
             flight.carried = carried
         } else {
             flight.carried = .zero

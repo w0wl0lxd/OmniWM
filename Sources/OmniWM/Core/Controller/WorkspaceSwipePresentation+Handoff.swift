@@ -8,11 +8,13 @@ extension WorkspaceSwipePresentation {
 
     @MainActor
     final class Handoff {
+        let visibleArea: CGRect
         let incoming: [UInt32: CGRect]
         let outgoing: [UInt32: CGRect]
         var readback: Task<Void, Never>?
         var deadline: Task<Void, Never>?
         var reportedWaiting = false
+        var expired = false
 
         var windowIds: Set<UInt32> {
             Set(incoming.keys).union(outgoing.keys)
@@ -22,13 +24,14 @@ extension WorkspaceSwipePresentation {
             let incoming = Self.frames(of: flight.destination.items)
             self.incoming = incoming
             let visibleArea = flight.preparation.frame
+            self.visibleArea = visibleArea
             outgoing = Self.frames(of: flight.preparation.source.items).filter {
-                incoming[$0.key] == nil && Self.coverage(of: $0.value, by: visibleArea) >= 0.5
+                incoming[$0.key] == nil && Self.isVisible($0.value, in: visibleArea)
             }
         }
 
         func shortfalls(in windows: [UInt32: WindowServerInfo]) -> [TrackpadScrollTrace.Event] {
-            Self.shortfalls(incoming, in: windows, incoming: true) + Self.shortfalls(
+            shortfalls(incoming, in: windows, incoming: true) + shortfalls(
                 outgoing,
                 in: windows,
                 incoming: false
@@ -44,7 +47,7 @@ extension WorkspaceSwipePresentation {
             Dictionary(items.map { (UInt32($0.token.windowId), $0.frame) }, uniquingKeysWith: { first, _ in first })
         }
 
-        private static func shortfalls(
+        private func shortfalls(
             _ expectations: [UInt32: CGRect],
             in windows: [UInt32: WindowServerInfo],
             incoming: Bool
@@ -57,12 +60,21 @@ extension WorkspaceSwipePresentation {
                     )
                 }
                 let observed = ScreenCoordinateSpace.toAppKit(rect: window.frame)
-                let coverage = coverage(of: expected, by: observed)
-                guard (coverage >= 0.5) != incoming else { return nil }
+                let ordered = window.isOrderedIn != false
+                let ready = incoming
+                    ? ordered && observed.approximatelyEqual(to: expected, tolerance: FrameTolerance.frameWrite)
+                    : !ordered || !Self.isVisible(observed, in: visibleArea)
+                guard !ready else { return nil }
+                let coverage = Self.coverage(of: expected, by: observed)
                 return .workspaceHandoff(
                     windowId: id, incoming: incoming, coverage: coverage, expected: expected, observed: observed
                 )
             }
+        }
+
+        private static func isVisible(_ frame: CGRect, in area: CGRect) -> Bool {
+            let overlap = area.intersection(frame)
+            return !overlap.isNull && overlap.width > 1 && overlap.height > 1
         }
 
         private static func coverage(of expected: CGRect, by observed: CGRect) -> Double {
@@ -83,6 +95,7 @@ extension WorkspaceSwipePresentation {
         handoff.deadline = Task { [weak self, weak flight] in
             do { try await self?.handoffSleep(Self.handoffTimeout) } catch { return }
             guard let self, let flight else { return }
+            flight.handoff?.expired = true
             finishHandoff(flight, confirmed: false)
         }
         readHandoffGeometry(flight)
@@ -90,6 +103,7 @@ extension WorkspaceSwipePresentation {
 
     func windowFrameChanged(_ windowId: UInt32) {
         for flight in flights.values where flight.handoff?.windowIds.contains(windowId) == true {
+            flight.deferredHandoffConfirmation = flight.handoff?.expired == true ? false : nil
             readHandoffGeometry(flight)
         }
     }

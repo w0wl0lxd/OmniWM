@@ -235,6 +235,64 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertTrue(preview.replace(source: shown, destination: upcoming, monitor: retina))
     }
 
+    func testPreviewUsesPhysicalPixelsAtBothBackingScales() {
+        let offset = CGVector(dx: -0.63, dy: 1.28)
+        let retina = WorkspaceSwipePreview.translation(offset, scale: 2)
+        let standard = WorkspaceSwipePreview.translation(offset, scale: 1)
+        XCTAssertEqual(retina.tx, -0.5)
+        XCTAssertEqual(retina.ty, 1.5)
+        XCTAssertEqual(standard.tx, -1)
+        XCTAssertEqual(standard.ty, 1)
+        XCTAssertEqual(WorkspaceSwipePreview.translation(.zero, scale: 2), .identity)
+    }
+
+    func testUnrankedFloatingWindowsStayAboveTilesInFocusOrder() {
+        let tiled = item(windowId: 101)
+        let recent = WorkspaceSwipePreview.Item(
+            handle: item(windowId: 102).handle, frame: tiled.frame, floating: true, focusRank: 0
+        )
+        let older = WorkspaceSwipePreview.Item(
+            handle: item(windowId: 103).handle, frame: tiled.frame, floating: true, focusRank: 3
+        )
+        let items = [recent, tiled, older]
+        XCTAssertEqual(orderedTokens(in: items, ranks: [:]), [tiled.token, older.token, recent.token])
+        XCTAssertEqual(
+            orderedTokens(in: items, ranks: [101: 0, 102: 1, 103: 2]),
+            [older.token, recent.token, tiled.token]
+        )
+    }
+
+    func testVisibleSourceKeepsItsSurfaceWhileCacheRefreshesAndOnFailedReplacement() async throws {
+        let (driver, capture, preview) = try makeBudgetedPreview()
+        defer {
+            preview.stop()
+            driver.finish()
+        }
+        let source = item()
+        let retina = makeMonitor(backingScale: 2)
+        preview.prepare(source: [source], destination: [], monitor: retina)
+        try await driver.waitForStarts(1)
+        let stream = driver.streams[0]
+        stream.completeStart()
+        let initial = try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        XCTAssertTrue(preview.begin(source: [source], destination: [], monitor: retina))
+        let content = try XCTUnwrap(preview.contents[source.handle]?.first)
+        XCTAssertTrue(preview.isVisible)
+        XCTAssertEqual(content.layer.contentsScale, 2)
+        XCTAssertFalse(content.layer.isOpaque)
+        XCTAssertFalse(content.layer.masksToBounds)
+        XCTAssertNil(content.layer.shadowPath)
+        XCTAssertGreaterThan(content.layer.shadowOpacity, 0)
+        XCTAssertFalse(try XCTUnwrap(preview.panel).hasShadow)
+        XCTAssertEqual(content.layer.preferredDynamicRange, .standard)
+        let refreshed = try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)
+        XCTAssertTrue(capture.preview(for: source.handle) === refreshed)
+        XCTAssertFalse(preview.replace(source: [source], destination: [item(windowId: 991)], monitor: retina))
+        XCTAssertTrue(content.preview === initial)
+        XCTAssertTrue(content.layer.contents as AnyObject? === initial.surface)
+        XCTAssertTrue(content.layer.superlayer === preview.sourceLayer)
+    }
+
     func testPreviewDrawsWindowServerStackBackToFront() {
         let tiled = item(windowId: 101)
         let floating = item(windowId: 102)
@@ -376,13 +434,13 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
             width: request.pixelWidth, height: request.pixelHeight * 4,
             contentRect: CGRect(x: 0, y: 0, width: request.pixelWidth, height: request.pixelHeight)
         )
-        preview.warm(source: [item], destination: [], monitor: monitor)
+        preview.warm(source: [], destination: [item], monitor: monitor)
         try await driver.waitForStarts(1)
         driver.completeAllStarts()
         try await publishWorkspaceSwipeTestFrame(through: driver.streams[0], into: capture, frame: initial)
         try await driver.waitForStops(1)
 
-        XCTAssertTrue(preview.begin(source: [item], destination: [], monitor: monitor))
+        XCTAssertTrue(preview.begin(source: [], destination: [item], monitor: monitor))
         let content = try XCTUnwrap(preview.contents[item.handle]?.first)
         XCTAssertEqual(content.layer.contentsRect, initial.layerContentsRect)
         XCTAssertNotEqual(initial.contentsRect, initial.layerContentsRect)

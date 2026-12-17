@@ -69,7 +69,7 @@ extension WorkspaceSwipePresentation {
         }
 
         var stride: CGFloat {
-            (axis == .horizontal ? preparation.frame.width : preparation.frame.height) * 1.1
+            (axis == .horizontal ? preparation.frame.width : preparation.frame.height) * 1.04
         }
 
         func offset(destination: Bool) -> CGVector {
@@ -78,6 +78,7 @@ extension WorkspaceSwipePresentation {
         }
 
         func residual(at timestamp: TimeInterval) -> CGVector? {
+            let timestamp = max(timestamp, lastPresentTime)
             let inherited = carry?(timestamp)
             if inherited == nil { carry = nil }
             guard inherited != nil || !motion.isComplete(at: timestamp) else { return nil }

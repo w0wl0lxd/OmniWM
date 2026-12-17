@@ -79,6 +79,19 @@ final class OverviewPreviewStream: NSObject, SCStreamOutput, SCStreamDelegate, S
     }
 }
 
+enum PreviewCaptureFormat {
+    static func configure(_ config: SCStreamConfiguration) {
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.captureDynamicRange = .SDR
+        config.colorSpaceName = CGColorSpace.sRGB
+        config.backgroundColor = .clear
+        config.shouldBeOpaque = false
+        config.showsCursor = false
+        config.capturesAudio = false
+        config.captureMicrophone = false
+    }
+}
+
 @MainActor
 protocol OverviewPreviewStreamControl: AnyObject {
     func start() async throws
@@ -151,13 +164,9 @@ final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
         let config = SCStreamConfiguration()
         config.width = pixelWidth
         config.height = pixelHeight
-        config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.captureDynamicRange = .SDR
+        PreviewCaptureFormat.configure(config)
         config.minimumFrameInterval = CMTime(value: 1, timescale: 5)
         config.queueDepth = 3
-        config.showsCursor = false
-        config.capturesAudio = false
-        config.captureMicrophone = false
         config.scalesToFit = true
         config.preservesAspectRatio = true
         config.ignoreShadowsSingleWindow = true

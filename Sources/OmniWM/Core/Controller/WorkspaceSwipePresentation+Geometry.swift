@@ -159,6 +159,8 @@ extension WorkspaceSwipePresentation {
         }
         let live = active && liveFrames
         let liveBounds = live ? batchedLiveBounds(for: entries, frames: frames, controller: controller) : [:]
+        var focusRanks: [WindowToken: Int] = [:]
+        controller.workspaceManager.indexWindowFocusRanks(into: &focusRanks)
         var items: [WorkspaceSwipePreview.Item] = []
         for entry in entries {
             guard let handle = controller.workspaceManager.handle(for: entry.token) else { return nil }
@@ -173,7 +175,11 @@ extension WorkspaceSwipePresentation {
                 continue
             }
             guard let frame, !frame.isNull, !frame.isInfinite, frame.width > 0, frame.height > 0 else { return nil }
-            if frame.intersects(monitor.visibleFrame) { items.append(.init(handle: handle, frame: frame)) }
+            if frame.intersects(monitor.visibleFrame) {
+                items.append(.init(
+                    handle: handle, frame: frame, floating: entry.mode == .floating, focusRank: focusRanks[entry.token]
+                ))
+            }
         }
         return Workspace(id: id, items: items)
     }
