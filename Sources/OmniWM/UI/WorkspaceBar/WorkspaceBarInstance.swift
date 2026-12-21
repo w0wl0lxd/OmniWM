@@ -12,6 +12,8 @@ final class WorkspaceBarInstance {
 
     var primary: WorkspaceBarIslandPanel
     var secondary: WorkspaceBarIslandPanel?
+    var compactAppleMenu: CompactAppleMenuPanel?
+    var compactAppleMenuActive = false
     var monitor: Monitor
     private var measuredLengths: [WorkspaceBarIslandSlice: CGFloat] = [:]
     var screenDisplayId: CGDirectDisplayID?

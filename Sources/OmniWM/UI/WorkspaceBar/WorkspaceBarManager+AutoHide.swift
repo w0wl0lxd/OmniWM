@@ -104,6 +104,12 @@ extension WorkspaceBarManager {
         for panel in panels where panel.isVisible != visible {
             if visible { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
         }
+        if let compactPanel = instance.compactAppleMenu?.panel {
+            let showCompact = visible && instance.compactAppleMenuActive
+            if compactPanel.isVisible != showCompact {
+                if showCompact { compactPanel.orderFrontRegardless() } else { compactPanel.orderOut(nil) }
+            }
+        }
         if !visible { closeShellSystemStats(on: monitorId) }
     }
 }

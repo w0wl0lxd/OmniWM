@@ -38,7 +38,7 @@ final class WorkspaceBarManager {
     var shellBadgeDemand = false
     var shellBadgeTargets: Set<String> = []
     let motionPolicy: MotionPolicy
-    private let surfaceCoordinator = SurfaceCoordinator.shared
+    let surfaceCoordinator = SurfaceCoordinator.shared
     private var hiddenBarJoin: HiddenBarPanelPlacement.Join?
     var shellHost: ShellWidgetHost?
     var wallpaperPalette: ShellWallpaperPaletteWriter?
@@ -75,6 +75,7 @@ final class WorkspaceBarManager {
     var shellHiddenBarBitmaps: Set<String> = []
     var retiredShellHiddenBarBitmaps: Set<String> = []
     var menuBarHold: MenuBarAutohideHold?
+    var nativeAppMenuWatcher: NativeAppMenuBarWatcher?
     var menuBarOverflow: NativeMenuBarOverflowWatcher? {
         didSet {
             oldValue?.setActive(false)
@@ -118,6 +119,11 @@ final class WorkspaceBarManager {
                 )
             }
         }
+        if nativeAppMenuWatcher == nil {
+            nativeAppMenuWatcher = NativeAppMenuBarWatcher { [weak self] in
+                self?.controller?.requestWorkspaceBarRefresh()
+            }
+        }
         configureDragController(controller: controller)
         syncHoverPreview(controller: controller, settings: settings)
     }
@@ -157,8 +163,17 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
+        let watchesNativeAppMenu = bars.contains { bar in
+            let resolved = settings.workspaceBar.resolved(for: bar.monitor)
+            let effectivePosition = WorkspaceBarGeometry.effectivePosition(for: bar.monitor, resolved: resolved)
+            return bar.isRetained
+                && effectivePosition == .overlappingMenuBar
+                && !Self.coversAppMenus(resolved)
+        }
+        nativeAppMenuWatcher?.setActive(watchesNativeAppMenu)
+        let compactAppleActive = syncCompactAppleMenu(for: bars, settings: settings)
         if let menuBarHold, let controller {
-            menuBarHold.update(hiding: bars.contains { bar in
+            menuBarHold.update(hiding: compactAppleActive || bars.contains { bar in
                 let resolved = settings.workspaceBar.resolved(for: bar.monitor)
                 return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
                     && Self.hidesMenuBar(resolved)
@@ -226,7 +241,7 @@ final class WorkspaceBarManager {
         return true
     }
 
-    private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
+    func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
         let panel = panelFactory()
         panel.targetScreen = screen
         panel.onPress = { [weak self] in
@@ -261,6 +276,7 @@ final class WorkspaceBarManager {
             dragController.cancel()
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
+            removeCompactAppleMenuPanel(from: instance)
             surfaceCoordinator.unregister(id: instance.surfaceId())
             instance.primary.panel.orderOut(nil)
             instance.primary.panel.close()
@@ -290,6 +306,7 @@ final class WorkspaceBarManager {
         }
         syncNotificationBadges()
         menuBarOverflow?.setActive(false)
+        nativeAppMenuWatcher?.setActive(false)
         menuBarHold?.update(hiding: false)
     }
 
@@ -394,7 +411,9 @@ extension WorkspaceBarManager {
 
     func isWorkspaceBarWindow(_ window: NSWindow) -> Bool {
         barsByMonitor.values.contains {
-            $0.primary.panel === window || $0.secondary?.panel === window
+            $0.primary.panel === window
+                || $0.secondary?.panel === window
+                || $0.compactAppleMenu?.panel === window
         }
     }
 
