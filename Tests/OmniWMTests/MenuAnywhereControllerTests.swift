@@ -220,6 +220,40 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertEqual(opened, 1)
     }
 
+    func testAllMenuRoutesAppHeadingsNativelyWhileKeepingAppleSubmenu() {
+        let app = NSRunningApplication.current
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        let appleSubmenu = rootedMenu()
+        let apple = NSMenuItem(title: "Apple", action: nil, keyEquivalent: "")
+        apple.submenu = appleSubmenu
+        let file = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        file.submenu = rootedMenu()
+        file.representedObject = element
+        var opened = 0
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in .loaded([apple, file]) },
+            menuPresenter: { _, _ in
+                XCTAssertTrue(apple.submenu === appleSubmenu)
+                XCTAssertNil(file.submenu)
+                guard let action = file.action else { return XCTFail("Missing File menu action") }
+                XCTAssertTrue(NSApplication.shared.sendAction(action, to: file.target, from: file))
+            },
+            usesNativeSubmenus: { _ in true },
+            openNativeSubmenu: { _, item in
+                XCTAssertTrue(CFEqual(item, element))
+                opened += 1
+                return nil
+            }
+        )
+
+        controller.showNativeMenu(
+            for: app, content: .all, anchor: .zero, edge: .below,
+            visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1000)
+        )
+
+        XCTAssertEqual(opened, 1)
+    }
+
     func testOtherMenusKeepTheirMirroredSubmenus() {
         for (content, usesNativeSubmenus) in [(MenuContent.application, false), (.apple, true)] {
             let submenu = rootedMenu()

@@ -97,16 +97,24 @@ enum NativeAppMenuBarCollision {
 
 @MainActor
 final class NativeAppMenuBarWatcher {
+    static let cacheTTL: Duration = .seconds(2)
+
     private let onChange: @MainActor () -> Void
+    private let clock: ContinuousClock
     private var active = false
-    nonisolated(unsafe) private var activationObserver: NSObjectProtocol?
+    private nonisolated(unsafe) var activationObserver: NSObjectProtocol?
     private var delayedRecheckTask: Task<Void, Never>?
     private var cachedApp: NSRunningApplication?
     private var cachedMetrics: [NativeMenuBarItemMetric] = []
     private var cachedPid: pid_t = 0
+    private var lastReadInstant: ContinuousClock.Instant?
     private var cacheDirty = true
 
-    init(onChange: @escaping @MainActor () -> Void) {
+    init(
+        clock: ContinuousClock = ContinuousClock(),
+        onChange: @escaping @MainActor () -> Void
+    ) {
+        self.clock = clock
         self.onChange = onChange
     }
 
@@ -156,17 +164,18 @@ final class NativeAppMenuBarWatcher {
 
     func invalidateCache() {
         cacheDirty = true
+        lastReadInstant = nil
     }
 
     private func handleAppActivation() {
-        cacheDirty = true
+        invalidateCache()
         onChange()
 
         delayedRecheckTask?.cancel()
         delayedRecheckTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let self, self.active else { return }
-            self.cacheDirty = true
+            self.invalidateCache()
             self.onChange()
         }
     }
@@ -174,16 +183,25 @@ final class NativeAppMenuBarWatcher {
     func currentMenuItems() -> [NativeMenuBarItemMetric] {
         guard let app = targetApplication else { return [] }
         let pid = app.processIdentifier
-        if !cacheDirty, cachedPid == pid {
+        let now = clock.now
+        let isCacheFresh = !cacheDirty
+            && cachedPid == pid
+            && !cachedMetrics.isEmpty
+            && lastReadInstant.map { $0.duration(to: now) < Self.cacheTTL } == true
+        if isCacheFresh {
             return cachedMetrics
         }
         let items = Self.readMenuBarItems(for: pid)
-        cacheDirty = false
         if !items.isEmpty {
+            cacheDirty = false
+            lastReadInstant = now
             cachedPid = pid
             cachedMetrics = items
             return items
         }
+        // Keep cacheDirty = true on unsuccessful/empty reads so the next refresh retries.
+        cacheDirty = true
+        lastReadInstant = nil
         if cachedPid == pid {
             return cachedMetrics
         }
