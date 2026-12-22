@@ -302,6 +302,7 @@ extension QuakeTerminalController {
         window.alphaValue = 1
         window.level = .floating
         makeWindowKey(window, generation: generation)
+        tabs.updateTabBarVisibility()
         tabs.refreshSurfacesForCurrentScreen()
 
         if !NSApp.isActive {
@@ -419,13 +420,15 @@ extension QuakeTerminalController: NSWindowDelegate {
             guard notificationWindow == self.window,
                   visible,
                   !isHandlingResize,
-                  let window = self.window,
-                  !window.isAnimating else { return }
-            let screen = activeScreen ?? window.screen ?? targetScreen()
+                  let window = self.window else { return }
             isHandlingResize = true
             defer { isHandlingResize = false }
 
-            if surfaceView?.isInteracting != true && !presentedWithCustomFrame {
+            if !window.isAnimating,
+               surfaceView?.isInteracting != true,
+               !presentedWithCustomFrame
+            {
+                let screen = activeScreen ?? window.screen ?? targetScreen()
                 let position = settings.quakeTerminal.position
                 let topBarBottom = topBarBottomProvider(screen)
                 window.allowsUnconstrainedFrame = true
