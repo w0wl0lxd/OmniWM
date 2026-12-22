@@ -225,12 +225,13 @@ final class NiriViewportTransitionRegressionTests: XCTestCase {
 
     func testExactOppositeDisplacementCancelsMoveAndSizeAnimationsWithoutZeroOffsetLeak() {
         let now: TimeInterval = 500
+        let clock = AnimationClock(time: now)
         let frozenSpring = SpringAnimation(from: 1, to: 0, startTime: now + 10, config: .niriWindowMovement)
 
         let column = NiriContainer()
         column.animateMoveFrom(
             displacement: CGPoint(x: 310, y: 0),
-            clock: nil,
+            clock: clock,
             config: .niriWindowMovement,
             animated: true
         )
@@ -238,7 +239,7 @@ final class NiriViewportTransitionRegressionTests: XCTestCase {
         XCTAssertTrue(column.hasMoveAnimationRunning)
         column.animateMoveFrom(
             displacement: CGPoint(x: -310, y: 0),
-            clock: nil,
+            clock: clock,
             config: .niriWindowMovement,
             animated: true
         )
@@ -251,7 +252,7 @@ final class NiriViewportTransitionRegressionTests: XCTestCase {
             displacement: CGPoint(x: 180, y: -90),
             yContainmentFrame: CGRect(x: 0, y: 0, width: 400, height: 400),
             leavingColumnIn: .horizontal,
-            clock: nil,
+            clock: clock,
             config: .niriWindowMovement,
             animated: true
         )
@@ -263,12 +264,12 @@ final class NiriViewportTransitionRegressionTests: XCTestCase {
 
         window.animateMoveFrom(
             displacement: CGPoint(x: -180, y: 90),
-            clock: nil,
+            clock: clock,
             config: .niriWindowMovement,
             animated: true
         )
-        window.animateWidthFrom(delta: -120, clock: nil, animated: true)
-        window.animateHeightFrom(delta: 60, clock: nil, animated: true)
+        window.animateWidthFrom(delta: -120, clock: clock, animated: true)
+        window.animateHeightFrom(delta: 60, clock: clock, animated: true)
 
         XCTAssertNil(window.moveXAnimation)
         XCTAssertNil(window.moveYAnimation)
