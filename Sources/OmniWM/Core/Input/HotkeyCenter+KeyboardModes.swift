@@ -61,6 +61,7 @@ extension HotkeyCenter {
             && keyboardModeInput.kind != .paused
             && !keyboardModeTable.isEmpty
             && hyperTriggerTap != nil
+            && !isHyperTriggerTapBlockedBySystemState
             && isKeyboardModeArmingBlocked?() != true
     }
 
@@ -118,14 +119,26 @@ extension HotkeyCenter {
         mouseButtonDispatch = mouseButtonDispatch.filter { isRegistrationAllowed($0.value) }
     }
 
-    func updateEventTapEnablement() {
-        guard let tap = hyperTriggerTap else { return }
-        let enabled = keyboardTapRequiredOutsideModes
+    var wantsHyperTriggerTapEnabled: Bool {
+        keyboardTapRequiredOutsideModes
             || keyboardModeInput.capturesKeys
             || !suppressedHotkeyKeyCodes.isEmpty
             || windowSwitcherInput.holdsKeyboard(for: .shortcut)
-        if CGEvent.tapIsEnabled(tap: tap) != enabled {
-            CGEvent.tapEnable(tap: tap, enable: enabled)
+    }
+
+    func updateEventTapEnablement() {
+        guard let tap = hyperTriggerTap else { return }
+        let wantsTap = wantsHyperTriggerTapEnabled
+        let blockedByLifecycle = isHyperTriggerTapBlockedByLifecycle
+        let blockedBySecureInput = !blockedByLifecycle && isSecureEventInputEnabled()
+        let enabled = wantsTap && !blockedByLifecycle && !blockedBySecureInput
+        if tapIsEnabledQuery(tap) != enabled {
+            tapEnablementController(tap, enabled)
+        }
+        if wantsTap, !blockedByLifecycle, blockedBySecureInput {
+            scheduleSecureInputRecoveryIfNeeded()
+        } else {
+            cancelSecureInputRecovery()
         }
     }
 
@@ -239,5 +252,120 @@ extension HotkeyCenter {
              .window:
             break
         }
+    }
+
+    var isHyperTriggerTapBlockedByLifecycle: Bool {
+        isSystemSleepActive || isScreenLocked || isSessionInactive
+    }
+
+    var isHyperTriggerTapBlockedBySystemState: Bool {
+        isHyperTriggerTapBlockedByLifecycle || isSecureEventInputEnabled()
+    }
+
+    func handleSystemSleepNotification() {
+        isSystemSleepActive = true
+        resetTransientInputState()
+    }
+
+    func handleSystemWakeNotification() {
+        isSystemSleepActive = false
+        resetTransientInputState()
+    }
+
+    func handleScreenLockNotification() {
+        isScreenLocked = true
+        resetTransientInputState()
+    }
+
+    func handleScreenUnlockNotification() {
+        isScreenLocked = false
+        resetTransientInputState()
+    }
+
+    func handleSessionResignActiveNotification() {
+        isSessionInactive = true
+        resetTransientInputState()
+    }
+
+    func handleSessionBecomeActiveNotification() {
+        isSessionInactive = false
+        resetTransientInputState()
+    }
+
+    func cancelSecureInputRecovery() {
+        secureInputRecoveryTask?.cancel()
+        secureInputRecoveryTask = nil
+    }
+
+    func scheduleSecureInputRecoveryIfNeeded() {
+        guard hyperTriggerTap != nil,
+              secureInputRecoveryTask == nil,
+              wantsHyperTriggerTapEnabled,
+              !isHyperTriggerTapBlockedByLifecycle,
+              isSecureEventInputEnabled()
+        else { return }
+        let sleep = secureInputRecoverySleep
+        let interval = secureInputRecoveryPollInterval
+        secureInputRecoveryTask = Task { @MainActor [weak self] in
+            defer { self?.secureInputRecoveryTask = nil }
+            while !Task.isCancelled {
+                do {
+                    try await sleep(interval)
+                } catch {
+                    return
+                }
+                guard let self,
+                      !Task.isCancelled,
+                      self.hyperTriggerTap != nil,
+                      self.wantsHyperTriggerTapEnabled,
+                      !self.isHyperTriggerTapBlockedByLifecycle
+                else { return }
+                if !self.isSecureEventInputEnabled() {
+                    self.updateEventTapEnablement()
+                    return
+                }
+            }
+        }
+    }
+
+    func installSystemLifecycleObservers() {
+        removeSystemLifecycleObservers()
+        let workspaceNotifications: [(Notification.Name, @MainActor @Sendable (HotkeyCenter) -> Void)] = [
+            (NSWorkspace.willSleepNotification, { $0.handleSystemSleepNotification() }),
+            (NSWorkspace.didWakeNotification, { $0.handleSystemWakeNotification() }),
+            (NSWorkspace.sessionDidResignActiveNotification, { $0.handleSessionResignActiveNotification() }),
+            (NSWorkspace.sessionDidBecomeActiveNotification, { $0.handleSessionBecomeActiveNotification() })
+        ]
+        workspaceLifecycleObservers = workspaceNotifications.map { name, handler in
+            lifecycleWorkspaceNotificationCenter.addUnsuspendedObserver(forName: name) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    handler(self)
+                }
+            }
+        }
+        let distributedNotifications: [(Notification.Name, @MainActor @Sendable (HotkeyCenter) -> Void)] = [
+            (Notification.Name("com.apple.screenIsLocked"), { $0.handleScreenLockNotification() }),
+            (Notification.Name("com.apple.screenIsUnlocked"), { $0.handleScreenUnlockNotification() })
+        ]
+        distributedLifecycleObservers = distributedNotifications.map { name, handler in
+            lifecycleDistributedNotificationCenter.addUnsuspendedObserver(forName: name) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    handler(self)
+                }
+            }
+        }
+    }
+
+    func removeSystemLifecycleObservers() {
+        for observer in workspaceLifecycleObservers {
+            lifecycleWorkspaceNotificationCenter.removeObserver(observer)
+        }
+        workspaceLifecycleObservers.removeAll()
+        for observer in distributedLifecycleObservers {
+            lifecycleDistributedNotificationCenter.removeObserver(observer)
+        }
+        distributedLifecycleObservers.removeAll()
     }
 }

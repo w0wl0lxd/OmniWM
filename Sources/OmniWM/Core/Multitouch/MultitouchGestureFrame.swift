@@ -91,6 +91,59 @@ extension MultitouchGestureSource {
         }
     }
 
+    func handleRawFrame(
+        _ frame: RawFrame,
+        generation: UInt,
+        location: CGPoint,
+        terminalPhase: NSEvent.Phase = .ended,
+        contactSession: MultitouchContactSession? = nil,
+        isNewGesture: Bool = false
+    ) {
+        lastRawCallbackTimestamp = frame.timestamp
+        lastRawCallbackGeneration = generation
+        guard state == .running, generation != 0, generation == activeGeneration else { return }
+        lastAcceptedCallbackTimestamp = frame.timestamp
+        lastAcceptedCallbackGeneration = generation
+        if previousActiveCount > 0 {
+            let mismatchedSession = isMismatchedContactSession(contactSession)
+            if (!frame.touches.isEmpty && (isNewGesture || mismatchedSession))
+                || (frame.touches.isEmpty && mismatchedSession)
+            {
+                let syntheticCancel = Self.liftSnapshot(
+                    .cancelled,
+                    location: location,
+                    timestamp: frame.timestamp,
+                    contactSession: activeContactSession
+                )
+                previousActiveCount = 0
+                activeContactSession = nil
+                onSnapshot?(syntheticCancel)
+                if frame.touches.isEmpty {
+                    return
+                }
+            }
+        }
+        let result = Self.makeSnapshot(
+            frame: frame,
+            location: location,
+            previousActiveCount: previousActiveCount,
+            terminalPhase: terminalPhase,
+            contactSession: contactSession
+        )
+        previousActiveCount = result.activeCount
+        activeContactSession = result.activeCount > 0 ? contactSession : nil
+        if let snapshot = result.snapshot {
+            onSnapshot?(snapshot)
+        }
+    }
+
+    private func isMismatchedContactSession(_ contactSession: MultitouchContactSession?) -> Bool {
+        guard let active = activeContactSession, let incoming = contactSession else { return false }
+        return active.generation != incoming.generation
+            || active.slot != incoming.slot
+            || active.session != incoming.session
+    }
+
     static func makeSnapshot(
         frame: RawFrame,
         location: CGPoint,

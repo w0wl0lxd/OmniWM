@@ -28,8 +28,9 @@ final class MultitouchGestureSource {
     nonisolated let rawFrameMailbox = MultitouchFrameMailbox()
 
     private let devices: MultitouchDeviceRegistration
-    private var activeGeneration: UInt = 0
-    private var previousActiveCount = 0
+    var activeGeneration: UInt = 0
+    var previousActiveCount = 0
+    var activeContactSession: MultitouchContactSession?
     private(set) var revalidationTask: Task<Void, Never>?
     private var episodeActive = false
     private var episodeReasons: Set<RevalidationReason> = []
@@ -42,13 +43,13 @@ final class MultitouchGestureSource {
     private var episodeReplacementState: EpisodeReplacementState = .notRequested
     private var revalidationSchedule: UInt64 = 0
 
-    private var state: LifecycleState = .stopped
+    var state: LifecycleState = .stopped
     private var lastTopologySignal: TopologySignal?
     private var lastEnumeration: MultitouchBinding.EnumerationOutcome?
-    private var lastRawCallbackTimestamp: Double?
-    private var lastRawCallbackGeneration: UInt?
-    private var lastAcceptedCallbackTimestamp: Double?
-    private var lastAcceptedCallbackGeneration: UInt?
+    var lastRawCallbackTimestamp: Double?
+    var lastRawCallbackGeneration: UInt?
+    var lastAcceptedCallbackTimestamp: Double?
+    var lastAcceptedCallbackGeneration: UInt?
 
     init() {
         let operations = MultitouchBinding().map(LifecycleOperations.init(binding:))
@@ -371,31 +372,6 @@ extension MultitouchGestureSource {
         rawFrameMailbox.endPerformanceCapture()
     }
 
-    func handleRawFrame(
-        _ frame: RawFrame,
-        generation: UInt,
-        location: CGPoint,
-        terminalPhase: NSEvent.Phase = .ended,
-        contactSession: MultitouchContactSession? = nil
-    ) {
-        lastRawCallbackTimestamp = frame.timestamp
-        lastRawCallbackGeneration = generation
-        guard state == .running, generation != 0, generation == activeGeneration else { return }
-        lastAcceptedCallbackTimestamp = frame.timestamp
-        lastAcceptedCallbackGeneration = generation
-        let result = Self.makeSnapshot(
-            frame: frame,
-            location: location,
-            previousActiveCount: previousActiveCount,
-            terminalPhase: terminalPhase,
-            contactSession: contactSession
-        )
-        previousActiveCount = result.activeCount
-        if let snapshot = result.snapshot {
-            onSnapshot?(snapshot)
-        }
-    }
-
     private final class WeakSharedRoute: @unchecked Sendable {
         weak var source: MultitouchGestureSource?
     }
@@ -458,7 +434,8 @@ extension MultitouchGestureSource {
                 generation: delivery.generation,
                 location: cursorLocation,
                 terminalPhase: delivery.kind == .cancelled ? .cancelled : .ended,
-                contactSession: contactSession
+                contactSession: contactSession,
+                isNewGesture: delivery.kind == .began
             )
         }
     }
@@ -487,6 +464,7 @@ extension MultitouchGestureSource {
         if resetGestureState, !devices.isEmpty || previousActiveCount > 0 {
             onSourceWillReplace?()
             previousActiveCount = 0
+            activeContactSession = nil
         }
         return devices.teardown()
     }

@@ -991,6 +991,103 @@ final class MultitouchLifecycleTests: XCTestCase {
         await harness.sleeper.resumeAll()
     }
 
+    func testEvictedTerminalEmitsSyntheticCancelBeforeNextGestureBegan() async throws {
+        let harness = makeHarness([FakeMultitouchBackend.enumeration([deviceA])])
+        var snapshots: [MouseEventHandler.GestureEventSnapshot] = []
+        harness.source.onSnapshot = { snapshots.append($0) }
+        harness.source.startLifecycle()
+        try await runNext(harness)
+        let generation = try XCTUnwrap(harness.source.diagnosticsSnapshot().activeGeneration)
+
+        // Gesture 1 begins and drains on MainActor, leaving previousActiveCount == 3.
+        _ = harness.source.rawFrameMailbox.offer(
+            MultitouchGestureSource.RawFrame(
+                touches: [
+                    .init(x: 0.1, y: 0.5),
+                    .init(x: 0.15, y: 0.5),
+                    .init(x: 0.2, y: 0.5)
+                ],
+                timestamp: 1.0
+            ),
+            generation: generation,
+            slot: 0
+        )
+        harness.source.drainRawFrameMailbox(location: .zero)
+        XCTAssertEqual(snapshots.map(\.phaseRawValue), [NSEvent.Phase.began.rawValue])
+        let firstSession = try XCTUnwrap(snapshots.first?.contactSession)
+
+        // While MainActor is busy, Gesture 1 ends and multiple subsequent gestures overflow the mailbox,
+        // causing makeRoomForGesture to evict Gesture 1's undrained .ended delivery.
+        _ = harness.source.rawFrameMailbox.offer(frame(count: 0, timestamp: 1.1), generation: generation, slot: 0)
+        for index in 0 ..< 5 {
+            let base = 2.0 + Double(index)
+            _ = harness.source.rawFrameMailbox.offer(frame(count: 3, timestamp: base), generation: generation, slot: 0)
+            _ = harness.source.rawFrameMailbox.offer(
+                frame(count: 0, timestamp: base + 0.1),
+                generation: generation,
+                slot: 0
+            )
+        }
+        _ = harness.source.rawFrameMailbox.offer(
+            MultitouchGestureSource.RawFrame(
+                touches: [
+                    .init(x: 0.8, y: 0.5),
+                    .init(x: 0.85, y: 0.5),
+                    .init(x: 0.9, y: 0.5)
+                ],
+                timestamp: 10.0
+            ),
+            generation: generation,
+            slot: 0
+        )
+
+        snapshots.removeAll()
+        harness.source.drainRawFrameMailbox(location: .zero)
+
+        // The first emitted snapshot must cancel Gesture 1 before starting the retained gesture as .began.
+        XCTAssertGreaterThanOrEqual(snapshots.count, 2)
+        XCTAssertEqual(snapshots[0].phaseRawValue, NSEvent.Phase.cancelled.rawValue)
+        XCTAssertTrue(snapshots[0].touches.isEmpty)
+        XCTAssertEqual(snapshots[0].contactSession, firstSession)
+        XCTAssertEqual(snapshots[1].phaseRawValue, NSEvent.Phase.began.rawValue)
+        XCTAssertNotEqual(snapshots[1].contactSession, firstSession)
+        await shutdown(harness)
+    }
+
+    func testMismatchedEmptyTerminalFrameCancelsActiveSessionInsteadOfEndingWithFlick() async throws {
+        let harness = makeHarness([FakeMultitouchBackend.enumeration([deviceA])])
+        var snapshots: [MouseEventHandler.GestureEventSnapshot] = []
+        harness.source.onSnapshot = { snapshots.append($0) }
+        harness.source.startLifecycle()
+        try await runNext(harness)
+        let generation = try XCTUnwrap(harness.source.diagnosticsSnapshot().activeGeneration)
+
+        let sessionOne = MultitouchContactSession(generation: generation, slot: 0, session: 1, senderId: 0xAA)
+        let sessionTwo = MultitouchContactSession(generation: generation, slot: 0, session: 2, senderId: 0xAA)
+
+        harness.source.handleRawFrame(
+            frame(count: 3, timestamp: 1.0),
+            generation: generation,
+            location: .zero,
+            contactSession: sessionOne,
+            isNewGesture: true
+        )
+        snapshots.removeAll()
+
+        harness.source.handleRawFrame(
+            frame(count: 0, timestamp: 2.0),
+            generation: generation,
+            location: .zero,
+            terminalPhase: .ended,
+            contactSession: sessionTwo
+        )
+
+        XCTAssertEqual(snapshots.count, 1)
+        XCTAssertEqual(snapshots[0].phaseRawValue, NSEvent.Phase.cancelled.rawValue)
+        XCTAssertEqual(snapshots[0].contactSession, sessionOne)
+        await shutdown(harness)
+    }
+
     private func contacts(_ count: Int) -> [(x: Float, y: Float)] {
         Array(repeating: (x: Float(0.5), y: Float(0.5)), count: count)
     }

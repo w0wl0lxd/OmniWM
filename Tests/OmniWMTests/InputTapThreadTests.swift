@@ -429,6 +429,111 @@ final class InputTapThreadTests: XCTestCase {
     }
 
     @MainActor
+    func testTouchCountProviderFallbackSurvivesInPlaceSleepWakeRevalidation() async throws {
+        let controller = makeController()
+        let handler = controller.mouseEventHandler
+        handler.setup()
+        defer { handler.cleanup() }
+
+        let backend = FakeMultitouchBackend()
+        let device = FakeMultitouchBackend.device(pointer: 0xC1, registryId: 303)
+        backend.enumerations = [
+            FakeMultitouchBackend.enumeration([device]),
+            FakeMultitouchBackend.enumeration([device])
+        ]
+        let sleeper = ManualMultitouchSleeper()
+        let source = MultitouchGestureSource(
+            operations: backend.operations(sleeper: sleeper),
+            topologyMonitoringEnabled: false
+        )
+        addTeardownBlock { @MainActor in
+            source.shutdown()
+            await sleeper.resumeAll()
+        }
+
+        XCTAssertTrue(handler.installMultitouchSource(source))
+        try await sleeper.waitForScheduledSleep(of: source)
+        try await sleeper.resumeNext()
+        try await sleeper.waitForScheduledSleep(of: source)
+
+        // Simulate sleep -> wake in-place revalidation (fires onSourceWillReplace which nils touchCountProvider).
+        source.suspendForSleep()
+        XCTAssertNil(handler.inputTapThread.touchCountProvider)
+        source.requestRevalidation(.wake)
+        try await sleeper.waitForScheduledSleep(of: source)
+        try await sleeper.resumeNext()
+        try await sleeper.waitForScheduledSleep(of: source)
+
+        let generation = try XCTUnwrap(source.diagnosticsSnapshot().activeGeneration)
+        // Offer 3 physical fingers without draining MainActor yet so gestureActiveOrLatched is still false.
+        _ = source.rawFrameMailbox.offer(
+            MultitouchGestureSource.RawFrame(
+                touches: [
+                    .init(x: 0.4, y: 0.5),
+                    .init(x: 0.5, y: 0.5),
+                    .init(x: 0.6, y: 0.5)
+                ],
+                timestamp: 1.0
+            ),
+            generation: generation,
+            slot: 0
+        )
+
+        handler.beginPerformanceCapture()
+        defer { _ = handler.endPerformanceCapture() }
+
+        let scrollEvent = try XCTUnwrap(CGEvent(
+            scrollWheelEvent2Source: nil,
+            units: .pixel,
+            wheelCount: 1,
+            wheel1: -10,
+            wheel2: 0,
+            wheel3: 0
+        ))
+        scrollEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(CGScrollPhase.began.rawValue))
+
+        XCTAssertFalse(handler.inputTapThread.filterSnapshot.gestureActiveOrLatched)
+        _ = MouseEventHandler.processTapCallback(type: .scrollWheel, event: scrollEvent)
+        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 1)
+    }
+
+    @MainActor
+    func testContinuousPhaseLessScrollRoutesToAuthoritativeTapWhenGestureCandidate() throws {
+        let controller = makeController()
+        let handler = controller.mouseEventHandler
+        handler.setup()
+        handler.beginPerformanceCapture()
+        defer {
+            _ = handler.endPerformanceCapture()
+            handler.cleanup()
+        }
+
+        let scrollEvent = try XCTUnwrap(CGEvent(
+            scrollWheelEvent2Source: nil,
+            units: .pixel,
+            wheelCount: 1,
+            wheel1: -10,
+            wheel2: 0,
+            wheel3: 0
+        ))
+        scrollEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        scrollEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: 0)
+        scrollEvent.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 0)
+
+        handler.inputTapThread.touchCountProvider = { 0 }
+        XCTAssertFalse(MouseEventHandler.processTapCallback(type: .scrollWheel, event: scrollEvent))
+        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 0)
+
+        handler.inputTapThread.touchCountProvider = { 3 }
+        _ = MouseEventHandler.processTapCallback(type: .scrollWheel, event: scrollEvent)
+        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 1)
+
+        handler.inputTapThread.clearTouchCountProvider()
+        XCTAssertFalse(MouseEventHandler.processTapCallback(type: .scrollWheel, event: scrollEvent))
+        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 1)
+    }
+
+    @MainActor
     private func makeController() -> WMController {
         InputControllerTestSupport.controller(for: self)
     }

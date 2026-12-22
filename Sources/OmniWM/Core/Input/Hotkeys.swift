@@ -13,6 +13,13 @@ final class HotkeyCenter {
     var onWindowSwitcherAction: ((WindowSwitcherAction, UInt64) -> Void)?
     var onKeyboardModeChange: ((KeyboardModeKind) -> Void)?
     var isKeyboardModeArmingBlocked: (() -> Bool)?
+    var isSecureEventInputEnabled: () -> Bool = { IsSecureEventInputEnabled() }
+    var tapEnablementController: (CFMachPort, Bool) -> Void = { CGEvent.tapEnable(tap: $0, enable: $1) }
+    var tapIsEnabledQuery: (CFMachPort) -> Bool = { CGEvent.tapIsEnabled(tap: $0) }
+    var secureInputRecoverySleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var secureInputRecoveryPollInterval: Duration = .milliseconds(250)
+    var lifecycleWorkspaceNotificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
+    var lifecycleDistributedNotificationCenter: NotificationCenter = DistributedNotificationCenter.default()
     var windowSwitcherEnabled = false
     var windowSwitcherInput = WindowSwitcherInput()
     var keyboardModeInput = KeyboardModeInput()
@@ -22,6 +29,12 @@ final class HotkeyCenter {
     var pauseTimeout: Duration?
     let keyboardModeSleep: @MainActor (Duration) async throws -> Void
     let keyboardModeNow: () -> TimeInterval
+    var isSystemSleepActive = false
+    var isScreenLocked = false
+    var isSessionInactive = false
+    var secureInputRecoveryTask: Task<Void, Never>?
+    var workspaceLifecycleObservers: [any NSObjectProtocol] = []
+    var distributedLifecycleObservers: [any NSObjectProtocol] = []
 
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
@@ -92,6 +105,8 @@ final class HotkeyCenter {
 
     isolated deinit {
         keyboardModeTimer?.cancel()
+        cancelSecureInputRecovery()
+        removeSystemLifecycleObservers()
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
         restoreCapsLockHyperRemap()
@@ -106,6 +121,7 @@ final class HotkeyCenter {
         guard !isRunning else { return }
         isRunning = true
 
+        installSystemLifecycleObservers()
         carbonRegistrations.installEventHandler(center: self)
 
         refreshCommandHotkeyRegistrations()
@@ -115,6 +131,11 @@ final class HotkeyCenter {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        cancelSecureInputRecovery()
+        removeSystemLifecycleObservers()
+        isSystemSleepActive = false
+        isScreenLocked = false
+        isSessionInactive = false
         setKeyboardMode(.normal)
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
@@ -150,6 +171,7 @@ final class HotkeyCenter {
     }
 
     private func reconcileEventTap() {
+        cancelSecureInputRecovery()
         resetTapBoundInputState()
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
@@ -280,7 +302,6 @@ final class HotkeyCenter {
             return false
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
         return true
     }
 
@@ -298,6 +319,7 @@ final class HotkeyCenter {
     }
 
     func stopHyperTriggerTap() {
+        cancelSecureInputRecovery()
         resetTransientInputState()
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
@@ -317,15 +339,11 @@ extension HotkeyCenter {
         switch type {
         case .tapDisabledByTimeout:
             InputTapHealth.recordTapDisabled(mouse: false, byTimeout: true)
-            if let tap = hyperTriggerTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
             resetTransientInputState()
             return Unmanaged.passUnretained(event)
         case .tapDisabledByUserInput:
             InputTapHealth.recordTapDisabled(mouse: false, byTimeout: false)
             resetTransientInputState()
-            hyperTriggerTap.map { CGEvent.tapEnable(tap: $0, enable: false) }
             return Unmanaged.passUnretained(event)
         case _ where !isRunning:
             return Unmanaged.passUnretained(event)

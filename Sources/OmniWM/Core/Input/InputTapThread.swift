@@ -18,6 +18,7 @@ struct TapFilterSnapshot: Sendable {
 
 private struct TouchCountProviderBox: Sendable {
     var provider: (@Sendable () -> Int)?
+    var hasInstalledProvider = false
 }
 
 final class InputTapThread: @unchecked Sendable {
@@ -32,7 +33,32 @@ final class InputTapThread: @unchecked Sendable {
 
     var touchCountProvider: (@Sendable () -> Int)? {
         get { touchCountLock.withLock { $0.provider } }
-        set { touchCountLock.withLock { $0.provider = newValue } }
+        set {
+            touchCountLock.withLock { box in
+                box.provider = newValue
+                if newValue != nil {
+                    box.hasInstalledProvider = true
+                }
+            }
+        }
+    }
+
+    nonisolated func clearTouchCountProvider() {
+        touchCountLock.withLock { box in
+            box.provider = nil
+            box.hasInstalledProvider = false
+        }
+    }
+
+    private nonisolated func currentTouchCount() -> Int {
+        let box = touchCountLock.withLock { $0 }
+        if let provider = box.provider {
+            return provider()
+        }
+        if box.hasInstalledProvider {
+            return MultitouchGestureSource.shared?.rawFrameMailbox.activePhysicalFingerCount ?? 0
+        }
+        return 0
     }
 
     var runLoop: CFRunLoop? {
@@ -238,13 +264,17 @@ final class InputTapThread: @unchecked Sendable {
         let momentumPhase = UInt32(event.getIntegerValueField(.scrollWheelEventMomentumPhase))
         let phase = UInt32(event.getIntegerValueField(.scrollWheelEventScrollPhase))
         let isTrackpad = momentumPhase != 0 || phase != 0
+        let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
         let location = ScreenCoordinateSpace.toAppKit(point: event.location)
         let flags = event.flags
 
         if !isTrackpad {
             let isModified = !snap.scrollModifier.isEmpty
                 && MouseEventHandler.mouseWheelModifiersMatch(flags, required: snap.scrollModifier)
-            guard isModified else {
+            let minFingers = max(1, snap.minGestureFingers)
+            let isContinuousGestureCandidate = isContinuous
+                && (snap.gestureActiveOrLatched || currentTouchCount() >= minFingers)
+            guard isModified || isContinuousGestureCandidate else {
                 let payload = MouseEventHandler.scrollPayload(event, at: location, modifiersRawValue: flags.rawValue)
                 EventIntake.post(.mouseScroll(payload.payload))
                 return event
@@ -256,8 +286,8 @@ final class InputTapThread: @unchecked Sendable {
             return suppress ? nil : event
         }
 
-        let touches = touchCountProvider?() ?? 0
-        let isGestureCandidate = snap.gestureActiveOrLatched || touches >= snap.minGestureFingers
+        let touches = currentTouchCount()
+        let isGestureCandidate = snap.gestureActiveOrLatched || touches >= max(1, snap.minGestureFingers)
         guard isGestureCandidate else {
             return event
         }
