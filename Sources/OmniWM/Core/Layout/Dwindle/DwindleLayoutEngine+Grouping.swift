@@ -191,7 +191,9 @@ extension DwindleLayoutEngine {
         } else {
             member = tile.members[memberIndex]
             leaf.kind = .leaf(tile: nil)
+            leaf.cachedFrame = nil
             leaf.cachedContentFrame = nil
+            leaf.clearAnimations()
             state.tileCount -= 1
             cleanupAfterRemoval(leaf, state: state)
         }
@@ -210,6 +212,10 @@ extension DwindleLayoutEngine {
 
         parent.kind = sibling.kind
         parent.children = sibling.children
+        parent.edgeExpansion = parent.isSplit ? sibling.edgeExpansion : nil
+        parent.cachedFrame = sibling.cachedFrame
+        parent.cachedContentFrame = sibling.cachedContentFrame
+        parent.frameAnimation = sibling.frameAnimation
         for child in parent.children {
             child.parent = parent
         }

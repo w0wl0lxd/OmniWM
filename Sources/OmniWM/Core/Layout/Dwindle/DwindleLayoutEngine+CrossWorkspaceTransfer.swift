@@ -125,7 +125,9 @@ extension DwindleLayoutEngine {
             state.excludedTokens.remove(member)
         }
         leaf.kind = .leaf(tile: nil)
+        leaf.cachedFrame = nil
         leaf.cachedContentFrame = nil
+        leaf.clearAnimations()
         state.tileCount -= 1
         cleanupAfterRemoval(leaf, state: state, successorToken: successorToken)
         if state.leafByToken.isEmpty {
@@ -252,6 +254,10 @@ extension DwindleLayoutEngine {
         let leaf = DwindleNode(kind: .leaf(tile: tile))
         let root = state.root
         let remainder = DwindleNode(kind: root.kind)
+        remainder.edgeExpansion = root.isSplit ? root.edgeExpansion : nil
+        remainder.cachedFrame = root.cachedFrame
+        remainder.cachedContentFrame = root.cachedContentFrame
+        remainder.frameAnimation = root.frameAnimation
         for child in root.children {
             remainder.appendChild(child)
         }
@@ -259,6 +265,9 @@ extension DwindleLayoutEngine {
             state.leafByToken[member.token] = remainder
         }
         root.kind = .split(orientation: direction.dwindleOrientation, ratio: 1)
+        root.edgeExpansion = nil
+        root.cachedContentFrame = nil
+        root.clearAnimations()
         if direction == .left || direction == .down {
             root.replaceChildren(first: leaf, second: remainder)
         } else {

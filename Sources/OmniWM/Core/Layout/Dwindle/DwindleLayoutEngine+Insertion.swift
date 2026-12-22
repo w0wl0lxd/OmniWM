@@ -34,10 +34,14 @@ extension DwindleLayoutEngine {
                 state.pendingMovementFrameSeeds[member.token] = frame
             }
         }
+        let destinationCachedFrame = destination.cachedFrame
         source.kind = .leaf(tile: nil)
+        source.cachedFrame = nil
         source.cachedContentFrame = nil
+        source.clearAnimations()
         state.tileCount -= 1
         cleanupAfterRemoval(source, state: state)
+        destination.cachedFrame = destinationCachedFrame
 
         let inserted = splitLeaf(
             destination,

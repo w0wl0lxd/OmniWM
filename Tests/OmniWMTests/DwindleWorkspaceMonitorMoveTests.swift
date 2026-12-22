@@ -73,6 +73,15 @@ final class DwindleWorkspaceMonitorMoveTests: XCTestCase {
                 for: movedWorkspaceId,
                 screen: sourceMonitor.visibleFrame
             )
+            XCTAssertTrue(
+                engine.interactiveResizeBegin(
+                    token: firstToken,
+                    edges: .right,
+                    startLocation: .zero,
+                    in: movedWorkspaceId,
+                    innerGap: engine.settings.innerGap
+                )
+            )
         }
 
         let originalRoot = try XCTUnwrap(engine.root(for: movedWorkspaceId))
@@ -108,6 +117,13 @@ final class DwindleWorkspaceMonitorMoveTests: XCTestCase {
             originalSecondTileId
         )
         XCTAssertEqual(Set(originalRoot.collectAllWindows()), Set([firstToken, secondToken]))
+        XCTAssertNil(engine.interactiveResize)
+        XCTAssertFalse(engine.hasCurrentFrames(in: movedWorkspaceId))
+        XCTAssertNil(originalRoot.cachedFrame)
+        XCTAssertNil(originalFirstNode.cachedFrame)
+        XCTAssertNil(originalFirstNode.cachedContentFrame)
+        XCTAssertNil(originalSecondNode.cachedFrame)
+        XCTAssertNil(originalSecondNode.cachedContentFrame)
 
         let resolvedMonitor = try XCTUnwrap(manager.monitor(for: movedWorkspaceId))
         XCTAssertEqual(resolvedMonitor.id, destinationMonitor.id)
@@ -128,6 +144,79 @@ final class DwindleWorkspaceMonitorMoveTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(frame.minY, destinationMonitor.visibleFrame.minY)
             XCTAssertLessThanOrEqual(frame.maxY, destinationMonitor.visibleFrame.maxY)
         }
+    }
+
+    func testInactiveWorkspaceMoveInvalidatesStaleDwindleFramesAndAnimations() throws {
+        let sourceMonitor = makeMonitor(
+            displayId: 972_011,
+            name: "Source",
+            frame: CGRect(x: 0, y: 0, width: 600, height: 400)
+        )
+        let destinationMonitor = makeMonitor(
+            displayId: 972_012,
+            name: "Destination",
+            frame: CGRect(x: 900, y: 100, width: 1000, height: 700)
+        )
+        let manager = makeManager(
+            sourceMonitor: sourceMonitor,
+            destinationMonitor: destinationMonitor
+        )
+        let inactiveWorkspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let activeSourceWorkspaceId = try XCTUnwrap(manager.workspaceId(named: "2"))
+        let destinationWorkspaceId = try XCTUnwrap(manager.workspaceId(named: "3"))
+
+        XCTAssertTrue(manager.setActiveWorkspace(activeSourceWorkspaceId, on: sourceMonitor.id))
+        XCTAssertTrue(manager.setActiveWorkspace(destinationWorkspaceId, on: destinationMonitor.id))
+
+        let engine = DwindleLayoutEngine()
+        manager.dwindleEngine = engine
+        let token = addWindow(
+            pid: 972_111,
+            windowId: 972_211,
+            workspaceId: inactiveWorkspaceId,
+            manager: manager
+        )
+        manager.withEngineMutationScope(in: inactiveWorkspaceId) {
+            _ = engine.addWindow(token: token, to: inactiveWorkspaceId, activeWindowFrame: nil)
+            _ = engine.calculateLayout(for: inactiveWorkspaceId, screen: sourceMonitor.visibleFrame)
+            if let leaf = engine.findNode(for: token, in: inactiveWorkspaceId) {
+                leaf.animateFrom(
+                    oldFrame: CGRect(x: 0, y: 0, width: 200, height: 200),
+                    newFrame: sourceMonitor.visibleFrame,
+                    startTime: 10,
+                    config: .hyprlandDwindle,
+                    animated: true
+                )
+            }
+            engine.existingState(for: inactiveWorkspaceId)?.pendingMovementFrameSeeds[token] = sourceMonitor
+                .visibleFrame
+            XCTAssertTrue(
+                engine.interactiveMoveBegin(
+                    token: token,
+                    startLocation: .zero,
+                    in: inactiveWorkspaceId
+                )
+            )
+        }
+
+        XCTAssertTrue(engine.hasCurrentFrames(in: inactiveWorkspaceId))
+        XCTAssertNotNil(engine.interactiveMove)
+
+        let outcome = manager.moveWorkspaceToMonitor(
+            inactiveWorkspaceId,
+            to: destinationMonitor.id,
+            force: true
+        )
+
+        XCTAssertEqual(outcome.status, .executed)
+        XCTAssertNil(engine.interactiveMove)
+        XCTAssertFalse(engine.hasCurrentFrames(in: inactiveWorkspaceId))
+        XCTAssertTrue(engine.currentFrames(in: inactiveWorkspaceId).isEmpty)
+        let movedLeaf = try XCTUnwrap(engine.findNode(for: token, in: inactiveWorkspaceId))
+        XCTAssertNil(movedLeaf.cachedFrame)
+        XCTAssertNil(movedLeaf.cachedContentFrame)
+        XCTAssertNil(movedLeaf.frameAnimation)
+        XCTAssertTrue(engine.existingState(for: inactiveWorkspaceId)?.pendingMovementFrameSeeds.isEmpty == true)
     }
 
     private func makeManager(

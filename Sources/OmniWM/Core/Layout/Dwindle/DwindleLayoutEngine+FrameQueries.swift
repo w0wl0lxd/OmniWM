@@ -6,6 +6,31 @@ import Foundation
 import QuartzCore
 
 extension DwindleLayoutEngine {
+    func invalidateCachedFrames(in workspaceId: WorkspaceDescriptor.ID) {
+        assertSanctionedMutation()
+        if liveMove?.workspaceId == workspaceId {
+            _ = liveMoveCancel(at: animationClock?.now() ?? CACurrentMediaTime())
+        }
+        if interactiveResize?.workspaceId == workspaceId {
+            clearInteractiveResize()
+        }
+        if interactiveMove?.workspaceId == workspaceId {
+            interactiveMoveCancel()
+        }
+        guard let state = existingState(for: workspaceId) else { return }
+        clearCachedFrames(in: state.root)
+        state.pendingMovementFrameSeeds.removeAll(keepingCapacity: true)
+    }
+
+    private func clearCachedFrames(in node: DwindleNode) {
+        node.cachedFrame = nil
+        node.cachedContentFrame = nil
+        node.clearAnimations()
+        for child in node.children {
+            clearCachedFrames(in: child)
+        }
+    }
+
     func hasCurrentFrames(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         guard let state = existingState(for: workspaceId) else { return false }
         for leaf in state.leafByToken.values {

@@ -54,7 +54,9 @@ extension DwindleLayoutEngine {
                 state.pendingMovementFrameSeeds[member.token] = frame
             }
         }
+        let destinationCachedFrame = destination.cachedFrame
         cleanupAfterRemoval(source, state: state)
+        destination.cachedFrame = destinationCachedFrame
 
         insertLeaf(source, between: first, and: second, orientation: orientation, in: destination)
         state.selectedNodeId = source.id
@@ -76,6 +78,9 @@ extension DwindleLayoutEngine {
         orientation: DwindleOrientation,
         in destination: DwindleNode
     ) {
+        if destination.edgeExpansion?.childId == second.id {
+            destination.edgeExpansion = nil
+        }
         let inserted = DwindleNode(kind: .split(orientation: orientation, ratio: 1))
         destination.replaceChildren(first: first, second: inserted)
         inserted.replaceChildren(first: leaf, second: second)

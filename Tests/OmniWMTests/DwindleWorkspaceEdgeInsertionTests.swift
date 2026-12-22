@@ -352,6 +352,82 @@ final class DwindleWorkspaceEdgeInsertionTests: XCTestCase {
         }
     }
 
+    func testWorkspaceEdgeInsertAndCrossWorkspaceAttachTransferRootExpansionAndClearStaleRootState() throws {
+        let fixture = makeFixture(count: 3)
+        let engine = fixture.engine
+        let ws = fixture.workspaceId
+        let root = try XCTUnwrap(engine.root(for: ws))
+        let first = fixture.tokens[0]
+        let third = fixture.tokens[2]
+
+        // Expand the root split horizontally before inserting `third` at the top workspace edge
+        XCTAssertTrue(engine.toggleEdgeExpansion(for: first, edge: .right, in: ws))
+        _ = engine.calculateLayout(for: ws, screen: screen)
+        XCTAssertNotNil(root.edgeExpansion)
+
+        // Wrap via cross-workspace attachAtWorkspaceEdge: root's edgeExpansion and cachedFrame move to remainder
+        let savedExpansion = try XCTUnwrap(root.edgeExpansion)
+        let savedRootFrame = try XCTUnwrap(root.cachedFrame)
+        let incoming = WindowToken(pid: 99, windowId: 99)
+        engine.attachTransferredTile(
+            DwindleTransferredTile(token: incoming),
+            placement: .workspaceEdge(.up),
+            in: ws
+        )
+
+        let wrappedRemainder = try XCTUnwrap(root.firstChild())
+        XCTAssertNil(root.edgeExpansion)
+        XCTAssertNil(root.cachedContentFrame)
+        XCTAssertNil(root.frameAnimation)
+        XCTAssertEqual(wrappedRemainder.edgeExpansion?.leafId, savedExpansion.leafId)
+        XCTAssertEqual(wrappedRemainder.edgeExpansion?.childId, savedExpansion.childId)
+        XCTAssertEqual(wrappedRemainder.edgeExpansion?.edge, savedExpansion.edge)
+        XCTAssertEqual(wrappedRemainder.edgeExpansion?.originalRatio, savedExpansion.originalRatio)
+        XCTAssertEqual(wrappedRemainder.edgeExpansion?.expandedRatio, savedExpansion.expandedRatio)
+        XCTAssertEqual(wrappedRemainder.cachedFrame, savedRootFrame)
+
+        // Now expand the new outer vertical root split and re-insert `third` at the left workspace edge
+        _ = engine.calculateLayout(for: ws, screen: screen)
+        XCTAssertTrue(engine.toggleEdgeExpansion(for: first, edge: .right, in: ws))
+        XCTAssertEqual(wrappedRemainder.splitRatio, savedExpansion.originalRatio)
+        XCTAssertNil(wrappedRemainder.edgeExpansion)
+
+        XCTAssertTrue(engine.toggleEdgeExpansion(for: incoming, edge: .bottom, in: ws))
+        _ = engine.calculateLayout(for: ws, screen: screen)
+        let outerExpansion = try XCTUnwrap(root.edgeExpansion)
+
+        XCTAssertTrue(engine.insertLeafTile(of: third, atWorkspaceEdge: .left, in: ws))
+        let secondRemainder = try XCTUnwrap(root.secondChild())
+        XCTAssertNil(root.edgeExpansion)
+        XCTAssertEqual(root.cachedFrame, screen)
+        XCTAssertNil(root.cachedContentFrame)
+        XCTAssertNil(root.frameAnimation)
+        XCTAssertEqual(secondRemainder.edgeExpansion?.leafId, outerExpansion.leafId)
+        XCTAssertEqual(secondRemainder.edgeExpansion?.childId, outerExpansion.childId)
+        XCTAssertEqual(secondRemainder.edgeExpansion?.edge, outerExpansion.edge)
+        XCTAssertEqual(secondRemainder.edgeExpansion?.originalRatio, outerExpansion.originalRatio)
+        XCTAssertEqual(secondRemainder.edgeExpansion?.expandedRatio, outerExpansion.expandedRatio)
+        XCTAssertEqual(secondRemainder.cachedFrame, screen)
+
+        // Moving a direct child of `root` (`third`) to another workspace edge preserves `root.cachedFrame`
+        // as `screen` while transferring the sibling subtree's sub-frame and expansion to `remainder`
+        _ = engine.calculateLayout(for: ws, screen: screen)
+        let siblingSubFrame = try XCTUnwrap(secondRemainder.cachedFrame)
+        XCTAssertNotEqual(siblingSubFrame, screen)
+
+        XCTAssertTrue(engine.insertLeafTile(of: third, atWorkspaceEdge: .down, in: ws))
+        let thirdRemainder = try XCTUnwrap(root.secondChild())
+        XCTAssertEqual(root.cachedFrame, screen)
+        XCTAssertNil(root.edgeExpansion)
+        XCTAssertEqual(thirdRemainder.cachedFrame, siblingSubFrame)
+        XCTAssertEqual(thirdRemainder.edgeExpansion?.leafId, outerExpansion.leafId)
+
+        _ = engine.calculateLayout(for: ws, screen: screen)
+        XCTAssertTrue(engine.toggleEdgeExpansion(for: incoming, edge: .bottom, in: ws))
+        XCTAssertEqual(thirdRemainder.splitRatio, outerExpansion.originalRatio)
+        XCTAssertNil(thirdRemainder.edgeExpansion)
+    }
+
     private func makeFixture(count: Int) -> Fixture {
         let engine = DwindleLayoutEngine()
         engine.settings.innerGap = 0

@@ -80,6 +80,7 @@ extension DwindleLayoutEngine {
         if restoredRoot.children.count == 2 {
             root.replaceChildren(first: restoredRoot.children[0], second: restoredRoot.children[1])
         }
+        root.edgeExpansion = nil
         root.cachedContentFrame = nil
         root.clearAnimations()
 

@@ -45,11 +45,16 @@ extension DwindleLayoutEngine {
               let source = state.leafByToken[token]
         else { return false }
 
+        let rootCachedFrame = state.root.cachedFrame
         seedMovementFramesFromPresentedLeaves(in: state)
         cleanupAfterRemoval(source, state: state)
 
         let root = state.root
         let remainder = DwindleNode(kind: root.kind)
+        remainder.edgeExpansion = root.isSplit ? root.edgeExpansion : nil
+        remainder.cachedFrame = root.cachedFrame
+        remainder.cachedContentFrame = root.cachedContentFrame
+        remainder.frameAnimation = root.frameAnimation
         for child in root.children {
             remainder.appendChild(child)
         }
@@ -60,6 +65,10 @@ extension DwindleLayoutEngine {
         }
 
         root.kind = .split(orientation: direction.dwindleOrientation, ratio: 1)
+        root.edgeExpansion = nil
+        root.cachedFrame = rootCachedFrame
+        root.cachedContentFrame = nil
+        root.clearAnimations()
         if direction == .left || direction == .down {
             root.replaceChildren(first: source, second: remainder)
         } else {

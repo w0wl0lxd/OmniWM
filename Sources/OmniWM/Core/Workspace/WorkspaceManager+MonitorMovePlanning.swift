@@ -82,6 +82,7 @@ extension WorkspaceManager {
             floatingStates: floatingStates,
             transfersManagedFocus: visibility.transfersManagedFocus
         )
+        invalidateDwindleFramesForMonitorMove(in: workspaceId)
 
         var affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [workspaceId]
         if let sourceReplacementWorkspaceId = visibility.sourceReplacementWorkspaceId {
@@ -99,6 +100,17 @@ extension WorkspaceManager {
             affectedWorkspaces: affectedWorkspaces,
             floatingRelocations: visibility.makesMovedWorkspaceVisible ? floatingRelocations : []
         )
+    }
+
+    private func invalidateDwindleFramesForMonitorMove(in workspaceId: WorkspaceDescriptor.ID) {
+        guard let dwindleEngine, dwindleEngine.existingState(for: workspaceId) != nil else { return }
+        withEngineMutationScope(
+            in: workspaceId,
+            label: "dwindle_workspace_monitor_move_invalidate",
+            source: .workspaceManager
+        ) {
+            dwindleEngine.invalidateCachedFrames(in: workspaceId)
+        }
     }
 
     private func plannedWorkspaceMonitorMoveVisibility(
