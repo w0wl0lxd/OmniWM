@@ -242,7 +242,11 @@ final class DwindleNode {
     var children: [DwindleNode] = []
     var kind: DwindleNodeKind
     var edgeExpansion: DwindleEdgeExpansion?
-    var cachedFrame: CGRect?
+    var cachedFrame: CGRect? {
+        didSet { promotedTileFrame = nil }
+    }
+
+    private(set) var promotedTileFrame: CGRect?
     var cachedContentFrame: CGRect?
 
     var projectedVisibleLeafCount = 0
@@ -278,6 +282,10 @@ final class DwindleNode {
     var tile: DwindleTile? {
         if case let .leaf(tile) = kind { return tile }
         return nil
+    }
+
+    var tileFrame: CGRect? {
+        promotedTileFrame ?? cachedFrame
     }
 
     var splitOrientation: DwindleOrientation? {
@@ -380,6 +388,34 @@ final class DwindleNode {
 
     func collectAllWindows() -> [WindowToken] {
         collectAllLeaves().flatMap { $0.tile?.members.map(\.token) ?? [] }
+    }
+
+    func promoteLayoutState(from sibling: DwindleNode) {
+        edgeExpansion = sibling.isSplit ? sibling.edgeExpansion : nil
+        promotedTileFrame = sibling.isLeaf ? sibling.tileFrame : nil
+        cachedContentFrame = sibling.cachedContentFrame
+        frameAnimation = sibling.frameAnimation
+    }
+
+    func moveLayoutState(to remainder: DwindleNode) {
+        remainder.cachedFrame = cachedFrame
+        remainder.edgeExpansion = isSplit ? edgeExpansion : nil
+        remainder.promotedTileFrame = promotedTileFrame
+        remainder.cachedContentFrame = cachedContentFrame
+        remainder.frameAnimation = frameAnimation
+        edgeExpansion = nil
+        promotedTileFrame = nil
+        cachedContentFrame = nil
+        clearAnimations()
+    }
+
+    func swapCachedFrames(with other: DwindleNode) {
+        let frames = (region: cachedFrame, promoted: promotedTileFrame)
+        cachedFrame = other.cachedFrame
+        promotedTileFrame = other.promotedTileFrame
+        other.cachedFrame = frames.region
+        other.promotedTileFrame = frames.promoted
+        swap(&cachedContentFrame, &other.cachedContentFrame)
     }
 
     func animateFrom(

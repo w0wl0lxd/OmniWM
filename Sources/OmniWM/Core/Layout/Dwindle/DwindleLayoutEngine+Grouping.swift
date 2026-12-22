@@ -210,6 +210,7 @@ extension DwindleLayoutEngine {
 
         parent.kind = sibling.kind
         parent.children = sibling.children
+        parent.promoteLayoutState(from: sibling)
         for child in parent.children {
             child.parent = parent
         }

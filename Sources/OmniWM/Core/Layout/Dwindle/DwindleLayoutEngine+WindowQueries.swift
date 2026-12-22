@@ -115,7 +115,7 @@ extension DwindleLayoutEngine {
     }
 
     func tileFrame(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> CGRect? {
-        findNode(for: token, in: workspaceId)?.cachedFrame
+        findNode(for: token, in: workspaceId)?.tileFrame
     }
 
     func contentFrame(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> CGRect? {
@@ -127,7 +127,7 @@ extension DwindleLayoutEngine {
             id: tile.id,
             members: tile.members,
             activeIndex: tile.activeIndex,
-            tileFrame: leaf.cachedFrame,
+            tileFrame: leaf.tileFrame,
             contentFrame: leaf.cachedContentFrame
         )
     }
@@ -150,7 +150,7 @@ extension DwindleLayoutEngine {
                     id: tile.id,
                     members: members,
                     activeIndex: activeIndex,
-                    tileFrame: node.cachedFrame,
+                    tileFrame: node.tileFrame,
                     contentFrame: node.cachedContentFrame
                 )
             )
@@ -187,7 +187,7 @@ extension DwindleLayoutEngine {
                 DwindleGroupedTileGeometry(
                     id: tile.id,
                     activeToken: activeMember.token,
-                    tileFrame: node.cachedFrame,
+                    tileFrame: node.tileFrame,
                     contentFrame: node.cachedContentFrame
                 )
             )

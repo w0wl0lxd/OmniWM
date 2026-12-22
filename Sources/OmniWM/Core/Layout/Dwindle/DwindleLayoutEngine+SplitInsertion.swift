@@ -76,6 +76,9 @@ extension DwindleLayoutEngine {
         orientation: DwindleOrientation,
         in destination: DwindleNode
     ) {
+        if destination.edgeExpansion?.childId == second.id {
+            destination.edgeExpansion = nil
+        }
         let inserted = DwindleNode(kind: .split(orientation: orientation, ratio: 1))
         destination.replaceChildren(first: first, second: inserted)
         inserted.replaceChildren(first: leaf, second: second)
@@ -172,7 +175,7 @@ extension DwindleLayoutEngine {
 
     private func presentedTileFrame(of node: DwindleNode, at time: TimeInterval) -> CGRect? {
         guard let presented = node.presentedFrame(at: time) else { return nil }
-        guard let tileFrame = node.cachedFrame, let contentFrame = node.cachedContentFrame else { return presented }
+        guard let tileFrame = node.tileFrame, let contentFrame = node.cachedContentFrame else { return presented }
         return CGRect(
             x: presented.minX - (contentFrame.minX - tileFrame.minX),
             y: presented.minY - (contentFrame.minY - tileFrame.minY),

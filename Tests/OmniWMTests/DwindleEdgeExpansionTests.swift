@@ -236,6 +236,113 @@ final class DwindleEdgeExpansionTests: XCTestCase {
             XCTAssertNil(fixture.root.edgeExpansion)
         }
     }
+
+    func testBoundaryInsertionDropsOnlyTheExpansionOfTheRewrappedChild() throws {
+        for targetFirst in [false, true] {
+            let fixture = try Fixture(orientation: .horizontal, targetFirst: targetFirst)
+            XCTAssertTrue(fixture.toggle())
+            _ = fixture.layout()
+
+            fixture.engine.attachTransferredTile(
+                DwindleTransferredTile(token: Fixture.extra),
+                placement: .splitBoundary(fixture.root.id),
+                in: fixture.workspace
+            )
+
+            XCTAssertEqual(fixture.root.edgeExpansion != nil, targetFirst)
+            if targetFirst {
+                _ = fixture.layout()
+                XCTAssertTrue(fixture.toggle())
+                XCTAssertEqual(fixture.root.splitRatio, 1)
+            }
+        }
+    }
+
+    func testRemovalPromotesSiblingFrameAnimationAndEdgeExpansionWithoutLeakingCollapsedSplitExpansion() throws {
+        let fixture = try Fixture(orientation: .horizontal, targetFirst: true)
+        let extra = Fixture.extra
+        fixture.insert(extra, beside: fixture.neighbor, direction: .up)
+        _ = fixture.layout()
+
+        // Expand the outer root split (between target and the inner vertical split)
+        XCTAssertTrue(fixture.toggle())
+        _ = fixture.layout()
+        XCTAssertNotNil(fixture.root.edgeExpansion)
+
+        // Expand the inner vertical split between neighbor and extra
+        let innerSplit = try XCTUnwrap(fixture.engine.findNode(for: fixture.neighbor, in: fixture.workspace)?.parent)
+        XCTAssertTrue(innerSplit !== fixture.root)
+        XCTAssertTrue(fixture.engine.toggleEdgeExpansion(
+            for: fixture.neighbor,
+            edge: .top,
+            in: fixture.workspace
+        ))
+        _ = fixture.layout()
+        let innerExpansion = try XCTUnwrap(innerSplit.edgeExpansion)
+        let rootRegion = try XCTUnwrap(fixture.root.cachedFrame)
+        XCTAssertNotEqual(innerSplit.cachedFrame, rootRegion)
+
+        // Remove `target`, collapsing `root` and promoting `innerSplit` into `root`
+        fixture.engine.removeWindow(token: fixture.target, from: fixture.workspace)
+
+        XCTAssertEqual(fixture.root.edgeExpansion?.leafId, innerExpansion.leafId)
+        XCTAssertEqual(fixture.root.edgeExpansion?.childId, innerExpansion.childId)
+        XCTAssertEqual(fixture.root.edgeExpansion?.edge, innerExpansion.edge)
+        XCTAssertEqual(fixture.root.edgeExpansion?.originalRatio, innerExpansion.originalRatio)
+        XCTAssertEqual(fixture.root.edgeExpansion?.expandedRatio, innerExpansion.expandedRatio)
+        // The collapsed split keeps its own region, so the next split is planned on the area it fills
+        XCTAssertEqual(fixture.root.cachedFrame, rootRegion)
+        XCTAssertNil(fixture.root.cachedContentFrame)
+
+        // Verify the promoted expansion still un-toggles cleanly to its original ratio
+        _ = fixture.layout()
+        XCTAssertTrue(fixture.engine.toggleEdgeExpansion(
+            for: fixture.neighbor,
+            edge: .top,
+            in: fixture.workspace
+        ))
+        XCTAssertEqual(fixture.root.splitRatio, innerExpansion.originalRatio)
+        XCTAssertNil(fixture.root.edgeExpansion)
+        XCTAssertTrue(fixture.engine.toggleEdgeExpansion(
+            for: fixture.neighbor,
+            edge: .top,
+            in: fixture.workspace
+        ))
+        _ = fixture.layout()
+
+        // Now remove `extra`, collapsing the promoted split into a single surviving leaf (`neighbor`)
+        let survivingLeaf = try XCTUnwrap(fixture.engine.findNode(for: fixture.neighbor, in: fixture.workspace))
+        let survivingCachedContentFrame = try XCTUnwrap(survivingLeaf.cachedContentFrame)
+        let survivingTileFrame = try XCTUnwrap(survivingLeaf.tileFrame)
+        survivingLeaf.animateFrom(
+            oldFrame: CGRect(x: 10, y: 20, width: 300, height: 200),
+            newFrame: survivingCachedContentFrame,
+            startTime: 10,
+            config: .hyprlandDwindle,
+            animated: true
+        )
+        XCTAssertNotNil(survivingLeaf.frameAnimation)
+
+        fixture.engine.removeWindow(token: extra, from: fixture.workspace)
+
+        XCTAssertTrue(fixture.root.isLeaf)
+        XCTAssertNil(fixture.root.edgeExpansion)
+        XCTAssertEqual(fixture.root.cachedFrame, rootRegion)
+        XCTAssertEqual(fixture.root.tileFrame, survivingTileFrame)
+        XCTAssertEqual(fixture.root.cachedContentFrame, survivingCachedContentFrame)
+        XCTAssertNotNil(fixture.root.frameAnimation)
+        XCTAssertEqual(
+            fixture.engine.currentFrames(in: fixture.workspace)[fixture.neighbor],
+            survivingCachedContentFrame
+        )
+
+        // Removing the last surviving window clears cached frames and animations on the empty root
+        fixture.engine.removeWindow(token: fixture.neighbor, from: fixture.workspace)
+        XCTAssertNil(fixture.root.tile)
+        XCTAssertNil(fixture.root.cachedFrame)
+        XCTAssertNil(fixture.root.cachedContentFrame)
+        XCTAssertNil(fixture.root.frameAnimation)
+    }
 }
 
 private extension DwindleEdgeExpansionTests {
