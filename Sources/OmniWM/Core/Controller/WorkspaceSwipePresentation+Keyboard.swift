@@ -72,14 +72,28 @@ extension WorkspaceSwipePresentation {
 
     private func showKeyboardPreview(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
+        // Refuse to cover the live outgoing workspace with stale cached thumbnails when
+        // no live source snapshot was pre-captured for a keyboard switch; falling back
+        // avoids flashing the outgoing workspace backward to an outdated cached image.
+        guard preview.hasFreshSourcePreview(
+            for: preparation.source.items,
+            monitor: preparation.monitor,
+            workingFrame: preparation.frame
+        ) else {
+            return false
+        }
         preview.prepare(
             source: preparation.source.items, destination: flight.destination.items,
             monitor: preparation.monitor, workingFrame: preparation.frame
         )
-        return preview.begin(
+        let started = preview.begin(
             source: preparation.source.items, destination: flight.destination.items,
             monitor: preparation.monitor, workingFrame: preparation.frame
         )
+        if !started {
+            preview.stop()
+        }
+        return started
     }
 
     private func launch(_ flight: Flight, after predecessor: Flight?, at now: TimeInterval) -> Bool {

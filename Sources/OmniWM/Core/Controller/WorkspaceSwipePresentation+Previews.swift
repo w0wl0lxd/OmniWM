@@ -43,7 +43,10 @@ extension WorkspaceSwipePresentation {
     func previewSurface(_ controller: WMController, for monitorId: Monitor.ID) -> WorkspaceSwipePreview {
         if let preview = previews[monitorId] { return preview }
         let preview = unclaimedPreview ?? previewFactory?(controller)
-            ?? WorkspaceSwipePreview(ownedWindowRegistry: controller.ownedWindowRegistry)
+            ?? WorkspaceSwipePreview(
+                ownedWindowRegistry: controller.ownedWindowRegistry,
+                now: mediaTimeProvider
+            )
         unclaimedPreview = nil
         previews[monitorId] = preview
         return preview

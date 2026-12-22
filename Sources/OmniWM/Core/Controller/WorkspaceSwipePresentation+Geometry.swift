@@ -14,7 +14,18 @@ extension WorkspaceSwipePresentation {
               flights[monitor.id] == nil,
               let preparation = makePreparation(monitorId: monitor.id, liveFrames: false)
         else { return }
-        previewSurface(controller, for: monitor.id).warm(
+        let surface = previewSurface(controller, for: monitor.id)
+        if controller.settings.slideWorkspaceSwitchesUntracked,
+           !preparation.source.items.isEmpty,
+           !surface.hasFreshSourcePreview(
+               for: preparation.source.items,
+               monitor: preparation.monitor,
+               workingFrame: preparation.frame
+           )
+        {
+            surface.captureSource(monitor: preparation.monitor, workingFrame: preparation.frame)
+        }
+        surface.warm(
             source: preparation.source.items,
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
             monitor: preparation.monitor,
@@ -23,6 +34,9 @@ extension WorkspaceSwipePresentation {
     }
 
     func handleInvalidation(workspaceId: WorkspaceDescriptor.ID?, domains: InvalidationDomain) {
+        if !domains.isDisjoint(with: .layoutCommit) {
+            markWorkspacePreviewsDirty(workspaceId: workspaceId)
+        }
         for flight in Array(flights.values) {
             if flight.committing {
                 if !participantsAreCurrent(flight) { cancel(flight, reason: "commit-superseded") }
@@ -33,6 +47,47 @@ extension WorkspaceSwipePresentation {
                       || workspaceId == flight.destination.id
             {
                 cancel(flight, reason: "world-invalidated")
+            }
+        }
+    }
+
+    func markWorkspacePreviewsDirty(workspaceId: WorkspaceDescriptor.ID?) {
+        guard let controller else { return }
+        guard let workspaceId else {
+            for preview in previews.values {
+                preview.markAllDirty()
+            }
+            unclaimedPreview?.markAllDirty()
+            return
+        }
+        let handles = controller.workspaceManager.entries(in: workspaceId).compactMap {
+            controller.workspaceManager.handle(for: $0.token)
+        }
+        if let monitorId = controller.workspaceManager.monitor(for: workspaceId)?.id,
+           let preview = previews[monitorId]
+        {
+            let isActiveOnMonitor = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)?.id == workspaceId
+            if !handles.isEmpty {
+                preview.markDirty(handles: handles, invalidateSourceSnapshot: isActiveOnMonitor)
+            }
+            if isActiveOnMonitor {
+                preview.invalidateSourceSnapshotIfIdle()
+            }
+        } else {
+            for (monitorId, preview) in previews {
+                let isActiveOnMonitor =
+                    controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)?.id == workspaceId
+                if !handles.isEmpty {
+                    preview.markDirty(handles: handles, invalidateSourceSnapshot: isActiveOnMonitor)
+                }
+                if isActiveOnMonitor {
+                    preview.invalidateSourceSnapshotIfIdle()
+                }
+            }
+            if !handles.isEmpty {
+                unclaimedPreview?.markDirty(handles: handles)
+            } else {
+                unclaimedPreview?.invalidateSourceSnapshotIfIdle()
             }
         }
     }

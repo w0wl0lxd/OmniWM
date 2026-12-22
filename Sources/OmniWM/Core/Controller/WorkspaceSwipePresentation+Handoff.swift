@@ -44,19 +44,36 @@ extension WorkspaceSwipePresentation {
             Dictionary(items.map { (UInt32($0.token.windowId), $0.frame) }, uniquingKeysWith: { first, _ in first })
         }
 
+        private static let incomingCoverageThreshold = 0.85
+
         private static func shortfalls(
             _ expectations: [UInt32: CGRect],
             in windows: [UInt32: WindowServerInfo],
             incoming: Bool
         ) -> [TrackpadScrollTrace.Event] {
             expectations.compactMap { id, expected in
-                guard let window = windows[id] else { return nil }
+                guard let window = windows[id] else {
+                    guard incoming else { return nil }
+                    return .workspaceHandoff(
+                        windowId: id, incoming: true, coverage: 0, expected: expected, observed: .null
+                    )
+                }
                 let observed = ScreenCoordinateSpace.toAppKit(rect: window.frame)
-                let coverage = coverage(of: expected, by: observed)
-                guard (coverage >= 0.5) != incoming else { return nil }
-                return .workspaceHandoff(
-                    windowId: id, incoming: incoming, coverage: coverage, expected: expected, observed: observed
-                )
+                if incoming {
+                    let forward = coverage(of: expected, by: observed)
+                    let reverse = coverage(of: observed, by: expected)
+                    let symmetric = min(forward, reverse)
+                    guard symmetric < incomingCoverageThreshold else { return nil }
+                    return .workspaceHandoff(
+                        windowId: id, incoming: true, coverage: symmetric, expected: expected, observed: observed
+                    )
+                } else {
+                    let coverage = coverage(of: expected, by: observed)
+                    guard coverage >= 0.5 else { return nil }
+                    return .workspaceHandoff(
+                        windowId: id, incoming: false, coverage: coverage, expected: expected, observed: observed
+                    )
+                }
             }
         }
 
@@ -84,6 +101,17 @@ extension WorkspaceSwipePresentation {
     }
 
     func windowFrameChanged(_ windowId: UInt32) {
+        let intId = Int(windowId)
+        let windowWorkspaceId = controller?.workspaceManager.entry(forWindowId: intId)?.workspaceId
+        for (monitorId, preview) in previews {
+            let activeWorkspaceId = controller?.workspaceManager.activeWorkspaceOrFirst(on: monitorId)?.id
+            let affectsActiveWorkspace = windowWorkspaceId == nil || windowWorkspaceId == activeWorkspaceId
+            preview.markDirty(windowId: intId, invalidateSourceSnapshot: affectsActiveWorkspace)
+            if let windowWorkspaceId, windowWorkspaceId == activeWorkspaceId {
+                preview.invalidateSourceSnapshotIfIdle()
+            }
+        }
+        unclaimedPreview?.markDirty(windowId: intId)
         for flight in flights.values where flight.handoff?.windowIds.contains(windowId) == true {
             readHandoffGeometry(flight)
         }

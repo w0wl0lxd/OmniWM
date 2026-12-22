@@ -329,6 +329,12 @@ extension WorkspaceSwipePresentation {
         }
         if ["completed", "placement-failed", "handoff-unconfirmed", "cancelled"].contains(reason) {
             refreshController?.collectUnusedWorkspacesIfIdle()
+            if flight.committing {
+                let outgoingHandles = flight.preparation.source.items.map(\.handle)
+                if !outgoingHandles.isEmpty {
+                    previews[monitorId]?.markDirty(handles: outgoingHandles)
+                }
+            }
             warmPreviews()
         }
     }
@@ -365,6 +371,7 @@ extension WorkspaceSwipePresentation {
         let takesFocus = flight.serial == latestSerial || latestGestureMonitorId == monitor.id
         flight.phase = .committing
         previews[monitor.id]?.freezeSource()
+        previews[monitor.id]?.markDirty(handles: flight.preparation.source.items.map(\.handle))
         let settlement =
             AXFrameSettlement(tokens: Set(controller.workspaceManager.entries(in: flight.destination.id).map(\.token)))
         flight.settlement = settlement

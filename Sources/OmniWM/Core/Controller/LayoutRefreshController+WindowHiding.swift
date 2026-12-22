@@ -101,18 +101,14 @@ extension LayoutRefreshController {
         }
 
         let existingState = controller.workspaceManager.hiddenState(for: entry.token)
-        let proportionalPosition: CGPoint
-        let referenceMonitorId: Monitor.ID?
-
-        if let existingState {
-            proportionalPosition = existingState.proportionalPosition
-            referenceMonitorId = existingState.referenceMonitorId
-        } else {
-            let center = frame.center
-            let referenceMonitor = center.monitorApproximation(in: controller.workspaceManager.monitors) ?? monitor
-            proportionalPosition = self.proportionalPosition(topLeft: frame.topLeftCorner, in: referenceMonitor.frame)
-            referenceMonitorId = referenceMonitor.id
-        }
+        let (proportionalPosition, referenceMonitorId) = resolvedHiddenPlacement(
+            for: entry,
+            frame: frame,
+            monitor: monitor,
+            policy: policy,
+            existingState: existingState,
+            controller: controller
+        )
 
         return HiddenState(
             proportionalPosition: proportionalPosition,
@@ -122,6 +118,92 @@ extension LayoutRefreshController {
                 existingState: existingState
             )
         )
+    }
+
+    private func resolvedHiddenPlacement(
+        for entry: WindowState,
+        frame: CGRect,
+        monitor: Monitor,
+        policy: HiddenStatePolicy,
+        existingState: HiddenState?,
+        controller: WMController
+    ) -> (proportionalPosition: CGPoint, referenceMonitorId: Monitor.ID?) {
+        if policy.reason == .workspaceInactive,
+           let existingState,
+           existingState.offscreenSide != nil,
+           let settledFrame = settledWorkspaceInactiveFrame(for: entry, monitor: monitor, controller: controller)
+        {
+            return proportionalPlacement(for: settledFrame, fallbackMonitor: monitor, controller: controller)
+        }
+        if let existingState {
+            return (existingState.proportionalPosition, existingState.referenceMonitorId)
+        }
+        let sourceFrame: CGRect = if policy.reason == .workspaceInactive,
+                                     !frame.intersects(monitor.visibleFrame),
+                                     let settledFrame = settledWorkspaceInactiveFrame(
+                                         for: entry,
+                                         monitor: monitor,
+                                         controller: controller
+                                     )
+        {
+            settledFrame
+        } else {
+            frame
+        }
+        return proportionalPlacement(for: sourceFrame, fallbackMonitor: monitor, controller: controller)
+    }
+
+    private func proportionalPlacement(
+        for sourceFrame: CGRect,
+        fallbackMonitor: Monitor,
+        controller: WMController
+    ) -> (proportionalPosition: CGPoint, referenceMonitorId: Monitor.ID?) {
+        let referenceMonitor = sourceFrame.center.monitorApproximation(in: controller.workspaceManager.monitors)
+            ?? fallbackMonitor
+        return (
+            proportionalPosition(topLeft: sourceFrame.topLeftCorner, in: referenceMonitor.frame),
+            referenceMonitor.id
+        )
+    }
+
+    func settledWorkspaceInactiveFrame(
+        for entry: WindowState,
+        monitor: Monitor,
+        controller: WMController
+    ) -> CGRect? {
+        guard entry.layoutReason == .standard else { return nil }
+        if entry.mode == .floating {
+            guard let floating = controller.workspaceManager.resolvedFloatingFrame(
+                for: entry.token,
+                preferredMonitor: monitor
+            ), !floating.isNull, !floating.isInfinite, floating.width > 0, floating.height > 0 else {
+                return nil
+            }
+            return floating
+        }
+        let settled: CGRect?
+        if controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri {
+            settled = niriHandler.settledFrames(in: entry.workspaceId, visibleOnly: true)?[entry.token]
+        } else if let engine = controller.dwindleEngine,
+                  let snapshot = dwindleHandler.makeWorkspaceSnapshot(
+                      workspaceId: entry.workspaceId,
+                      monitor: monitor,
+                      resolveConstraints: false,
+                      isActiveWorkspace: false
+                  )
+        {
+            let plan = dwindleHandler.buildOnDemandLayoutPlan(snapshot: snapshot, engine: engine)
+            settled = plan.diff.frameChanges.last(where: { $0.token == entry.token })?.frame
+        } else {
+            settled = nil
+        }
+        guard let settled,
+              !settled.isNull, !settled.isInfinite, settled.width > 0, settled.height > 0,
+              settled.intersects(monitor.visibleFrame)
+        else {
+            return nil
+        }
+        return settled
     }
 
     private func hiddenWindowReason(

@@ -50,19 +50,38 @@ final class WorkspaceSwipePreview {
         }
     }
 
+    private struct Freshness {
+        var token: WindowToken
+        var frame: ObjectIdentifier
+        var pixelWidth: Int
+        var pixelHeight: Int
+        var capturedAt: TimeInterval
+        var dirty: Bool
+    }
+
+    static let defaultFreshnessTTL: TimeInterval = 5.0
+
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let capture: OverviewThumbnailCapture
     let hasCaptureAccess: @MainActor () -> Bool
     private let backdrop: WorkspaceSwipeBackdrop
     private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
+    private let now: () -> TimeInterval
+    private let freshnessTTL: TimeInterval
     private var sourceSnapshot: CGImage?
+    private var sourceSnapshotCapturedAt: TimeInterval?
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var tokens: [WindowHandle: WindowToken] = [:]
+    private var freshness: [WindowHandle: Freshness] = [:]
+    private var requestedSizes: [WindowHandle: (pixelWidth: Int, pixelHeight: Int)] = [:]
+    private var adoptedDuringReconcile: Set<WindowHandle> = []
     private var panel: WorkspaceSwipePreviewPanel?
     private var sourceLayer: CALayer?
     private var destinationLayer: CALayer?
     private var contents: [WindowHandle: [Content]] = [:]
+    private var isReconcilingCapture = false
+    private var suppressMidFlightUpdates = false
     private(set) var isWarming = false
 
     var isVisible: Bool {
@@ -78,15 +97,23 @@ final class WorkspaceSwipePreview {
         previewCapture: OverviewThumbnailCapture? = nil,
         backdrop: WorkspaceSwipeBackdrop = WorkspaceSwipeBackdrop(),
         hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
-        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil
+        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil,
+        now: @escaping () -> TimeInterval = CACurrentMediaTime,
+        freshnessTTL: TimeInterval = WorkspaceSwipePreview.defaultFreshnessTTL
     ) {
         self.ownedWindowRegistry = ownedWindowRegistry
         self.hasCaptureAccess = hasCaptureAccess
         self.backdrop = backdrop
+        self.now = now
+        self.freshnessTTL = freshnessTTL
         self.captureDisplay = captureDisplay ?? { [ownedWindowRegistry] monitor, frame in
             await WorkspaceSwipeDisplaySnapshot.capture(monitor: monitor, frame: frame, registry: ownedWindowRegistry)
         }
+        let coordinator: PreviewCaptureCoordinator = ownedWindowRegistry === OwnedWindowRegistry.shared
+            ? .shared
+            : PreviewCaptureCoordinator(ownedWindowRegistry: ownedWindowRegistry)
         capture = previewCapture ?? OverviewThumbnailCapture(
+            coordinator: coordinator,
             consumer: .workspaceSwipe,
             hasCaptureAccess: hasCaptureAccess,
             adoptsProvisionalPreviews: false,
@@ -104,7 +131,52 @@ final class WorkspaceSwipePreview {
 
     func remove(token: WindowToken) {
         tokens = tokens.filter { $0.value != token && $0.key.token != token }
+        freshness = freshness.filter { $0.value.token != token && $0.key.token != token }
+        requestedSizes = requestedSizes.filter { $0.key.token != token }
+        invalidateSourceSnapshotIfIdle()
         capture.remove(token: token)
+    }
+
+    func invalidateSourceSnapshotIfIdle() {
+        guard panel == nil else { return }
+        dropSourceSnapshot()
+    }
+
+    func markDirty(handles: some Sequence<WindowHandle>, invalidateSourceSnapshot: Bool = true) {
+        var dirtied = false
+        for handle in handles {
+            if var state = freshness[handle], state.token == handle.token {
+                state.dirty = true
+                freshness[handle] = state
+                dirtied = true
+            }
+        }
+        if invalidateSourceSnapshot, dirtied, panel == nil {
+            dropSourceSnapshot()
+        }
+    }
+
+    func markDirty(windowId: Int, invalidateSourceSnapshot: Bool = true) {
+        var dirtied = false
+        for (handle, var state) in freshness
+            where handle.token.windowId == windowId || state.token.windowId == windowId
+        {
+            state.dirty = true
+            freshness[handle] = state
+            dirtied = true
+        }
+        if invalidateSourceSnapshot, dirtied, panel == nil {
+            dropSourceSnapshot()
+        }
+    }
+
+    func markAllDirty() {
+        for handle in Array(freshness.keys) {
+            freshness[handle]?.dirty = true
+        }
+        if panel == nil {
+            dropSourceSnapshot()
+        }
     }
 
     func prepare(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
@@ -131,10 +203,33 @@ final class WorkspaceSwipePreview {
             guard let self, !Task.isCancelled else { return }
             sourceSnapshotTask = nil
             sourceSnapshot = image
+            sourceSnapshotCapturedAt = image == nil ? nil : now()
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             sourceSnapshotLayer?.contents = image
             CATransaction.commit()
+        }
+    }
+
+    func setSourceSnapshot(_ image: CGImage?) {
+        dropSourceSnapshot()
+        guard let image else { return }
+        sourceSnapshot = image
+        sourceSnapshotCapturedAt = now()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sourceSnapshotLayer?.contents = image
+        CATransaction.commit()
+    }
+
+    func hasFreshSourcePreview(for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
+        if sourceSnapshot != nil, let capturedAt = sourceSnapshotCapturedAt, now() - capturedAt < freshnessTTL {
+            return true
+        }
+        let frame = workingFrame ?? monitor.visibleFrame
+        let scale = Self.scale(for: monitor)
+        return items.filter { $0.frame.intersects(frame) }.allSatisfy { item in
+            !needsWarmRefresh(for: item, request: item.captureRequest(backingScale: scale))
         }
     }
 
@@ -146,17 +241,56 @@ final class WorkspaceSwipePreview {
     private func dropSourceSnapshot() {
         freezeSource()
         sourceSnapshot = nil
+        sourceSnapshotCapturedAt = nil
         sourceSnapshotLayer = nil
     }
 
     func prefetch(shown: [Item], upcoming: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
         let frame = workingFrame ?? monitor.visibleFrame
-        let missing = upcoming.filter { $0.frame.intersects(frame) && capture.preview(for: $0.handle) == nil }
-        guard panel != nil, !missing.isEmpty else { return }
+        let scale = Self.scale(for: monitor)
+        let needed = upcoming.filter { item in
+            guard item.frame.intersects(frame) else { return false }
+            return needsWarmRefresh(for: item, request: item.captureRequest(backingScale: scale))
+        }
+        guard panel != nil, !needed.isEmpty else { return }
         reconcile(
-            source: shown, destination: missing, monitor: monitor, workingFrame: frame, warming: false,
-            firstFrameHandles: Set(missing.map(\.handle))
+            source: shown, destination: needed, monitor: monitor, workingFrame: frame, warming: false,
+            firstFrameHandles: Set(needed.map(\.handle))
         )
+    }
+
+    private func needsWarmRefresh(for item: Item, request: OverviewPreviewRequest) -> Bool {
+        guard let cached = capture.preview(for: item.handle) else { return true }
+        let frameId = ObjectIdentifier(cached)
+        guard let state = freshness[item.handle], state.token == item.handle.token else {
+            // Frame arrived outside our freshness tracking (for example, test pre-population
+            // where capture.onPreview was overwritten); treat as valid at its current size and clock.
+            freshness[item.handle] = Freshness(
+                token: item.handle.token,
+                frame: frameId,
+                pixelWidth: request.pixelWidth,
+                pixelHeight: request.pixelHeight,
+                capturedAt: now(),
+                dirty: false
+            )
+            return false
+        }
+        if state.frame != frameId {
+            freshness[item.handle] = Freshness(
+                token: item.handle.token,
+                frame: frameId,
+                pixelWidth: request.pixelWidth,
+                pixelHeight: request.pixelHeight,
+                capturedAt: now(),
+                dirty: false
+            )
+            return false
+        }
+        if state.dirty { return true }
+        if abs(state.pixelWidth - request.pixelWidth) > 1 || abs(state.pixelHeight - request.pixelHeight) > 1 {
+            return true
+        }
+        return now() - state.capturedAt >= freshnessTTL
     }
 
     private func reconcile(
@@ -169,19 +303,87 @@ final class WorkspaceSwipePreview {
         if !backdrop.hasImage(for: monitor), hasCaptureAccess() { _ = backdrop.image(for: monitor) }
         let represented = Set(items.map(\.handle))
         for item in items where tokens[item.handle] != nil && tokens[item.handle] != item.handle.token {
+            freshness.removeValue(forKey: item.handle)
+            requestedSizes.removeValue(forKey: item.handle)
             capture.remove(handle: item.handle)
         }
         tokens = Dictionary(items.map { ($0.handle, $0.handle.token) }, uniquingKeysWith: { _, latest in latest })
         let scale = Self.scale(for: monitor)
+        var uniqueItems: [Item] = []
+        var requestsByHandle: [WindowHandle: OverviewPreviewRequest] = [:]
+        for item in items {
+            let request = item.captureRequest(backingScale: scale)
+            if let existing = requestsByHandle[item.handle] {
+                requestsByHandle[item.handle] = OverviewPreviewRequest(
+                    handle: item.handle,
+                    pixelWidth: max(existing.pixelWidth, request.pixelWidth),
+                    pixelHeight: max(existing.pixelHeight, request.pixelHeight)
+                )
+            } else {
+                uniqueItems.append(item)
+                requestsByHandle[item.handle] = request
+            }
+        }
+        let pairs = uniqueItems.compactMap { item in
+            requestsByHandle[item.handle].map { (item, $0) }
+        }
+        for (item, request) in pairs {
+            requestedSizes[item.handle] = (request.pixelWidth, request.pixelHeight)
+        }
         isWarming = warming
-        let requested = warming ? items.filter { capture.preview(for: $0.handle) == nil } : items
+        let requested = warming
+            ? pairs.compactMap { item, request in needsWarmRefresh(for: item, request: request) ? request : nil }
+            : pairs.map(\.1)
+        let hadPreviewBefore = Dictionary(
+            requested.map { ($0.handle, capture.preview(for: $0.handle) != nil) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        adoptedDuringReconcile.removeAll()
+        isReconcilingCapture = true
         capture.reconcile(
             represented: represented,
-            visible: requested.map { $0.captureRequest(backingScale: scale) },
+            visible: requested,
             retainingUnrepresentedPreviews: true,
             firstFrameOnly: warming,
             firstFrameHandles: firstFrameHandles
         )
+        isReconcilingCapture = false
+        // Reject stale cross-consumer frames adopted during reconcile:
+        // mark newly adopted frames dirty across all reconcile modes so freshness tracking
+        // never treats them as newly captured, and for warming/prefetch re-run reconcile
+        // once so first-frame-only capture requests dropped by adoptSharedPreviews start.
+        if !adoptedDuringReconcile.isEmpty {
+            let adopted = adoptedDuringReconcile.filter { hadPreviewBefore[$0] == false }
+            adoptedDuringReconcile.removeAll()
+            if !adopted.isEmpty {
+                for handle in adopted {
+                    guard let adoptedFrame = capture.preview(for: handle) else { continue }
+                    freshness[handle] = Freshness(
+                        token: handle.token,
+                        frame: ObjectIdentifier(adoptedFrame),
+                        pixelWidth: 0,
+                        pixelHeight: 0,
+                        capturedAt: -.infinity,
+                        dirty: true
+                    )
+                }
+                if warming || !firstFrameHandles.isEmpty {
+                    isReconcilingCapture = true
+                    capture.reconcile(
+                        represented: represented,
+                        visible: requested,
+                        retainingUnrepresentedPreviews: true,
+                        firstFrameOnly: warming,
+                        firstFrameHandles: firstFrameHandles
+                    )
+                    isReconcilingCapture = false
+                    if warming {
+                        isWarming = true
+                    }
+                }
+            }
+        }
+        adoptedDuringReconcile.removeAll()
     }
 
     private func finishWarmupIfReady() {
@@ -224,6 +426,7 @@ final class WorkspaceSwipePreview {
         )
         destinationLayer.isHidden = true
         sourceSnapshotLayer = makeSourceSnapshotLayer(in: sourceLayer)
+        suppressMidFlightUpdates = true
         root.addSublayer(sourceLayer)
         root.addSublayer(destinationLayer)
         self.sourceLayer = sourceLayer
@@ -272,6 +475,7 @@ final class WorkspaceSwipePreview {
             destination, monitor: monitor, frame: frame, scale: scale, image: wallpaperImage
         )
         destinationLayer.isHidden = true
+        suppressMidFlightUpdates = true
         self.sourceLayer?.removeFromSuperlayer()
         self.destinationLayer?.removeFromSuperlayer()
         root.addSublayer(sourceLayer)
@@ -297,6 +501,7 @@ final class WorkspaceSwipePreview {
 
     func stop() {
         isWarming = false
+        suppressMidFlightUpdates = false
         dropSourceSnapshot()
         let previous = contents.values.flatMap { $0.map(\.preview) }
         CATransaction.begin()
@@ -318,6 +523,8 @@ final class WorkspaceSwipePreview {
 
     func release() {
         stop()
+        freshness.removeAll()
+        requestedSizes.removeAll()
         backdrop.clear()
         capture.releaseCache(reason: .shutdown)
     }
@@ -361,8 +568,36 @@ extension WorkspaceSwipePreview {
         return layer
     }
 
+    func previewContent(for handle: WindowHandle) -> OverviewPreviewFrame? {
+        contents[handle]?.first?.preview
+    }
+
     private func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
-        guard let frame, tokens[handle] == handle.token, let layers = contents[handle] else { return }
+        guard let frame else {
+            freshness.removeValue(forKey: handle)
+            return
+        }
+        if isReconcilingCapture {
+            // Synchronous callback during capture.reconcile comes from adoptSharedPreviews.
+            adoptedDuringReconcile.insert(handle)
+            return
+        }
+        let size = requestedSizes[handle] ?? (frame.surface.width, frame.surface.height)
+        freshness[handle] = Freshness(
+            token: handle.token,
+            frame: ObjectIdentifier(frame),
+            pixelWidth: size.pixelWidth,
+            pixelHeight: size.pixelHeight,
+            capturedAt: now(),
+            dirty: false
+        )
+        guard tokens[handle] == handle.token, let layers = contents[handle] else { return }
+        // Do not hard-snap already-sliding layers mid-animation when a late stream startup
+        // arrives after begin/replace; the refreshed frame stays in previewCache for the
+        // next visit while avoiding a mid-slide visual pop.
+        if suppressMidFlightUpdates, panel != nil {
+            return
+        }
         for content in layers {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
