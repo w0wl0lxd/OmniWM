@@ -67,11 +67,12 @@ extension WMController {
     private func scheduleFocusedWindowProbe(for request: ManagedFocusRequest) {
         windowFocusOperations.afterSubmittedFocus { [weak self] in
             guard let self,
-                  intentLedger.activeManagedRequest(requestId: request.requestId)?.phase == .awaitingConfirmation
+                  let liveRequest = intentLedger.activeManagedRequest(requestId: request.requestId),
+                  liveRequest.phase == .awaitingConfirmation
             else { return }
             axEventHandler.probeFocusedWindowAfterFronting(
-                expectedToken: request.token,
-                workspaceId: request.workspaceId
+                expectedToken: liveRequest.token,
+                workspaceId: liveRequest.workspaceId
             )
         }
     }
