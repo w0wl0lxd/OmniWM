@@ -270,6 +270,48 @@ final class HiddenBarPanelGeometryTests: XCTestCase {
         return widget.surface.size
     }
 
+    func testBelowAttachmentDetachesBelowVisibleFrameMaxYOnNotchedDisplay() {
+        let notchedVisible = CGRect(x: 0, y: 0, width: 1512, height: 944)
+        let overlappingBar = CGRect(x: 0, y: 958, width: 1512, height: 24)
+        let placement = attachedPlacement(bar: overlappingBar, edge: .below, screen: notchedVisible)
+        let layout = placement.layout(size: CGSize(width: 140, height: 24))
+        let body = screenRect(layout.body, in: layout)
+
+        XCTAssertNil(placement.join)
+        XCTAssertNil(layout.seam)
+        XCTAssertFalse(layout.hasEars)
+        XCTAssertFalse(layout.squaresBar)
+        XCTAssertLessThanOrEqual(body.maxY, notchedVisible.maxY)
+        XCTAssertEqual(body.maxY, notchedVisible.maxY)
+        XCTAssertTrue(notchedVisible.contains(layout.frame))
+
+        let compactOverlappingBar = CGRect(x: 698, y: 958, width: 116, height: 24)
+        let compactPlacement = attachedPlacement(bar: compactOverlappingBar, edge: .below, screen: notchedVisible)
+        let compactLayout = compactPlacement.layout(size: CGSize(width: 80, height: 24))
+        let compactBody = screenRect(compactLayout.body, in: compactLayout)
+        XCTAssertNil(compactPlacement.join)
+        XCTAssertNil(compactLayout.seam)
+        XCTAssertEqual(compactBody.width, 80)
+        XCTAssertEqual(compactBody.maxY, notchedVisible.maxY)
+        XCTAssertTrue(notchedVisible.contains(compactLayout.frame))
+    }
+
+    func testOffsetBarNearMonitorEdgeClampsDrawerWithinVisibleFrame() {
+        let visible = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        let edgeBar = CGRect(x: 0, y: 760, width: 116, height: 24)
+        let placement = attachedPlacement(bar: edgeBar, edge: .below, screen: visible)
+        let layout = placement.layout(size: CGSize(width: 80, height: 24))
+
+        XCTAssertTrue(visible.contains(layout.frame))
+        XCTAssertGreaterThanOrEqual(layout.frame.minX, visible.minX)
+        XCTAssertLessThanOrEqual(layout.frame.maxX, visible.maxX)
+
+        let offscreenBar = CGRect(x: -200, y: 760, width: 120, height: 24)
+        let offscreenLayout = attachedPlacement(bar: offscreenBar, edge: .below, screen: visible)
+            .layout(size: CGSize(width: 80, height: 24))
+        XCTAssertTrue(visible.contains(offscreenLayout.frame))
+    }
+
     private func detachedPlacement(maxContentWidth: CGFloat) -> HiddenBarPanelPlacement {
         HiddenBarPanelPlacement(
             attachment: PopupAttachment(anchor: CGPoint(x: 100, y: 800)),

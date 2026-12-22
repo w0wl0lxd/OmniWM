@@ -14,6 +14,7 @@ final class StatusMenuModel {
     var cliManager: AppCLIManager?
     var updateCoordinator: (any AppUpdateCoordinating)?
     var checkForUpdatesAction: (() -> Void)?
+    var activeMonitorId: Monitor.ID?
     var ipcMenuEnabled = false
     var infoAlertPresenter: (String, String) -> Void
     var confirmationAlertPresenter: (String, String, String, String) -> Bool
@@ -240,9 +241,9 @@ final class StatusMenuModel {
         )
     }
 
-    func showHiddenIcons() {
+    func showHiddenIcons(on monitorId: Monitor.ID? = nil) {
         guard canShowHiddenIcons else { return }
-        controller?.toggleHiddenBarPanel()
+        controller?.toggleHiddenBarPanel(on: monitorId ?? activeMonitorId)
     }
 
     func openAppRules() {

@@ -256,6 +256,34 @@ final class HiddenBarCommandTests: XCTestCase {
     }
 
     @MainActor
+    func testAPerformedMenuActionKeepsAnItemThatARevealStillHolds() async throws {
+        let fixture = try makeRevealFixture()
+        fixture.hiddenBar.applyConcealment()
+        let startedAt = fixture.now
+        XCTAssertEqual(try fixture.reveal([fixture.bundleID, "20"]), .executed)
+
+        fixture.hiddenBar.releaseMenuReveal(fixture.bundleID, performedAction: true)
+        let refresh = try XCTUnwrap(fixture.hiddenBar.postActionRefresh)
+        XCTAssertFalse(refresh.shouldConceal)
+        let advanceClock = fixture.hiddenBar.reconcealment.menuGuardSleeper
+        var allowedAfterRefresh: Bool?
+        var revealedAfterRefresh: Set<String>?
+        fixture.hiddenBar.reconcealment.menuGuardSleeper = { [weak fixture] delay in
+            await refresh.task.value
+            if let fixture, revealedAfterRefresh == nil {
+                allowedAfterRefresh = try fixture.isAllowed()
+                revealedAfterRefresh = fixture.hiddenBar.revealedBundleIDs
+            }
+            try await advanceClock(delay)
+        }
+        await fixture.hiddenBar.reconcealment.task?.value
+        XCTAssertEqual(allowedAfterRefresh, true)
+        XCTAssertEqual(revealedAfterRefresh, [fixture.bundleID])
+        XCTAssertGreaterThanOrEqual(startedAt.duration(to: fixture.now), .seconds(20))
+        XCTAssertEqual(try fixture.isAllowed(), false)
+    }
+
+    @MainActor
     func testTheMenuBarCountsAsCoveredOnlyWhereTheWorkspaceBarIsShown() {
         let settings = makeSettingsStore()
         settings.workspaceBar.enabled = true

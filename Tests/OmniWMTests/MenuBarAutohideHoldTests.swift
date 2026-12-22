@@ -116,6 +116,27 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         XCTAssertEqual(menuBar.calls, [false, true, true])
     }
 
+    func testFailedMenuAccessRestoreIsRetriedByTheNextRelease() {
+        let menuBar = FakeMenuBarAutohide()
+        menuBar.preference = true
+        let state = store()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+
+        XCTAssertTrue(hold.setMenuAccess(true))
+        menuBar.succeeds = false
+        XCTAssertFalse(hold.setMenuAccess(false))
+        XCTAssertFalse(hold.setMenuAccess(false))
+        XCTAssertEqual(menuBar.preference, false)
+
+        menuBar.succeeds = true
+        XCTAssertTrue(hold.setMenuAccess(false))
+        XCTAssertTrue(hold.setMenuAccess(false))
+
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(menuBar.calls, [false, true, true, true])
+        XCTAssertNil(state.menuBarHideHold)
+    }
+
     func testMenuAccessPreservesOriginalPreferenceAcrossPersistentHideAndTemporaryVisibility() {
         let menuBar = FakeMenuBarAutohide()
         let state = store()

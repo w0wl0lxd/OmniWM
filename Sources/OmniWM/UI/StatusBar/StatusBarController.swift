@@ -133,6 +133,13 @@ final class StatusBarController: NSObject {
         )
     }
 
+    nonisolated static func resolvedMonitorId(
+        explicitMonitorId: Monitor.ID?,
+        screenDisplayId: CGDirectDisplayID?
+    ) -> Monitor.ID? {
+        explicitMonitorId ?? screenDisplayId.map(Monitor.ID.init(displayId:))
+    }
+
     func routeClick(
         route: StatusItemClickRoute,
         anchorFrame: CGRect,
@@ -143,7 +150,7 @@ final class StatusBarController: NSObject {
         switch route {
         case .hiddenIconsBar:
             controller?.toggleHiddenBarPanel(
-                on: monitorId,
+                on: Self.resolvedMonitorId(explicitMonitorId: monitorId, screenDisplayId: screen?.displayId),
                 attachment: PopupAttachment(sourceFrame: anchorFrame, edge: edge)
             )
         case .menu:

@@ -60,4 +60,19 @@ final class StatusItemClickRoutingTests: XCTestCase {
             "Window manager controls"
         )
     }
+
+    func testResolvedMonitorIdFallsBackToClickedScreenDisplayId() {
+        let explicit = Monitor.ID(displayId: 10)
+        XCTAssertEqual(
+            StatusBarController.resolvedMonitorId(explicitMonitorId: explicit, screenDisplayId: 20),
+            explicit
+        )
+        XCTAssertEqual(
+            StatusBarController.resolvedMonitorId(explicitMonitorId: nil, screenDisplayId: 20),
+            Monitor.ID(displayId: 20)
+        )
+        XCTAssertNil(
+            StatusBarController.resolvedMonitorId(explicitMonitorId: nil, screenDisplayId: nil)
+        )
+    }
 }

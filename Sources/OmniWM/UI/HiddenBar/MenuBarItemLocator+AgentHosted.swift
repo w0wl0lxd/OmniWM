@@ -9,6 +9,14 @@ extension MenuBarItemLocator {
         let pid: pid_t
         let frame: CGRect
         let element: Element
+        let windowIndex: Int
+
+        init(pid: pid_t, frame: CGRect, element: Element, windowIndex: Int = 0) {
+            self.pid = pid
+            self.frame = frame
+            self.element = element
+            self.windowIndex = windowIndex
+        }
     }
 
     struct HostedTree<Element> {
@@ -64,7 +72,11 @@ extension MenuBarItemLocator {
     }
 
     static func hostedItems<Element>(_ entries: [HostedItemEntry<Element>], pid: pid_t) -> [HostedItemEntry<Element>] {
-        entries.filter { $0.pid == pid && !$0.frame.isEmpty }.sorted { $0.frame.minX < $1.frame.minX }
+        let owned = entries.filter { $0.pid == pid && !$0.frame.isEmpty }
+        guard let canonicalWindow = owned.map(\.windowIndex).min() else { return [] }
+        return owned
+            .filter { $0.windowIndex == canonicalWindow }
+            .sorted { $0.frame.minX < $1.frame.minX }
     }
 
     static func hostedEntries<Element>(
@@ -73,14 +85,19 @@ extension MenuBarItemLocator {
     ) -> [HostedItemEntry<Element>]? {
         var entries: [HostedItemEntry<Element>] = []
         if expired() { return nil }
-        for window in tree.windows() {
+        for (windowIndex, window) in tree.windows().enumerated() {
             if expired() { return nil }
             for group in tree.children(window) {
                 if expired() { return nil }
                 for item in tree.children(group) {
                     if expired() { return nil }
                     guard let owner = tree.owner(item), let frame = tree.frame(item) else { continue }
-                    entries.append(HostedItemEntry(pid: owner, frame: frame, element: item))
+                    entries.append(HostedItemEntry(
+                        pid: owner,
+                        frame: frame,
+                        element: item,
+                        windowIndex: windowIndex
+                    ))
                 }
             }
         }

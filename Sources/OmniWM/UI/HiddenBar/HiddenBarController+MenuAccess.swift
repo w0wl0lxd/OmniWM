@@ -68,7 +68,7 @@ extension HiddenBarController {
     }
 
     private func acquireMenuAccess() -> Bool {
-        if !holdsMenuAccess {
+        if !holdsMenuAccess || temporarilyRevealed.isEmpty {
             holdsMenuAccess = setMenuAccess(true)
         }
         return holdsMenuAccess

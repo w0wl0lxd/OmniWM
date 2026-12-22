@@ -98,7 +98,7 @@ final class MenuBarAutohideHold {
 
     @discardableResult
     func setMenuAccess(_ active: Bool, for owner: MenuBarAccessOwner = .hiddenBar) -> Bool {
-        guard menuAccess.contains(owner) != active else { return true }
+        guard menuAccess.contains(owner) != active else { return active || retryPendingRestore() }
         if active {
             guard menuAccess.isEmpty else {
                 menuAccess.insert(owner)
@@ -124,6 +124,12 @@ final class MenuBarAutohideHold {
         }
         menuAccess.remove(owner)
         guard menuAccess.isEmpty else { return true }
+        restorePending = !restoreAfterMenuAccess()
+        return !restorePending
+    }
+
+    private func retryPendingRestore() -> Bool {
+        guard restorePending, menuAccess.isEmpty else { return true }
         restorePending = !restoreAfterMenuAccess()
         return !restorePending
     }

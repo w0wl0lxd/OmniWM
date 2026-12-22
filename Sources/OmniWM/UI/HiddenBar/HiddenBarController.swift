@@ -30,16 +30,19 @@ final class HiddenBarController {
     var menuReadHeldAccess = false
 
     private var activationTask: Task<Void, Never>?
+    var postActionRefresh: PostActionRefresh?
+    var postActionRefreshGeneration = 0
     private var activationGeneration = 0
     private var activeActivation: ActiveActivation?
+    var activationBundleID: String? {
+        activeActivation?.bundleID
+    }
+
     var temporarilyRevealed: Set<String> = [] {
         didSet {
             guard !oldValue.isEmpty, temporarilyRevealed.isEmpty else { return }
             reconcealment.releaseHeldReveals()
-            if holdsMenuAccess {
-                holdsMenuAccess = false
-                _ = setMenuAccess(false)
-            }
+            releaseMenuAccessIfNeeded()
         }
     }
 
@@ -142,12 +145,12 @@ final class HiddenBarController {
 
         let snapshot = HiddenBarRunningAppsSnapshot.current()
         temporarilyRevealed.formIntersection(snapshot.bundleIDs)
+        invalidatePostActionRefreshIfNeeded(configured: configured, snapshot: snapshot)
         cancelActivationIfInvalid(configured: configured, snapshot: snapshot)
         cancelReconcealIfNoTemporaryReveals()
         let hiddenRunning = configured.intersection(snapshot.bundleIDs)
         iconCache.prune(keeping: hiddenRunning)
-        let unresolved = hiddenRunning.filter { !iconCache.hasResolvedItems(for: $0) }
-        capture.reconcile(snapshot: snapshot, captureBundleIDs: Set(unresolved))
+        capture.reconcile(snapshot: snapshot, captureBundleIDs: captureNeededBundleIDs(in: hiddenRunning))
         publishGlyphs()
     }
 
@@ -178,6 +181,7 @@ final class HiddenBarController {
         withMenuAccess: Bool = false,
         onOpen: @escaping (HiddenBarMenuSession.OpenResult) -> Void
     ) {
+        let pendingConcealForTarget = cancelPostActionRefresh(preservingRevealFor: key.bundleID)
         menuSession.close()
         if let activeActivation {
             cancelActivationIfCurrent(activeActivation, removeReveal: false)
@@ -186,51 +190,46 @@ final class HiddenBarController {
         guard settings.effectiveHiddenBarEnabled, hider.available,
               settings.hiddenBar.hiddenBundleIDs.contains(key.bundleID)
         else {
+            abortPendingPostActionReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
             Log.hiddenBar.error("Menu acquisition is disabled or unavailable for \(key.bundleID)")
             onOpen(.unavailable)
             return
         }
         let cachedItems = iconCache.resolvedSnapshot(for: key.bundleID)
-        guard let owner = HiddenBarActivationPolicy.activationOwner(
-            bundleID: key.bundleID,
-            selectedItem: cachedItems?.first(where: { $0.key == key }),
-            cachedItems: cachedItems,
-            runningCandidates: HiddenBarRunningAppsSnapshot.current().candidates
-        ) else {
+        guard let owner = resolveActivationOwner(for: key, cachedItems: cachedItems) else {
+            abortPendingPostActionReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
             Log.hiddenBar.error("No unique current menu item owner for \(key.bundleID)")
             onOpen(.unavailable)
             return
         }
         reconcealment.cancel(reason: .cancelled)
+        let wasAlreadyRevealed = !pendingConcealForTarget && temporarilyRevealed.contains(key.bundleID)
         guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: withMenuAccess) else {
             Log.hiddenBar.error("Could not reveal menu item for \(key.bundleID), PID \(owner.pid)")
-            releaseMenuReveal(key.bundleID)
+            releaseMenuReveal(key.bundleID, disposition: wasAlreadyRevealed ? .nativeFallback : .conceal)
             onOpen(.unavailable)
             return
         }
-        menuSession.acquire(
-            target: .init(key: key, ownerPID: owner.pid, cachedItems: cachedItems),
-            resolve: { [weak self] in
-                let items = await self?.resolveRevealedItems(for: key.bundleID, owner: owner)
-                self?.menuReadHeldAccess = self?.holdsMenuAccess ?? false
-                return items
-            },
-            onResolve: { [weak self] items in
-                if cachedItems == nil {
-                    self?.iconCache.replaceResolvedItems([key.bundleID: items])
-                }
-            },
-            release: { [weak self] disposition in self?.releaseMenuReveal(key.bundleID, disposition: disposition) },
-            onOpen: retryingWithMenuAccess(key, onOpen: onOpen)
+        acquireMenuSession(
+            key: key,
+            owner: owner,
+            cachedItems: cachedItems,
+            wasAlreadyRevealed: wasAlreadyRevealed,
+            onOpen: onOpen
         )
     }
 
     func releaseMenuReveal(
         _ bundleID: String,
-        disposition: HiddenBarMenuSession.RevealDisposition = .conceal
+        disposition: HiddenBarMenuSession.RevealDisposition = .conceal,
+        performedAction: Bool = false
     ) {
-        if disposition == .conceal {
-            concealRevealed(reconcealment.holdsReveal(of: bundleID) ? [] : [bundleID])
+        let conceals = disposition == .conceal && !reconcealment.holdsReveal(of: bundleID)
+        if performedAction, temporarilyRevealed.contains(bundleID) {
+            schedulePostActionRefresh(for: bundleID, shouldConceal: conceals)
+            if conceals { return }
+        } else if disposition == .conceal {
+            concealUnlessHeld(bundleID)
         }
         if !temporarilyRevealed.isEmpty {
             reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
@@ -274,61 +273,64 @@ final class HiddenBarController {
     var isItemServiceRunningForTests: Bool {
         itemService.isRunning
     }
-
-    func refreshAvailabilityAndItems() {
-        hider.refreshAvailability()
-        refreshItems()
-    }
-
-    func refreshItems() {
-        performance.recordRefresh()
-        let configured = Set(settings.hiddenBar.hiddenBundleIDs)
-        guard HiddenBarConcealmentPolicy.wantsRefresh(
-            enabled: settings.effectiveHiddenBarEnabled,
-            available: hider.available,
-            hiddenBundleIDs: configured
-        ) else { return }
-        let snapshot = HiddenBarRunningAppsSnapshot.current()
-        iconCache.prune(keeping: configured.intersection(snapshot.bundleIDs))
-        capture.reconcile(snapshot: snapshot, captureBundleIDs: [])
-    }
 }
 
 extension HiddenBarController {
+    private func acquireMenuSession(
+        key: MenuBarItemKey,
+        owner: HiddenBarActivationOwner,
+        cachedItems: [ResolvedMenuBarItem]?,
+        wasAlreadyRevealed: Bool,
+        onOpen: @escaping (HiddenBarMenuSession.OpenResult) -> Void
+    ) {
+        menuSession.acquire(
+            target: .init(key: key, ownerPID: owner.pid, cachedItems: cachedItems),
+            resolve: { [weak self] in
+                let items = await self?.resolveRevealedItems(for: key.bundleID, owner: owner)
+                self?.menuReadHeldAccess = self?.holdsMenuAccess ?? false
+                return items
+            },
+            onResolve: { [weak self] items in
+                if cachedItems == nil {
+                    self?.iconCache.replaceResolvedItems([key.bundleID: items])
+                }
+            },
+            release: { [weak self] disposition in
+                self?.releaseMenuReveal(
+                    key.bundleID,
+                    disposition: wasAlreadyRevealed ? .nativeFallback : disposition,
+                    performedAction: self?.menuSession.lastClosePerformedAction == true
+                )
+            },
+            onOpen: retryingWithMenuAccess(key, onOpen: onOpen)
+        )
+    }
+
     private func activateHiddenItem(_ key: MenuBarItemKey, button: CGMouseButton) {
+        let pendingConcealForTarget = cancelPostActionRefresh(preservingRevealFor: key.bundleID)
         guard settings.effectiveHiddenBarEnabled, hider.available,
               Set(settings.hiddenBar.hiddenBundleIDs).contains(key.bundleID)
-        else { return }
+        else {
+            abortPendingPostActionReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
+            return
+        }
         let cachedItems = iconCache.resolvedSnapshot(for: key.bundleID)
-        let cachedItem = cachedItems?.first { $0.key == key }
         let cachedIcons = iconCache.icons.filter { $0.key.bundleID == key.bundleID }
-        guard let owner = HiddenBarActivationPolicy.activationOwner(
-            bundleID: key.bundleID,
-            selectedItem: cachedItem,
-            cachedItems: cachedItems,
-            runningCandidates: HiddenBarRunningAppsSnapshot.current().candidates
-        ) else { return }
+        guard let owner = resolveActivationOwner(for: key, cachedItems: cachedItems) else {
+            abortPendingPostActionReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
+            return
+        }
         reconcealment.cancel(reason: .cancelled)
         guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: button == .right) else {
-            cancelActivationIfInvalid(
-                configured: Set(settings.hiddenBar.hiddenBundleIDs),
-                snapshot: HiddenBarRunningAppsSnapshot.current()
-            )
-            if HiddenBarActivationPolicy.shouldResumeReconcealAfterFailedReveal(
-                hasTemporaryReveals: !temporarilyRevealed.isEmpty,
-                activationInFlight: activationTask != nil
-            ) {
-                reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
-            }
+            handleFailedActivationReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
             return
         }
         activationTask?.cancel()
         activationGeneration += 1
-        let generation = activationGeneration
         let activation = ActiveActivation(
             bundleID: key.bundleID,
             pid: owner.pid,
-            generation: generation,
+            generation: activationGeneration,
             button: button
         )
         activeActivation = activation
@@ -341,6 +343,22 @@ extension HiddenBarController {
                 cachedItems: cachedItems,
                 cachedIcons: cachedIcons
             )
+        }
+    }
+
+    private func handleFailedActivationReveal(for bundleID: String, pendingConceal: Bool) {
+        if pendingConceal {
+            concealUnlessHeld(bundleID)
+        }
+        cancelActivationIfInvalid(
+            configured: Set(settings.hiddenBar.hiddenBundleIDs),
+            snapshot: HiddenBarRunningAppsSnapshot.current()
+        )
+        if HiddenBarActivationPolicy.shouldResumeReconcealAfterFailedReveal(
+            hasTemporaryReveals: !temporarilyRevealed.isEmpty,
+            activationInFlight: activationTask != nil
+        ) {
+            reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
         }
     }
 
@@ -363,10 +381,11 @@ extension HiddenBarController {
             cancelActivationIfCurrent(activation, removeReveal: true)
             return
         }
-        let freshIcons = await HiddenBarIconCaptureService.captureVisible(
+        let capturedFreshIcons = await HiddenBarIconCaptureService.captureVisible(
             freshItems,
             timeout: HiddenBarIconCaptureService.captureDeadline
         )
+        let freshIcons = capturedFreshIcons ?? [:]
         guard activationIsValid(activation) else {
             cancelActivationIfCurrent(activation, removeReveal: true)
             return
@@ -385,7 +404,7 @@ extension HiddenBarController {
         iconCache.replaceResolvedItems(
             [key.bundleID: freshItems],
             capturedIcons: freshIcons,
-            replacingCapturedIcons: true
+            replacingCapturedIcons: capturedFreshIcons != nil
         )
         guard activationIsValid(activation) else {
             cancelActivationIfCurrent(activation, removeReveal: true)
@@ -395,27 +414,6 @@ extension HiddenBarController {
             await forwarder.forward(to: target, button: activation.button)
         }
         finishActivation(activation)
-    }
-
-    func temporarilyReveal(_ bundleID: String, ownerPID: pid_t, withMenuAccess: Bool = false) -> Bool {
-        guard settings.effectiveHiddenBarEnabled, hider.available else { return false }
-        let hidden = Set(settings.hiddenBar.hiddenBundleIDs)
-        let snapshot = HiddenBarRunningAppsSnapshot.current()
-        guard hidden.contains(bundleID),
-              snapshot.candidates.contains(where: { $0.bundleID == bundleID && $0.pid == ownerPID })
-        else { return false }
-
-        guard takeMenuAccessForReveal(required: withMenuAccess) else { return false }
-        temporarilyRevealed.insert(bundleID)
-        capture.reconcile(
-            snapshot: snapshot,
-            captureBundleIDs: []
-        )
-        guard hider.isRevealed(bundleID) else {
-            temporarilyRevealed.remove(bundleID)
-            return false
-        }
-        return true
     }
 
     private func finishActivation(_ activation: ActiveActivation) {
@@ -471,31 +469,16 @@ extension HiddenBarController {
         }
     }
 
-    private func clearTemporaryReveals() {
+    func clearTemporaryReveals() {
         reconcealment.cancel(reason: .cancelled)
+        postActionRefreshGeneration += 1
+        postActionRefresh?.task.cancel()
+        postActionRefresh = nil
         activationGeneration += 1
         activationTask?.cancel()
         activationTask = nil
         activeActivation = nil
         temporarilyRevealed.removeAll()
-    }
-
-    func cancelReconcealIfNoTemporaryReveals() {
-        guard temporarilyRevealed.isEmpty else { return }
-        reconcealment.cancelIfRunning(reason: .noRevealedItems)
-    }
-
-    func startReconcealForTests(revealedBundleIDs: Set<String>) {
-        guard !temporarilyRevealed.isEmpty || revealedBundleIDs.isEmpty || takeMenuAccessForReveal() else { return }
-        temporarilyRevealed = revealedBundleIDs
-        reconcealment.schedule(intervalSeconds: settings.hiddenBar.resolvedRehideIntervalSeconds)
-    }
-
-    var activationBundleID: String? {
-        activeActivation?.bundleID
-    }
-
-    var temporarilyRevealedBundleIDsForTests: Set<String> {
-        temporarilyRevealed
+        releaseMenuAccessIfNeeded()
     }
 }
