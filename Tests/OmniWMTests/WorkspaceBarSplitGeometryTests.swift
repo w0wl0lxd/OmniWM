@@ -396,6 +396,7 @@ final class WorkspaceBarSplitGeometryTests: XCTestCase {
         XCTAssertLessThanOrEqual(try XCTUnwrap(splitRightPosOffset.secondaryFrame).maxX, 656 - notchGap)
     }
 
+    @MainActor
     func testWorkspacesRoomAndActiveScratchpadWidthForSplitAndRightOfNotch() throws {
         let monitor = makeMonitor(notchRange: 656 ... 856)
         let slots = [
