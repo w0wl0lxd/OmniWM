@@ -104,16 +104,11 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
     }
 
     func testOversizeRepresentationShortCircuitsRemainingNonTextTypesAndSkipsRedundantTIFF() throws {
-        let requestedTypes = Mutex<[NSPasteboard.PasteboardType]>([])
         final class TrackingProvider: NSObject, NSPasteboardItemDataProvider {
-            let requestedTypes: Mutex<[NSPasteboard.PasteboardType]>
+            let requestedTypes = Mutex<[NSPasteboard.PasteboardType]>([])
             let payloads: [NSPasteboard.PasteboardType: Data]
 
-            init(
-                requestedTypes: Mutex<[NSPasteboard.PasteboardType]>,
-                payloads: [NSPasteboard.PasteboardType: Data]
-            ) {
-                self.requestedTypes = requestedTypes
+            init(payloads: [NSPasteboard.PasteboardType: Data]) {
                 self.payloads = payloads
             }
 
@@ -132,7 +127,6 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         let pdfType = NSPasteboard.PasteboardType("com.adobe.pdf")
         let extraType = NSPasteboard.PasteboardType("org.example.trailing-heavy")
         let provider = TrackingProvider(
-            requestedTypes: requestedTypes,
             payloads: [
                 .string: Data("ok".utf8),
                 .png: Data([1, 2, 3, 4]),
@@ -150,7 +144,7 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         ))
 
         XCTAssertEqual(capture.contents.map(\.kind), [.text])
-        let accessed = requestedTypes.withLock { $0 }
+        let accessed = provider.requestedTypes.withLock { $0 }
         XCTAssertFalse(accessed.contains(.tiff), "Redundant TIFF should be skipped when PNG is present")
         XCTAssertFalse(accessed.contains(extraType), "Remaining non-text types must not be read after budget overflow")
     }
