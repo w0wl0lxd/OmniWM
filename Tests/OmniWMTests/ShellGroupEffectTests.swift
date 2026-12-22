@@ -4,6 +4,7 @@
 import IOSurface
 import Metal
 @testable import OmniWM
+import OmniWMShellCore
 import QuartzCore
 import XCTest
 
