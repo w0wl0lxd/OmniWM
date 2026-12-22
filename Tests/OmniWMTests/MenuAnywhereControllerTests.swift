@@ -243,6 +243,10 @@ final class MenuAnywhereControllerTests: XCTestCase {
                 XCTAssertTrue(CFEqual(item, element))
                 opened += 1
                 return nil
+            },
+            submenuLoader: { _, _, _ in
+                XCTFail("The application owns this submenu")
+                return .unavailable
             }
         )
 
