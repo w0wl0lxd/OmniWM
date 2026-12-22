@@ -202,11 +202,13 @@ final class SpaceTracker {
             preservesKnownOnMissing: false
         ),
         reconcilesNativeFullscreen: Bool = true,
+        reconcileBaselineTopology: SpaceTopology? = nil,
         spaceIdsForWindow: (UInt32) -> [UInt64] = { SkyLight.shared.spacesForWindow($0) }
     ) {
         guard let controller else { return }
         var topology = sample.topology
-        let previousWindowSpace = controller.workspaceManager.spaceTopology.windowSpace
+        let previousTopology = controller.workspaceManager.spaceTopology
+        let previousWindowSpace = previousTopology.windowSpace
         switch windowMembershipUpdate {
         case .carryForwardKnown:
             for entry in controller.workspaceManager.allEntries() {
@@ -234,7 +236,9 @@ final class SpaceTracker {
         }
         controller.workspaceManager.commitSpaceTopology(topology)
         if reconcilesNativeFullscreen {
-            controller.workspaceManager.reconcileNativeFullscreenWithTopology()
+            controller.workspaceManager.reconcileNativeFullscreenWithTopology(
+                previousTopologies: [previousTopology, reconcileBaselineTopology].compactMap(\.self)
+            )
         }
     }
 

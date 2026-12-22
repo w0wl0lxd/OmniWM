@@ -68,8 +68,61 @@ final class NativeFullscreenPlaceholderManager {
     var appInfoCache: AppInfoCache?
 
     private var windowsByOriginalToken: [WindowToken: NativeFullscreenPlaceholderWindow] = [:]
+    private var suppressedDisplayContextsByWorkspace: [WorkspaceDescriptor.ID: NativeFullscreenDisplayContext] = [:]
+    private var expectedDisplayContextProvider: ((WorkspaceDescriptor.ID) -> NativeFullscreenDisplayContext?)?
+    private var isTopologyStabilityRevealSuppressed = false
+    private var lastAppliedVisibilityByOriginalToken: [WindowToken: Bool] = [:]
+    private var lastRequestedPlaceholders: [NativeFullscreenPlaceholderUpdate]?
+
+    func setTopologyStabilityRevealSuppressed(
+        _ suppressed: Bool,
+        transformReplayedPlaceholders: (
+            ([NativeFullscreenPlaceholderUpdate]) -> [NativeFullscreenPlaceholderUpdate]
+        )? = nil
+    ) {
+        let wasSuppressed = isTopologyStabilityRevealSuppressed
+        isTopologyStabilityRevealSuppressed = suppressed
+        if wasSuppressed, !suppressed, let lastRequestedPlaceholders {
+            let replayed = transformReplayedPlaceholders?(lastRequestedPlaceholders) ?? lastRequestedPlaceholders
+            apply(replayed)
+        }
+    }
+
+    func invalidateDisplayGeometry(
+        expectedDisplayContext: ((WorkspaceDescriptor.ID) -> NativeFullscreenDisplayContext?)? = nil
+    ) {
+        if let expectedDisplayContext {
+            expectedDisplayContextProvider = expectedDisplayContext
+        }
+        let resolvedExpectedDisplayContext = expectedDisplayContext ?? expectedDisplayContextProvider
+        guard !windowsByOriginalToken.isEmpty else { return }
+        for (originalToken, window) in windowsByOriginalToken {
+            let diagnostics = window.diagnosticsSnapshot()
+            guard let workspaceId = diagnostics.workspaceId,
+                  let displayContext = diagnostics.displayContext
+            else { continue }
+            if let expected = resolvedExpectedDisplayContext?(workspaceId), expected == displayContext {
+                continue
+            }
+            suppressedDisplayContextsByWorkspace[workspaceId] = displayContext
+            if diagnostics.descriptorVisible || diagnostics.appliedVisible {
+                let hidden = NativeFullscreenPlaceholderUpdate(
+                    originalToken: originalToken,
+                    currentToken: diagnostics.currentToken ?? originalToken,
+                    workspaceId: workspaceId,
+                    frame: diagnostics.slotFrame,
+                    displayContext: displayContext,
+                    selected: false,
+                    visible: false
+                )
+                window.update(hidden, forceOrdering: false)
+                lastAppliedVisibilityByOriginalToken[originalToken] = false
+            }
+        }
+    }
 
     func apply(_ placeholders: [NativeFullscreenPlaceholderUpdate], forceOrdering: Bool = false) {
+        lastRequestedPlaceholders = placeholders
         let desiredTokens = Set(placeholders.map(\.originalToken))
         let staleTokens = windowsByOriginalToken.keys.filter { !desiredTokens.contains($0) }
         for token in staleTokens {
@@ -77,15 +130,70 @@ final class NativeFullscreenPlaceholderManager {
         }
 
         for placeholder in placeholders {
-            let window = windowsByOriginalToken[placeholder.originalToken] ?? makePanel(for: placeholder)
-            window.update(placeholder, forceOrdering: forceOrdering)
+            var effectivePlaceholder = placeholder
+            if isDisplayContextStale(
+                placeholder.displayContext,
+                for: placeholder.workspaceId
+            ) {
+                effectivePlaceholder = hiddenCopy(of: placeholder)
+            } else if placeholder.displayContext != nil {
+                suppressedDisplayContextsByWorkspace.removeValue(forKey: placeholder.workspaceId)
+            }
+            if isTopologyStabilityRevealSuppressed,
+               effectivePlaceholder.visible,
+               lastAppliedVisibilityByOriginalToken[placeholder.originalToken] != true
+            {
+                effectivePlaceholder = hiddenCopy(of: effectivePlaceholder)
+            }
+            let window = windowsByOriginalToken[placeholder.originalToken] ?? makePanel(for: effectivePlaceholder)
+            window.update(effectivePlaceholder, forceOrdering: forceOrdering)
+            lastAppliedVisibilityByOriginalToken[placeholder.originalToken] = effectivePlaceholder.visible
         }
     }
 
     func moveForAnimation(_ placeholder: NativeFullscreenPlaceholderUpdate) {
+        if isDisplayContextStale(
+            placeholder.displayContext,
+            for: placeholder.workspaceId
+        ) {
+            return
+        } else if placeholder.displayContext != nil {
+            suppressedDisplayContextsByWorkspace.removeValue(forKey: placeholder.workspaceId)
+        }
         windowsByOriginalToken[placeholder.originalToken]?.moveForAnimation(
             slotFrame: placeholder.frame,
             displayContext: placeholder.displayContext
+        )
+    }
+
+    private func isDisplayContextStale(
+        _ displayContext: NativeFullscreenDisplayContext?,
+        for workspaceId: WorkspaceDescriptor.ID
+    ) -> Bool {
+        if let staleContext = suppressedDisplayContextsByWorkspace[workspaceId],
+           displayContext == staleContext
+        {
+            return true
+        }
+        if let displayContext,
+           let expected = expectedDisplayContextProvider?(workspaceId),
+           displayContext != expected
+        {
+            return true
+        }
+        return false
+    }
+
+    private func hiddenCopy(of placeholder: NativeFullscreenPlaceholderUpdate) -> NativeFullscreenPlaceholderUpdate {
+        NativeFullscreenPlaceholderUpdate(
+            originalToken: placeholder.originalToken,
+            currentToken: placeholder.currentToken,
+            workspaceId: placeholder.workspaceId,
+            windowTitle: placeholder.windowTitle,
+            frame: placeholder.frame,
+            displayContext: placeholder.displayContext,
+            selected: placeholder.selected,
+            visible: false
         )
     }
 
@@ -103,6 +211,11 @@ final class NativeFullscreenPlaceholderManager {
     }
 
     func removeAll() {
+        suppressedDisplayContextsByWorkspace.removeAll()
+        expectedDisplayContextProvider = nil
+        lastAppliedVisibilityByOriginalToken.removeAll()
+        lastRequestedPlaceholders = nil
+        isTopologyStabilityRevealSuppressed = false
         for token in Array(windowsByOriginalToken.keys) {
             destroyPanel(originalToken: token)
         }
@@ -135,6 +248,7 @@ final class NativeFullscreenPlaceholderManager {
     }
 
     private func destroyPanel(originalToken: WindowToken) {
+        lastAppliedVisibilityByOriginalToken.removeValue(forKey: originalToken)
         windowsByOriginalToken.removeValue(forKey: originalToken)?.destroy()
     }
 }

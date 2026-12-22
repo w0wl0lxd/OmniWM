@@ -16,11 +16,13 @@ struct MonitorConfigurationHandler {
     }
 
     mutating func stopObserving() {
+        displayObserver?.stop()
         displayObserver = nil
     }
 
     mutating func startObserving() {
         guard let controller else { return }
+        displayObserver?.stop()
         let observer = DisplayConfigurationObserver(
             initialMonitors: controller.workspaceManager.monitors,
             monitorSampler: currentMonitorsProvider
@@ -30,6 +32,35 @@ struct MonitorConfigurationHandler {
         }
         displayObserver = observer
         observer.sampleNow()
+    }
+
+    func setRetrySleeperForTests(_ sleeper: @escaping @MainActor (Duration) async throws -> Void) {
+        displayObserver?.setRetrySleeperForTests(sleeper)
+    }
+
+    func sampleNow() {
+        ScreenCoordinateSpace.invalidateCache()
+        if let displayObserver {
+            displayObserver.sampleNow()
+        } else {
+            let currentMonitors = currentMonitorsProvider()
+            guard Monitor.isUsableConfiguration(currentMonitors) else { return }
+            applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
+        }
+    }
+
+    func reconcileOnSystemTransition() {
+        ScreenCoordinateSpace.invalidateCache()
+        if let displayObserver {
+            displayObserver.sampleNow()
+            return
+        }
+        let currentMonitors = currentMonitorsProvider()
+        guard let controller,
+              Monitor.isUsableConfiguration(currentMonitors),
+              controller.workspaceManager.monitors != currentMonitors
+        else { return }
+        applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
@@ -61,6 +92,7 @@ struct MonitorConfigurationHandler {
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
         guard controller.workspaceManager.monitors != currentMonitors else { return false }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
         return true
     }
 
@@ -70,6 +102,8 @@ struct MonitorConfigurationHandler {
     ) {
         guard let controller else { return }
         guard Monitor.isUsableConfiguration(currentMonitors) else {
+            displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
+            displayObserver?.scheduleUnusableSampleRetry()
             if performPostUpdateActions {
                 inventory.schedule(reason: .monitorConfigurationChanged)
             }
@@ -78,6 +112,7 @@ struct MonitorConfigurationHandler {
 
         let topologyChanged = controller.workspaceManager.monitors != currentMonitors
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
         controller.resetMouseWarpTransientState()
         controller.syncMouseWarpPolicy(for: controller.workspaceManager.monitors)
         if topologyChanged {
@@ -86,6 +121,19 @@ struct MonitorConfigurationHandler {
         guard performPostUpdateActions else { return }
 
         controller.syncMonitorsToNiriEngine()
+        if topologyChanged {
+            controller.workspaceManager.invalidateNiriCachedPrimarySpans()
+            controller.workspaceManager.invalidateAllLayouts()
+            controller.nativeFullscreenPlaceholderManager.invalidateDisplayGeometry { workspaceId in
+                guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else {
+                    return nil
+                }
+                let scale = monitor.backingScale
+                let workingFrame = controller.layoutFrames(for: monitor, scale: scale).workingFrame
+                return NativeFullscreenDisplayContext(workingFrame: workingFrame, scale: scale)
+            }
+            controller.layoutRefreshController.requestRelayout(reason: .monitorSettingsChanged)
+        }
         controller.surfaceReconciler.noteWorldChanged()
 
         let focusedWsId = controller.workspaceManager.selectedManagedToken

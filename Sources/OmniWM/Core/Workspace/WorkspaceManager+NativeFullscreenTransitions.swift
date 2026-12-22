@@ -11,7 +11,11 @@ extension WorkspaceManager {
     }
 
     @discardableResult
-    func expireNativeFullscreenTransition(originalToken: WindowToken, generation: Int) -> Bool {
+    func expireNativeFullscreenTransition(
+        originalToken: WindowToken,
+        generation: Int,
+        isWindowStillFullscreen: ((WindowState) -> Bool)? = nil
+    ) -> Bool {
         guard var record = nativeFullscreenRecordsByOriginalToken[originalToken],
               record.transitionGeneration == generation
         else { return false }
@@ -23,10 +27,36 @@ extension WorkspaceManager {
             drainPendingRuntimeMonitorOverrideClears()
             return true
         case .exitRequested:
+            if shouldRestoreExitedFullscreenOnTimeout(
+                for: record,
+                isWindowStillFullscreen: isWindowStillFullscreen
+            ) {
+                _ = restoreNativeFullscreenRecord(for: record.currentToken)
+                return true
+            }
             record.transition = .suspended
             upsertNativeFullscreenRecord(record)
             return true
         }
+    }
+
+    private func shouldRestoreExitedFullscreenOnTimeout(
+        for record: NativeFullscreenRecord,
+        isWindowStillFullscreen: ((WindowState) -> Bool)?
+    ) -> Bool {
+        guard let entry = entry(for: record.currentToken) else { return false }
+        if spaceTopology.isPopulated, spaceTopology.isWindowOnFullscreenSpace(entry.windowId) {
+            return false
+        }
+        if let isWindowStillFullscreen {
+            return !isWindowStillFullscreen(entry)
+        }
+        guard spaceTopology.isPopulated, let axRef = entry.axRef else { return false }
+        if entry.windowId > 0, spaceTopology.spaceForWindow(entry.windowId) != nil {
+            return !AXWindowService.isFullscreen(axRef)
+        }
+        guard spaceTopology.fullscreenSpaceIds.isEmpty else { return false }
+        return !AXWindowService.isFullscreen(axRef)
     }
 
     @discardableResult

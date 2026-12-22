@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
+import CoreGraphics
 @testable import OmniWM
 import XCTest
 
@@ -441,6 +443,141 @@ final class NativeSpaceInventoryStabilityTests: XCTestCase {
             ),
             .all
         )
+    }
+
+    @MainActor
+    func testMonitorConfigurationAuthoritativeInventorySubsumesFullActiveRelayout() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let manager = controller.serviceLifecycleManager
+        let refreshController = controller.layoutRefreshController
+        let sample = try XCTUnwrap(NativeSpaceTopologySample(topology: makeTopology(currentSpaceId: 1)))
+        let sleepEntry = XCTestExpectation(description: "Authoritative stability sleep")
+        let probe = NativeSpaceInventoryTestProbe(sleepEntries: [sleepEntry])
+        let terminalSample = XCTestExpectation(description: "Authoritative monitor inventory sampled")
+        var sampleCount = 0
+        defer {
+            manager.topologyInventory.cancel()
+            probe.resumeAll()
+            refreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+        manager.topologyInventory.sampleProvider = {
+            sampleCount += 1
+            if sampleCount == 2 {
+                terminalSample.fulfill()
+            }
+            return sample
+        }
+        manager.topologyInventory.sleeper = { _ in await probe.sleep() }
+        controller.isLockScreenActive = true
+
+        manager.topologyInventory.schedule(reason: .monitorConfigurationChanged)
+        await fulfillment(of: [sleepEntry], timeout: failureBound)
+        try probe.resumeNext()
+        await fulfillment(of: [terminalSample], timeout: failureBound)
+        await Task.yield()
+
+        let pending = try XCTUnwrap(refreshController.layoutState.pendingRefresh)
+        XCTAssertEqual(pending.kind, .fullRescan)
+        XCTAssertEqual(pending.reason, .monitorConfigurationChanged)
+        XCTAssertTrue(pending.reconcilesWorkspaceMonitorState)
+        XCTAssertTrue(pending.subsumesRelayout)
+        XCTAssertTrue(pending.affectedWorkspaceIds.isEmpty)
+    }
+
+    @MainActor
+    func testFirstUnverifiedTopologySampleSuppressesPlaceholderRevealUntilAuthoritativeExitReconciles() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let manager = controller.serviceLifecycleManager
+        let workspaceManager = controller.workspaceManager
+        let monitor = try XCTUnwrap(workspaceManager.monitors.first)
+        let workspaceId = try XCTUnwrap(workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id)
+        let displayIdentifier = monitor.displayUUID ?? String(monitor.displayId)
+        let token = WindowToken(pid: 94_101, windowId: 94_201)
+        _ = workspaceManager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: token.windowId),
+            pid: token.pid,
+            windowId: token.windowId,
+            to: workspaceId
+        )
+        XCTAssertTrue(workspaceManager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        workspaceManager.commitSpaceTopology(
+            SpaceTopology(
+                displays: [
+                    .init(displayIdentifier: displayIdentifier, spaceIds: [1, 99], currentSpaceId: 99)
+                ],
+                activeSpaceId: 99,
+                fullscreenSpaceIds: [99],
+                windowSpace: [token.windowId: 99]
+            )
+        )
+        let displayContext = NativeFullscreenDisplayContext(
+            workingFrame: controller.layoutFrames(for: monitor, scale: monitor.backingScale).workingFrame,
+            scale: monitor.backingScale
+        )
+        let placeholderUpdate = NativeFullscreenPlaceholderUpdate(
+            originalToken: token,
+            currentToken: token,
+            workspaceId: workspaceId,
+            windowTitle: "Fullscreen Window",
+            frame: CGRect(x: 100, y: 100, width: 640, height: 480),
+            displayContext: displayContext,
+            selected: false,
+            visible: true
+        )
+        let desktopSample = try XCTUnwrap(
+            NativeSpaceTopologySample(
+                topology: SpaceTopology(
+                    displays: [
+                        .init(displayIdentifier: displayIdentifier, spaceIds: [1], currentSpaceId: 1)
+                    ],
+                    activeSpaceId: 1,
+                    fullscreenSpaceIds: [],
+                    windowSpace: [:]
+                )
+            )
+        )
+        let sleepEntry = XCTestExpectation(description: "Stability sleep after desktop sample")
+        let probe = NativeSpaceInventoryTestProbe(sleepEntries: [sleepEntry])
+        let authoritativeApplied = XCTestExpectation(description: "Authoritative desktop sample applied")
+        var sampleCount = 0
+        defer {
+            manager.topologyInventory.cancel()
+            probe.resumeAll()
+            controller.nativeFullscreenPlaceholderManager.removeAll()
+            controller.layoutRefreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+        manager.topologyInventory.sampleProvider = {
+            sampleCount += 1
+            if sampleCount == 2 {
+                authoritativeApplied.fulfill()
+            }
+            return desktopSample
+        }
+        manager.topologyInventory.sleeper = { _ in await probe.sleep() }
+        controller.isLockScreenActive = true
+
+        // Schedule activeSpaceChanged (fullscreen Space 99 destroyed, now on Desktop Space 1).
+        manager.topologyInventory.schedule(reason: .activeSpaceChanged)
+        await fulfillment(of: [sleepEntry], timeout: failureBound)
+
+        // First sample committed Desktop Space 1 without reconciling fullscreen yet;
+        // placeholder reveal must remain suppressed while stability barrier is active.
+        controller.nativeFullscreenPlaceholderManager.apply([placeholderUpdate])
+        XCTAssertEqual(
+            controller.nativeFullscreenPlaceholderManager.diagnosticsSnapshot().first?.appliedVisible,
+            false
+        )
+
+        // Now complete authoritative sample: destroyed fullscreen Space 99 triggers restore even if spacesForWindow is [].
+        try probe.resumeNext()
+        await fulfillment(of: [authoritativeApplied], timeout: failureBound)
+        await Task.yield()
+
+        XCTAssertNil(workspaceManager.nativeFullscreenRecord(for: token))
+        XCTAssertEqual(workspaceManager.layoutReason(for: token), .standard)
+        XCTAssertTrue(controller.nativeFullscreenPlaceholderManager.diagnosticsSnapshot().isEmpty)
     }
 
     private func makeTopology(

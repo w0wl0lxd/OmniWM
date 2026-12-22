@@ -187,8 +187,13 @@ final class NativeSpaceInventoryController {
         baseline: SpaceTopology? = nil
     ) {
         guard let controller else { return }
+        if reason == .unlock {
+            controller.serviceLifecycleManager.monitorConfiguration.reconcileOnSystemTransition()
+            controller.workspaceManager.resumeNativeFullscreenTransitionTimeouts()
+        }
         mergeTopologyInventoryRequest(reason: reason, baseline: baseline, controller: controller)
         controller.layoutRefreshController.beginInventoryStabilityBarrier()
+        controller.nativeFullscreenPlaceholderManager.setTopologyStabilityRevealSuppressed(true)
         topologyInventoryStabilityGeneration &+= 1
         let generation = topologyInventoryStabilityGeneration
         if topologyInventoryStabilityTask != nil {
@@ -198,43 +203,56 @@ final class NativeSpaceInventoryController {
         topologyInventoryStabilityTask = Task { @MainActor [weak self] in
             var gate = NativeSpaceInventoryStabilityGate()
             while !Task.isCancelled {
-                guard let self, let controller = self.controller else { return }
-                let sample = if let provider = self.sampleProvider {
-                    provider()
-                } else {
-                    controller.spaceTracker.currentTopologySample()
-                }
-                self.performanceCounters?.topologySamples &+= 1
-                let observation = gate.observe(sample)
-                if let topologyToApply = observation.topologyToApply {
-                    controller.spaceTracker.refresh(
-                        using: topologyToApply,
-                        windowMembershipUpdate: .carryForwardKnown,
-                        reconcilesNativeFullscreen: false
-                    )
-                    controller.layoutRefreshController.resumeAfterPostUnlockTopologySample()
-                }
-                if let authoritativeTopologyToApply = observation.authoritativeTopologyToApply {
-                    self.applyAuthoritativeTopologyInventory(
-                        authoritativeTopologyToApply,
-                        generation: generation,
-                        controller: controller
-                    )
+                guard let sleepStep = self?.pollStabilityStep(using: &gate, generation: generation) else {
                     return
                 }
-                if observation.requestsGlobalFallback {
-                    self.applyTopologyInventoryFallback(generation: generation, controller: controller)
-                    return
-                }
-                let interval = gate.usesRetryInterval
-                    ? Self.topologyInventoryRetryInterval
-                    : Self.topologyInventorySampleInterval
                 do {
-                    try await self.sleeper(interval)
+                    try await sleepStep()
                 } catch {
                     return
                 }
             }
+        }
+    }
+
+    private func pollStabilityStep(
+        using gate: inout NativeSpaceInventoryStabilityGate,
+        generation: UInt64
+    ) -> (@MainActor () async throws -> Void)? {
+        guard let controller else { return nil }
+        let sample = if let provider = sampleProvider {
+            provider()
+        } else {
+            controller.spaceTracker.currentTopologySample()
+        }
+        performanceCounters?.topologySamples &+= 1
+        let observation = gate.observe(sample)
+        if let topologyToApply = observation.topologyToApply {
+            controller.spaceTracker.refresh(
+                using: topologyToApply,
+                windowMembershipUpdate: .carryForwardKnown,
+                reconcilesNativeFullscreen: false
+            )
+            controller.layoutRefreshController.resumeAfterPostUnlockTopologySample()
+        }
+        if let authoritativeTopologyToApply = observation.authoritativeTopologyToApply {
+            applyAuthoritativeTopologyInventory(
+                authoritativeTopologyToApply,
+                generation: generation,
+                controller: controller
+            )
+            return nil
+        }
+        if observation.requestsGlobalFallback {
+            applyTopologyInventoryFallback(generation: generation, controller: controller)
+            return nil
+        }
+        let interval = gate.usesRetryInterval
+            ? Self.topologyInventoryRetryInterval
+            : Self.topologyInventorySampleInterval
+        let sleeper = sleeper
+        return {
+            try await sleeper(interval)
         }
     }
 
@@ -263,10 +281,14 @@ final class NativeSpaceInventoryController {
             !Task.isCancelled,
             generation == topologyInventoryStabilityGeneration
         else { return }
+        let topologyBaseline = topologyInventoryRequest?.baseline ?? controller.workspaceManager.spaceTopology
         controller.spaceTracker.refresh(
             using: authoritativeTopologyToApply,
-            windowMembershipUpdate: .query(preservesKnownOnMissing: true)
+            windowMembershipUpdate: .query(preservesKnownOnMissing: true),
+            reconcileBaselineTopology: topologyBaseline
         )
+        releasePlaceholderStabilitySuppression(on: controller)
+        controller.surfaceReconciler.noteWorldChanged()
         guard let request = topologyInventoryRequest else { return }
         let spaceIds = authoritativeTopologyToApply.inventorySpaceIds
         let scope = NativeSpaceInventoryScopeResolver.scope(
@@ -289,6 +311,9 @@ final class NativeSpaceInventoryController {
             return
         }
         controller.layoutRefreshController.beginInventoryStabilityBarrier()
+        if request.reconcilesWorkspaceMonitorState {
+            controller.layoutRefreshController.requestRelayout(reason: .monitorSettingsChanged)
+        }
         controller.layoutRefreshController.requestFullRescan(
             reason: rescanReason,
             scope: scope,
@@ -303,6 +328,8 @@ final class NativeSpaceInventoryController {
             generation == topologyInventoryStabilityGeneration,
             let request = topologyInventoryRequest
         else { return }
+        releasePlaceholderStabilitySuppression(on: controller)
+        controller.surfaceReconciler.noteWorldChanged()
         performanceCounters?.topologyGlobalFallbacks &+= 1
         recordTopologyTerminal(.globalFallback)
         controller.layoutRefreshController.requestFullRescan(
@@ -314,6 +341,37 @@ final class NativeSpaceInventoryController {
         topologyInventoryRequest = nil
         controller.layoutRefreshController.endInventoryStabilityBarrier()
         controller.layoutRefreshController.resumeAfterPostUnlockTopologySample()
+    }
+
+    private func releasePlaceholderStabilitySuppression(on controller: WMController) {
+        let workspaceManager = controller.workspaceManager
+        let topology = workspaceManager.spaceTopology
+        controller.nativeFullscreenPlaceholderManager.setTopologyStabilityRevealSuppressed(false) { placeholders in
+            placeholders.compactMap { placeholder in
+                guard let record = workspaceManager.nativeFullscreenRecordsByOriginalToken[placeholder.originalToken]
+                else {
+                    return nil
+                }
+                var resolved = placeholder
+                let canReveal = workspaceManager.showsNativeFullscreenPlaceholder(for: record.currentToken)
+                    && (!topology.isPopulated
+                        || workspaceManager.monitor(for: placeholder.workspaceId)
+                        .map { topology.isDisplayShowingFullscreenSpace(on: $0) == false } == true)
+                if !canReveal, resolved.visible {
+                    resolved = NativeFullscreenPlaceholderUpdate(
+                        originalToken: resolved.originalToken,
+                        currentToken: resolved.currentToken,
+                        workspaceId: resolved.workspaceId,
+                        windowTitle: resolved.windowTitle,
+                        frame: resolved.frame,
+                        displayContext: resolved.displayContext,
+                        selected: resolved.selected,
+                        visible: false
+                    )
+                }
+                return resolved
+            }
+        }
     }
 
     private func managedWindowReferences(_ controller: WMController) -> [NativeSpaceManagedWindowReference] {
@@ -330,6 +388,9 @@ final class NativeSpaceInventoryController {
         topologyInventoryStabilityTask?.cancel()
         topologyInventoryStabilityTask = nil
         topologyInventoryRequest = nil
-        controller?.layoutRefreshController.cancelInventoryStabilityBarrier()
+        if let controller {
+            releasePlaceholderStabilitySuppression(on: controller)
+            controller.layoutRefreshController.cancelInventoryStabilityBarrier()
+        }
     }
 }
