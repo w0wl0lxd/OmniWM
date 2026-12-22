@@ -270,6 +270,34 @@ final class IPCSessionEventPublicationTests: XCTestCase {
         await bridge.shutdown()
     }
 
+    @MainActor
+    func testSecondSubscriberInitialSnapshotDoesNotSuppressLiveBroadcast() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+
+        let firstRegistration = await bridge.registerStream(for: .displayChanged)
+        let firstInitial = await bridge.initialEvents(for: [.displayChanged])
+        let firstDisplays = try displays(in: firstInitial.first)
+        XCTAssertEqual(firstDisplays.map { $0.activeWorkspace?.rawName }, ["1"])
+
+        XCTAssertTrue(fixture.controller.workspaceManager.setActiveWorkspace(fixture.ws2, on: fixture.monitor.id))
+
+        let secondRegistration = await bridge.registerStream(for: .displayChanged)
+        let secondInitial = await bridge.initialEvents(for: [.displayChanged])
+        let secondDisplays = try displays(in: secondInitial.first)
+        XCTAssertEqual(secondDisplays.map { $0.activeWorkspace?.rawName }, ["2"])
+
+        // Publishing the displayChanged event for ws2 must still reach the first subscriber
+        // even though the second subscriber's initial snapshot observed ws2 first.
+        await bridge.publishEvent(.displayChanged)
+        let deliveredToFirst = try displays(in: try await nextEvent(in: firstRegistration.stream))
+        XCTAssertEqual(deliveredToFirst.map { $0.activeWorkspace?.rawName }, ["2"])
+
+        await bridge.unregisterStream(firstRegistration)
+        await bridge.unregisterStream(secondRegistration)
+        await bridge.shutdown()
+    }
+
     private func nextEvent(in stream: AsyncStream<IPCEventEnvelope>) async throws -> IPCEventEnvelope {
         let received = expectation(description: "IPC envelope received")
         var delivered: IPCEventEnvelope?

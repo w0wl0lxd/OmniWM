@@ -21,7 +21,7 @@ private struct IPCSequencedEventEnvelope: Sendable {
 
 private struct IPCDisplayPublicationState {
     let subscriberEpoch: UInt64
-    let snapshotSequence: UInt64
+    let broadcastSequence: UInt64
     let result: IPCResult?
 }
 
@@ -286,16 +286,16 @@ extension IPCApplicationBridge {
         else {
             displayPublicationState = IPCDisplayPublicationState(
                 subscriberEpoch: demandState.epoch,
-                snapshotSequence: sequenced.sequence,
+                broadcastSequence: 0,
                 result: sequenced.envelope.result
             )
             return
         }
-        guard sequenced.sequence > current.snapshotSequence else { return }
+        guard sequenced.sequence > current.broadcastSequence else { return }
         let convergedResult = current.result == sequenced.envelope.result ? current.result : nil
         displayPublicationState = IPCDisplayPublicationState(
             subscriberEpoch: demandState.epoch,
-            snapshotSequence: sequenced.sequence,
+            broadcastSequence: current.broadcastSequence,
             result: convergedResult
         )
     }
@@ -309,12 +309,19 @@ extension IPCApplicationBridge {
         if let current = displayPublicationState,
            current.subscriberEpoch == currentDemand.epoch
         {
-            guard sequenced.sequence > current.snapshotSequence else { return false }
-            guard sequenced.envelope.result != current.result else { return false }
+            guard sequenced.sequence > current.broadcastSequence else { return false }
+            if sequenced.envelope.result == current.result {
+                displayPublicationState = IPCDisplayPublicationState(
+                    subscriberEpoch: currentDemand.epoch,
+                    broadcastSequence: sequenced.sequence,
+                    result: current.result
+                )
+                return false
+            }
         }
         displayPublicationState = IPCDisplayPublicationState(
             subscriberEpoch: currentDemand.epoch,
-            snapshotSequence: sequenced.sequence,
+            broadcastSequence: sequenced.sequence,
             result: sequenced.envelope.result
         )
         return true
