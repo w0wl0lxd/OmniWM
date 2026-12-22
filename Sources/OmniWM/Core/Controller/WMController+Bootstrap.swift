@@ -36,6 +36,9 @@ extension WMController {
             guard let self else { return true }
             return secureInputMonitor.isSecureInputActive || isLockScreenActive
         }
+        hotkeys.tapLifecycle.isSecureInputObserved = { [weak self] in
+            self?.secureInputMonitor.isSubscribed == true
+        }
         hotkeys.onWindowSwitcherAction = { [weak self] action, generation in
             guard let self else { return }
             if !eventIntake.enqueue(.windowSwitcherAction(action, generation: generation)) {

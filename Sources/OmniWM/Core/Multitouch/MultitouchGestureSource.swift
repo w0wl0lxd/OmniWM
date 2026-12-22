@@ -30,6 +30,7 @@ final class MultitouchGestureSource {
     let devices: MultitouchDeviceRegistration
     var activeGeneration: UInt = 0
     var previousActiveCount = 0
+    var activeContactSession: MultitouchContactSession?
     var revalidationTask: Task<Void, Never>?
     var episodeActive = false
     var episodeReasons: Set<RevalidationReason> = []
@@ -356,6 +357,7 @@ extension MultitouchGestureSource {
         if resetGestureState, !devices.isEmpty || previousActiveCount > 0 {
             onSourceWillReplace?()
             previousActiveCount = 0
+            activeContactSession = nil
         }
         return devices.teardown()
     }

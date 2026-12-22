@@ -15,6 +15,7 @@ extension HotkeyCenter {
         createTap: WindowSwitcherTapFactory = CGEvent.tapCreate
     ) -> UInt64? {
         guard !commandHotkeysSuspended, keyboardModeInput.kind == .normal,
+              !isEventTapBlocked,
               setupExternalWindowSwitcherTapIfNeeded(createTap: createTap)
         else { return nil }
         windowSwitcherInput.beginExternalSession(holding: flags)

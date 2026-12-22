@@ -93,11 +93,6 @@ extension HotkeyCenter {
         return true
     }
 
-    func cancelArmedKeyboardMode() {
-        guard keyboardModeInput.capturesKeys else { return }
-        setKeyboardMode(.normal)
-    }
-
     func releaseKeyboardModeCapture(reconcileTap: Bool = true) {
         heldTapKeys.suppressed.removeAll()
         if keyboardModeInput.capturesKeys {
@@ -116,6 +111,7 @@ extension HotkeyCenter {
             && !commandHotkeysSuspended
             && keyboardModeInput.kind != .paused
             && hyperTriggerTap != nil
+            && !isEventTapBlocked
             && isKeyboardModeArmingBlocked?() != true
     }
 
@@ -192,13 +188,24 @@ extension HotkeyCenter {
 
     func updateEventTapEnablement() {
         guard let tap = hyperTriggerTap else { return }
-        let enabled = keyboardTapRequiredOutsideModes
-            || keyboardModeInput.capturesKeys
-            || heldTapKeys.hasSuppressedKeys
-            || windowSwitcherInput.holdsKeyboard(for: .shortcut)
+        let wanted = tapLifecycle.blocks.isEmpty && needsEventTapEnabled
+        let awaitsSecureInput = wanted && isSecureInputActive
+        let enabled = wanted && !awaitsSecureInput
         if isTapEnabled(tap) != enabled {
             setTap(tap, enabled: enabled)
         }
+        if awaitsSecureInput {
+            scheduleSecureInputRecovery()
+        } else {
+            cancelSecureInputRecovery()
+        }
+    }
+
+    private var needsEventTapEnabled: Bool {
+        keyboardTapRequiredOutsideModes
+            || keyboardModeInput.capturesKeys
+            || heldTapKeys.hasSuppressedKeys
+            || windowSwitcherInput.holdsKeyboard(for: .shortcut)
     }
 
     var keyboardTapRequiredOutsideModes: Bool {

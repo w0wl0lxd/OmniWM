@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Carbon
 import CoreGraphics
 
 struct HotkeyTapOperations {
     var create: (CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer?) -> CFMachPort?
     var isEnabled: (CFMachPort) -> Bool
     var setEnabled: (CFMachPort, Bool) -> Void
+    var isSecureInputActive: () -> Bool = { false }
 
     var teardown: EventTapTeardownOperations {
         var operations = EventTapTeardownOperations.live
@@ -16,6 +18,11 @@ struct HotkeyTapOperations {
 }
 
 extension HotkeyCenter {
+    var isSecureInputActive: Bool {
+        guard let tapOverride else { return IsSecureEventInputEnabled() }
+        return tapOverride.isSecureInputActive()
+    }
+
     func isTapEnabled(_ tap: CFMachPort) -> Bool {
         guard let tapOverride else { return CGEvent.tapIsEnabled(tap: tap) }
         return tapOverride.isEnabled(tap)

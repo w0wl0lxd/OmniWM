@@ -80,6 +80,7 @@ final class MouseEventHandler {
             source.beginPerformanceCapture()
         }
         guard source.startLifecycle() else {
+            inputTapThread.clearTouchCountProvider()
             accumulateRetiredMultitouchPerformance(from: source)
             multitouchSource = nil
             return false
@@ -97,7 +98,7 @@ final class MouseEventHandler {
         tapInputs.capturedInteractionButton = nil
         tapInputs.capturedOtherMouseButton = nil
         tearDownEventTaps()
-        inputTapThread.touchCountProvider = nil
+        inputTapThread.clearTouchCountProvider()
         inputTapThread.stop()
         let retiringMultitouchSource = multitouchSource
         if retiringMultitouchSource?.shutdown() != false {
@@ -128,7 +129,7 @@ final class MouseEventHandler {
             }
         } else {
             let retiringMultitouchSource = multitouchSource
-            inputTapThread.touchCountProvider = nil
+            inputTapThread.clearTouchCountProvider()
             if retiringMultitouchSource?.shutdown() != false {
                 if let retiringMultitouchSource {
                     accumulateRetiredMultitouchPerformance(from: retiringMultitouchSource)

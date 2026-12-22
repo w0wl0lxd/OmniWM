@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 #if OMNIWM_LIVE_CHECKS
+    import Carbon
     import CoreGraphics
     import Foundation
     @testable import OmniWM
@@ -10,6 +11,7 @@
     @MainActor
     final class HotkeyTapDisableLiveTests: XCTestCase {
         private let center = HotkeyCenter()
+        private var expectsRecovery = false
         private let disabled = XCTestExpectation(description: "Quartz delivered the disable notification")
 
         func testModesOnlyTapReportsOneDisable() async throws {
@@ -26,7 +28,11 @@
             try await withKeyboardTap { _ in self.center.updateEventTapEnablement() }
         }
 
-        func testSystemDisableReleasesArmedCaptureWhenTapOtherwiseRequired() async throws {
+        func testSystemDisableReleasesArmedCaptureAndRestoresRequiredTap() async throws {
+            guard !IsSecureEventInputEnabled() else {
+                throw MissingTestPrerequisite("Needs secure event input to be off")
+            }
+            expectsRecovery = true
             center.windowSwitcherEnabled = true
             center.keyboardModeInput.state = .window
             let modeKey = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("W"))
@@ -65,7 +71,7 @@
             let pendingBefore = pendingMessages(on: tap)
             XCTAssertFalse(CGEvent.tapIsEnabled(tap: tap))
             _ = center.handleHyperTriggerEvent(type: .tapDisabledByUserInput, event: event)
-            XCTAssertFalse(CGEvent.tapIsEnabled(tap: tap))
+            XCTAssertEqual(CGEvent.tapIsEnabled(tap: tap), expectsRecovery)
             XCTAssertEqual(pendingMessages(on: tap), pendingBefore)
             center.hyperTriggerTap = nil
             disabled.fulfill()

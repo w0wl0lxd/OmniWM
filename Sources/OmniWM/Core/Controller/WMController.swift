@@ -70,12 +70,13 @@ final class WMController {
             if isLockScreenActive {
                 deferredNativeFullscreenFocus = nil
                 windowSwitcherControllerStorage?.dismiss()
-                hotkeys.cancelArmedKeyboardMode()
+                hotkeys.setEventTapBlock(.screenLock, active: true)
                 layoutRefreshController.suspendForLockScreen()
                 workspaceManager.suspendNativeFullscreenTransitionTimeouts()
                 resetWorkspaceBarReveal()
                 mouseEventHandler.handleInputSuppressionBegan()
             } else {
+                hotkeys.setEventTapBlock(.screenLock, active: false)
                 layoutRefreshController.awaitPostUnlockTopologySample()
             }
         }
