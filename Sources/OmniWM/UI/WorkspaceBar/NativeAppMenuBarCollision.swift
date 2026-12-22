@@ -281,7 +281,7 @@ private struct CompactAppleMenuButtonView: View {
                         .strokeBorder(.primary.opacity(0.14), lineWidth: 0.75)
                 )
         }
-        .accessibilityLabel("Apple and Application Menus")
+        .accessibilityLabel(Text(verbatim: "Apple and Application Menus"))
     }
 }
 
