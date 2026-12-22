@@ -36,6 +36,16 @@ extension ShellLayerScene {
         shaderDrawer().updateGroup(slot, group: effect)
     }
 
+    func forgetEffect(_ slot: Int32) {
+        guard let effect = effects.removeValue(forKey: slot) else { return }
+        if !isRetainedInPresence(effect.output) {
+            effect.output.removeFromSuperlayer()
+            effect.restore()
+        } else {
+            effect.retireForPresenceExit()
+        }
+    }
+
     @discardableResult
     func invalidateContainingEffect(_ slot: Int32) -> Bool {
         var current: Int32? = slot

@@ -390,7 +390,7 @@ final class ShellLayerScene: @unchecked Sendable {
         forgetPresence(slot)
         gestureLayers.removeValue(forKey: slot)
         shaders?.remove(slot)
-        effects.removeValue(forKey: slot)
+        forgetEffect(slot)
         enters.removeValue(forKey: slot)
         masks.removeValue(forKey: slot)
         maskable.remove(slot)

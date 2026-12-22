@@ -290,6 +290,17 @@ extension ShellLayerScene {
         if presence.retained[token]?.pending.isEmpty == true { finishPresenceExit(token) }
     }
 
+    func isRetainedInPresence(_ layer: CALayer) -> Bool {
+        var current: CALayer? = layer
+        while let candidate = current {
+            if presence.retained.values.contains(where: { $0.subtree === candidate }) {
+                return true
+            }
+            current = candidate.superlayer
+        }
+        return false
+    }
+
     func finishPresenceExit(_ token: UInt64) {
         guard let retained = presence.retained.removeValue(forKey: token) else { return }
         if let identity = retained.identity, presence.retainedByIdentity[identity] == token {
@@ -298,8 +309,19 @@ extension ShellLayerScene {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for departure in retained.animations.values { departure.layer.removeAnimation(forKey: departure.key) }
+        Self.releaseRetainedGroupEffects(in: retained.subtree)
         retained.subtree.removeFromSuperlayer()
         CATransaction.commit()
+    }
+
+    private static func releaseRetainedGroupEffects(in layer: CALayer) {
+        if layer.value(forKey: ShellGroupEffect.leaseKey) != nil {
+            layer.contents = nil
+            layer.setValue(nil, forKey: ShellGroupEffect.leaseKey)
+        }
+        for child in layer.sublayers ?? [] {
+            releaseRetainedGroupEffects(in: child)
+        }
     }
 
     func finishAllPresenceExits() {

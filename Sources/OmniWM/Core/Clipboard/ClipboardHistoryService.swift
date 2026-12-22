@@ -43,8 +43,18 @@ struct ClipboardHistoryServiceEnvironment {
         Date()
     }
 
+    var snapshotPasteboard: (
+        @MainActor (ClipboardPasteboardCaptureConfiguration) -> ClipboardHistoryPasteboard.RawSnapshot?
+    )? = {
+        ClipboardHistoryPasteboard.snapshot(configuration: $0)
+    }
+
     var capturePasteboard: @Sendable (ClipboardPasteboardCaptureConfiguration) -> ClipboardPasteboardCapture? = {
         ClipboardHistoryPasteboard.capture(configuration: $0)
+    } {
+        didSet {
+            snapshotPasteboard = nil
+        }
     }
 
     var writePasteboard: @MainActor (ClipboardHistoryItem) -> Bool = {
@@ -76,6 +86,14 @@ final class ClipboardPasteboardReader: @unchecked Sendable {
         await withCheckedContinuation { continuation in
             queue.async { [provider] in
                 continuation.resume(returning: provider(configuration))
+            }
+        }
+    }
+
+    func finalize(snapshot: ClipboardHistoryPasteboard.RawSnapshot) async -> ClipboardPasteboardCapture? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: ClipboardHistoryPasteboard.finalizeCapture(snapshot))
             }
         }
     }
@@ -321,8 +339,19 @@ final class ClipboardHistoryService: @unchecked Sendable {
         )
         let epoch = captureEpoch
         let reader = reader
+        let rawSnapshot: ClipboardHistoryPasteboard.RawSnapshot?
+        if let snapshotPasteboard = environment.snapshotPasteboard {
+            guard let snapshot = snapshotPasteboard(captureConfiguration) else { return }
+            rawSnapshot = snapshot
+        } else {
+            rawSnapshot = nil
+        }
         captureTasks[generation] = Task { @MainActor [weak self] in
-            let capture = await reader.capture(configuration: captureConfiguration)
+            let capture = if let rawSnapshot {
+                await reader.finalize(snapshot: rawSnapshot)
+            } else {
+                await reader.capture(configuration: captureConfiguration)
+            }
             guard let self else { return }
             defer { self.captureTasks.removeValue(forKey: generation) }
             guard generation == self.captureGeneration,

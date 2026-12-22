@@ -76,7 +76,7 @@ extension ShellWidgetSurface {
                 input: ShellGroupEffectInput(program: program, shader: input, bleed: recipe.bleed, display: display)
             ))
         }
-        for (slot, binding) in effects where bindings[slot] == nil && layout.core.contains(binding.handle) {
+        for (slot, _) in effects where bindings[slot] == nil {
             commands.append(.effect(slot: slot, input: nil))
         }
         effects = bindings

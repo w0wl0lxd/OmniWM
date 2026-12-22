@@ -160,7 +160,7 @@ final class CommandPaletteFocusSession {
         return unsafeDowncast(windowValue, to: AXUIElement.self)
     }
 
-    func focus(target: CommandPaletteFocusTarget) -> Bool {
+    func focus(target: CommandPaletteFocusTarget, wmController: WMController? = nil) -> Bool {
         guard let app = environment.runningApplication(target.app.processIdentifier),
               !app.isTerminated,
               !app.isHidden
@@ -172,7 +172,7 @@ final class CommandPaletteFocusSession {
         if target.focusedWindow != nil,
            let windowId = target.focusedWindowID
         {
-            if let wmController {
+            if let wmController = wmController ?? self.wmController {
                 wmController.performWindowOrdering(windowId: Int(windowId))
             } else {
                 SkyLight.shared.orderWindow(UInt32(windowId), relativeTo: 0, order: .above)

@@ -949,6 +949,171 @@ final class CommandPaletteFocusTests: XCTestCase {
         await fulfillment(of: [plainCopied], timeout: failureBound)
     }
 
+    func testDismissAndFocusedActionsRouteWindowOrderingThroughWMController() async throws {
+        var orderedWindows: [UInt32] = []
+        let controller = WindowAdmissionTestSupport.controller(
+            prefix: "CommandPaletteWindowOrdering",
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { _, _, _ in },
+                raiseWindow: { _ in },
+                orderWindow: { orderedWindows.append($0) }
+            )
+        )
+        defer { controller.layoutRefreshController.resetState() }
+
+        let app = NSRunningApplication.current
+        let fakeAXWindow = AXUIElementCreateApplication(app.processIdentifier)
+        let target = CommandPaletteFocusTarget(
+            app: .init(app: app),
+            focusedWindow: fakeAXWindow,
+            focusedWindowID: 77_701
+        )
+        var environment = CommandPaletteEnvironment()
+        environment.ownProcessIdentifier = { -1 }
+        environment.runningApplication = { pid in pid == app.processIdentifier ? app : nil }
+        environment.frontmostApplication = { nil }
+        environment.isAccessibilityTrusted = { true }
+        environment.isLockScreenActive = { _ in false }
+        environment.isSecureInputActive = { false }
+        environment.copyClipboardItem = { _, _ in true }
+        environment.scheduleMenuAction = { _ in }
+
+        let focusSession = CommandPaletteFocusSession(environment: environment)
+        focusSession.begin(wmController: controller)
+        // Simulate dismiss(reason: .selection) clearing focusSession before action execution.
+        focusSession.clear()
+
+        let executor = CommandPaletteActionExecutor(environment: environment, focusSession: focusSession)
+
+        // 1. .pressMenu after focusSession.clear() must still order via WMController.
+        executor.perform(.pressMenu(controller, target, fakeAXWindow))
+        XCTAssertEqual(orderedWindows, [77_701])
+
+        // 2. .command after focusSession.clear() must still order via WMController.
+        executor.perform(.command(controller, .openMenuAnywhere, target))
+        XCTAssertEqual(orderedWindows, [77_701, 77_701])
+        executor.cancelPendingCommand()
+
+        // 3. .pasteClipboard after focusSession.clear() must still order via WMController.
+        let pasteOrdered = expectation(description: "Paste action orders target window via WMController")
+        var pasteEnvironment = environment
+        pasteEnvironment.copyClipboardItem = { _, _ in true }
+        let pasteController = WindowAdmissionTestSupport.controller(
+            prefix: "CommandPalettePasteOrdering",
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { _, _, _ in },
+                raiseWindow: { _ in },
+                orderWindow: { windowId in
+                    orderedWindows.append(windowId)
+                    pasteOrdered.fulfill()
+                }
+            )
+        )
+        defer { pasteController.layoutRefreshController.resetState() }
+        let pasteFocusSession = CommandPaletteFocusSession(environment: pasteEnvironment)
+        pasteFocusSession.begin(wmController: pasteController)
+        pasteFocusSession.clear()
+        let pasteExecutor = CommandPaletteActionExecutor(environment: pasteEnvironment, focusSession: pasteFocusSession)
+        let pasteTarget = CommandPaletteClipboardPasteTarget(focusTarget: target, expectedWindowId: 77_701)
+        pasteExecutor.perform(.pasteClipboard(pasteController, UUID(), pasteTarget, false))
+        await fulfillment(of: [pasteOrdered], timeout: failureBound)
+        pasteExecutor.cancelPendingCommand()
+        XCTAssertEqual(orderedWindows, [77_701, 77_701, 77_701])
+
+        // 4. Direct focus(target:wmController:) after clear() uses explicit controller (as in dismiss(.cancel)).
+        XCTAssertTrue(focusSession.focus(target: target, wmController: controller))
+        XCTAssertEqual(orderedWindows, [77_701, 77_701, 77_701, 77_701])
+    }
+
+    func testMenuSessionRecoversWhenModeSwitchesBeforeAsyncFetchStarts() async throws {
+        let app = NSRunningApplication.current
+        let menuItem = MenuItemModel(
+            title: "Save",
+            fullPath: "File > Save",
+            keyboardShortcut: nil,
+            axElement: AXUIElementCreateApplication(app.processIdentifier),
+            parentTitles: ["File"]
+        )
+        var fetchCalls = 0
+        var environment = CommandPaletteEnvironment()
+        environment.fetchMenuItems = { _ in
+            fetchCalls += 1
+            return [menuItem]
+        }
+        let session = CommandPaletteMenuSession(environment: environment)
+        let target = CommandPaletteFocusTarget(app: .init(app: app), focusedWindow: nil, focusedWindowID: nil)
+
+        var inMenuMode = true
+        var isLoading = false
+        var publishedItems: [MenuItemModel] = []
+        let firstCancelled = expectation(description: "Cancelled menu load resets loading state")
+
+        session.load(
+            target: target,
+            canStart: { inMenuMode },
+            canPublish: { true },
+            publish: { publication in
+                switch publication {
+                case .loading:
+                    isLoading = true
+                    publishedItems = []
+                case let .loaded(items):
+                    isLoading = false
+                    publishedItems = items
+                    if items.isEmpty {
+                        firstCancelled.fulfill()
+                    }
+                }
+            }
+        )
+        XCTAssertTrue(isLoading)
+        // Switch away from menu mode before the queued DispatchQueue.main.async runs.
+        inMenuMode = false
+        await fulfillment(of: [firstCancelled], timeout: failureBound)
+        XCTAssertFalse(isLoading)
+        XCTAssertEqual(fetchCalls, 0)
+
+        // Invalidating an in-flight load must also clear hasLoadedMenuItems so a later load retries.
+        inMenuMode = true
+        session.load(
+            target: target,
+            canStart: { inMenuMode },
+            canPublish: { true },
+            publish: { publication in
+                if case .loading = publication {
+                    isLoading = true
+                }
+            }
+        )
+        XCTAssertTrue(isLoading)
+        session.invalidate()
+        isLoading = false
+
+        // Returning to menu mode in the same session must retry and publish menu items.
+        let secondLoaded = expectation(description: "Returning to menu mode loads items")
+        session.load(
+            target: target,
+            canStart: { inMenuMode },
+            canPublish: { true },
+            publish: { publication in
+                switch publication {
+                case .loading:
+                    isLoading = true
+                case let .loaded(items):
+                    isLoading = false
+                    publishedItems = items
+                    secondLoaded.fulfill()
+                }
+            }
+        )
+        await fulfillment(of: [secondLoaded], timeout: failureBound)
+        XCTAssertFalse(isLoading)
+        XCTAssertEqual(fetchCalls, 1)
+        XCTAssertEqual(publishedItems.map(\.title), ["Save"])
+    }
+
     func testShellPrewarmWaitsUntilThePaletteCloses() throws {
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }

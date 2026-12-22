@@ -394,7 +394,7 @@ extension CommandPaletteController {
         }
 
         let restoresFocus = reason == .cancel || (reason == .failure && wasVisible)
-        let restoreTarget = restoresFocus ? focusSession.restoreFocusTarget : nil
+        let restoreTarget = restoresFocus ? (focusSession.restoreFocusTarget, wmController) : nil
 
         focusSession.clear()
         wmController = nil
@@ -402,8 +402,8 @@ extension CommandPaletteController {
             clearPresentedContent()
         }
 
-        if let restoreTarget {
-            _ = focusSession.focus(target: restoreTarget)
+        if let restoreTarget, let target = restoreTarget.0 {
+            _ = focusSession.focus(target: target, wmController: restoreTarget.1)
         }
     }
 

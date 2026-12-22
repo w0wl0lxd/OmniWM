@@ -318,4 +318,186 @@ final class ShellGroupEffectTests: XCTestCase {
         ShellLayerScene.engineQueue.sync {}
         frames.continuation.finish()
     }
+
+    func testGestureWrappedEffectSlotCleansUpOutputAndReleasesLeaseOnRemoval() async throws {
+        let program = try program()
+        let display = UInt32.max - 2
+        let container = CALayer()
+        container.isGeometryFlipped = true
+        let scene = ShellLayerScene(container: container, scale: 1)
+        let applied = AsyncStream.makeStream(of: Void.self)
+        var next = applied.stream.makeAsyncIterator()
+        let effectInput = ShellGroupEffectInput(
+            program: program,
+            shader: ShellShaderInput(values: SIMD4(0, 0, 0, 0), rate: 0, colors: .init(repeating: .zero)),
+            bleed: 0,
+            display: display
+        )
+
+        scene.submit([
+            .insert(slot: 0, parent: -1, kind: .group, after: -1),
+            .frame(slot: 0, rect: CGRect(x: 0, y: 0, width: 16, height: 16), animation: nil),
+            .effect(slot: 0, input: effectInput),
+            .gesture(slot: 0, token: 1, value: ShellGestureTransform(dx: 8, dy: 4, scale: 1.1, opacity: 0.9))
+        ], animated: false) { applied.continuation.yield(()) }
+        _ = await next.next()
+
+        let mounted = ShellLayerScene.engineQueue.sync { () -> (Bool, Bool, Bool, Bool, Bool) in
+            guard let effect = scene.effects[0],
+                  let wrapper = scene.gestureLayers[0]?.layer
+            else {
+                return (false, false, false, false, false)
+            }
+            return (
+                wrapper.superlayer === container,
+                effect.output.superlayer === wrapper,
+                scene.displayedLayer(0) === wrapper,
+                effect.resources != nil,
+                scene.layers[0]?.superlayer !== wrapper
+            )
+        }
+        XCTAssertTrue(mounted.0, "Gesture wrapper should mount in the scene container")
+        XCTAssertTrue(mounted.1, "Effect output should mount inside the gesture wrapper")
+        XCTAssertTrue(mounted.2, "displayedLayer should return the outer gesture wrapper")
+        XCTAssertTrue(mounted.3, "Group effect should have allocated resources")
+        XCTAssertTrue(mounted.4, "Source layer should remain inside the offscreen effect tree")
+
+        let fence = try XCTUnwrap(ShellShaderGPU.queue?.makeCommandBuffer())
+        fence.commit()
+        await fence.completed()
+        ShellLayerScene.engineQueue.sync {}
+
+        let effectOutput = ShellLayerScene.engineQueue.sync { scene.effects[0]?.output }
+        let sourceLayer = ShellLayerScene.engineQueue.sync { scene.layers[0] }
+        let publishedBeforeRemove = ShellLayerScene.engineQueue.sync {
+            (
+                effectOutput?.contents != nil,
+                effectOutput?.value(forKey: ShellGroupEffect.leaseKey) != nil
+            )
+        }
+        XCTAssertTrue(publishedBeforeRemove.0, "Effect output should publish its IOSurface before removal")
+        XCTAssertTrue(publishedBeforeRemove.1, "Effect output should attach its budget lease before removal")
+
+        scene.submit([.remove(slot: 0)], animated: false) { applied.continuation.yield(()) }
+        _ = await next.next()
+
+        let cleanedUp = ShellLayerScene.engineQueue.sync {
+            (
+                scene.effects[0] == nil,
+                scene.gestureLayers[0] == nil,
+                container.sublayers?.isEmpty ?? true,
+                effectOutput?.superlayer == nil,
+                effectOutput?.contents == nil,
+                effectOutput?.value(forKey: ShellGroupEffect.leaseKey) == nil,
+                sourceLayer?.superlayer == nil
+            )
+        }
+        XCTAssertTrue(cleanedUp.0)
+        XCTAssertTrue(cleanedUp.1)
+        XCTAssertTrue(cleanedUp.2, "Container should have no orphaned layers after removal")
+        XCTAssertTrue(cleanedUp.3, "Effect output should be detached from its superlayer")
+        XCTAssertTrue(cleanedUp.4, "Effect output contents should be cleared")
+        XCTAssertTrue(cleanedUp.5, "Effect output lease should be released")
+        XCTAssertTrue(cleanedUp.6, "Source layer should not be reinserted into container on removal")
+
+        var exitPaint = ShellLayerPaint(
+            fill: nil, border: nil, borderWidth: 0, radius: 0, opacity: 1, scale: 1, shadow: nil, shadowRadius: 0
+        )
+        exitPaint.exit = ShellPresence(
+            opacity: 0, scale: 0.95, offset: .zero,
+            animation: ShellAnimation(motion: .ease(seconds: 0.2), speed: 1)
+        )
+        scene.submit([
+            .insert(slot: 1, parent: -1, kind: .group, after: -1),
+            .frame(slot: 1, rect: CGRect(x: 0, y: 0, width: 16, height: 16), animation: nil),
+            .paint(slot: 1, exitPaint, animation: nil),
+            .effect(slot: 1, input: effectInput),
+            .gesture(slot: 1, token: 2, value: ShellGestureTransform(dx: 2, dy: 2, scale: 1, opacity: 1))
+        ], animated: false) { applied.continuation.yield(()) }
+        _ = await next.next()
+
+        let exitFence = try XCTUnwrap(ShellShaderGPU.queue?.makeCommandBuffer())
+        exitFence.commit()
+        await exitFence.completed()
+        ShellLayerScene.engineQueue.sync {}
+
+        let retainedOutput = ShellLayerScene.engineQueue.sync { scene.effects[1]?.output }
+        scene.submit([.remove(slot: 1)], animated: true) { applied.continuation.yield(()) }
+        _ = await next.next()
+
+        let duringExit = ShellLayerScene.engineQueue.sync {
+            (
+                scene.effects[1] == nil,
+                !scene.presence.retained.isEmpty,
+                retainedOutput?.contents != nil,
+                retainedOutput?.value(forKey: ShellGroupEffect.leaseKey) != nil
+            )
+        }
+        XCTAssertTrue(duringExit.0)
+        XCTAssertTrue(duringExit.1, "Animated removal should retain exiting subtree")
+        XCTAssertTrue(duringExit.2, "Retained exit subtree should keep rendered surface during fade-out")
+        XCTAssertTrue(duringExit.3, "Retained exit subtree should hold budget lease until exit finishes")
+
+        scene.submit([.clearExits], animated: false) { applied.continuation.yield(()) }
+        _ = await next.next()
+
+        let afterExit = ShellLayerScene.engineQueue.sync {
+            (
+                scene.presence.retained.isEmpty,
+                retainedOutput?.superlayer == nil,
+                retainedOutput?.contents == nil,
+                retainedOutput?.value(forKey: ShellGroupEffect.leaseKey) == nil
+            )
+        }
+        XCTAssertTrue(afterExit.0)
+        XCTAssertTrue(afterExit.1)
+        XCTAssertTrue(afterExit.2)
+        XCTAssertTrue(afterExit.3)
+
+        // Verify the display budget lease was actually released by reserving the entire display limit.
+        let fullDisplayReservation = ShellGroupEffectBudget.reserve(
+            bytes: ShellGroupEffectBudget.displayLimit,
+            display: display
+        )
+        XCTAssertNotNil(fullDisplayReservation, "Display budget should be fully freed after slot removal")
+        withExtendedLifetime(fullDisplayReservation) {}
+        applied.continuation.finish()
+    }
+
+    func testWidgetSurfaceResetClearsEffectBindingsAndStaleHandlesEmitNilEffect() {
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let surface = ShellWidgetSurface(scale: 1, resources: resources, directories: [])
+        let text = ShellTextStore()
+        let recipe = ShellEffectRecipe("effect:0:0:0:0:0:0:blur")
+        XCTAssertNotNil(recipe)
+        if let recipe {
+            surface.effects[3] = ShellWidgetSurface.EffectBinding(
+                handle: ElementHandle(slot: 3, generation: 99),
+                reference: 1,
+                recipe: recipe,
+                program: ShellShaderProgram(name: "blur"),
+                display: nil,
+                size: CGSize(width: 16, height: 16)
+            )
+            let commands = surface.effectCommands(text: text)
+            XCTAssertTrue(commands.contains { command in
+                if case let .effect(slot, input) = command {
+                    return slot == 3 && input == nil
+                }
+                return false
+            }, "Stale handle bindings must emit .effect(slot:, input: nil)")
+            XCTAssertTrue(surface.effects.isEmpty)
+
+            surface.effects[5] = ShellWidgetSurface.EffectBinding(
+                handle: ElementHandle(slot: 5, generation: 42),
+                reference: 1,
+                recipe: recipe,
+                program: ShellShaderProgram(name: "blur"),
+                display: nil,
+                size: CGSize(width: 16, height: 16)
+            )
+            surface.reset(text: text)
+            XCTAssertTrue(surface.effects.isEmpty, "reset(text:) must clear tracked effect bindings")
+        }
+    }
 }

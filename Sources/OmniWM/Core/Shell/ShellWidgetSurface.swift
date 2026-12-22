@@ -464,7 +464,9 @@ extension ShellWidgetSurface {
         hideTooltip()
         pressed = .none
         animates = false
-        scene.submit([.clearExits] + commands(text: text), animated: false)
+        let resetCommands = commands(text: text)
+        effects.removeAll()
+        scene.submit([.clearExits] + resetCommands, animated: false)
         onMove?()
     }
 }

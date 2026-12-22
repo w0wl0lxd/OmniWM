@@ -116,7 +116,7 @@ final class CommandPaletteActionExecutor {
         case summonWindowRight(WMController, WindowHandle, CommandPaletteSummonAnchor)
         case summonMarkedWindowRight(WMController, WindowHandle, CommandPaletteSummonAnchor?)
         case moveWindowToWorkspace(WMController, WindowHandle, WorkspaceDescriptor.ID)
-        case pressMenu(CommandPaletteFocusTarget, AXUIElement)
+        case pressMenu(WMController?, CommandPaletteFocusTarget, AXUIElement)
         case copyClipboard(WMController, UUID)
         case pasteClipboard(WMController, UUID, CommandPaletteClipboardPasteTarget?, Bool)
         case command(WMController, HotkeyCommand, CommandPaletteFocusTarget?)
@@ -145,8 +145,8 @@ final class CommandPaletteActionExecutor {
                 summonAnchor.token,
                 summonAnchor.workspaceId
             )
-        case let .pressMenu(target, element):
-            _ = focusSession.focus(target: target)
+        case let .pressMenu(wmController, target, element):
+            _ = focusSession.focus(target: target, wmController: wmController)
             environment.scheduleMenuAction { [environment] in
                 environment.performMenuAction(element)
             }
@@ -196,7 +196,7 @@ final class CommandPaletteActionExecutor {
                 .paste(wmController),
                 target: target.focusTarget,
                 expectedWindowID: target.expectedWindowId,
-                restoreFocus: { self.focusSession.focus(target: target.focusTarget) }
+                restoreFocus: { self.focusSession.focus(target: target.focusTarget, wmController: wmController) }
             )
         }
     }
@@ -250,7 +250,10 @@ extension CommandPaletteActionExecutor {
             .command(controller, command),
             target: target,
             expectedWindowID: target.focusedWindowID,
-            restoreFocus: { self.environment.restoreCommandFocus?(target) ?? self.focusSession.focus(target: target) }
+            restoreFocus: {
+                self.environment.restoreCommandFocus?(target)
+                    ?? self.focusSession.focus(target: target, wmController: controller)
+            }
         )
     }
 
