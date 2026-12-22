@@ -186,6 +186,12 @@ final class SkyLight {
     private(set) var scopedTransaction: CFTypeRef?
     private(set) var lastScopedCommitSucceeded = true
 
+    func flushScopedTransaction() {
+        guard isTransactionScopeActive, let transaction = scopedTransaction else { return }
+        scopedTransaction = nil
+        commit(transaction)
+    }
+
     @discardableResult
     func withTransactionScope(_ body: () -> Void) -> Bool {
         guard !isTransactionScopeActive else {

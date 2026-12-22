@@ -247,4 +247,28 @@ final class SkyLightTransactionScopeTests: XCTestCase {
         XCTAssertFalse(skyLight.lastScopedCommitSucceeded)
         XCTAssertEqual(Self.stubState.withLock(\.events), [])
     }
+
+    @MainActor
+    func testFlushScopedTransactionCommitsPriorOrderBeforeSubsequentOperations() {
+        Self.resetStub()
+        let skyLight = Self.makeStubSkyLight()
+
+        let committed = skyLight.withTransactionScope {
+            skyLight.orderWindow(601, relativeTo: 600, order: .below)
+            skyLight.flushScopedTransaction()
+            XCTAssertTrue(skyLight.transactionMove(602, origin: CGPoint(x: 10, y: 20)))
+        }
+
+        XCTAssertTrue(committed)
+        let state = Self.stubState.withLock { $0 }
+        XCTAssertEqual(state.createdCount, 2)
+        XCTAssertEqual(state.events, [
+            "create:1",
+            "order:1:601:-1:600",
+            "commit:1",
+            "create:2",
+            "move:2:602:10,20",
+            "commit:2"
+        ])
+    }
 }
