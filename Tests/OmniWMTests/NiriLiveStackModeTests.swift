@@ -766,11 +766,19 @@ final class NiriLiveStackModeTests: XCTestCase {
         let retargeted = try XCTUnwrap(window.widthAnimation)
         let start = retargeted.animation.startTime
         XCTAssertEqual(window.renderWidthOffset(at: start), nextDelta + previous.currentOffset(at: start))
-        let expectedVelocity = previous.currentVelocity(at: start)
-        let expectedSpring = SpringAnimation(
-            from: 1, to: 0, initialVelocity: expectedVelocity, startTime: start, config: .default
+        let totalFromOffset = nextDelta + previous.currentOffset(at: start)
+        let expectedUnitVelocity = MoveAnimation.retargetedInitialVelocity(
+            physicalVelocity: previous.currentVelocity(at: start),
+            totalFromOffset: totalFromOffset
         )
-        XCTAssertEqual(retargeted.currentVelocity(at: start), expectedSpring.velocity(at: start))
+        let expectedSpring = SpringAnimation(
+            from: 1, to: 0, initialVelocity: expectedUnitVelocity, startTime: start, config: .default
+        )
+        XCTAssertEqual(
+            retargeted.currentVelocity(at: start),
+            Double(totalFromOffset) * expectedSpring.velocity(at: start),
+            accuracy: 0.001
+        )
         XCTAssertTrue(try XCTUnwrap(window.heightAnimation).animation === height.animation)
         XCTAssertEqual(window.renderHeightOffset(at: start), height.currentOffset(at: start))
         XCTAssertTrue(window.hasAnyAnimationRunning)

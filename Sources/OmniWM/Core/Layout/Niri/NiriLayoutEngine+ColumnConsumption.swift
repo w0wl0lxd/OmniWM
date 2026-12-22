@@ -110,11 +110,8 @@ extension NiriLayoutEngine {
 
         let snapshot = prepareColumnMutation(context: context)
         let cols = columns(in: context.workspaceId)
-        let selectionAnchor = columnSelectionAnchor(
-            state: state,
-            columns: cols,
-            geometry: snapshot.geometry,
-            context: context
+        let preRemovalAnchor = columnSelectionAnchor(
+            state: state, columns: cols, geometry: snapshot.geometry, context: context
         )
         let now = animationClock?.now() ?? CACurrentMediaTime()
         let sourceSample = sampleTransferredWindow(
@@ -123,17 +120,20 @@ extension NiriLayoutEngine {
         )
 
         let transfer = moveWindowToColumn(
-            window,
-            from: currentColumn,
-            to: targetColumn,
-            in: context.workspaceId,
-            targetInsertionPolicy: targetInsertionPolicy,
-            activateInsertedWindowInTarget: true
+            window, from: currentColumn, to: targetColumn, in: context.workspaceId,
+            targetInsertionPolicy: targetInsertionPolicy, activateInsertedWindowInTarget: true
         )
 
         state.selectedNodeId = window.id
 
+        let removedActiveIdx = transfer.sourceBecameEmpty
+            && !snapshot.hasProjectionExclusions
+            && transfer.sourceColumnIndexBeforeCleanup == state.activeColumnIndex
         cleanUpConsumedColumn(currentColumn, transfer: transfer, snapshot: snapshot, context: context, state: &state)
+        let selectionAnchor = resolvedConsumptionAnchor(
+            preRemovalAnchor: preRemovalAnchor, removedActiveIdx: removedActiveIdx,
+            snapshot: snapshot, context: context, state: state
+        )
 
         let currentGeometry = completeColumnMutation(from: snapshot, context: context)
         animateConsumedWindow(
@@ -144,9 +144,7 @@ extension NiriLayoutEngine {
         )
 
         ensureSelectionVisible(
-            node: window,
-            context: context,
-            state: &state,
+            node: window, context: context, state: &state,
             fromContainerIndex: selectionAnchor.index,
             previousActiveContainerPosition: selectionAnchor.position,
             previousProjectedAnchor: selectionAnchor.projected
@@ -198,6 +196,24 @@ extension NiriLayoutEngine {
             sizeKeyPath: primarySizeKeyPath(for: context.orientation)
         )
         return ColumnSelectionAnchor(index: index, position: position, projected: projected)
+    }
+
+    private func resolvedConsumptionAnchor(
+        preRemovalAnchor: ColumnSelectionAnchor,
+        removedActiveIdx: Bool,
+        snapshot: ColumnMutationSnapshot,
+        context: NiriInteractionContext,
+        state: ViewportState
+    ) -> ColumnSelectionAnchor {
+        if snapshot.hasProjectionExclusions || removedActiveIdx {
+            return preRemovalAnchor
+        }
+        return columnSelectionAnchor(
+            state: state,
+            columns: columns(in: context.workspaceId),
+            geometry: snapshot.geometry,
+            context: context
+        )
     }
 
     func consumeWindowIntoColumn(

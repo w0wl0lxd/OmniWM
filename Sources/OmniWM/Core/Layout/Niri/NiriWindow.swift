@@ -160,6 +160,30 @@ final class NiriWindow: NiriNode {
     var isMaximized: Bool {
         sizingMode == .maximized
     }
+}
+
+extension NiriWindow {
+    private static func makeRetargetedMoveAnimation(
+        totalFromOffset: CGFloat,
+        physicalVelocity: Double,
+        startTime: TimeInterval,
+        config: SpringConfig,
+        displayRefreshRate: Double
+    ) -> MoveAnimation? {
+        guard totalFromOffset.isFinite, totalFromOffset != 0 else { return nil }
+        let anim = SpringAnimation(
+            from: 1,
+            to: 0,
+            initialVelocity: MoveAnimation.retargetedInitialVelocity(
+                physicalVelocity: physicalVelocity,
+                totalFromOffset: totalFromOffset
+            ),
+            startTime: startTime,
+            config: config,
+            displayRefreshRate: displayRefreshRate
+        )
+        return MoveAnimation(animation: consume anim, fromOffset: totalFromOffset)
+    }
 
     func renderOffset(at time: TimeInterval = CACurrentMediaTime()) -> CGPoint {
         var offset = CGPoint.zero
@@ -192,32 +216,40 @@ final class NiriWindow: NiriNode {
         let currentVelY = moveYAnimation?.currentVelocity(at: now) ?? 0
 
         if displacement.x != 0 {
-            let totalOffsetX = displacement.x + currentOffset.x
-            let anim = SpringAnimation(
-                from: 1,
-                to: 0,
-                initialVelocity: currentVelX,
+            moveXAnimation = Self.makeRetargetedMoveAnimation(
+                totalFromOffset: displacement.x + currentOffset.x,
+                physicalVelocity: currentVelX,
                 startTime: now,
                 config: config,
                 displayRefreshRate: displayRefreshRate
             )
-            moveXAnimation = MoveAnimation(animation: consume anim, fromOffset: totalOffsetX)
-            if orientation == .vertical || columnExitOrientation == .vertical { columnExitOrientation = orientation }
+            if moveXAnimation != nil {
+                if orientation == .vertical || columnExitOrientation == .vertical {
+                    columnExitOrientation = orientation
+                }
+            } else if columnExitOrientation == .vertical {
+                columnExitOrientation = nil
+            }
         }
         if displacement.y != 0 {
-            let totalOffsetY = displacement.y + currentOffset.y
-            let anim = SpringAnimation(
-                from: 1,
-                to: 0,
-                initialVelocity: currentVelY,
+            moveYAnimation = Self.makeRetargetedMoveAnimation(
+                totalFromOffset: displacement.y + currentOffset.y,
+                physicalVelocity: currentVelY,
                 startTime: now,
                 config: config,
                 displayRefreshRate: displayRefreshRate
             )
-            moveYAnimation = MoveAnimation(animation: consume anim, fromOffset: totalOffsetY)
-            moveYContainmentFrame = yContainmentFrame
-            if orientation == .horizontal || columnExitOrientation ==
-                .horizontal { columnExitOrientation = orientation }
+            if moveYAnimation != nil {
+                moveYContainmentFrame = yContainmentFrame
+                if orientation == .horizontal || columnExitOrientation == .horizontal {
+                    columnExitOrientation = orientation
+                }
+            } else {
+                moveYContainmentFrame = nil
+                if columnExitOrientation == .horizontal {
+                    columnExitOrientation = nil
+                }
+            }
         }
     }
 
@@ -238,15 +270,13 @@ final class NiriWindow: NiriNode {
         }
         guard delta != 0 else { return }
         let now = clock?.now() ?? CACurrentMediaTime()
-        let anim = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: sizeAnimations?.velocity(at: now, width: false) ?? 0,
+        heightAnimation = Self.makeRetargetedMoveAnimation(
+            totalFromOffset: delta + renderHeightOffset(at: now),
+            physicalVelocity: sizeAnimations?.velocity(at: now, width: false) ?? 0,
             startTime: now,
             config: config,
             displayRefreshRate: displayRefreshRate
         )
-        heightAnimation = MoveAnimation(animation: consume anim, fromOffset: delta + renderHeightOffset(at: now))
     }
 
     func renderWidthOffset(at time: TimeInterval = CACurrentMediaTime()) -> CGFloat {
@@ -266,15 +296,13 @@ final class NiriWindow: NiriNode {
         }
         guard delta != 0 else { return }
         let now = clock?.now() ?? CACurrentMediaTime()
-        let anim = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: sizeAnimations?.velocity(at: now, width: true) ?? 0,
+        widthAnimation = Self.makeRetargetedMoveAnimation(
+            totalFromOffset: delta + renderWidthOffset(at: now),
+            physicalVelocity: sizeAnimations?.velocity(at: now, width: true) ?? 0,
             startTime: now,
             config: config,
             displayRefreshRate: displayRefreshRate
         )
-        widthAnimation = MoveAnimation(animation: consume anim, fromOffset: delta + renderWidthOffset(at: now))
     }
 
     func tickMoveAnimations(at time: TimeInterval) -> Bool {

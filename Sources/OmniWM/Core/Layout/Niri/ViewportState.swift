@@ -52,7 +52,6 @@ extension ViewportState {
     }
 
     mutating func jumpOffset(to offset: CGFloat) {
-        offsetTransition.rebaseDelta += offset - viewOffset
         viewOffset = offset
         offsetTransition.kind = .jump
     }

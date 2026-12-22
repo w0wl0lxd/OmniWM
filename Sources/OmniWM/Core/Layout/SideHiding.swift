@@ -144,12 +144,12 @@ struct HiddenWindowPlacementResolver {
             switch edge {
             case .minimum:
                 return CGPoint(
-                    x: monitor.visibleFrame.minX - size.width + reveal,
+                    x: monitor.frame.minX - size.width + reveal,
                     y: orthogonalOrigin
                 )
             case .maximum:
                 return CGPoint(
-                    x: monitor.visibleFrame.maxX - reveal,
+                    x: monitor.frame.maxX - reveal,
                     y: orthogonalOrigin
                 )
             }
@@ -158,12 +158,12 @@ struct HiddenWindowPlacementResolver {
             case .minimum:
                 return CGPoint(
                     x: orthogonalOrigin,
-                    y: monitor.visibleFrame.minY - size.height + reveal
+                    y: monitor.frame.minY - size.height + reveal
                 )
             case .maximum:
                 return CGPoint(
                     x: orthogonalOrigin,
-                    y: monitor.visibleFrame.maxY - reveal
+                    y: monitor.frame.maxY - reveal
                 )
             }
         }

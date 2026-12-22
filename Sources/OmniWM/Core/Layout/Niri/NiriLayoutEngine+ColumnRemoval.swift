@@ -33,6 +33,11 @@ extension NiriLayoutEngine {
         case .vertical: column.cachedHeight
         }
         let offset = primarySpan + context.gaps
+        let previousColumnShift = previousColumnRemovalShift(
+            before: removedIdx,
+            columns: cols,
+            context: context
+        )
 
         animateColumnsAroundRemoval(
             columns: cols,
@@ -52,11 +57,7 @@ extension NiriLayoutEngine {
             state.viewOffsetToRestore = nil
         }
 
-        for window in removedWindows {
-            states[context.workspaceId]?.unindex(window)
-            window.detach()
-        }
-        column.remove()
+        detachRemovedColumn(column, windows: removedWindows, in: context.workspaceId)
 
         var step = TileRemovalStep(
             removedTokens: removedTokens, removedNodeIds: removedNodeIds, removedColumnIndexBefore: removedIdx
@@ -64,7 +65,7 @@ extension NiriLayoutEngine {
         updateViewportForColumnRemoval(
             ColumnRemovalTransition(
                 removedIndex: removedIdx, activeIndex: activeIdx, remainingCount: postRemovalCount,
-                offset: offset, previousOffset: pendingPreviousOffset
+                offset: offset, previousColumnShift: previousColumnShift, previousOffset: pendingPreviousOffset
             ), batch: batch, context: context, state: &state, step: &step
         )
         return step
@@ -75,6 +76,7 @@ extension NiriLayoutEngine {
         let activeIndex: Int
         let remainingCount: Int
         let offset: CGFloat
+        let previousColumnShift: CGFloat?
         let previousOffset: CGFloat?
     }
 
@@ -97,22 +99,15 @@ extension NiriLayoutEngine {
                 excluding: batch.nodeIds
             )
         } else if transition.removedIndex == transition.activeIndex,
-                  let previousOffset = transition.previousOffset,
+                  transition.previousOffset != nil,
                   transition.removedIndex > 0
         {
-            state.activeColumnIndex = transition.activeIndex - 1
-            state.activatePrevColumnOnRemoval = nil
-            state.jumpOffset(to: previousOffset)
-            step.viewportNeedsRecalc = true
-            step.fallbackSelectionId = fallbackSelectionFromActiveColumn(
-                in: context.workspaceId,
-                activeIndex: state.activeColumnIndex,
-                excluding: batch.nodeIds
-            )
-            step.visibilityWasCorrected = revealRemovalFallback(
-                step.fallbackSelectionId,
+            restorePreviousColumnAfterRemoval(
+                transition,
+                batch: batch,
                 context: context,
-                state: &state
+                state: &state,
+                step: &step
             )
         } else if transition.removedIndex == transition.activeIndex {
             state.activeColumnIndex = min(transition.activeIndex, transition.remainingCount - 1)
@@ -127,6 +122,62 @@ extension NiriLayoutEngine {
         } else {
             state.activatePrevColumnOnRemoval = nil
         }
+    }
+
+    private func previousColumnRemovalShift(
+        before removedIdx: Int,
+        columns: [NiriContainer],
+        context: NiriInteractionContext
+    ) -> CGFloat? {
+        guard removedIdx > 0 else { return nil }
+        let previousSpan = switch context.orientation {
+        case .horizontal: columns[removedIdx - 1].cachedWidth
+        case .vertical: columns[removedIdx - 1].cachedHeight
+        }
+        return previousSpan + context.gaps
+    }
+
+    private func detachRemovedColumn(
+        _ column: NiriContainer,
+        windows: [NiriWindow],
+        in workspaceId: WorkspaceDescriptor.ID
+    ) {
+        for window in windows {
+            states[workspaceId]?.unindex(window)
+            window.detach()
+        }
+        column.remove()
+    }
+
+    private func restorePreviousColumnAfterRemoval(
+        _ transition: ColumnRemovalTransition,
+        batch: RemovalBatch,
+        context: NiriInteractionContext,
+        state: inout ViewportState,
+        step: inout TileRemovalStep
+    ) {
+        guard let previousOffset = transition.previousOffset else { return }
+        state.activeColumnIndex = transition.activeIndex - 1
+        if let previousColumnShift = transition.previousColumnShift {
+            state.rebaseOffset(by: previousColumnShift)
+        }
+        state.activatePrevColumnOnRemoval = nil
+        state.animateToOffset(
+            previousOffset,
+            motion: context.motion,
+            scale: displayScale(in: context.workspaceId)
+        )
+        step.viewportNeedsRecalc = true
+        step.fallbackSelectionId = fallbackSelectionFromActiveColumn(
+            in: context.workspaceId,
+            activeIndex: state.activeColumnIndex,
+            excluding: batch.nodeIds
+        )
+        step.visibilityWasCorrected = revealRemovalFallback(
+            step.fallbackSelectionId,
+            context: context,
+            state: &state
+        )
     }
 
     private func revealRemovalFallback(

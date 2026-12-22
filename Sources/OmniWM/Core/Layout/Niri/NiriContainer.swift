@@ -349,20 +349,30 @@ extension NiriContainer {
         case .horizontal: currentOffset.x
         case .vertical: currentOffset.y
         }
-        let currentVelocity = moveAnimationOrientation == orientation
+        let totalFromOffset = displacementValue + currentValue
+        guard totalFromOffset.isFinite, totalFromOffset != 0 else {
+            moveAnimation = nil
+            moveAnimationOrientation = nil
+            return
+        }
+        let physicalVelocity = moveAnimationOrientation == orientation
             ? moveAnimation?.currentVelocity(at: now) ?? 0
             : 0
+        let initialVelocity = MoveAnimation.retargetedInitialVelocity(
+            physicalVelocity: physicalVelocity,
+            totalFromOffset: totalFromOffset
+        )
         let animation = SpringAnimation(
             from: 1,
             to: 0,
-            initialVelocity: currentVelocity,
+            initialVelocity: initialVelocity,
             startTime: now,
             config: config,
             displayRefreshRate: displayRefreshRate
         )
         moveAnimation = MoveAnimation(
             animation: animation,
-            fromOffset: displacementValue + currentValue
+            fromOffset: totalFromOffset
         )
         moveAnimationOrientation = orientation
     }
@@ -399,20 +409,7 @@ extension NiriContainer {
         _ offset: CGFloat,
         orientation: Monitor.Orientation
     ) -> Bool {
-        guard let anim = moveAnimation,
-              moveAnimationOrientation == orientation
-        else {
-            return false
-        }
-        let now = CACurrentMediaTime()
-        let value = anim.animation.value(at: now)
-        if value > 0.001 {
-            moveAnimation = MoveAnimation(
-                animation: anim.animation,
-                fromOffset: anim.fromOffset + offset / CGFloat(value)
-            )
-        }
-        return true
+        false
     }
 
     func stopAnimations() {
