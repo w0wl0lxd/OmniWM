@@ -181,7 +181,8 @@ struct LayoutVisibilityApplication {
                         frameBackedLayoutTransientTokens.insert(entry.token)
                         return LayoutRefreshController.WindowPositionPlan(
                             entry: entry,
-                            frame: plannedFrame
+                            frame: plannedFrame,
+                            forcesVisibleAXWrite: hiddenState.workspaceInactive
                         )
                     }
                     return refreshController.makeRestorePositionPlan(

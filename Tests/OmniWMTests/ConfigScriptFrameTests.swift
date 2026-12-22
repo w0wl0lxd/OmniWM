@@ -377,9 +377,10 @@ final class ConfigScriptFrameTests: XCTestCase {
         let reveal = controller.layoutRefreshController.restoreWindowFromHiddenState(
             entry, monitor: displays[0], hiddenState: parked
         )
-        guard case let .asyncFrame(revealed) = reveal
+        guard case let .positionPlan(revealed) = reveal
         else { return XCTFail("A parked float reveals its floating frame") }
-        XCTAssertEqual(revealed, frame)
+        XCTAssertEqual(revealed.frame, frame)
+        XCTAssertTrue(revealed.forcesVisibleAXWrite)
     }
 
     func testToggleFloatingThenSetFloatingFrameRunInOrderFromOneCallback() async throws {

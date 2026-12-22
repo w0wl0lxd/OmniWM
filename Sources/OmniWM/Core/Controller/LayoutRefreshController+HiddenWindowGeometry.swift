@@ -127,6 +127,11 @@ extension LayoutRefreshController {
                preferredMonitor: monitor
            )
         {
+            if hiddenState.workspaceInactive, entry.axRef != nil {
+                return .positionPlan(
+                    WindowPositionPlan(entry: entry, frame: frame, forcesVisibleAXWrite: true)
+                )
+            }
             return .asyncFrame(frame)
         }
 
@@ -169,7 +174,8 @@ extension LayoutRefreshController {
 
         return WindowPositionPlan(
             entry: entry,
-            frame: CGRect(origin: restoredOrigin, size: frame.size)
+            frame: CGRect(origin: restoredOrigin, size: frame.size),
+            forcesVisibleAXWrite: hiddenState.workspaceInactive
         )
     }
 

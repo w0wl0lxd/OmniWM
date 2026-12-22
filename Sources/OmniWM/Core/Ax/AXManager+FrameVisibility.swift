@@ -24,9 +24,11 @@ extension AXManager {
                 [(pid: token.pid, windowId: token.windowId)],
                 reason: "native-window-suppressed"
             )
+            pruneDeferredParkState()
             for delivery in deliveries {
                 delivery.deliver()
             }
+            releaseDeferredParkFrames()
         } else {
             frameLedger.forceApplyNextFrame(for: token.windowId)
         }
@@ -54,6 +56,7 @@ extension AXManager {
         for terminalFailure in terminalFailures {
             handleTerminalFrameApplyFailure(terminalFailure)
         }
+        releaseDeferredParkFrames()
     }
 
     private func recordFrameJobCancellation(pid: pid_t, windowId: Int, reason: String) {
@@ -85,11 +88,13 @@ extension AXManager {
         for delivery in deliveries {
             delivery.deliver()
         }
+        releaseDeferredParkFrames()
     }
 
     func unsuppressFrameWrites(_ entries: [(pid: pid_t, windowId: Int)]) {
         let entries = AXFrameEntryGrouping.unique(entries)
         parkLedger.cancelParkFrameJobs(entries, reason: "shown")
+        pruneDeferredParkState()
         for (pid, windowIds) in groupedWindowIdsByPid(entries) {
             AppAXContextRegistry.contexts[pid]?.unsuppressFrameWrites(for: windowIds)
         }
@@ -115,9 +120,11 @@ extension AXManager {
                 clearSkyLightLivePosition(for: windowId)
             }
             parkLedger.cancelParkFrameJobs(entries, reason: "app-hidden")
+            pruneDeferredParkState()
             for delivery in deliveries {
                 delivery.deliver()
             }
+            releaseDeferredParkFrames()
         } else {
             markAppShown(pid)
             AppAXContextRegistry.setMacOSAppHidden(false, pid: pid, windowIds: Array(windowIds))
@@ -153,6 +160,11 @@ extension AXManager {
         tracingPark: Bool = false
     ) -> SkyLight.TransactionSubmissionResult {
         let filtered = positionsAllowedToWrite(positions, allowInactive: allowInactive)
+        if !deferredParkSkyLightPositionsByWindowId.isEmpty {
+            for position in filtered {
+                deferredParkSkyLightPositionsByWindowId.removeValue(forKey: position.token.windowId)
+            }
+        }
         #if OMNIWM_SCRIPT_ARC_AUDIT
             if !filtered.isEmpty, script_arc_placement_skylight(UInt32(filtered.count)) { return .submitted }
         #endif
