@@ -186,6 +186,42 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(utf16BEWithBOM), "UTF16BE")
     }
 
+    func testPlainTextFromHTMLPreservesPreformattedWhitespace() {
+        let html = "<pre>line 1\n    line 2\n\nline 4</pre>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)),
+            "line 1\n    line 2\n\nline 4"
+        )
+
+        let htmlWithLeadingNewline = "<pre>\n\tindented\n</pre>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(htmlWithLeadingNewline.utf8)),
+            "\tindented"
+        )
+    }
+
+    func testPlainTextFromHTMLDecodesStandardNamedEntities() {
+        let html = "<p>caf&eacute; &times; 2 &rarr; &Eacute;t&eacute;</p>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)),
+            "caf\u{00E9} \u{00D7} 2 \u{2192} \u{00C9}t\u{00E9}"
+        )
+    }
+
+    func testPlainTextFromHTMLHandlesRepeatedUnmatchedAngleBracketsLinearly() {
+        let count = 32_000
+        let unmatched = String(repeating: "<", count: count)
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(unmatched.utf8)),
+            unmatched
+        )
+
+        let unmatchedQuoted = String(repeating: "<\"x", count: 8_000) + ">"
+        XCTAssertNotNil(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(unmatchedQuoted.utf8))
+        )
+    }
+
     private func configuration(
         maxItemBytes: Int = 1_024,
         ignoredTypes: Set<String> = []
