@@ -354,6 +354,54 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         )
     }
 
+    func testNativeFullscreenPlaceholderClearsStaleSuppressionWhenDisplayReturnsToOriginalGeometry() {
+        let initial = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1512)
+        let intermediate = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1728)
+        let controller = makeController(monitors: [initial])
+        let lifecycle = controller.serviceLifecycleManager
+        let workspaceId = controller.workspaceManager.activeWorkspace(on: initial.id)!.id
+        let token = WindowToken(pid: 902, windowId: 78)
+        let initialContext = NativeFullscreenDisplayContext(
+            displayId: initial.displayId,
+            frame: initial.frame,
+            visibleFrame: initial.visibleFrame
+        )
+        let initialUpdate = NativeFullscreenPlaceholderUpdate(
+            originalToken: token,
+            currentToken: token,
+            workspaceId: workspaceId,
+            windowTitle: "Doc",
+            frame: CGRect(x: 100, y: 100, width: 600, height: 400),
+            displayContext: initialContext,
+            selected: false,
+            visible: true
+        )
+        lifecycle.topologyInventory.sampleProvider = { nil }
+        lifecycle.topologyInventory.sleeper = { _ in await Task.yield() }
+        defer {
+            lifecycle.topologyInventory.cancel()
+            controller.nativeFullscreenPlaceholderManager.removeAll()
+            controller.layoutRefreshController.resetState()
+        }
+
+        controller.nativeFullscreenPlaceholderManager.apply([initialUpdate])
+        XCTAssertEqual(
+            controller.nativeFullscreenPlaceholderManager.diagnosticsSnapshot().first?.appliedVisible,
+            true
+        )
+
+        // Geometry changes A -> B while relayout is suppressed, then returns B -> A.
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(currentMonitors: [intermediate])
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(currentMonitors: [initial])
+        controller.nativeFullscreenPlaceholderManager.setTopologyStabilityRevealSuppressed(false)
+        controller.nativeFullscreenPlaceholderManager.apply([initialUpdate])
+
+        XCTAssertEqual(
+            controller.nativeFullscreenPlaceholderManager.diagnosticsSnapshot().first?.appliedVisible,
+            true
+        )
+    }
+
     private func makeMonitor(
         displayId: CGDirectDisplayID,
         name: String,

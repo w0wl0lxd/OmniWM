@@ -102,6 +102,7 @@ final class NativeFullscreenPlaceholderManager {
                   let displayContext = diagnostics.displayContext
             else { continue }
             if let expected = resolvedExpectedDisplayContext?(workspaceId), expected == displayContext {
+                suppressedDisplayContextsByWorkspace.removeValue(forKey: workspaceId)
                 continue
             }
             suppressedDisplayContextsByWorkspace[workspaceId] = displayContext
@@ -170,14 +171,17 @@ final class NativeFullscreenPlaceholderManager {
         _ displayContext: NativeFullscreenDisplayContext?,
         for workspaceId: WorkspaceDescriptor.ID
     ) -> Bool {
-        if let staleContext = suppressedDisplayContextsByWorkspace[workspaceId],
-           displayContext == staleContext
+        if let displayContext,
+           let expected = expectedDisplayContextProvider?(workspaceId)
         {
+            if displayContext == expected {
+                suppressedDisplayContextsByWorkspace.removeValue(forKey: workspaceId)
+                return false
+            }
             return true
         }
-        if let displayContext,
-           let expected = expectedDisplayContextProvider?(workspaceId),
-           displayContext != expected
+        if let staleContext = suppressedDisplayContextsByWorkspace[workspaceId],
+           displayContext == staleContext
         {
             return true
         }
