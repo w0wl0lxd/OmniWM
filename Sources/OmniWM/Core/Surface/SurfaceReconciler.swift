@@ -286,11 +286,11 @@ final class SurfaceReconciler {
             forceOrdering: forceOrdering,
             refreshCornerRadii: shouldRefreshCornerRadii(for: desiredBorder, controller: controller)
         )
+        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         if forceOrdering {
             applyTabRails(controller, appliedScene.tabRails, true)
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
         }
-        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         appliedScene.border = outcome.didApply ? desiredBorder : nil
         if outcome.needsWindowLevelRetry {
             noteBorderChanged()
@@ -322,6 +322,7 @@ final class SurfaceReconciler {
             forceOrdering: forceOrdering,
             refreshCornerRadii: refreshCornerRadii
         )
+        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         if desired.tabRails != appliedScene.tabRails || desired.tabRailStyle != appliedScene
             .tabRailStyle || forceOrdering
         {
@@ -330,7 +331,6 @@ final class SurfaceReconciler {
         if desired.placeholders != appliedScene.placeholders || forceOrdering {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
-        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
         appliedScene = desired
         controller.publishPointerEdgeTopology()
