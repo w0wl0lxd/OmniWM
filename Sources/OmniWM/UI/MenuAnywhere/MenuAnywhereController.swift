@@ -15,6 +15,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     typealias MenuLoader = @MainActor (pid_t, MenuContent, AnyObject?, Selector?) -> MenuSubmenuLoadResult
     typealias MenuPresenter = @MainActor (NSMenu, CGPoint) -> Void
     typealias NativeSubmenuOpener = @MainActor (NSRunningApplication, AXUIElement) -> Task<Void, Never>?
+    typealias PressPerformer = @MainActor (AXUIElement, String) -> Void
 
     static let shared = MenuAnywhereController()
 
@@ -24,14 +25,20 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private let makeMenu: @MainActor () -> NSMenu
     private let usesNativeSubmenus: @MainActor (NSRunningApplication) -> Bool
     private let openNativeSubmenu: NativeSubmenuOpener
+    private let performPress: PressPerformer
+    private let workspaceNotificationCenter: NotificationCenter
+    private let activationDelay: TimeInterval
     private var currentApp: NSRunningApplication?
     private var activeMenu: NSMenu?
     private var selectedNativeSubmenu: AXUIElement?
     private var nativeSubmenuTask: Task<Void, Never>?
+    private var pendingActionTask: Task<Void, Never>?
+    private var trackingObservers: [NSObjectProtocol] = []
     var onMenuTrackingChanged: ((Bool) -> Void)?
 
     private static let kAXPressAction = "AXPress" as CFString
     private static let appActivationDelay: TimeInterval = 0.1
+    private static let pressTimeout: Float = 0.25
 
     override private convenience init() {
         let extractor = MenuExtractor()
@@ -62,7 +69,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         usesNativeSubmenus: @escaping @MainActor (NSRunningApplication) -> Bool = MenuAnywhereController
             .bundlesJetBrainsScreenMenu,
         openNativeSubmenu: @escaping NativeSubmenuOpener = MenuAnywhereController.scheduleNativeSubmenu,
-        submenuLoader: @escaping SubmenuLoader
+        submenuLoader: @escaping SubmenuLoader = { _, _, _ in .unavailable },
+        performPress: @escaping PressPerformer = MenuAnywhereController.performTimedPress,
+        workspaceNotificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        activationDelay: TimeInterval = MenuAnywhereController.appActivationDelay
     ) {
         self.menuLoader = menuLoader
         self.menuPresenter = menuPresenter
@@ -70,6 +80,9 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         self.usesNativeSubmenus = usesNativeSubmenus
         self.openNativeSubmenu = openNativeSubmenu
         self.submenuLoader = submenuLoader
+        self.performPress = performPress
+        self.workspaceNotificationCenter = workspaceNotificationCenter
+        self.activationDelay = activationDelay
         super.init()
     }
 
@@ -95,6 +108,22 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         }
     }
 
+    static func makeMenuLoaderForTesting(using extractor: MenuExtractor) -> MenuLoader {
+        makeMenuLoader(using: extractor)
+    }
+
+    static func performTimedPressForTesting(
+        _ element: AXUIElement,
+        noteKey: String,
+        timeout: Float = pressTimeout,
+        setter: (AXUIElement, Float) -> AXError = { AXUIElementSetMessagingTimeout($0, $1) },
+        action: (AXUIElement, CFString, String) -> AXError = { performAXAction($0, $1, noteKey: $2) }
+    ) {
+        _ = try? MenuAXReader.withMessagingTimeout(on: element, timeout: timeout, setter: setter) {
+            action(element, kAXPressAction, noteKey)
+        }
+    }
+
     func showNativeMenu() {
         guard let app = NSWorkspace.shared.frontmostApplication else { return }
         showNativeMenu(for: app, content: .all) { _ in NSEvent.mouseLocation }
@@ -117,6 +146,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     func cancelTracking() {
         selectedNativeSubmenu = nil
         cancelNativeSubmenu()
+        cancelPendingAction()
         activeMenu?.cancelTracking()
     }
 
@@ -125,8 +155,9 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         content: MenuContent,
         location: (NSMenu) -> CGPoint
     ) {
-        guard activeMenu == nil else { return }
+        guard activeMenu == nil, !app.isTerminated else { return }
         cancelNativeSubmenu()
+        cancelPendingAction()
         let result = menuLoader(
             app.processIdentifier, content, self, #selector(menuAction(_:))
         )
@@ -136,11 +167,12 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         populate(menu, with: result, showsStatus: content != .all)
-        if (content == .application || content == .all), usesNativeSubmenus(app) {
+        if content == .application || content == .all, usesNativeSubmenus(app) {
             routeNativeSubmenus(in: menu, skipAppleHeading: content == .all)
         }
         currentApp = app
         activeMenu = menu
+        installTrackingObservers(for: app)
 
         onMenuTrackingChanged?(true)
         menuPresenter(menu, location(menu))
@@ -151,8 +183,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     }
 
     private func routeNativeSubmenus(in menu: NSMenu, skipAppleHeading: Bool = false) {
-        let itemsToRoute = skipAppleHeading ? Array(menu.items.dropFirst()) : menu.items
-        for item in itemsToRoute where item.submenu != nil {
+        for item in menu.items where item.submenu != nil {
+            if skipAppleHeading, item.isAppleMenuItem {
+                continue
+            }
             item.submenu = nil
             if item.isEnabled {
                 item.target = self
@@ -166,6 +200,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         selectedNativeSubmenu = sender.representedObject.flatMap { AXUIElement.from($0 as CFTypeRef) }
     }
 
+    private static func performTimedPress(_ element: AXUIElement, noteKey: String) {
+        performTimedPressForTesting(element, noteKey: noteKey)
+    }
+
     private static func scheduleNativeSubmenu(
         _ app: NSRunningApplication,
         _ element: AXUIElement
@@ -175,7 +213,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         return Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.appActivationDelay))
             guard !Task.isCancelled, app.isActive, !app.isTerminated else { return }
-            performAXAction(element, kAXPressAction, noteKey: "nativeSubmenuPressFailed")
+            Self.performTimedPress(element, noteKey: "nativeSubmenuPressFailed")
         }
     }
 
@@ -184,11 +222,58 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         nativeSubmenuTask = nil
     }
 
+    private func cancelPendingAction() {
+        pendingActionTask?.cancel()
+        pendingActionTask = nil
+    }
+
+    private func installTrackingObservers(for app: NSRunningApplication) {
+        removeTrackingObservers()
+        let trackedPID = app.processIdentifier
+        let ownPID = NSRunningApplication.current.processIdentifier
+        let terminationObserver = workspaceNotificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let terminatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard terminatedApp?.processIdentifier == trackedPID else { return }
+            MainActor.assumeIsolated {
+                self?.cancelTracking()
+            }
+        }
+        let activationObserver = workspaceNotificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let activatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let activatedPID = activatedApp?.processIdentifier,
+                  activatedPID != trackedPID,
+                  activatedPID != ownPID
+            else { return }
+            MainActor.assumeIsolated {
+                self?.cancelTracking()
+            }
+        }
+        trackingObservers = [terminationObserver, activationObserver]
+    }
+
+    private func removeTrackingObservers() {
+        for observer in trackingObservers {
+            workspaceNotificationCenter.removeObserver(observer)
+        }
+        trackingObservers.removeAll()
+    }
+
     private func cleanupActiveMenu() {
+        removeTrackingObservers()
         guard let menu = activeMenu else { return }
 
         cleanupMenuItems(menu.items)
         menu.removeAllItems()
+        menu.axRootElement = nil
+        menu.delegate = nil
         activeMenu = nil
         currentApp = nil
         onMenuTrackingChanged?(false)
@@ -199,10 +284,14 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
             if let submenu = item.submenu {
                 cleanupMenuItems(submenu.items)
                 submenu.removeAllItems()
+                submenu.axRootElement = nil
+                submenu.delegate = nil
+                item.submenu = nil
             }
             item.representedObject = nil
             item.target = nil
             item.action = nil
+            item.isAppleMenuItem = false
         }
     }
 
@@ -212,19 +301,27 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
               let app = currentApp, !app.isTerminated
         else { return }
 
+        cancelPendingAction()
+        let delay = activationDelay
+        let performPress = performPress
         if !app.isActive {
             app.activate(options: [])
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.appActivationDelay) {
-                performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
+            pendingActionTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                self?.pendingActionTask = nil
+                guard app.isActive, !app.isTerminated else { return }
+                performPress(element, "performPressFailed")
             }
         } else {
-            performAXAction(element, Self.kAXPressAction, noteKey: "performPressFailed")
+            performPress(element, "performPressFailed")
         }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === activeMenu { return }
         menu.autoenablesItems = false
+        if let app = currentApp, app.isTerminated { return }
         guard menu.items.isEmpty, let axRoot = menu.axRootElement else { return }
 
         populate(menu, with: submenuLoader(axRoot, self, #selector(menuAction(_:))))

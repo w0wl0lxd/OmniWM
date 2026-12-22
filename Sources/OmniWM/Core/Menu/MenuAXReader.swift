@@ -18,9 +18,9 @@ struct MenuAXDeadline {
     }
 
     func remaining(at time: TimeInterval) throws -> Float {
-        let remaining = expiresAt - time
+        let remaining = Float(expiresAt - time)
         guard remaining > 0 else { throw MenuExtractionError.deadlineExceeded }
-        return Float(remaining)
+        return remaining
     }
 }
 
@@ -60,6 +60,22 @@ struct MenuAXReader {
         self.submenuTimeout = submenuTimeout
     }
 
+    func readMenuBar(for pid: pid_t) throws -> AXUIElement {
+        let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
+        let app = AXUIElementCreateApplication(pid)
+        let value = try environment.readAttribute(
+            app,
+            kAXMenuBarAttribute as CFString,
+            deadline.remaining(at: environment.now())
+        )
+        guard let value,
+              let menuBar = AXUIElement.from(value as CFTypeRef)
+        else {
+            throw MenuExtractionError.invalidResponse
+        }
+        return menuBar
+    }
+
     func readSubmenuSnapshots(from element: AXUIElement) throws -> [MenuItemSnapshot] {
         let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
         return try readSnapshots(from: element, content: nil, deadline: deadline)
@@ -68,6 +84,102 @@ struct MenuAXReader {
     func readMenuBarSnapshots(from element: AXUIElement, content: MenuContent) throws -> [MenuItemSnapshot] {
         let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
         return try readSnapshots(from: element, content: content, deadline: deadline)
+    }
+
+    func makeDeadline(timeout: TimeInterval? = nil) -> MenuAXDeadline {
+        MenuAXDeadline(start: environment.now(), timeout: timeout ?? submenuTimeout)
+    }
+
+    func readFlattenedSnapshots(
+        from element: AXUIElement,
+        deadline: MenuAXDeadline,
+        excludeAppleMenu: Bool
+    ) throws -> [MenuItemSnapshot] {
+        let childrenValue = try environment.readAttribute(
+            element,
+            kAXChildrenAttribute as CFString,
+            deadline.remaining(at: environment.now())
+        )
+        guard let childrenValue,
+              let children = childrenValue as? [AXUIElement]
+        else {
+            throw MenuExtractionError.invalidResponse
+        }
+
+        let attributes = Self.itemAttributeKeys as CFArray
+        var snapshots: [MenuItemSnapshot] = []
+        snapshots.reserveCapacity(children.count)
+
+        for child in children {
+            if let snapshot = try readFlattenedSnapshot(
+                for: child,
+                attributes: attributes,
+                deadline: deadline,
+                excludeAppleMenu: excludeAppleMenu
+            ) {
+                snapshots.append(snapshot)
+            }
+        }
+
+        return snapshots
+    }
+
+    private func readFlattenedSnapshot(
+        for child: AXUIElement,
+        attributes: CFArray,
+        deadline: MenuAXDeadline,
+        excludeAppleMenu: Bool
+    ) throws -> MenuItemSnapshot? {
+        let values: [Any]
+        do {
+            values = try environment.readAttributes(
+                child,
+                attributes,
+                deadline.remaining(at: environment.now())
+            )
+        } catch MenuExtractionError.deadlineExceeded {
+            throw MenuExtractionError.deadlineExceeded
+        } catch {
+            return nil
+        }
+
+        let role: String
+        var decoded: [String: Any]
+        do {
+            decoded = try Self.decodeAttributeValues(
+                names: Self.itemAttributeKeys,
+                values: values
+            )
+            role = try Self.validateMenuItemAttributes(&decoded)
+        } catch {
+            return nil
+        }
+
+        if excludeAppleMenu, Self.isAppleMenuItem(decoded) {
+            return nil
+        }
+
+        let isEnabled = (decoded[kAXEnabledAttribute as String] as? Bool) ?? false
+        guard isEnabled else { return nil }
+
+        let submenuRoot: AXUIElement?
+        do {
+            submenuRoot = try readSubmenuRoot(
+                from: decoded,
+                role: role,
+                deadline: deadline
+            )
+        } catch MenuExtractionError.deadlineExceeded {
+            throw MenuExtractionError.deadlineExceeded
+        } catch {
+            return nil
+        }
+
+        return MenuItemSnapshot(
+            element: child,
+            attributes: decoded,
+            submenuRoot: submenuRoot
+        )
     }
 
     private func readSnapshots(
@@ -283,51 +395,5 @@ extension MenuAXReader {
         guard result == .success else { throw MenuExtractionError.ax(result) }
         defer { _ = setter(element, 0) }
         return try operation()
-    }
-}
-
-@MainActor
-extension AXUIElement {
-    func getAttribute(_ name: String) -> Any? {
-        autoreleasepool {
-            var value: AnyObject?
-            return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success
-                ? value : nil
-        }
-    }
-
-    func getChildren() -> [AXUIElement]? {
-        autoreleasepool {
-            var value: AnyObject?
-            guard AXUIElementCopyAttributeValue(self, "AXChildren" as CFString, &value) == .success,
-                  let children = value as? [AXUIElement], !children.isEmpty
-            else {
-                return nil
-            }
-            return children
-        }
-    }
-
-    func getMultipleAttributes(_ names: [String]) -> [String: Any]? {
-        autoreleasepool {
-            let attrs = names as CFArray
-            var values: CFArray?
-            let options = AXCopyMultipleAttributeOptions(rawValue: 0)
-
-            guard AXUIElementCopyMultipleAttributeValues(self, attrs, options, &values) == .success,
-                  let results = values as? [Any], results.count == names.count
-            else { return nil }
-
-            var dict: [String: Any] = [:]
-            dict.reserveCapacity(names.count)
-
-            for i in 0 ..< names.count {
-                let value = results[i]
-                if !(value is NSNull) {
-                    dict[names[i]] = value
-                }
-            }
-            return dict.isEmpty ? nil : dict
-        }
     }
 }
