@@ -3,6 +3,7 @@
 
 import IOSurface
 @testable import OmniWM
+import os
 import XCTest
 
 @MainActor
@@ -148,11 +149,11 @@ final class OverviewPreviewRetentionTests: XCTestCase {
     }
 
     func testExpiredCachedPreviewIsEvictedInsteadOfFlashingOnReopen() async throws {
-        var currentTime: CFTimeInterval = 100
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 100)
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(
             maximumRetainedPreviewAge: 15,
-            now: { currentTime }
+            now: { currentTime.withLock { $0 } }
         )
         defer {
             capture.clear()
@@ -168,27 +169,27 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         try await driver.waitForStops(1)
 
         // Fresh within TTL stays available for immediate reopen.
-        currentTime = 110
+        currentTime.withLock { $0 = 110 }
         XCTAssertTrue(capture.preview(for: window) === staleFrame)
 
         // Past TTL, preview(for:) refuses and evicts the stale cached frame.
-        currentTime = 116
+        currentTime.withLock { $0 = 116 }
         XCTAssertNil(capture.preview(for: window))
         XCTAssertEqual(capture.cachedByteCount, 0)
     }
 
     func testExpiredCachedPreviewIsEvictedOnReconcileOpenAndNotSharedAcrossConsumers() async throws {
-        var currentTime: CFTimeInterval = 200
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 200)
         let driver = OverviewPreviewTestDriver()
         let owner = driver.makeCapture(
             consumer: .overview,
             maximumRetainedPreviewAge: 10,
-            now: { currentTime }
+            now: { currentTime.withLock { $0 } }
         )
         let adopter = driver.makeCapture(
             consumer: .workspaceBarHover,
             maximumRetainedPreviewAge: 10,
-            now: { currentTime }
+            now: { currentTime.withLock { $0 } }
         )
         defer {
             owner.clear()
@@ -204,7 +205,7 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         owner.clear()
         try await driver.waitForStops(1)
 
-        currentTime = 215
+        currentTime.withLock { $0 = 215 }
         XCTAssertNil(adopter.preview(for: window))
 
         var cleared: [WindowHandle] = []
@@ -219,7 +220,7 @@ final class OverviewPreviewRetentionTests: XCTestCase {
     }
 
     func testTrimRetainedPreviewsEvictsExpiredPreviewBeforeFreshPreviewUnderBudget() async throws {
-        var currentTime: CFTimeInterval = 300
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 300)
         let staleFrame = try makeOverviewPreviewFrame()
         let freshFrame = try makeOverviewPreviewFrame()
         let budget = freshFrame.surface.allocationSize
@@ -228,14 +229,14 @@ final class OverviewPreviewRetentionTests: XCTestCase {
             consumer: .overview,
             maximumRetainedBytes: budget,
             maximumRetainedPreviewAge: 10,
-            now: { currentTime }
+            now: { currentTime.withLock { $0 } }
         )
         let second = driver.makeCapture(
             consumer: .windowSwitcher,
             adoptsProvisionalPreviews: false,
             maximumRetainedBytes: budget,
             maximumRetainedPreviewAge: 10,
-            now: { currentTime }
+            now: { currentTime.withLock { $0 } }
         )
         defer {
             first.clear()
@@ -250,17 +251,17 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         first.clear()
         try await driver.waitForStops(1)
 
-        currentTime = 308
+        currentTime.withLock { $0 = 308 }
         second.reconcile(represented: [windows[1]], visible: requests(for: [windows[1]]))
         try await driver.waitForStarts(2)
         driver.completeAllStarts()
         try await publish(freshFrame, through: driver.streams[1], into: second)
         // Touch first's preview right before its 10s TTL expires so its lastRequestedUse > second's.
-        currentTime = 309
+        currentTime.withLock { $0 = 309 }
         XCTAssertTrue(first.preview(for: windows[0]) === staleFrame)
 
         // Advance past first's TTL (age 12s > 10s) while second remains fresh (age 4s <= 10s).
-        currentTime = 312
+        currentTime.withLock { $0 = 312 }
         second.clear()
         try await driver.waitForStops(2)
 
