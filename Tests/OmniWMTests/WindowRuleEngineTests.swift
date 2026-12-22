@@ -1575,4 +1575,104 @@ final class WindowRuleEngineTests: XCTestCase {
             XCTAssertEqual(decision.admissionRejectionReason, .externalSurface)
         }
     }
+
+    func testHiddenTitleBarRegistryRejectsNonStandardSubrolesAndModalWindowsForFullscreenOptionalApps() {
+        let engine = WindowRuleEngine()
+        let bundleIds = ["com.microsoft.VSCode", "com.vscodium", "com.adobe.Photoshop"]
+
+        for (index, bundleId) in bundleIds.enumerated() {
+            let baseWindowId = 84_100 + index * 10
+
+            let standardToken = WindowToken(pid: 84_100, windowId: baseWindowId)
+            let standardServer = transientWindowServerInfo(token: standardToken, parentId: 0)
+            let standardDecision = evaluate(
+                engine,
+                facts(
+                    appName: "Editor",
+                    bundleId: bundleId,
+                    subrole: kAXStandardWindowSubrole as String,
+                    hasFullscreenButton: false,
+                    windowServer: standardServer,
+                    isMain: true,
+                    isModal: false
+                ),
+                token: standardToken
+            )
+            XCTAssertEqual(standardDecision.disposition, .managed, bundleId)
+            XCTAssertEqual(
+                standardDecision.source,
+                .builtInRule(WindowRuleEngine.hiddenTitleBarWindowRuleName),
+                bundleId
+            )
+
+            let modalStandardToken = WindowToken(pid: 84_100, windowId: baseWindowId + 1)
+            let modalStandardServer = transientWindowServerInfo(token: modalStandardToken, parentId: 0)
+            let modalStandardDecision = evaluate(
+                engine,
+                facts(
+                    appName: "Editor",
+                    bundleId: bundleId,
+                    subrole: kAXStandardWindowSubrole as String,
+                    hasCloseButton: false,
+                    hasFullscreenButton: false,
+                    hasZoomButton: false,
+                    hasMinimizeButton: false,
+                    windowServer: modalStandardServer,
+                    isMain: false,
+                    isModal: true
+                ),
+                token: modalStandardToken
+            )
+            XCTAssertEqual(modalStandardDecision.disposition, .floating, bundleId)
+            XCTAssertEqual(modalStandardDecision.source, .heuristic, bundleId)
+
+            for (offset, subrole) in [kAXDialogSubrole as String, kAXFloatingWindowSubrole as String].enumerated() {
+                let chromedToken = WindowToken(pid: 84_100, windowId: baseWindowId + 2 + offset)
+                let chromedServer = transientWindowServerInfo(token: chromedToken, parentId: 0)
+                let chromedDecision = evaluate(
+                    engine,
+                    facts(
+                        appName: "Editor",
+                        bundleId: bundleId,
+                        subrole: subrole,
+                        hasCloseButton: true,
+                        hasFullscreenButton: false,
+                        hasZoomButton: false,
+                        hasMinimizeButton: false,
+                        windowServer: chromedServer,
+                        isMain: false,
+                        isModal: false
+                    ),
+                    token: chromedToken
+                )
+                XCTAssertEqual(chromedDecision.disposition, .floating, "\(bundleId) \(subrole)")
+                XCTAssertEqual(chromedDecision.source, .heuristic, "\(bundleId) \(subrole)")
+
+                let unprovenToken = WindowToken(pid: 84_100, windowId: baseWindowId + 4 + offset)
+                let unprovenServer = transientWindowServerInfo(token: unprovenToken, parentId: 0)
+                let unprovenDecision = evaluate(
+                    engine,
+                    facts(
+                        appName: "Editor",
+                        bundleId: bundleId,
+                        subrole: subrole,
+                        hasCloseButton: false,
+                        hasFullscreenButton: false,
+                        hasZoomButton: false,
+                        hasMinimizeButton: false,
+                        windowServer: unprovenServer,
+                        isMain: false,
+                        isModal: false
+                    ),
+                    token: unprovenToken
+                )
+                XCTAssertEqual(unprovenDecision.disposition, .unmanaged, "\(bundleId) \(subrole)")
+                XCTAssertEqual(
+                    unprovenDecision.source,
+                    .builtInRule(WindowRuleEngine.unprovenIndependentRootRuleName),
+                    "\(bundleId) \(subrole)"
+                )
+            }
+        }
+    }
 }

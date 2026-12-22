@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
+import Darwin
 import Foundation
 @testable import OmniWM
 import OmniWMIPC
@@ -145,6 +146,128 @@ final class IPCSessionEventPublicationTests: XCTestCase {
         await bridge.shutdown()
         let trailing = await iterator.next()
         XCTAssertNil(trailing)
+    }
+
+    func testDisplayChangedPublishesAfterZeroSubscriberRoundTrip() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        let second = makeMonitor(displayId: 2, name: "Second", width: 1440)
+
+        let firstRegistration = await bridge.registerStream(for: .displayChanged)
+        await bridge.publishEvent(.displayChanged)
+        let firstSnapshot = try displays(in: try await nextEvent(in: firstRegistration.stream))
+        XCTAssertEqual(firstSnapshot.map(\.name), ["Events"])
+
+        await bridge.unregisterStream(firstRegistration)
+        XCTAssertFalse(bridge.hasSubscribers(for: .displayChanged))
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(
+            currentMonitors: [fixture.monitor, second],
+            performPostUpdateActions: false
+        )
+        await bridge.publishEvent(.displayChanged)
+
+        let secondRegistration = await bridge.registerStream(for: .displayChanged)
+        let initialEvents = await bridge.initialEvents(for: [.displayChanged])
+        XCTAssertEqual(initialEvents.count, 1)
+        let initialDisplays = try displays(in: initialEvents.first)
+        XCTAssertEqual(initialDisplays.map(\.name), ["Events", "Second"])
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(
+            currentMonitors: [fixture.monitor],
+            performPostUpdateActions: false
+        )
+        await bridge.publishEvent(.displayChanged)
+        let returnedEvent = try await nextEvent(in: secondRegistration.stream)
+        let returnedDisplays = try displays(in: returnedEvent)
+        XCTAssertEqual(returnedDisplays.map(\.name), ["Events"])
+
+        await bridge.unregisterStream(secondRegistration)
+        await bridge.shutdown()
+    }
+
+    func testDisplayChangedPublishesAfterConnectionStopWithoutExplicitUnregister() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        let second = makeMonitor(displayId: 2, name: "Second", width: 1440)
+
+        var descriptors = [Int32](repeating: -1, count: 2)
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors) == 0 else {
+            return XCTFail("socketpair failed: \(errno)")
+        }
+        let serverHandle = FileHandle(fileDescriptor: descriptors[0], closeOnDealloc: true)
+        let peerHandle = FileHandle(fileDescriptor: descriptors[1], closeOnDealloc: true)
+        defer { try? peerHandle.close() }
+
+        let connection = IPCConnection(
+            handle: serverHandle,
+            bridge: bridge,
+            onClose: { _ in }
+        )
+        addTeardownBlock { await connection.stop() }
+        await connection.start()
+        let subscribeLine = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "sub-1",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: true),
+                authorizationToken: "token"
+            )
+        )
+        await connection.process(subscribeLine)
+        XCTAssertTrue(bridge.hasSubscribers(for: .displayChanged))
+
+        await connection.stop()
+        XCTAssertFalse(bridge.hasSubscribers(for: .displayChanged))
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(
+            currentMonitors: [fixture.monitor, second],
+            performPostUpdateActions: false
+        )
+
+        let reconnected = await bridge.registerStream(for: .displayChanged)
+        let initialEvents = await bridge.initialEvents(for: [.displayChanged])
+        let initialDisplays = try displays(in: initialEvents.first)
+        XCTAssertEqual(initialDisplays.map(\.name), ["Events", "Second"])
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(
+            currentMonitors: [fixture.monitor],
+            performPostUpdateActions: false
+        )
+        await bridge.publishEvent(.displayChanged)
+        let returnedDisplays = try displays(in: try await nextEvent(in: reconnected.stream))
+        XCTAssertEqual(returnedDisplays.map(\.name), ["Events"])
+
+        await bridge.unregisterStream(reconnected)
+        await bridge.shutdown()
+    }
+
+    func testDisplayChangedSecondSubscriberInitialSnapshotInvalidatesDriftedBaseline() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+
+        let firstRegistration = await bridge.registerStream(for: .displayChanged)
+        let firstInitial = await bridge.initialEvents(for: [.displayChanged])
+        let firstDisplays = try displays(in: firstInitial.first)
+        XCTAssertEqual(firstDisplays.map { $0.activeWorkspace?.rawName }, ["1"])
+
+        XCTAssertTrue(fixture.controller.workspaceManager.setActiveWorkspace(fixture.ws2, on: fixture.monitor.id))
+
+        let secondRegistration = await bridge.registerStream(for: .displayChanged)
+        let secondInitial = await bridge.initialEvents(for: [.displayChanged])
+        let secondDisplays = try displays(in: secondInitial.first)
+        XCTAssertEqual(secondDisplays.map { $0.activeWorkspace?.rawName }, ["2"])
+
+        XCTAssertTrue(fixture.controller.workspaceManager.setActiveWorkspace(fixture.ws1, on: fixture.monitor.id))
+        await bridge.publishEvent(.displayChanged)
+
+        let convergedSecond = try displays(in: try await nextEvent(in: secondRegistration.stream))
+        XCTAssertEqual(convergedSecond.map { $0.activeWorkspace?.rawName }, ["1"])
+
+        await bridge.unregisterStream(firstRegistration)
+        await bridge.unregisterStream(secondRegistration)
+        await bridge.shutdown()
     }
 
     private func nextEvent(in stream: AsyncStream<IPCEventEnvelope>) async throws -> IPCEventEnvelope {

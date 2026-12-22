@@ -4,13 +4,35 @@
 import Foundation
 import OmniWMIPC
 
+@MainActor
+private final class IPCEventSnapshotSequencer {
+    private var value: UInt64 = 0
+
+    func next() -> UInt64 {
+        value &+= 1
+        return value
+    }
+}
+
+private struct IPCSequencedEventEnvelope: Sendable {
+    let sequence: UInt64
+    let envelope: IPCEventEnvelope
+}
+
+private struct IPCDisplayPublicationState {
+    let subscriberEpoch: UInt64
+    let snapshotSequence: UInt64
+    let result: IPCResult?
+}
+
 actor IPCApplicationBridge {
     private let controller: WMController
     private let appVersion: String?
     private let eventBroker: IPCEventBroker
     private let sessionToken: String
     private let authorizationToken: String
-    private var lastPublishedDisplays: IPCResult?
+    private let snapshotSequencer: IPCEventSnapshotSequencer
+    private var displayPublicationState: IPCDisplayPublicationState?
 
     @MainActor
     init(
@@ -25,6 +47,7 @@ actor IPCApplicationBridge {
         self.eventBroker = eventBroker
         self.sessionToken = sessionToken
         self.authorizationToken = authorizationToken
+        snapshotSequencer = IPCEventSnapshotSequencer()
     }
 
     func mismatchResponse(for envelope: IPCRequestEnvelope) async -> IPCResponse {
@@ -178,17 +201,34 @@ actor IPCApplicationBridge {
             }
         }
     }
+}
 
+extension IPCApplicationBridge {
     func stream(for channel: IPCSubscriptionChannel) async -> AsyncStream<IPCEventEnvelope> {
-        await eventBroker.registerStream(for: channel).stream
+        await registerStream(for: channel).stream
     }
 
     func registerStream(for channel: IPCSubscriptionChannel) async -> IPCEventStreamRegistration {
-        await eventBroker.registerStream(for: channel)
+        let registration = await eventBroker.registerStream(for: channel)
+        if channel == .displayChanged {
+            let demandState = eventBroker.demandState(for: .displayChanged)
+            if displayPublicationState?.subscriberEpoch != demandState.epoch {
+                displayPublicationState = nil
+            }
+        }
+        return registration
     }
 
     func unregisterStream(_ registration: IPCEventStreamRegistration) async {
+        eventBroker.releaseDemand(for: registration)
         await eventBroker.removeStream(id: registration.id, from: registration.channel)
+        if registration.channel == .displayChanged, !hasSubscribers(for: .displayChanged) {
+            displayPublicationState = nil
+        }
+    }
+
+    nonisolated func releaseStreamDemand(_ registration: IPCEventStreamRegistration) {
+        eventBroker.releaseDemand(for: registration)
     }
 
     func initialEvents(for request: IPCSubscribeRequest) async -> [IPCEventEnvelope] {
@@ -200,29 +240,84 @@ actor IPCApplicationBridge {
     func initialEvents(for channels: [IPCSubscriptionChannel]) async -> [IPCEventEnvelope] {
         var events: [IPCEventEnvelope] = []
         for channel in channels {
-            if let event = await eventEnvelope(for: channel) {
-                events.append(event)
+            if let sequenced = await sequencedEventEnvelope(for: channel) {
+                if channel == .displayChanged {
+                    recordInitialDisplaySnapshot(sequenced)
+                }
+                events.append(sequenced.envelope)
             }
         }
         return events
     }
 
     func publishEvent(_ channel: IPCSubscriptionChannel) async {
-        guard hasSubscribers(for: channel) else { return }
-        guard let event = await eventEnvelope(for: channel) else { return }
-        if channel == .displayChanged {
-            guard event.result != lastPublishedDisplays else { return }
-            lastPublishedDisplays = event.result
+        guard hasSubscribers(for: channel) else {
+            if channel == .displayChanged {
+                displayPublicationState = nil
+            }
+            return
         }
-        await eventBroker.publish(event)
+        guard let sequenced = await sequencedEventEnvelope(for: channel) else { return }
+        if channel == .displayChanged {
+            guard shouldPublishDisplaySnapshot(sequenced) else { return }
+            await eventBroker.publish(sequenced.envelope, sequence: sequenced.sequence)
+            return
+        }
+        await eventBroker.publish(sequenced.envelope)
     }
 
     func shutdown() async {
+        displayPublicationState = nil
         await eventBroker.finishAll()
     }
 
     nonisolated func hasSubscribers(for channel: IPCSubscriptionChannel) -> Bool {
         eventBroker.hasSubscribers(for: channel)
+    }
+
+    private func recordInitialDisplaySnapshot(_ sequenced: IPCSequencedEventEnvelope) {
+        let demandState = eventBroker.demandState(for: .displayChanged)
+        guard demandState.hasSubscribers else {
+            displayPublicationState = nil
+            return
+        }
+        guard let current = displayPublicationState,
+              current.subscriberEpoch == demandState.epoch
+        else {
+            displayPublicationState = IPCDisplayPublicationState(
+                subscriberEpoch: demandState.epoch,
+                snapshotSequence: sequenced.sequence,
+                result: sequenced.envelope.result
+            )
+            return
+        }
+        guard sequenced.sequence > current.snapshotSequence else { return }
+        let convergedResult = current.result == sequenced.envelope.result ? current.result : nil
+        displayPublicationState = IPCDisplayPublicationState(
+            subscriberEpoch: demandState.epoch,
+            snapshotSequence: sequenced.sequence,
+            result: convergedResult
+        )
+    }
+
+    private func shouldPublishDisplaySnapshot(_ sequenced: IPCSequencedEventEnvelope) -> Bool {
+        let currentDemand = eventBroker.demandState(for: .displayChanged)
+        guard currentDemand.hasSubscribers else {
+            displayPublicationState = nil
+            return false
+        }
+        if let current = displayPublicationState,
+           current.subscriberEpoch == currentDemand.epoch
+        {
+            guard sequenced.sequence > current.snapshotSequence else { return false }
+            guard sequenced.envelope.result != current.result else { return false }
+        }
+        displayPublicationState = IPCDisplayPublicationState(
+            subscriberEpoch: currentDemand.epoch,
+            snapshotSequence: sequenced.sequence,
+            result: sequenced.envelope.result
+        )
+        return true
     }
 
     @MainActor
@@ -280,19 +375,21 @@ actor IPCApplicationBridge {
         }
     }
 
-    private func eventEnvelope(for channel: IPCSubscriptionChannel) async -> IPCEventEnvelope? {
+    private func sequencedEventEnvelope(for channel: IPCSubscriptionChannel) async -> IPCSequencedEventEnvelope? {
         await MainActor.run {
+            let sequence = snapshotSequencer.next()
             let queryRouter = IPCQueryRouter(
                 controller: controller,
                 appVersion: appVersion,
                 sessionToken: sessionToken
             )
             let id = UUID().uuidString
-            return IPCEventEnvelope.success(
+            let envelope = IPCEventEnvelope.success(
                 id: id,
                 channel: channel,
                 result: IPCResult(channel: channel, queryRouter: queryRouter)
             )
+            return IPCSequencedEventEnvelope(sequence: sequence, envelope: envelope)
         }
     }
 }
