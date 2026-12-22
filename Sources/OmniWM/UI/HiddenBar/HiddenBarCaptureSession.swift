@@ -87,7 +87,7 @@ final class HiddenBarCaptureSession {
         generation: Int,
         targets: Set<String>,
         resolution: MenuBarItemResolution,
-        icons: [MenuBarItemKey: CapturedIcon]
+        icons: [MenuBarItemKey: CapturedIcon]?
     ) {
         guard generation == captureGeneration else { return }
         let snapshot = HiddenBarRunningAppsSnapshot.current()
@@ -96,11 +96,11 @@ final class HiddenBarCaptureSession {
             .subtracting(controller.revealedBundleIDs)
             .intersection(snapshot.bundleIDs)
         let resolved = resolution.itemsByBundleID.filter { validTargets.contains($0.key) }
-        let captured = icons.filter { validTargets.contains($0.key.bundleID) }
+        let captured = (icons ?? [:]).filter { validTargets.contains($0.key.bundleID) }
         iconCache.replaceResolvedItems(
             resolved,
             capturedIcons: captured,
-            replacingCapturedIcons: true
+            replacingCapturedIcons: icons != nil
         )
         captureTask = nil
         captureBundleIDs.removeAll(keepingCapacity: true)
@@ -137,11 +137,11 @@ final class HiddenBarCaptureSession {
             .intersection(currentSnapshot.bundleIDs)
         guard !validTargets.isEmpty else { return }
         let resolved = resolution.itemsByBundleID.filter { validTargets.contains($0.key) }
-        let captured = icons.filter { validTargets.contains($0.key.bundleID) }
+        let captured = (icons ?? [:]).filter { validTargets.contains($0.key.bundleID) }
         iconCache.replaceResolvedItems(
             resolved,
             capturedIcons: captured,
-            replacingCapturedIcons: true
+            replacingCapturedIcons: icons != nil
         )
     }
 

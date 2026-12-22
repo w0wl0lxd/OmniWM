@@ -374,9 +374,11 @@ final class HiddenBarMenuSessionTests: XCTestCase {
         XCTAssertTrue(fixture.pressed.isEmpty)
 
         XCTAssertEqual(session.select(id: try XCTUnwrap(session.page?.rows.first?.id)), .performed)
+        XCTAssertTrue(session.lastClosePerformedAction)
         XCTAssertEqual(releases, 1)
         XCTAssertFalse(fixture.extrasAvailable)
         session.close()
+        XCTAssertFalse(session.lastClosePerformedAction)
         XCTAssertEqual(releases, 1)
     }
 

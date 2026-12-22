@@ -35,7 +35,11 @@ struct HiddenBarPanelPlacement: Equatable {
     }
 
     var join: Join? {
-        workspaceBar.map { Join(monitorId: $0.monitorId, edge: attachment.edge) }
+        guard let workspaceBar else { return nil }
+        if attachment.edge == .below, workspaceBar.frame.minY > visibleFrame.maxY {
+            return nil
+        }
+        return Join(monitorId: workspaceBar.monitorId, edge: attachment.edge)
     }
 
     var cellHeight: CGFloat {
@@ -57,6 +61,15 @@ struct HiddenBarPanelPlacement: Equatable {
             return HiddenBarPanelLayout(frame: anchored, body: anchored, seam: nil, hasEars: false)
         }
         let bar = workspaceBar.frame
+        if attachment.edge == .below, bar.minY > visibleFrame.maxY {
+            let detached = CGRect(
+                x: anchored.minX,
+                y: visibleFrame.maxY - size.height,
+                width: size.width,
+                height: size.height
+            )
+            return HiddenBarPanelLayout(frame: detached, body: detached, seam: nil, hasEars: false)
+        }
         let reach = workspaceBar.backgroundStyle == .solidBlack ? 0 : WorkspaceBarGeometry.cornerRadius * Self
             .continuousCornerReach
         let join = joinSpans(
@@ -106,15 +119,34 @@ struct HiddenBarPanelPlacement: Equatable {
                 hasEars: true
             )
         }
+        let lowerBound = (isVertical ? visibleFrame.minY : visibleFrame.minX) + Self.liftMargin
+        let upperBound = (isVertical ? visibleFrame.maxY : visibleFrame.maxX) - Self.liftMargin
         if length <= bar.upperBound - bar.lowerBound {
-            return Spans(span: bar, seam: bar, hasEars: false)
+            let clampedLow = max(bar.lowerBound, lowerBound)
+            let clampedHigh = min(bar.upperBound, upperBound)
+            if clampedLow <= clampedHigh, clampedHigh - clampedLow >= length {
+                let clampedBar = clampedLow ... clampedHigh
+                return Spans(span: clampedBar, seam: clampedBar, hasEars: false)
+            }
+            if upperBound >= lowerBound {
+                let width = min(length, upperBound - lowerBound)
+                let centered = (bar.lowerBound + bar.upperBound - width) / 2
+                let origin = min(max(centered, lowerBound), upperBound - width)
+                let span = origin ... origin + width
+                let seamLow = max(bar.lowerBound, span.lowerBound)
+                let seamHigh = min(bar.upperBound, span.upperBound)
+                let seam = seamLow <= seamHigh ? seamLow ... seamHigh : span
+                return Spans(span: span, seam: seam, hasEars: false)
+            }
         }
         let width = max(length, bar.upperBound - bar.lowerBound + reach * 2)
         let lower = (isVertical ? visibleFrame.minY : visibleFrame.minX) + 8
         let upper = (isVertical ? visibleFrame.maxY : visibleFrame.maxX) - 8 - width
         let centered = (bar.lowerBound + bar.upperBound - width) / 2
         let origin = upper >= lower ? min(max(centered, lower), upper) : lower
-        let seam = max(bar.lowerBound, origin) ... min(bar.upperBound, origin + width)
+        let seamLow = max(bar.lowerBound, origin)
+        let seamHigh = min(bar.upperBound, origin + width)
+        let seam = seamLow <= seamHigh ? seamLow ... seamHigh : origin ... origin + width
         return Spans(span: origin ... origin + width, seam: seam, hasEars: false)
     }
 }

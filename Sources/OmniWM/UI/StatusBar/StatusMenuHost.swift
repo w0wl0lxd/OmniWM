@@ -78,13 +78,15 @@ final class StatusMenuHost {
         guard let screen else { return }
         show(
             attachment: PopupAttachment(sourceFrame: anchorFrame, edge: edge),
-            visibleFrame: screen.visibleFrame
+            visibleFrame: screen.visibleFrame,
+            monitorId: screen.displayId.map(Monitor.ID.init(displayId:))
         )
     }
 
-    func show(attachment: PopupAttachment, visibleFrame: CGRect) {
+    func show(attachment: PopupAttachment, visibleFrame: CGRect, monitorId: Monitor.ID? = nil) {
         guard !isVisible else { return }
         placement = (attachment, visibleFrame)
+        model.activeMonitorId = monitorId
         presentation.expandedPage = nil
         presentation.rootFocusRequest = nil
         model.menuWillOpen()
@@ -118,6 +120,7 @@ final class StatusMenuHost {
         ownedWindowRegistry.unregister(surfaceId: Self.surfaceId)
         focusPolicyEngine.endLease(owner: .statusPanel)
         placement = nil
+        model.activeMonitorId = nil
         rowFrames.removeAll(keepingCapacity: true)
         model.menuDidClose()
         root?.view.rootView = AnyView(EmptyView())

@@ -58,6 +58,7 @@ final class HiddenBarMenuSession {
     private var releaseReveal: ((RevealDisposition) -> Void)?
     private(set) var page: HiddenBarMenuPage?
     private(set) var lastOpenFailedReading = false
+    private(set) var lastClosePerformedAction = false
 
     var bundleID: String? {
         owner?.bundleID
@@ -204,7 +205,7 @@ final class HiddenBarMenuSession {
                 return .updated
             }
             let result = press(snapshot.element)
-            close()
+            close(performedAction: result == .success)
             return result == .success ? .performed : .unavailable
         } catch {
             close()
@@ -212,10 +213,11 @@ final class HiddenBarMenuSession {
         }
     }
 
-    func close(disposition: RevealDisposition = .conceal) {
+    func close(disposition: RevealDisposition = .conceal, performedAction: Bool = false) {
         generation += 1
         acquisition?.cancel()
         acquisition = nil
+        lastClosePerformedAction = performedAction
         clearMenu()
         let release = releaseReveal
         releaseReveal = nil

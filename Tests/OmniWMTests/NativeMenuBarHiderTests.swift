@@ -525,4 +525,57 @@ final class NativeMenuBarHiderTests: XCTestCase {
         XCTAssertFalse(try NativeMenuBarApplications(data: fixture.data).hasMenuItemLocation("a"))
         XCTAssertEqual(try fixture.allowed("a"), false)
     }
+
+    func testDelayedPreferencePropagationPreservesOriginalAndRestoresOnDrop() throws {
+        let fixture = try fixture(["a": true])
+        var pendingWrite: Data?
+        var readsAfterWrite = 0
+        let hider = NativeMenuBarHider(
+            preferences: NativeMenuBarPreferences(
+                read: {
+                    if let written = pendingWrite {
+                        readsAfterWrite += 1
+                        if readsAfterWrite >= 2 {
+                            fixture.data = written
+                            pendingWrite = nil
+                        }
+                    }
+                    return fixture.data
+                },
+                write: { changed in
+                    fixture.writes += 1
+                    if fixture.writes == 1 {
+                        pendingWrite = changed
+                    } else {
+                        fixture.data = changed
+                    }
+                }
+            ),
+            journalURL: fixture.journal
+        )
+
+        XCTAssertFalse(hider.apply(configuredBundleIDs: ["a"], hiddenBundleIDs: ["a"]))
+        XCTAssertEqual(try fixture.recovery(), ["a": true])
+
+        XCTAssertTrue(hider.apply(configuredBundleIDs: ["a"], hiddenBundleIDs: ["a"]))
+        XCTAssertEqual(try fixture.allowed("a"), false)
+        XCTAssertEqual(try fixture.recovery(), ["a": true])
+
+        hider.drop()
+        XCTAssertEqual(try fixture.allowed("a"), true)
+        XCTAssertEqual(try fixture.recovery(), [:])
+    }
+
+    func testUntrackedVerifiedMenuItemDoesNotWipeTrackedVisibility() throws {
+        let fixture = try fixture(["a": true])
+        let hider = fixture.hider()
+
+        XCTAssertFalse(hider.apply(
+            configuredBundleIDs: ["a", "untracked"],
+            hiddenBundleIDs: [],
+            verifiedMenuItemBundleIDs: ["a", "untracked"]
+        ))
+        XCTAssertTrue(hider.isRevealed("a"))
+        XCTAssertFalse(hider.isRevealed("untracked"))
+    }
 }

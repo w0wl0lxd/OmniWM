@@ -143,6 +143,27 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(fixture.model.menuPresentationGeneration, 2)
     }
 
+    func testStatusMenuHostTracksActiveMonitorIdAcrossShowAndDismiss() async {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let secondaryMonitor = Monitor.ID(displayId: 42)
+        let visibleFrame = CGRect(x: 1512, y: 0, width: 1920, height: 1055)
+        let attachment = PopupAttachment(anchor: CGPoint(x: 3300, y: 1055), edge: .below)
+
+        fixture.host.show(attachment: attachment, visibleFrame: visibleFrame, monitorId: secondaryMonitor)
+        XCTAssertEqual(fixture.model.activeMonitorId, secondaryMonitor)
+
+        let capturedMonitorId = fixture.model.activeMonitorId
+        let dismiss = StatusMenuDismissAction(dismiss: { fixture.host.dismiss() })
+        let invoked = expectation(description: "deferred hidden icons action ran after dismiss")
+        dismiss {
+            XCTAssertNil(fixture.model.activeMonitorId)
+            XCTAssertEqual(capturedMonitorId, secondaryMonitor)
+            invoked.fulfill()
+        }
+        await fulfillment(of: [invoked], timeout: failureBound)
+    }
+
     func testBranchesReuseSubmenuWithoutChangingRootFrameDocumentOrScroll() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }

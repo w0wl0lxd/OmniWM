@@ -273,7 +273,8 @@ enum MenuBarItemLocator {
         var items: [MenuBarItemElement] = []
         items.reserveCapacity(children.count)
         for child in children {
-            guard let frame = frame(of: child), !frame.isEmpty else { return nil }
+            guard let frame = frame(of: child) else { return nil }
+            guard !frame.isEmpty else { continue }
             items.append(MenuBarItemElement(
                 element: child,
                 frame: frame
