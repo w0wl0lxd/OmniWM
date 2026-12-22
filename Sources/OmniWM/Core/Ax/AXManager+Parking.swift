@@ -9,10 +9,12 @@ import Foundation
 extension AXManager {
     func markParkPending(_ target: AXFrameApplicationTarget) {
         parkLedger.markParkPending(target)
+        pruneDeferredParkState()
     }
 
     func markParkPending(for windowId: Int, pid: pid_t) {
         parkLedger.markParkPending(for: windowId, pid: pid)
+        pruneDeferredParkState()
     }
 
     func clearParkPending(for windowId: Int, pid: pid_t, reason: String = "revealed") {
@@ -21,6 +23,7 @@ extension AXManager {
             pid: pid,
             reason: reason
         )
+        pruneDeferredParkState()
     }
 
     func pendingParkFrameRequest(for windowId: Int) -> AXFrameApplicationRequest? {
@@ -50,9 +53,11 @@ extension AXManager {
         _ entries: [(pid: pid_t, windowId: Int)],
         reason: String = "shown"
     ) -> Set<WindowToken> {
-        parkLedger.cancelParkFrameJobs(
+        let tokens = parkLedger.cancelParkFrameJobs(
             entries,
             reason: reason
         )
+        pruneDeferredParkState()
+        return tokens
     }
 }

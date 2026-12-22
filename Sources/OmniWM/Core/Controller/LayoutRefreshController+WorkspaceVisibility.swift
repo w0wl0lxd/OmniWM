@@ -75,6 +75,7 @@ extension LayoutRefreshController {
     func restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) -> Int {
         guard let controller else { return 0 }
         var frameUpdates: [AXFrameApplicationTarget] = []
+        var skyLightTargets: [SkyLightPositionTarget] = []
         var restoredCount = 0
         var visibleJobs: [(pid: pid_t, windowId: Int)] = []
 
@@ -90,6 +91,7 @@ extension LayoutRefreshController {
                     continue
                 }
                 visibleJobs.append((entry.pid, entry.windowId))
+                skyLightTargets.append(SkyLightPositionTarget(token: entry.token, frame: frame))
                 controller.axManager.markWindowActive(entry.windowId)
                 controller.axManager.forceApplyNextFrame(for: entry.windowId)
                 frameUpdates.append(.init(pid: entry.pid, window: axRef, frame: frame))
@@ -97,6 +99,8 @@ extension LayoutRefreshController {
         }
 
         if !visibleJobs.isEmpty {
+            _ = controller.axManager.cancelParkFrameJobs(visibleJobs, reason: "revealed")
+            controller.axManager.applyPositionsViaSkyLight(skyLightTargets, allowInactive: true)
             controller.axManager.unsuppressFrameWrites(visibleJobs)
         }
         controller.axManager.applyFramesParallel(frameUpdates)

@@ -936,18 +936,27 @@ final class DurableParkTests: XCTestCase {
             ),
             historicalFrame
         )
-        for reason in [HiddenReason.workspaceInactive, .scratchpad] {
-            XCTAssertNil(
-                LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
-                    hiddenState: HiddenState(
-                        proportionalPosition: proportionalPosition,
-                        referenceMonitorId: monitor.id,
-                        reason: reason
-                    ),
-                    frameChange: plannedFrame
-                )
+        XCTAssertEqual(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: HiddenState(
+                    proportionalPosition: proportionalPosition,
+                    referenceMonitorId: monitor.id,
+                    reason: .workspaceInactive
+                ),
+                frameChange: plannedFrame
+            ),
+            plannedFrame
+        )
+        XCTAssertNil(
+            LayoutDiffExecutor.frameBackedLayoutTransientRestoreFrame(
+                hiddenState: HiddenState(
+                    proportionalPosition: proportionalPosition,
+                    referenceMonitorId: monitor.id,
+                    reason: .scratchpad
+                ),
+                frameChange: plannedFrame
             )
-        }
+        )
         controller.workspaceManager.setHiddenState(hiddenState, for: token)
         controller.layoutRefreshController.fastFrameProvider = { queriedToken, _ in
             queriedToken == token ? plannedFrame : nil
@@ -988,6 +997,564 @@ final class DurableParkTests: XCTestCase {
         XCTAssertEqual(plannedApplications.count, 1)
         XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
         XCTAssertFalse(controller.axManager.pendingParkWindowIds.contains(windowId))
+    }
+
+    func testWorkspaceInactiveTiledRestoreUsesCurrentLayoutFrameInsteadOfStaleProportionalFrame() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let pid: pid_t = 963_051
+        let windowId = 963_151
+        let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+        let token = controller.workspaceManager.addWindow(
+            axRef,
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId
+        )
+        let stalePreHideFrame = CGRect(x: 40, y: 16, width: 900, height: 1378)
+        let parkedFrame = CGRect(x: monitor.frame.maxX - 1, y: 16, width: 900, height: 1378)
+        let currentLayoutFrame = CGRect(x: 1200, y: 16, width: 1320, height: 1378)
+        let proportionalPosition = controller.layoutRefreshController.proportionalPosition(
+            topLeft: stalePreHideFrame.topLeftCorner,
+            in: monitor.frame
+        )
+        let hiddenState = HiddenState(
+            proportionalPosition: proportionalPosition,
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        controller.workspaceManager.setHiddenState(hiddenState, for: token)
+        controller.axManager.markWindowInactive(windowId)
+        controller.layoutRefreshController.fastFrameProvider = { queriedToken, _ in
+            queriedToken == token ? parkedFrame : nil
+        }
+
+        let parkRequest = try XCTUnwrap(
+            controller.axManager.prepareParkFrameApplications([
+                AXFrameApplicationTarget(pid: pid, window: axRef, frame: parkedFrame)
+            ]).first
+        )
+        XCTAssertTrue(
+            controller.axManager.processParkFrameApplyResults([
+                WindowAdmissionTestSupport.successfulFrameResult(request: parkRequest)
+            ]).isEmpty
+        )
+        XCTAssertEqual(controller.axManager.verifiedParkFrame(for: windowId), parkedFrame)
+
+        var diff = WorkspaceLayoutDiff()
+        diff.restoreChanges.append(.init(token: token, hiddenState: hiddenState))
+        diff.frameChanges.append(
+            LayoutFrameChange(token: token, frame: currentLayoutFrame, forceApply: false)
+        )
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertTrue(
+            controller.layoutRefreshController.executeLayoutPlan(
+                Self.plan(workspaceId: workspaceId, monitor: monitor, diff: diff, isAnimationTick: false)
+            )
+        )
+
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertFalse(trace.contains("target=\(TraceFormat.rect(stalePreHideFrame))"))
+        XCTAssertFalse(trace.contains("target=\(TraceFormat.rect(parkedFrame))"))
+        let currentApplications = trace.split(separator: "\n").filter {
+            $0.contains("win=\(windowId) ")
+                && $0.contains("outcome=skip/contextUnavailable")
+                && $0.contains("target=\(TraceFormat.rect(currentLayoutFrame))")
+        }
+        XCTAssertEqual(currentApplications.count, 1)
+        XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
+        XCTAssertFalse(controller.axManager.inactiveWorkspaceWindowIds.contains(windowId))
+        XCTAssertFalse(controller.axManager.pendingParkWindowIds.contains(windowId))
+    }
+
+    func testWorkspaceInactiveFloatingRestoreUsesPositionPlanAndCancelsParkBeforeImmediateReveal() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let pid: pid_t = 963_061
+        let windowId = 963_161
+        let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+        let token = controller.workspaceManager.addWindow(
+            axRef,
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId,
+            mode: .floating
+        )
+        let visibleFrame = CGRect(x: 240, y: 180, width: 720, height: 540)
+        let parkedFrame = CGRect(x: monitor.frame.maxX - 1, y: 180, width: 720, height: 540)
+        controller.workspaceManager.updateFloatingGeometry(
+            frame: visibleFrame,
+            for: token,
+            referenceMonitor: monitor,
+            restoreToFloating: true
+        )
+        let hiddenState = HiddenState(
+            proportionalPosition: controller.layoutRefreshController.proportionalPosition(
+                topLeft: visibleFrame.topLeftCorner,
+                in: monitor.frame
+            ),
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        controller.workspaceManager.setHiddenState(hiddenState, for: token)
+        controller.axManager.markWindowInactive(windowId)
+        let parkRequest = try XCTUnwrap(
+            controller.axManager.prepareParkFrameApplications([
+                AXFrameApplicationTarget(pid: pid, window: axRef, frame: parkedFrame)
+            ]).first
+        )
+        XCTAssertEqual(controller.axManager.pendingParkFrameRequest(for: windowId)?.requestId, parkRequest.requestId)
+
+        let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+        let operation = controller.layoutRefreshController.restoreWindowFromHiddenState(
+            entry,
+            monitor: monitor,
+            hiddenState: hiddenState
+        )
+        guard case let .positionPlan(plan) = operation else {
+            return XCTFail("Expected .positionPlan for external workspace-inactive floating restore")
+        }
+        XCTAssertEqual(plan.frame, visibleFrame)
+        XCTAssertTrue(plan.forcesVisibleAXWrite)
+
+        let scratchpadOperation = controller.layoutRefreshController.restoreWindowFromHiddenState(
+            entry,
+            monitor: monitor,
+            hiddenState: HiddenState(
+                proportionalPosition: hiddenState.proportionalPosition,
+                referenceMonitorId: monitor.id,
+                reason: .scratchpad
+            )
+        )
+        guard case let .asyncFrame(scratchpadFrame) = scratchpadOperation else {
+            return XCTFail("Expected .asyncFrame for scratchpad floating restore")
+        }
+        XCTAssertEqual(scratchpadFrame, visibleFrame)
+
+        var sawRevealCleanupBeforeSuccess = false
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertTrue(
+            controller.layoutRefreshController.unhideWindow(
+                entry,
+                monitor: monitor,
+                onSuccess: {
+                    sawRevealCleanupBeforeSuccess = !controller.axManager.pendingParkWindowIds.contains(windowId)
+                        && !controller.axManager.inactiveWorkspaceWindowIds.contains(windowId)
+                }
+            )
+        )
+
+        XCTAssertTrue(sawRevealCleanupBeforeSuccess)
+        XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
+        XCTAssertFalse(controller.axManager.pendingParkWindowIds.contains(windowId))
+        XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: windowId))
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(trace.contains("outcome=ax-park-cancelled/revealed"))
+        XCTAssertTrue(trace.contains("target=\(TraceFormat.rect(visibleFrame))"))
+    }
+
+    func testDeferredParkReleasesOnAwaitedWriteCancellationAndPerformsDeferredSkyLightMove() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let activeWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let inactiveWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(
+            for: "2",
+            createIfMissing: true
+        ))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let activePid: pid_t = 963_071
+        let activeWindowId = 963_171
+        let activeRef = AXWindowRef(element: AXUIElementCreateApplication(activePid), windowId: activeWindowId)
+        _ = controller.workspaceManager.addWindow(
+            activeRef,
+            pid: activePid,
+            windowId: activeWindowId,
+            to: activeWorkspaceId
+        )
+
+        let inactivePid: pid_t = 963_072
+        let inactiveWindowId = 963_172
+        let inactiveRef = AXWindowRef(element: AXUIElementCreateApplication(inactivePid), windowId: inactiveWindowId)
+        let inactiveToken = controller.workspaceManager.addWindow(
+            inactiveRef,
+            pid: inactivePid,
+            windowId: inactiveWindowId,
+            to: inactiveWorkspaceId
+        )
+        let inactiveEntry = try XCTUnwrap(controller.workspaceManager.entry(for: inactiveToken))
+
+        let activeFrame = CGRect(x: 40, y: 16, width: 1200, height: 1378)
+        let parkFrame = CGRect(x: monitor.frame.maxX - 1, y: 16, width: 900, height: 1378)
+        _ = controller.axManager.frameLedger.prepareFrameApplication(
+            AXFrameApplicationTarget(pid: activePid, window: activeRef, frame: activeFrame),
+            isRetry: false,
+            verify: true,
+            terminalObserver: nil
+        )
+        XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(activeWindowId))
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        let plan = LayoutRefreshController.WindowPositionPlan(entry: inactiveEntry, frame: parkFrame)
+        controller.layoutRefreshController.applyParkPositionPlans(
+            [plan],
+            movablePlans: [plan],
+            animationTick: false,
+            afterFrameWritesOf: [activeWindowId]
+        )
+
+        XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
+        XCTAssertEqual(
+            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
+            parkFrame
+        )
+        XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission/"))
+
+        controller.axManager.cancelPendingFrameJobs([(pid: activePid, windowId: activeWindowId)], reason: "test-cancel")
+
+        XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkAwaitedWindowIds.isEmpty)
+        XCTAssertNil(controller.axManager.deferredParkTimeout)
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(trace.contains("outcome=sls-park-submission/"))
+        XCTAssertTrue(trace.contains("win=\(inactiveWindowId) ") && trace
+            .contains("outcome=ax-park-failed/contextUnavailable"))
+    }
+
+    func testImmediateParkFlushesCoalescedDeferredParkRequest() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let activeWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let inactiveWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(
+            for: "2",
+            createIfMissing: true
+        ))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let activePid: pid_t = 963_081
+        let activeWindowId = 963_181
+        let activeRef = AXWindowRef(element: AXUIElementCreateApplication(activePid), windowId: activeWindowId)
+        _ = controller.workspaceManager.addWindow(
+            activeRef,
+            pid: activePid,
+            windowId: activeWindowId,
+            to: activeWorkspaceId
+        )
+
+        let inactivePid: pid_t = 963_082
+        let inactiveWindowId = 963_182
+        let inactiveRef = AXWindowRef(element: AXUIElementCreateApplication(inactivePid), windowId: inactiveWindowId)
+        let inactiveToken = controller.workspaceManager.addWindow(
+            inactiveRef,
+            pid: inactivePid,
+            windowId: inactiveWindowId,
+            to: inactiveWorkspaceId
+        )
+
+        let activeFrame = CGRect(x: 40, y: 16, width: 1200, height: 1378)
+        let parkFrame = CGRect(x: monitor.frame.maxX - 1, y: 16, width: 900, height: 1378)
+        _ = controller.axManager.frameLedger.prepareFrameApplication(
+            AXFrameApplicationTarget(pid: activePid, window: activeRef, frame: activeFrame),
+            isRetry: false,
+            verify: true,
+            terminalObserver: nil
+        )
+        XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(activeWindowId))
+
+        let parkTarget = AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame)
+        let supersededParkFrame = CGRect(x: monitor.frame.maxX - 1, y: 80, width: 900, height: 1378)
+        let supersededTarget = AXFrameApplicationTarget(
+            pid: inactivePid,
+            window: inactiveRef,
+            frame: supersededParkFrame
+        )
+        controller.axManager.applyParkFramesParallel(
+            [parkTarget],
+            afterFrameWritesOf: [activeWindowId],
+            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame)]
+        )
+        controller.axManager.applyParkFramesParallel(
+            [supersededTarget],
+            afterFrameWritesOf: [activeWindowId],
+            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: supersededParkFrame)]
+        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.frame, supersededParkFrame)
+        XCTAssertEqual(
+            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
+            supersededParkFrame
+        )
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        controller.axManager.applyParkFramesParallel([supersededTarget], afterFrameWritesOf: [])
+
+        XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertNil(controller.axManager.deferredParkTimeout)
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(
+            trace.contains("outcome=sls-park-submission/")
+                && trace.contains("target=\(TraceFormat.rect(supersededParkFrame))")
+        )
+        XCTAssertTrue(
+            trace.contains("win=\(inactiveWindowId) ")
+                && trace.contains("outcome=ax-park-failed/contextUnavailable")
+        )
+    }
+
+    func testSupersedingDeferredAndImmediateParksPreserveUnexecutedSkyLightMoveAndPruneOnCancel() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let activeWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let inactiveWorkspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(
+            for: "2",
+            createIfMissing: true
+        ))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let activePid: pid_t = 963_085
+        let activeWindowId = 963_185
+        let activeRef = AXWindowRef(element: AXUIElementCreateApplication(activePid), windowId: activeWindowId)
+        _ = controller.workspaceManager.addWindow(
+            activeRef,
+            pid: activePid,
+            windowId: activeWindowId,
+            to: activeWorkspaceId
+        )
+
+        let inactivePid: pid_t = 963_086
+        let inactiveWindowId = 963_186
+        let inactiveRef = AXWindowRef(element: AXUIElementCreateApplication(inactivePid), windowId: inactiveWindowId)
+        let inactiveToken = controller.workspaceManager.addWindow(
+            inactiveRef,
+            pid: inactivePid,
+            windowId: inactiveWindowId,
+            to: inactiveWorkspaceId
+        )
+
+        let activeFrame = CGRect(x: 40, y: 16, width: 1200, height: 1378)
+        _ = controller.axManager.frameLedger.prepareFrameApplication(
+            AXFrameApplicationTarget(pid: activePid, window: activeRef, frame: activeFrame),
+            isRetry: false,
+            verify: true,
+            terminalObserver: nil
+        )
+        XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(activeWindowId))
+
+        let parkFrame1 = CGRect(x: monitor.frame.maxX - 1, y: 16, width: 900, height: 1378)
+        let parkFrame2 = CGRect(x: monitor.frame.maxX - 1, y: 64, width: 900, height: 1378)
+        let parkFrame3 = CGRect(x: monitor.frame.maxX - 1, y: 128, width: 900, height: 1378)
+        controller.axManager.applyParkFramesParallel(
+            [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame1)],
+            afterFrameWritesOf: [activeWindowId],
+            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame1)]
+        )
+        controller.axManager.applyParkFramesParallel(
+            [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame2)],
+            afterFrameWritesOf: [activeWindowId]
+        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
+        XCTAssertEqual(
+            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
+            parkFrame2
+        )
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        controller.axManager.applyParkFramesParallel(
+            [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame3)],
+            afterFrameWritesOf: []
+        )
+
+        XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertNil(controller.axManager.deferredParkTimeout)
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(
+            trace.contains("outcome=sls-park-submission/")
+                && trace.contains("target=\(TraceFormat.rect(parkFrame3))")
+        )
+        XCTAssertFalse(trace.contains("target=\(TraceFormat.rect(parkFrame1))"))
+        XCTAssertFalse(trace.contains("target=\(TraceFormat.rect(parkFrame2))"))
+
+        let parkFrame4 = CGRect(x: monitor.frame.maxX - 1, y: 192, width: 900, height: 1378)
+        controller.axManager.applyParkFramesParallel(
+            [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame4)],
+            afterFrameWritesOf: [activeWindowId],
+            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame4)]
+        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
+        XCTAssertNotNil(controller.axManager.deferredParkTimeout)
+        _ = controller.axManager.cancelParkFrameJobs(
+            [(pid: inactivePid, windowId: inactiveWindowId)],
+            reason: "revealed"
+        )
+        XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkAwaitedWindowIds.isEmpty)
+        XCTAssertNil(controller.axManager.deferredParkTimeout)
+    }
+
+    func testEffectPlanVisibilityPreMovesWorkspaceInactiveFloatingWindowAndCancelsPark() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let pid: pid_t = 963_091
+        let windowId = 963_191
+        let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+        let token = controller.workspaceManager.addWindow(
+            axRef,
+            pid: pid,
+            windowId: windowId,
+            to: workspaceId,
+            mode: .floating
+        )
+        let visibleFrame = CGRect(x: 320, y: 200, width: 640, height: 480)
+        let parkedFrame = CGRect(x: monitor.frame.maxX - 1, y: 200, width: 640, height: 480)
+        controller.workspaceManager.updateFloatingGeometry(
+            frame: visibleFrame,
+            for: token,
+            referenceMonitor: monitor,
+            restoreToFloating: true
+        )
+        let hiddenState = HiddenState(
+            proportionalPosition: controller.layoutRefreshController.proportionalPosition(
+                topLeft: visibleFrame.topLeftCorner,
+                in: monitor.frame
+            ),
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        controller.workspaceManager.setHiddenState(hiddenState, for: token)
+        let parkRequest = try XCTUnwrap(
+            controller.axManager.prepareParkFrameApplications([
+                AXFrameApplicationTarget(pid: pid, window: axRef, frame: parkedFrame)
+            ]).first
+        )
+        XCTAssertEqual(controller.axManager.pendingParkFrameRequest(for: windowId)?.requestId, parkRequest.requestId)
+
+        let effectPlan = EffectPlan(
+            workspacePlans: [],
+            effects: EffectPlanEffects(visibility: RefreshVisibilityEffect()),
+            postLayoutActions: []
+        )
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        controller.layoutRefreshController.applyEffectPlan(effectPlan, controller: controller)
+
+        XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
+        XCTAssertFalse(controller.axManager.pendingParkWindowIds.contains(windowId))
+        XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: windowId))
+        let trace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(trace.contains("outcome=ax-park-cancelled/revealed"))
+        XCTAssertTrue(trace.contains("target=\(TraceFormat.rect(visibleFrame))"))
+    }
+
+    func testDirectFloatingRestoreCancelsParkWithRevealedAndEffectPlanTiledRestoreForcesVisibleAXWrite() throws {
+        let controller = Self.controller()
+        let monitor = Self.monitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+
+        let floatingPid: pid_t = 963_093
+        let floatingWindowId = 963_193
+        let floatingRef = AXWindowRef(element: AXUIElementCreateApplication(floatingPid), windowId: floatingWindowId)
+        let floatingToken = controller.workspaceManager.addWindow(
+            floatingRef,
+            pid: floatingPid,
+            windowId: floatingWindowId,
+            to: workspaceId,
+            mode: .floating
+        )
+        let floatingVisibleFrame = CGRect(x: 300, y: 210, width: 640, height: 480)
+        let floatingParkedFrame = CGRect(x: monitor.frame.maxX - 1, y: 210, width: 640, height: 480)
+        controller.workspaceManager.updateFloatingGeometry(
+            frame: floatingVisibleFrame,
+            for: floatingToken,
+            referenceMonitor: monitor,
+            restoreToFloating: true
+        )
+        controller.workspaceManager.setHiddenState(
+            HiddenState(
+                proportionalPosition: controller.layoutRefreshController.proportionalPosition(
+                    topLeft: floatingVisibleFrame.topLeftCorner,
+                    in: monitor.frame
+                ),
+                referenceMonitorId: monitor.id,
+                reason: .workspaceInactive
+            ),
+            for: floatingToken
+        )
+        _ = try XCTUnwrap(
+            controller.axManager.prepareParkFrameApplications([
+                AXFrameApplicationTarget(pid: floatingPid, window: floatingRef, frame: floatingParkedFrame)
+            ]).first
+        )
+
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertEqual(controller.restoreVisibleWorkspaceInactiveFloatingWindows(), 1)
+        let floatingTrace = FrameApplyTrace.shared.dump()
+        XCTAssertTrue(floatingTrace.contains("outcome=ax-park-cancelled/revealed"))
+        XCTAssertTrue(floatingTrace.contains("target=\(TraceFormat.rect(floatingVisibleFrame))"))
+
+        let tiledPid: pid_t = 963_094
+        let tiledWindowId = 963_194
+        let tiledRef = AXWindowRef(element: AXUIElementCreateApplication(tiledPid), windowId: tiledWindowId)
+        let tiledToken = controller.workspaceManager.addWindow(
+            tiledRef,
+            pid: tiledPid,
+            windowId: tiledWindowId,
+            to: workspaceId
+        )
+        let tiledLayoutFrame = CGRect(x: 40, y: 16, width: 1200, height: 1378)
+        controller.axManager.confirmFrameWrite(for: tiledWindowId, frame: tiledLayoutFrame)
+        let tiledHiddenState = HiddenState(
+            proportionalPosition: .zero,
+            referenceMonitorId: monitor.id,
+            reason: .workspaceInactive
+        )
+        controller.workspaceManager.setHiddenState(tiledHiddenState, for: tiledToken)
+        controller.axManager.markWindowInactive(tiledWindowId)
+
+        var diff = WorkspaceLayoutDiff()
+        diff.restoreChanges.append(.init(token: tiledToken, hiddenState: tiledHiddenState))
+        diff.frameChanges.append(LayoutFrameChange(token: tiledToken, frame: tiledLayoutFrame, forceApply: false))
+        let effectPlan = EffectPlan(
+            workspacePlans: [Self.plan(workspaceId: workspaceId, monitor: monitor, diff: diff)],
+            effects: EffectPlanEffects(visibility: RefreshVisibilityEffect()),
+            postLayoutActions: []
+        )
+        controller.layoutRefreshController.applyEffectPlan(effectPlan, controller: controller)
+
+        let combinedTrace = FrameApplyTrace.shared.dump()
+        let tiledApplications = combinedTrace.split(separator: "\n").filter {
+            $0.contains("win=\(tiledWindowId) ")
+                && $0.contains("outcome=skip/contextUnavailable")
+                && $0.contains("target=\(TraceFormat.rect(tiledLayoutFrame))")
+        }
+        XCTAssertEqual(tiledApplications.count, 1)
     }
 
     func testPendingRevealSuccessClearsParkRemarkedByOrdinaryWriteCallback() throws {

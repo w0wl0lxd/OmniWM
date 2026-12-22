@@ -50,19 +50,112 @@ extension AXManager {
         }
     }
 
-    func applyParkFramesParallel(_ frames: [AXFrameApplicationTarget], afterFrameWritesOf windowIds: Set<Int> = []) {
+    func applyParkFramesParallel(
+        _ frames: [AXFrameApplicationTarget],
+        afterFrameWritesOf windowIds: Set<Int> = [],
+        deferredSkyLightPositions: [SkyLightPositionTarget] = []
+    ) {
         let writable = framesAllowedToWrite(frames)
         guard !writable.isEmpty else { return }
+        let skyLightByWindowId = Dictionary(
+            deferredSkyLightPositions.map { ($0.token.windowId, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let awaitedWindowIds = windowIds.filter(isAwaitingFrameWrite)
+        guard !awaitedWindowIds.isEmpty else {
+            let immediateWindowIds = Set(writable.map(\.windowId))
+            let (flushedRequests, flushedSkyLightPositions) = extractDeferredParkEntries(
+                for: immediateWindowIds
+            )
+            let requests = parkLedger.prepareParkFrameApplications(
+                writable,
+                currentFrame: frameLedger.lastAppliedFrame
+            )
+            let preparedWindowIds = Set(requests.map(\.windowId))
+            let uniqueFlushedRequests = flushedRequests.filter {
+                !preparedWindowIds.contains($0.windowId)
+                    && parkLedger.pendingParkFrameRequest(for: $0.windowId)?.requestId == $0.requestId
+            }
+            let combinedRequests = requests + uniqueFlushedRequests
+            let flushedSkyLightByWindowId = Dictionary(
+                flushedSkyLightPositions.map { ($0.token.windowId, $0) },
+                uniquingKeysWith: { _, latest in latest }
+            )
+            var skyLightToMove: [SkyLightPositionTarget] = []
+            skyLightToMove.reserveCapacity(combinedRequests.count)
+            var movedWindowIds: Set<Int> = []
+            for request in combinedRequests {
+                if let explicit = skyLightByWindowId[request.windowId] {
+                    skyLightToMove.append(explicit)
+                    movedWindowIds.insert(request.windowId)
+                } else if let flushed = flushedSkyLightByWindowId[request.windowId] {
+                    skyLightToMove.append(
+                        SkyLightPositionTarget(token: flushed.token, frame: request.frame)
+                    )
+                    movedWindowIds.insert(request.windowId)
+                }
+            }
+            for target in writable where !movedWindowIds.contains(target.windowId) {
+                if let explicit = skyLightByWindowId[target.windowId] {
+                    skyLightToMove.append(explicit)
+                    movedWindowIds.insert(target.windowId)
+                }
+            }
+            if !skyLightToMove.isEmpty {
+                applyPositionsViaSkyLight(skyLightToMove, allowInactive: true, tracingPark: true)
+            }
+            dispatchParkFrameApplications(combinedRequests)
+            return
+        }
+
+        var priorDeferredSkyLightByWindowId: [Int: SkyLightPositionTarget] = [:]
+        for target in writable {
+            if let deferred = deferredParkSkyLightPositionsByWindowId[target.windowId],
+               deferred.requestId == parkLedger.pendingParkFrameRequest(for: target.windowId)?.requestId
+            {
+                priorDeferredSkyLightByWindowId[target.windowId] = deferred.target
+            }
+        }
         let requests = parkLedger.prepareParkFrameApplications(
             writable,
             currentFrame: frameLedger.lastAppliedFrame
         )
-        let awaitedWindowIds = windowIds.filter(isAwaitingFrameWrite)
-        guard !awaitedWindowIds.isEmpty else {
-            dispatchParkFrameApplications(requests)
-            return
+        for request in requests {
+            if let position = skyLightByWindowId[request.windowId] {
+                deferredParkSkyLightPositionsByWindowId[request.windowId] = (
+                    requestId: request.requestId,
+                    target: position
+                )
+            } else if let prior = priorDeferredSkyLightByWindowId[request.windowId] {
+                deferredParkSkyLightPositionsByWindowId[request.windowId] = (
+                    requestId: request.requestId,
+                    target: SkyLightPositionTarget(token: prior.token, frame: request.frame)
+                )
+            } else {
+                deferredParkSkyLightPositionsByWindowId.removeValue(forKey: request.windowId)
+            }
+        }
+        for target in writable where skyLightByWindowId[target.windowId] != nil {
+            if let pending = parkLedger.pendingParkFrameRequest(for: target.windowId),
+               let position = skyLightByWindowId[target.windowId]
+            {
+                deferredParkSkyLightPositionsByWindowId[target.windowId] = (
+                    requestId: pending.requestId,
+                    target: position
+                )
+            }
+        }
+        deferredParkRequests.removeAll {
+            parkLedger.pendingParkFrameRequest(for: $0.windowId)?.requestId != $0.requestId
         }
         deferredParkRequests += requests
+        guard !deferredParkRequests.isEmpty else {
+            deferredParkSkyLightPositionsByWindowId = [:]
+            deferredParkAwaitedWindowIds = []
+            deferredParkTimeout?.cancel()
+            deferredParkTimeout = nil
+            return
+        }
         deferredParkAwaitedWindowIds.formUnion(awaitedWindowIds)
         if deferredParkTimeout == nil {
             deferredParkTimeout = Task { [weak self] in
@@ -78,11 +171,83 @@ extension AXManager {
         let requests = deferredParkRequests.filter {
             parkLedger.pendingParkFrameRequest(for: $0.windowId)?.requestId == $0.requestId
         }
+        var skyLightTargets: [SkyLightPositionTarget] = []
+        skyLightTargets.reserveCapacity(requests.count)
+        for request in requests {
+            if let deferred = deferredParkSkyLightPositionsByWindowId[request.windowId],
+               deferred.requestId == request.requestId
+            {
+                skyLightTargets.append(deferred.target)
+            }
+        }
         deferredParkRequests = []
+        deferredParkSkyLightPositionsByWindowId = [:]
         deferredParkAwaitedWindowIds = []
         deferredParkTimeout?.cancel()
         deferredParkTimeout = nil
+        if !skyLightTargets.isEmpty {
+            applyPositionsViaSkyLight(skyLightTargets, allowInactive: true, tracingPark: true)
+        }
         dispatchParkFrameApplications(requests)
+    }
+
+    func pruneDeferredParkState() {
+        guard !deferredParkRequests.isEmpty || !deferredParkSkyLightPositionsByWindowId.isEmpty else {
+            return
+        }
+        deferredParkRequests.removeAll {
+            parkLedger.pendingParkFrameRequest(for: $0.windowId)?.requestId != $0.requestId
+        }
+        deferredParkSkyLightPositionsByWindowId = deferredParkSkyLightPositionsByWindowId.filter { windowId, entry in
+            parkLedger.pendingParkFrameRequest(for: windowId)?.requestId == entry.requestId
+        }
+        if deferredParkRequests.isEmpty {
+            deferredParkSkyLightPositionsByWindowId = [:]
+            deferredParkAwaitedWindowIds = []
+            deferredParkTimeout?.cancel()
+            deferredParkTimeout = nil
+        }
+    }
+
+    private func extractDeferredParkEntries(
+        for windowIds: Set<Int>
+    ) -> (requests: [AXFrameApplicationRequest], skyLightPositions: [SkyLightPositionTarget]) {
+        guard !deferredParkRequests.isEmpty, !windowIds.isEmpty else { return ([], []) }
+        var extractedRequests: [AXFrameApplicationRequest] = []
+        var remainingRequests: [AXFrameApplicationRequest] = []
+        remainingRequests.reserveCapacity(deferredParkRequests.count)
+        var extractedSkyLight: [SkyLightPositionTarget] = []
+
+        for request in deferredParkRequests {
+            let currentRequestId = parkLedger.pendingParkFrameRequest(for: request.windowId)?.requestId
+            guard currentRequestId == request.requestId else {
+                if currentRequestId == nil
+                    || deferredParkSkyLightPositionsByWindowId[request.windowId]?.requestId == request.requestId
+                {
+                    deferredParkSkyLightPositionsByWindowId.removeValue(forKey: request.windowId)
+                }
+                continue
+            }
+            if windowIds.contains(request.windowId) {
+                extractedRequests.append(request)
+                if let deferred = deferredParkSkyLightPositionsByWindowId.removeValue(forKey: request.windowId),
+                   deferred.requestId == request.requestId
+                {
+                    extractedSkyLight.append(deferred.target)
+                }
+            } else {
+                remainingRequests.append(request)
+            }
+        }
+
+        deferredParkRequests = remainingRequests
+        if deferredParkRequests.isEmpty {
+            deferredParkSkyLightPositionsByWindowId = [:]
+            deferredParkAwaitedWindowIds = []
+            deferredParkTimeout?.cancel()
+            deferredParkTimeout = nil
+        }
+        return (extractedRequests, extractedSkyLight)
     }
 
     private func framesAllowedToWrite(

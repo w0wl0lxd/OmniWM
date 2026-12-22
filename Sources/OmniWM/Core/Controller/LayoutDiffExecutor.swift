@@ -20,7 +20,7 @@ final class LayoutDiffExecutor {
         hiddenState: HiddenState,
         frameChange: CGRect?
     ) -> CGRect? {
-        guard hiddenState.offscreenSide != nil else { return nil }
+        guard !hiddenState.isScratchpad else { return nil }
         return frameChange
     }
 

@@ -21,8 +21,12 @@ extension AXManager {
                 [(pid: token.pid, windowId: token.windowId)],
                 reason: "native-window-suppressed"
             )
+            pruneDeferredParkState()
             for delivery in deliveries {
                 delivery.deliver()
+            }
+            if !deferredParkRequests.isEmpty {
+                releaseDeferredParkFrames()
             }
         } else {
             frameLedger.forceApplyNextFrame(for: token.windowId)
@@ -50,6 +54,9 @@ extension AXManager {
         }
         for terminalFailure in terminalFailures {
             handleTerminalFrameApplyFailure(terminalFailure)
+        }
+        if !deferredParkRequests.isEmpty {
+            releaseDeferredParkFrames()
         }
     }
 
@@ -82,11 +89,15 @@ extension AXManager {
         for delivery in deliveries {
             delivery.deliver()
         }
+        if !deferredParkRequests.isEmpty {
+            releaseDeferredParkFrames()
+        }
     }
 
     func unsuppressFrameWrites(_ entries: [(pid: pid_t, windowId: Int)]) {
         let entries = AXFrameEntryGrouping.unique(entries)
         parkLedger.cancelParkFrameJobs(entries, reason: "shown")
+        pruneDeferredParkState()
         for (pid, windowIds) in groupedWindowIdsByPid(entries) {
             AppAXContextRegistry.contexts[pid]?.unsuppressFrameWrites(for: windowIds)
         }
@@ -112,8 +123,12 @@ extension AXManager {
                 clearSkyLightLivePosition(for: windowId)
             }
             parkLedger.cancelParkFrameJobs(entries, reason: "app-hidden")
+            pruneDeferredParkState()
             for delivery in deliveries {
                 delivery.deliver()
+            }
+            if !deferredParkRequests.isEmpty {
+                releaseDeferredParkFrames()
             }
         } else {
             markAppShown(pid)
@@ -150,6 +165,9 @@ extension AXManager {
         tracingPark: Bool = false
     ) -> SkyLight.TransactionSubmissionResult {
         let filtered = positionsAllowedToWrite(positions, allowInactive: allowInactive)
+        for position in filtered {
+            deferredParkSkyLightPositionsByWindowId.removeValue(forKey: position.token.windowId)
+        }
         let result: SkyLight.TransactionSubmissionResult = filtered.isEmpty
             ? .submitted : SkyLight.shared.batchMoveWindows(Self.windowServerPositions(filtered))
         if tracingPark, FrameApplyTrace.shared.isActive {

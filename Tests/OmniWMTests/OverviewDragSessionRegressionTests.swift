@@ -254,10 +254,11 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         XCTAssertEqual(manager.hiddenState(for: fixture.handle.id), hidden)
         XCTAssertTrue(frameSubmissions(for: fixture.handle).isEmpty)
         let entry = try XCTUnwrap(manager.entry(for: fixture.handle))
-        guard case let .asyncFrame(restoredFrame) = fixture.controller.layoutRefreshController
+        guard case let .positionPlan(restoredPlan) = fixture.controller.layoutRefreshController
             .restoreWindowFromHiddenState(entry, monitor: fixture.monitors[0], hiddenState: hidden)
-        else { return XCTFail("Parked placement did not use the existing floating reveal") }
-        XCTAssertEqual(restoredFrame, target)
+        else { return XCTFail("Parked placement did not use the workspace-inactive floating position plan reveal") }
+        XCTAssertEqual(restoredPlan.frame, target)
+        XCTAssertTrue(restoredPlan.forcesVisibleAXWrite)
     }
 
     private func frameSubmissions(for handle: WindowHandle) -> [Substring] {

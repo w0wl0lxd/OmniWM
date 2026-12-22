@@ -43,6 +43,8 @@ final class AXManager {
     let frameLedger = AXFrameApplicationLedger()
     var workspaceFrameSettlements: [AXFrameSettlement] = []
     var deferredParkRequests: [AXFrameApplicationRequest] = []
+    var deferredParkSkyLightPositionsByWindowId: [Int: (requestId: AXFrameRequestId, target: SkyLightPositionTarget)] =
+        [:]
     var deferredParkAwaitedWindowIds: Set<Int> = []
     var deferredParkTimeout: Task<Void, Never>?
     private var pendingFrameRetryTasksByWindowId: [Int: Task<Void, Never>] = [:]
@@ -127,6 +129,7 @@ final class AXManager {
                 AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
                 self?.managedWindowBindings.clearManagedWindowBindingRetry(for: pid)
                 self?.parkLedger.clearParkFrameState(for: pid, reason: "context-teardown")
+                self?.pruneDeferredParkState()
                 if let context = AppAXContextRegistry.contexts[pid] {
                     context.destroy()
                 }
@@ -253,12 +256,19 @@ final class AXManager {
         frameLedger.forceApplyNextFrame(for: newWindowId)
         clearSkyLightLivePosition(for: oldWindowId)
         clearSkyLightLivePosition(for: newWindowId)
+        pruneDeferredParkState()
+        if !deferredParkRequests.isEmpty {
+            releaseDeferredParkFrames()
+        }
         return deliveries
     }
 
     private func rekeyAuxiliaryWindowState(from oldWindowId: Int, to newWindowId: Int) {
         if inactiveWorkspaceWindowIds.remove(oldWindowId) != nil {
             inactiveWorkspaceWindowIds.insert(newWindowId)
+        }
+        if deferredParkAwaitedWindowIds.remove(oldWindowId) != nil {
+            deferredParkAwaitedWindowIds.insert(newWindowId)
         }
     }
 
@@ -269,6 +279,7 @@ final class AXManager {
             nativeTitleBarDrag = nil
         }
         parkLedger.cancelParkFrameJobs([(pid: pid, windowId: windowId)], reason: "removed")
+        pruneDeferredParkState()
         AppAXContextRegistry.contexts[pid]?.prepareWindowRemoval(for: windowId)
         let deliveries = takeRemovedWindowLedgerState(windowId: windowId)
         AppAXContextRegistry.contexts[pid]?.removeWindowState(expectedWindow: expectedWindow)
@@ -283,6 +294,7 @@ final class AXManager {
             nativeTitleBarDrag = nil
         }
         parkLedger.cancelParkFrameJobs([(pid: pid, windowId: windowId)], reason: "removed")
+        pruneDeferredParkState()
         if let context = AppAXContextRegistry.contexts[pid] {
             context.prepareWindowRemoval(for: windowId)
             context.invalidateWindowIdentity()
@@ -298,6 +310,9 @@ final class AXManager {
         cancelPendingFrameRetry(for: windowId)
         inactiveWorkspaceWindowIds.remove(windowId)
         clearSkyLightLivePosition(for: windowId)
+        if !deferredParkRequests.isEmpty {
+            releaseDeferredParkFrames()
+        }
 
         return deliveries
     }
@@ -305,6 +320,7 @@ final class AXManager {
     func destroyContextIfPresent(for pid: pid_t, reason: String) {
         guard let context = AppAXContextRegistry.contexts[pid] else { return }
         parkLedger.clearParkFrameState(for: pid, reason: reason)
+        pruneDeferredParkState()
         context.destroy()
     }
 
@@ -312,6 +328,7 @@ final class AXManager {
         for (pid, context) in Array(AppAXContextRegistry.contexts) where context.nsApp.isTerminated {
             AppAXContextRegistry.clearNativeSuppressedWindows(for: pid)
             parkLedger.clearParkFrameState(for: pid, reason: "context-garbage-collected")
+            pruneDeferredParkState()
             context.destroy()
         }
     }
@@ -434,6 +451,11 @@ extension AXManager {
     }
 
     private func cancelAllPendingFrameState() {
+        deferredParkRequests = []
+        deferredParkSkyLightPositionsByWindowId = [:]
+        deferredParkAwaitedWindowIds = []
+        deferredParkTimeout?.cancel()
+        deferredParkTimeout = nil
         parkLedger.shutdown()
 
         let retryWindowIds = Set(pendingFrameRetryTasksByWindowId.keys)
