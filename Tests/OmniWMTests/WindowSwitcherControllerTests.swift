@@ -532,6 +532,46 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
     }
 
+    func testReopeningWaitsForFreshPreviewAndReplacesCachedFrame() async throws {
+        let fixture = try makePresentationFixture(windowCount: 1, hasCaptureAccess: true)
+        defer { fixture.close() }
+        let frame1 = try makeOverviewPreviewFrame(width: 440, height: 360)
+        let frame2 = try makeOverviewPreviewFrame(width: 440, height: 360)
+
+        // First opening: waits for stream frame1, presents with frame1, then dismisses (retaining cache).
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertTrue(fixture.registry.visibleWindows().isEmpty)
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        fixture.driver.streams[0].output.offer(frame1)
+        try await fixture.driver.waitForStops(1)
+
+        let firstPanel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        XCTAssertTrue(firstPanel.isVisible)
+        let firstTile = try XCTUnwrap(tiles(in: try XCTUnwrap(firstPanel.contentView)).first)
+        XCTAssertTrue((firstTile.layer?.sublayers?.first?.sublayers?.first?.contents as AnyObject?) === frame1.surface)
+
+        fixture.switcher.handle(.cancel)
+        XCTAssertFalse(fixture.switcher.isVisible)
+
+        // Second opening: must NOT present immediately with stale frame1 while stream 2 is pending;
+        // once stream 2 publishes frame2, the panel presents with frame2.
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertTrue(fixture.registry.visibleWindows().isEmpty)
+        try await fixture.driver.waitForStarts(2)
+        XCTAssertTrue(fixture.registry.visibleWindows().isEmpty)
+        fixture.driver.completeAllStarts()
+        fixture.driver.streams[1].output.offer(frame2)
+        try await fixture.driver.waitForStops(2)
+
+        let secondPanel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        XCTAssertTrue(secondPanel.isVisible)
+        let secondTile = try XCTUnwrap(tiles(in: try XCTUnwrap(secondPanel.contentView)).first)
+        XCTAssertTrue((secondTile.layer?.sublayers?.first?.sublayers?.first?.contents as AnyObject?) === frame2.surface)
+    }
+
     private final class ModifierState {
         var flags: CGEventFlags = []
         var tapAvailable = true
@@ -583,7 +623,11 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
     }
 
-    private func makePresentationFixture(windowCount: Int, monitorCount: Int = 1) throws -> PresentationFixture {
+    private func makePresentationFixture(
+        windowCount: Int,
+        monitorCount: Int = 1,
+        hasCaptureAccess: Bool = false
+    ) throws -> PresentationFixture {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMWindowSwitcherPresentationTests", ownedWindowRegistry: registry
@@ -611,11 +655,16 @@ final class WindowSwitcherControllerTests: XCTestCase {
         controller.commandHandler.frontmostAppPidProvider = { tokens[0].pid }
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { tokens[0] }
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
+        let capture = driver.makeCapture(
+            consumer: .windowSwitcher,
+            hasCaptureAccess: { hasCaptureAccess },
+            adoptsProvisionalPreviews: false
+        )
         let modifiers = ModifierState()
         let switcher = WindowSwitcherController(
             controller: controller,
             previewCapture: capture,
+            hasCaptureAccess: { hasCaptureAccess },
             modifierFlags: { modifiers.flags },
             armExternalSession: { hotkeys, flags in
                 guard modifiers.tapAvailable else { return nil }

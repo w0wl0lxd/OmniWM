@@ -159,6 +159,64 @@ final class NiriFractionalPicturePlacementTests: XCTestCase {
         XCTAssertEqual(panel.windowServerOrders, [UInt32(focusedWindowId), UInt32(focusedWindowId)])
     }
 
+    func testMountedPictureReordersWhenOrderingTargetChangesOrRestacks() throws {
+        final class TargetTrackingOrderingPanel: NiriEdgePictureWindow {
+            var orderBackCount = 0
+            var orderFrontCount = 0
+            var windowServerOrders: [UInt32?] = []
+
+            override func orderBack(_ sender: Any?) {
+                orderBackCount += 1
+                super.orderBack(sender)
+            }
+
+            override func orderFrontRegardless() {
+                orderFrontCount += 1
+                super.orderFrontRegardless()
+            }
+
+            override func orderInWindowServer(below target: UInt32?) {
+                windowServerOrders.append(target)
+            }
+
+            override func moveInWindowServer(to _: CGRect) -> Bool {
+                true
+            }
+        }
+
+        let panel = TargetTrackingOrderingPanel()
+        defer { panel.destroy() }
+        let image = try image()
+        let geometry = try geometry(fractionalFrame)
+
+        // Mounting with nil target orders back instead of front.
+        panel.update(geometry: geometry, content: .image(image), activate: {})
+        XCTAssertEqual(panel.orderBackCount, 1)
+        XCTAssertEqual(panel.orderFrontCount, 0)
+        XCTAssertEqual(panel.windowServerOrders, [nil])
+
+        // Updating ordering target while mounted immediately reorders below the new window.
+        panel.setOrderingTarget(41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41])
+
+        // Setting the same target is a no-op; explicit restack forces another order pass.
+        panel.setOrderingTarget(41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41])
+
+        panel.restack(below: 41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41])
+
+        // Changing target again reorders below the new target.
+        panel.setOrderingTarget(42)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41, 42])
+
+        // Clearing ordering target orders back once and reorders with nil window-server target.
+        panel.setOrderingTarget(nil)
+        XCTAssertEqual(panel.orderBackCount, 2)
+        XCTAssertEqual(panel.orderFrontCount, 0)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41, 42, nil])
+    }
+
     func testPictureIgnoresWindowServerMoveEvents() throws {
         let panel = PicturePanel()
         defer { panel.destroy() }

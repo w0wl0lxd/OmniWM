@@ -147,6 +147,128 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         capture.releaseCache()
     }
 
+    func testExpiredCachedPreviewIsEvictedInsteadOfFlashingOnReopen() async throws {
+        var currentTime: CFTimeInterval = 100
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(
+            maximumRetainedPreviewAge: 15,
+            now: { currentTime }
+        )
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        let window = handles(count: 1)[0]
+        let staleFrame = try makeOverviewPreviewFrame()
+        capture.reconcile(represented: [window], visible: requests(for: [window]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: capture)
+        capture.clear()
+        try await driver.waitForStops(1)
+
+        // Fresh within TTL stays available for immediate reopen.
+        currentTime = 110
+        XCTAssertTrue(capture.preview(for: window) === staleFrame)
+
+        // Past TTL, preview(for:) refuses and evicts the stale cached frame.
+        currentTime = 116
+        XCTAssertNil(capture.preview(for: window))
+        XCTAssertEqual(capture.cachedByteCount, 0)
+    }
+
+    func testExpiredCachedPreviewIsEvictedOnReconcileOpenAndNotSharedAcrossConsumers() async throws {
+        var currentTime: CFTimeInterval = 200
+        let driver = OverviewPreviewTestDriver()
+        let owner = driver.makeCapture(
+            consumer: .overview,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime }
+        )
+        let adopter = driver.makeCapture(
+            consumer: .workspaceBarHover,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime }
+        )
+        defer {
+            owner.clear()
+            adopter.clear()
+            driver.finish()
+        }
+        let window = handles(count: 1)[0]
+        let staleFrame = try makeOverviewPreviewFrame()
+        owner.reconcile(represented: [window], visible: requests(for: [window]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: owner)
+        owner.clear()
+        try await driver.waitForStops(1)
+
+        currentTime = 215
+        XCTAssertNil(adopter.preview(for: window))
+
+        var cleared: [WindowHandle] = []
+        owner.onPreview = { handle, frame in if frame == nil { cleared.append(handle) } }
+        owner.reconcile(represented: [window], visible: requests(for: [window]))
+        XCTAssertEqual(cleared, [window])
+        XCTAssertNil(owner.preview(for: window))
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        owner.clear()
+        try await driver.waitForStops(2)
+    }
+
+    func testTrimRetainedPreviewsEvictsExpiredPreviewBeforeFreshPreviewUnderBudget() async throws {
+        var currentTime: CFTimeInterval = 300
+        let staleFrame = try makeOverviewPreviewFrame()
+        let freshFrame = try makeOverviewPreviewFrame()
+        let budget = freshFrame.surface.allocationSize
+        let driver = OverviewPreviewTestDriver()
+        let first = driver.makeCapture(
+            consumer: .overview,
+            maximumRetainedBytes: budget,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime }
+        )
+        let second = driver.makeCapture(
+            consumer: .windowSwitcher,
+            adoptsProvisionalPreviews: false,
+            maximumRetainedBytes: budget,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime }
+        )
+        defer {
+            first.clear()
+            second.clear()
+            driver.finish()
+        }
+        let windows = handles(count: 2)
+        first.reconcile(represented: [windows[0]], visible: requests(for: [windows[0]]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: first)
+        first.clear()
+        try await driver.waitForStops(1)
+
+        currentTime = 308
+        second.reconcile(represented: [windows[1]], visible: requests(for: [windows[1]]))
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publish(freshFrame, through: driver.streams[1], into: second)
+        // Touch first's preview right before its 10s TTL expires so its lastRequestedUse > second's.
+        currentTime = 309
+        XCTAssertTrue(first.preview(for: windows[0]) === staleFrame)
+
+        // Advance past first's TTL (age 12s > 10s) while second remains fresh (age 4s <= 10s).
+        currentTime = 312
+        second.clear()
+        try await driver.waitForStops(2)
+
+        XCTAssertEqual(first.cachedByteCount, 0)
+        XCTAssertNil(first.preview(for: windows[0]))
+        XCTAssertTrue(second.preview(for: windows[1]) === freshFrame)
+    }
+
     private func handles(count: Int) -> [WindowHandle] {
         (1 ... count).map { WindowHandle(id: WindowToken(pid: 123, windowId: $0)) }
     }

@@ -350,4 +350,170 @@ final class SurfaceReconcileScopeTests: XCTestCase {
             .layoutConfigChanged
         )
     }
+
+    func testBorderOnlyRestackPreservesAnimatedTabRailGeometry() throws {
+        let controller = startedController()
+        let (workspaceId, _) = try tiledWindows(count: 2, controller: controller)
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let columnId: NodeId = controller.workspaceManager.withEngineMutationScope {
+            let columns = engine.columns(in: workspaceId)
+            let moved = columns[1].windowNodes[0]
+            moved.detach()
+            columns[1].remove()
+            columns[0].appendChild(moved)
+            columns[0].displayMode = .tabbed
+            columns[0].setActiveTileIdx(0)
+            columns[0].renderedFrame = CGRect(x: 100, y: 100, width: 500, height: 600)
+            return columns[0].id
+        }
+        var appliedTabRails: [[TabRailInfo]] = []
+        let reconciler = SurfaceReconciler(
+            controller: controller,
+            applyTabRails: { controller, infos, forceOrdering in
+                appliedTabRails.append(infos)
+                controller.tabRailManager.updateRails(
+                    infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
+                )
+            }
+        )
+        addTeardownBlock { @MainActor in
+            reconciler.cleanup()
+            controller.tabRailManager.removeAll()
+        }
+        reconciler.reconcileNow()
+        let initialRail = try XCTUnwrap(reconciler.appliedScene.tabRails.first)
+        XCTAssertEqual(initialRail.key, TabRailKey(workspaceId: workspaceId, owner: .niriColumn(columnId)))
+        XCTAssertEqual(initialRail.tileFrame, CGRect(x: 100, y: 100, width: 500, height: 600))
+
+        let animatedFrame = CGRect(x: 420, y: 100, width: 500, height: 600)
+        let animatedDisplayFrame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        reconciler.applyAcceptedTabRailGeometry(
+            [TabRailGeometryCommand(
+                key: initialRail.key,
+                tileFrame: animatedFrame,
+                visibleTileFrame: animatedFrame,
+                orderingWindowId: 999,
+                displayFrame: animatedDisplayFrame
+            )],
+            workspaceId: workspaceId,
+            displayId: 812_301
+        )
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.tileFrame, animatedFrame)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.visibleTileFrame, animatedFrame)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.orderingWindowId, 999)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.displayFrame, animatedDisplayFrame)
+
+        appliedTabRails.removeAll()
+        reconciler.noteRestackOccurred()
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+
+        let restackedRail = try XCTUnwrap(appliedTabRails.last?.first)
+        XCTAssertEqual(restackedRail.tileFrame, animatedFrame)
+        XCTAssertEqual(restackedRail.visibleTileFrame, animatedFrame)
+        XCTAssertEqual(restackedRail.orderingWindowId, 999)
+        XCTAssertEqual(restackedRail.displayFrame, animatedDisplayFrame)
+    }
+
+    func testBorderOnlyRestackReordersMountedEdgePicturesBelowFocusTarget() throws {
+        final class RecordingEdgePictureWindow: NiriEdgePictureWindow {
+            var orderBackCount = 0
+            var orderFrontCount = 0
+            var windowServerOrders: [UInt32?] = []
+
+            override func orderBack(_ sender: Any?) {
+                orderBackCount += 1
+                super.orderBack(sender)
+            }
+
+            override func orderFrontRegardless() {
+                orderFrontCount += 1
+                super.orderFrontRegardless()
+            }
+
+            override func orderInWindowServer(below target: UInt32?) {
+                windowServerOrders.append(target)
+            }
+
+            override func moveInWindowServer(to _: CGRect) -> Bool {
+                true
+            }
+        }
+
+        let controller = startedController()
+        let (workspaceId, tokens) = try tiledWindows(count: 2, controller: controller)
+        let reconciler = SurfaceReconciler(controller: controller)
+        let displayFrame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let pictureFrame = CGRect(x: 200, y: 700, width: 600, height: 600)
+        let geometry = try XCTUnwrap(NiriEdgePictureGeometry(frame: pictureFrame, displayFrame: displayFrame))
+        let panel = RecordingEdgePictureWindow()
+        addTeardownBlock { @MainActor in
+            reconciler.cleanup()
+            controller.niriEdgePictures.reset()
+            panel.destroy()
+        }
+
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let image = try XCTUnwrap(context.makeImage())
+        let monitorSnapshot = LayoutMonitorSnapshot(
+            monitorId: .init(displayId: 812_301), displayId: 812_301,
+            frame: displayFrame, visibleFrame: displayFrame, workingFrame: displayFrame,
+            fullscreenLayoutFrame: displayFrame, scale: 1, orientation: .vertical
+        )
+        let picture = NiriEdgePictures.Picture(workspaceId: workspaceId, monitor: monitorSnapshot, geometry: geometry)
+        picture.content = .image(image)
+        picture.surface = panel
+        controller.niriEdgePictures.pictures[tokens[0]] = picture
+
+        // Mounted with nil focus target: should order back (not front) with nil window-server target.
+        panel.update(geometry: geometry, content: .image(image), activate: {})
+        XCTAssertEqual(panel.orderBackCount, 1)
+        XCTAssertEqual(panel.orderFrontCount, 0)
+        XCTAssertEqual(panel.windowServerOrders, [nil])
+
+        // Once focus changes and a border-only restack occurs, SurfaceReconciler must restack the mounted edge picture below the focused window.
+        let monitorId = try XCTUnwrap(controller.workspaceManager.monitors.first?.id)
+        XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+            tokens[1], in: workspaceId, onMonitor: monitorId, activateWorkspaceOnMonitor: true
+        ))
+        reconciler.noteRestackOccurred()
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+
+        XCTAssertEqual(panel.windowServerOrders, [nil, UInt32(tokens[1].windowId)])
+
+        // Repeating a forced border-only restack with the same focus target still forces another order pass.
+        reconciler.noteRestackOccurred()
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+
+        XCTAssertEqual(panel.windowServerOrders, [nil, UInt32(tokens[1].windowId), UInt32(tokens[1].windowId)])
+
+        // Even when focus borders are disabled (so desiredBorder and appliedScene.border are both nil),
+        // border-only focus invalidation must still update mounted edge picture ordering.
+        controller.settings.borders.enabled = false
+        reconciler.noteWorldChanged()
+        reconciler.reconcileNow()
+        XCTAssertNil(reconciler.appliedScene.border)
+
+        XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+            tokens[0], in: workspaceId, onMonitor: monitorId, activateWorkspaceOnMonitor: true
+        ))
+        reconciler.noteBorderChanged()
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+
+        XCTAssertEqual(
+            panel.windowServerOrders,
+            [
+                nil,
+                UInt32(tokens[1].windowId),
+                UInt32(tokens[1].windowId),
+                UInt32(tokens[0].windowId)
+            ]
+        )
+    }
 }

@@ -58,6 +58,22 @@ struct TabRailInfo: Equatable {
         TabRailKey(workspaceId: workspaceId, owner: owner)
     }
 
+    func applying(_ command: TabRailGeometryCommand) -> TabRailInfo {
+        TabRailInfo(
+            workspaceId: workspaceId,
+            owner: owner,
+            plannedSeq: plannedSeq,
+            tileFrame: command.tileFrame,
+            visibleTileFrame: command.visibleTileFrame,
+            tabCount: tabCount,
+            activeVisualIndex: activeVisualIndex,
+            activeWindowId: activeWindowId,
+            tabs: tabs,
+            orderingWindowId: command.orderingWindowId,
+            displayFrame: command.displayFrame
+        )
+    }
+
     init(
         workspaceId: WorkspaceDescriptor.ID,
         owner: TabRailOwner,

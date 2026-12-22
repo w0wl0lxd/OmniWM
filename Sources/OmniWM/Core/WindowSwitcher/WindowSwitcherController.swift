@@ -31,24 +31,31 @@ final class WindowSwitcherController {
     private var generation: UInt64 = 0
     private let modifierFlags: () -> CGEventFlags
     private let armExternalSession: @MainActor (HotkeyCenter, CGEventFlags) -> UInt64?
+    private let hasCaptureAccess: @MainActor () -> Bool
     private(set) var isVisible = false
 
     init(
         controller: WMController,
         previewCapture: OverviewThumbnailCapture? = nil,
+        hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
         modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) },
         armExternalSession: @escaping @MainActor (HotkeyCenter, CGEventFlags) -> UInt64? = {
             $0.beginExternalWindowSwitcherSession(holding: $1)
         }
     ) {
         self.controller = controller
+        self.hasCaptureAccess = hasCaptureAccess
         self.modifierFlags = modifierFlags
         self.armExternalSession = armExternalSession
         panel = WindowSwitcherPanel(ownedWindowRegistry: controller.ownedWindowRegistry)
-        capture = previewCapture ?? OverviewThumbnailCapture(consumer: .windowSwitcher)
+        capture = previewCapture ?? OverviewThumbnailCapture(
+            consumer: .windowSwitcher,
+            hasCaptureAccess: hasCaptureAccess,
+            adoptsProvisionalPreviews: false
+        )
         capture.onPreview = { [weak self] handle, frame in
             guard let self, isVisible else { return }
-            panel.updatePreview(previews.preview(for: handle, candidate: frame), for: handle)
+            panel.updatePreview(previews.preview(for: handle, candidate: frame, isFresh: true), for: handle)
         }
         capture.onReadinessChange = { [weak self] in
             self?.presentWhenReady()
@@ -266,7 +273,7 @@ extension WindowSwitcherController {
     private func render() {
         guard let controller else { return }
         let visibleItems = scopedItems()
-        let hasCaptureAccess = ScreenCapturePermissionMonitor.shared.isGranted
+        let hasCaptureAccess = self.hasCaptureAccess()
         panel.prepare(
             content: WindowSwitcherPanel.Content(
                 items: visibleItems,
@@ -287,7 +294,7 @@ extension WindowSwitcherController {
             isReconcilingPreviews = false
             presentWhenReady()
         }
-        guard ScreenCapturePermissionMonitor.shared.isGranted else {
+        guard hasCaptureAccess() else {
             previews.removeAll()
             capture.clear()
             capture.releaseCache()
@@ -295,7 +302,7 @@ extension WindowSwitcherController {
         }
         for item in displayed {
             panel.updatePreview(
-                previews.preview(for: item.handle, candidate: capture.preview(for: item.handle)),
+                previews.preview(for: item.handle, candidate: capture.preview(for: item.handle), isFresh: false),
                 for: item.handle
             )
         }

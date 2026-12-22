@@ -13,6 +13,7 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
     private var visibilityChanged: (@MainActor () -> Void)?
     private var activate: (@MainActor () -> Void)?
     private var orderBelowWindowId: Int?
+    private var lastOrderedBelowWindowId: UInt32?
     private var visiblePictureFrame: CGRect?
     private var windowServerPlacement: (appKitFrame: CGRect, frame: CGRect)?
     private var laidOutPictureSize: CGSize?
@@ -99,6 +100,16 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
 
     func setOrderingTarget(_ windowId: Int?) {
         orderBelowWindowId = windowId
+        guard hasOrderedIn else { return }
+        let target = windowId.flatMap(UInt32.init(exactly:))
+        guard target != lastOrderedBelowWindowId else { return }
+        orderIn()
+    }
+
+    func restack(below windowId: Int?) {
+        orderBelowWindowId = windowId
+        guard hasOrderedIn else { return }
+        orderIn()
     }
 
     func update(
@@ -125,22 +136,31 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
             if contentChanged { applyContent(content) }
             CATransaction.commit()
         }
+        let resolvedTarget = orderBelowWindowId.flatMap(UInt32.init(exactly:))
         if !hasOrderedIn {
             hasOrderedIn = true
+            orderIn()
+        } else if resolvedTarget != lastOrderedBelowWindowId {
             orderIn()
         }
     }
 
     func orderIn() {
-        if !isVisible { orderFrontRegardless() }
-        orderInWindowServer(below: orderBelowWindowId.flatMap(UInt32.init(exactly:)))
+        let target = orderBelowWindowId.flatMap(UInt32.init(exactly:))
+        if target == nil {
+            orderBack(nil)
+        } else if !isVisible {
+            orderFrontRegardless()
+        }
+        lastOrderedBelowWindowId = target
+        orderInWindowServer(below: target)
     }
 
     func orderInWindowServer(below target: UInt32?) {
         SkyLight.shared.orderWindow(
             UInt32(windowNumber),
             relativeTo: target ?? 0,
-            order: target == nil ? .above : .below
+            order: .below
         )
         if let target { order(.below, directlyRelativeTo: target) }
     }
@@ -198,6 +218,7 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         activate = nil
         visiblePictureFrame = nil
         hasOrderedIn = false
+        lastOrderedBelowWindowId = nil
         SkyLight.shared.transactionHide(UInt32(windowNumber))
         CATransaction.begin()
         CATransaction.setDisableActions(true)

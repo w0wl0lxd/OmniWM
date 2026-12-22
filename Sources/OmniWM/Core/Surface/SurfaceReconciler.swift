@@ -203,6 +203,19 @@ final class SurfaceReconciler {
         else {
             return
         }
+        let commandsByKey = Dictionary(
+            commands.compactMap { command in
+                command.key.workspaceId == workspaceId ? (command.key, command) : nil
+            },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        if !commandsByKey.isEmpty {
+            for index in appliedScene.tabRails.indices {
+                let previous = appliedScene.tabRails[index]
+                guard let command = commandsByKey[previous.key] else { continue }
+                appliedScene.tabRails[index] = previous.applying(command)
+            }
+        }
         controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
     }
 
@@ -277,6 +290,7 @@ final class SurfaceReconciler {
             applyTabRails(controller, appliedScene.tabRails, true)
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
         }
+        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         appliedScene.border = outcome.didApply ? desiredBorder : nil
         if outcome.needsWindowLevelRetry {
             noteBorderChanged()
@@ -316,6 +330,7 @@ final class SurfaceReconciler {
         if desired.placeholders != appliedScene.placeholders || forceOrdering {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
+        restackEdgePictures(on: controller, forceOrdering: forceOrdering)
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
         appliedScene = desired
         controller.publishPointerEdgeTopology()
@@ -323,6 +338,21 @@ final class SurfaceReconciler {
             appliedScene.border = nil
         }
         return borderOutcome
+    }
+
+    private func restackEdgePictures(on controller: WMController, forceOrdering: Bool) {
+        let pictures = controller.niriEdgePictures.pictures
+        guard !pictures.isEmpty else { return }
+        let focusedWindowId = controller.niriEdgePictures.orderingWindowId()
+        for (token, picture) in pictures {
+            guard let surface = picture.surface else { continue }
+            let target = focusedWindowId ?? token.windowId
+            if forceOrdering {
+                surface.restack(below: target)
+            } else {
+                surface.setOrderingTarget(target)
+            }
+        }
     }
 }
 

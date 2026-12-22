@@ -53,6 +53,7 @@ protocol NiriEdgePictureSurface: AnyObject {
     var windowId: UInt32? { get }
     var isVisibleForCapture: Bool { get }
     func setOrderingTarget(_ windowId: Int?)
+    func restack(below windowId: Int?)
     func update(
         geometry: NiriEdgePictureGeometry,
         content: NiriPictureContent,
@@ -65,6 +66,10 @@ protocol NiriEdgePictureSurface: AnyObject {
 }
 
 extension NiriEdgePictureSurface {
+    func restack(below windowId: Int?) {
+        setOrderingTarget(windowId)
+    }
+
     func setContent(_: NiriPictureContent) {}
     func observeVisibility(_: (@MainActor () -> Void)?) {}
 
