@@ -116,7 +116,7 @@ final class MenuExtractor {
     ) throws {
         guard depth <= maxFlattenDepth else { return }
 
-        let snapshots = try reader.readFlattenedSnapshots(
+        let (snapshots, timedOut) = try reader.readFlattenedSnapshots(
             from: element,
             deadline: context.deadline,
             excludeAppleMenu: context.excludeAppleMenu && depth == 0
@@ -129,9 +129,14 @@ final class MenuExtractor {
                     parentPath: parentPath,
                     depth: depth,
                     context: context,
+                    allowSubmenuRecursion: !timedOut,
                     into: &items
                 )
             }
+        }
+
+        if timedOut {
+            throw MenuExtractionError.deadlineExceeded
         }
     }
 
@@ -140,6 +145,7 @@ final class MenuExtractor {
         parentPath: [String],
         depth: Int,
         context: FlattenContext,
+        allowSubmenuRecursion: Bool,
         into items: inout [MenuItemModel]
     ) throws {
         let itemData = snapshot.attributes
@@ -148,7 +154,7 @@ final class MenuExtractor {
         guard !title.isEmpty, role != "AXSeparator" else { return }
 
         if let submenuRoot = snapshot.submenuRoot {
-            guard depth < maxFlattenDepth else { return }
+            guard allowSubmenuRecursion, depth < maxFlattenDepth else { return }
             do {
                 try flattenMenuItemsRecursive(
                     from: submenuRoot,

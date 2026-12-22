@@ -693,6 +693,45 @@ final class MenuExtractorTests: XCTestCase {
         )
         XCTAssertTrue(deadlineExtractor.flattenMenuItems(from: menuBar, excludeAppleMenu: true).isEmpty)
         XCTAssertEqual(attributeReadsAfterExpiry, 0)
+
+        let child1 = AXUIElementCreateApplication(41_021)
+        let child2 = AXUIElementCreateApplication(41_022)
+        var partialNow: TimeInterval = 0
+        var secondChildReads = 0
+        let partialExtractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { partialNow },
+                readAttribute: { element, attribute, _ in
+                    if attribute == kAXRoleAttribute as CFString {
+                        return kAXMenuRole as String
+                    }
+                    if CFEqual(element, menuBar) { return [level0] }
+                    if CFEqual(element, root1) { return [child1, child2] }
+                    return []
+                },
+                readAttributes: { element, names, _ in
+                    if CFEqual(element, level0) {
+                        return self.attributeValues(names, values: self.menuAttributes(title: "File", root: root1))
+                    }
+                    if CFEqual(element, child1) {
+                        partialNow = 1.0
+                        return self.attributeValues(
+                            names,
+                            values: ["AXTitle": "Save", "AXRole": "AXMenuItem", "AXEnabled": true]
+                        )
+                    }
+                    secondChildReads += 1
+                    return self.attributeValues(
+                        names,
+                        values: ["AXTitle": "Close", "AXRole": "AXMenuItem", "AXEnabled": true]
+                    )
+                }
+            ),
+            flattenTimeout: 0.5
+        )
+        let partialItems = partialExtractor.flattenMenuItems(from: menuBar, excludeAppleMenu: true)
+        XCTAssertEqual(partialItems.map(\.fullPath), ["File > Save"])
+        XCTAssertEqual(secondChildReads, 0)
     }
 
     private func contentExtractor(

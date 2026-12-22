@@ -94,7 +94,7 @@ struct MenuAXReader {
         from element: AXUIElement,
         deadline: MenuAXDeadline,
         excludeAppleMenu: Bool
-    ) throws -> [MenuItemSnapshot] {
+    ) throws -> (snapshots: [MenuItemSnapshot], timedOut: Bool) {
         let childrenValue = try environment.readAttribute(
             element,
             kAXChildrenAttribute as CFString,
@@ -111,17 +111,21 @@ struct MenuAXReader {
         snapshots.reserveCapacity(children.count)
 
         for child in children {
-            if let snapshot = try readFlattenedSnapshot(
-                for: child,
-                attributes: attributes,
-                deadline: deadline,
-                excludeAppleMenu: excludeAppleMenu
-            ) {
-                snapshots.append(snapshot)
+            do {
+                if let snapshot = try readFlattenedSnapshot(
+                    for: child,
+                    attributes: attributes,
+                    deadline: deadline,
+                    excludeAppleMenu: excludeAppleMenu
+                ) {
+                    snapshots.append(snapshot)
+                }
+            } catch MenuExtractionError.deadlineExceeded {
+                return (snapshots, true)
             }
         }
 
-        return snapshots
+        return (snapshots, false)
     }
 
     private func readFlattenedSnapshot(
