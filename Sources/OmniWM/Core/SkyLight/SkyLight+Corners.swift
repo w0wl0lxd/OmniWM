@@ -23,6 +23,7 @@ extension SkyLight {
         return try await connection.perform { [
             windowQueryWindows = queries.windowQueryWindows,
             windowQueryResultCopyWindows = queries.windowQueryResultCopyWindows,
+            windowIteratorGetCount = queries.windowIteratorGetCount,
             windowIteratorAdvance = queries.windowIteratorAdvance,
             windowIteratorGetWindowID = queries.windowIteratorGetWindowID,
             windowIteratorGetBounds = queries.windowIteratorGetBounds,
@@ -33,9 +34,16 @@ extension SkyLight {
             let windowNumbers = [NSNumber(value: wid)] as CFArray
             guard let query = windowQueryWindows(cid, windowNumbers, 0)?.takeRetainedValue(),
                   let iterator = windowQueryResultCopyWindows(query)?.takeRetainedValue(),
-                  windowIteratorAdvance(iterator),
-                  windowIteratorGetWindowID(iterator) == wid
+                  windowIteratorGetCount(iterator) > 0
             else { return nil }
+            var matched = false
+            while windowIteratorAdvance(iterator) {
+                if windowIteratorGetWindowID(iterator) == wid {
+                    matched = true
+                    break
+                }
+            }
+            guard matched else { return nil }
             let observedSize = windowIteratorGetBounds(iterator).size
             let resolved = windowIteratorGetResolvedCornerRadii?(iterator, 0)?.takeRetainedValue()
             if let sample = Self.cornerSample(resolved: resolved, raw: nil, observedSize: observedSize) {
@@ -76,22 +84,21 @@ extension SkyLight {
     }
 
     private func queryWindowIterator<T>(forWindowId wid: Int, _ read: (CFTypeRef) -> T?) -> T? {
+        guard let windowId = UInt32(exactly: wid), windowId != 0 else { return nil }
         let cid = getMainConnectionID()
         guard cid != 0 else { return nil }
 
-        var widValue = Int32(wid)
-        let widNumber = CFNumberCreate(nil, .sInt32Type, &widValue)!
-        let windowArray = [widNumber] as CFArray
+        let windowArray = [NSNumber(value: windowId)] as CFArray
 
         guard let query = queries.windowQueryWindows(cid, windowArray, 0)?.takeRetainedValue() else { return nil }
         guard let iterator = queries.windowQueryResultCopyWindows(query)?.takeRetainedValue() else { return nil }
 
-        guard queries.windowIteratorGetCount(iterator) > 0,
-              queries.windowIteratorAdvance(iterator)
-        else {
-            return nil
+        guard queries.windowIteratorGetCount(iterator) > 0 else { return nil }
+        while queries.windowIteratorAdvance(iterator) {
+            guard queries.windowIteratorGetWindowID(iterator) == windowId else { continue }
+            return read(iterator)
         }
-        return read(iterator)
+        return nil
     }
 
     private func cornerSample(from iterator: CFTypeRef) -> WindowCornerSample? {

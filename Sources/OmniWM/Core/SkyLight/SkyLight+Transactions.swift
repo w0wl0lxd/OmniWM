@@ -6,13 +6,9 @@ import Foundation
 
 extension SkyLight {
     func orderWindow(_ wid: UInt32, relativeTo targetWid: UInt32, order: SkyLightWindowOrder = .above) {
-        let cid = getMainConnectionID()
-        guard let transaction = transactions.transactionCreate(cid)?.takeRetainedValue() else {
-            FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
-            return
+        withTransaction { transaction in
+            transactions.transactionOrderWindow(transaction, wid, order.rawValue, targetWid)
         }
-        transactions.transactionOrderWindow(transaction, wid, order.rawValue, targetWid)
-        commit(transaction)
     }
 
     func isWindowOrderedIn(_ wid: UInt32) -> Bool? {
@@ -64,8 +60,8 @@ extension SkyLight {
         guard let setShape = surfaces.transactionSetWindowShape else { return false }
         var region: CFTypeRef?
         var rect = CGRect(origin: .zero, size: size)
-        _ = surfaces.newRegionWithRect(&rect, &region)
-        guard let region else { return false }
+        let regionResult = surfaces.newRegionWithRect(&rect, &region)
+        guard regionResult == .success, let region else { return false }
         return withTransaction { transaction in
             setShape(transaction, wid, 0, 0, region)
             transactions.transactionMoveWindowWithGroup(transaction, wid, origin)

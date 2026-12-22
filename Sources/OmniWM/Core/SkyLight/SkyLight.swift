@@ -48,6 +48,24 @@ final class SkyLight {
         capabilitySymbols = resolver.capabilitySymbols
     }
 
+    init(
+        connections: SkyLightConnectionFunctions,
+        queries: SkyLightQueryFunctions,
+        transactions: SkyLightTransactionFunctions,
+        notifications: SkyLightNotificationFunctions,
+        surfaces: SkyLightSurfaceFunctions,
+        spaces: SkyLightSpaceFunctions,
+        capabilitySymbols: [String] = []
+    ) {
+        self.connections = connections
+        self.queries = queries
+        self.transactions = transactions
+        self.notifications = notifications
+        self.surfaces = surfaces
+        self.spaces = spaces
+        self.capabilitySymbols = capabilitySymbols
+    }
+
     func getMainConnectionID() -> Int32 {
         connections.mainConnectionID()
     }
@@ -164,32 +182,48 @@ final class SkyLight {
     }
 
     private var isTransactionScopeActive = false
+    private var scopedTransactionCreationFailed = false
     private(set) var scopedTransaction: CFTypeRef?
+    private(set) var lastScopedCommitSucceeded = true
 
-    func withTransactionScope(_ body: () -> Void) {
+    @discardableResult
+    func withTransactionScope(_ body: () -> Void) -> Bool {
         guard !isTransactionScopeActive else {
             body()
-            return
+            return !scopedTransactionCreationFailed
         }
         isTransactionScopeActive = true
+        scopedTransactionCreationFailed = false
         body()
         isTransactionScopeActive = false
-        guard let transaction = scopedTransaction else { return }
-        scopedTransaction = nil
-        commit(transaction)
+        let succeeded = !scopedTransactionCreationFailed
+        scopedTransactionCreationFailed = false
+        if let transaction = scopedTransaction {
+            scopedTransaction = nil
+            commit(transaction)
+        }
+        lastScopedCommitSucceeded = succeeded
+        return succeeded
     }
 
     private func activeScopedTransaction() -> CFTypeRef? {
         guard isTransactionScopeActive else { return nil }
         if scopedTransaction == nil {
             scopedTransaction = transactions.transactionCreate(getMainConnectionID())?.takeRetainedValue()
+            if scopedTransaction == nil {
+                scopedTransactionCreationFailed = true
+            }
         }
         return scopedTransaction
     }
 
     @discardableResult
     func withTransaction(_ ops: (CFTypeRef) -> Void) -> Bool {
-        if let transaction = activeScopedTransaction() {
+        if isTransactionScopeActive {
+            guard let transaction = activeScopedTransaction() else {
+                FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
+                return false
+            }
             ops(transaction)
             return true
         }
@@ -213,7 +247,11 @@ final class SkyLight {
         _ positions: [(windowId: UInt32, origin: CGPoint)]
     ) -> TransactionSubmissionResult {
         guard !positions.isEmpty else { return .submitted }
-        if let transaction = activeScopedTransaction() {
+        if isTransactionScopeActive {
+            guard let transaction = activeScopedTransaction() else {
+                FallbackFiringRecorder.shared.note(.skylight, "transactionCreateNil")
+                return .unavailable
+            }
             for position in positions {
                 transactions.transactionMoveWindowWithGroup(
                     transaction,
