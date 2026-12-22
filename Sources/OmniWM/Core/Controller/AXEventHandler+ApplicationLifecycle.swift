@@ -28,7 +28,7 @@ extension AXEventHandler {
             onTerminatedPID: pid,
             entries: allEntries
         )
-        controller.axEventHandler.cleanupFocusStateForTerminatedApp(pid: pid)
+        let cancelledRecovery = controller.axEventHandler.cleanupFocusStateForTerminatedApp(pid: pid)
         let removedEntries = allEntries.filter { $0.pid == pid }
         let scratchpadTokens = scratchpadTokens(in: removedEntries, manager: controller.workspaceManager)
         let affectedWorkspaces = controller.workspaceManager.removeWindowsForApp(pid: pid)
@@ -47,6 +47,9 @@ extension AXEventHandler {
             focusRecovery: focusRecovery,
             controller: controller
         )
+        if let cancelledRecovery {
+            controller.axEventHandler.replayCancelledAppTerminationFocusRecoveryIfNeeded(cancelledRecovery)
+        }
         invalidateTerminatedApplication(
             pid: pid,
             dependentTargetPIDs: dependentTargetPIDs,

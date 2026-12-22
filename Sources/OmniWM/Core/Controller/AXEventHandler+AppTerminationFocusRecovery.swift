@@ -5,8 +5,9 @@ import Foundation
 
 @MainActor
 extension AXEventHandler {
-    func cleanupFocusStateForTerminatedApp(pid: pid_t) {
-        guard let controller else { return }
+    @discardableResult
+    func cleanupFocusStateForTerminatedApp(pid: pid_t) -> AppTerminationFocusRecoveryPayload? {
+        guard let controller else { return nil }
 
         cleanupAdmissionStateForTerminatedApp(pid: pid)
         admissionQuarantineByWindowId = admissionQuarantineByWindowId.filter { $0.value.token.pid != pid }
@@ -31,7 +32,55 @@ extension AXEventHandler {
             )
         }
 
+        var cancelledRecovery: AppTerminationFocusRecoveryPayload?
+        if let open = controller.intentLedger.openAppTerminationFocusRecovery(),
+           open.payload.preferredTiledToken.pid == pid
+        {
+            cancelledRecovery = open.payload
+            cancelAppTerminationFocusRecovery(open.intent.id)
+        }
+
         controller.workspaceManager.clearExternalFocusIdentity(pid: pid)
+        return cancelledRecovery
+    }
+
+    func replayCancelledAppTerminationFocusRecoveryIfNeeded(_ payload: AppTerminationFocusRecoveryPayload) {
+        guard let controller else { return }
+        switch payload.phase {
+        case let .verifying(candidatePID, source, callbackGeneration):
+            if !applicationIsTerminatedProvider(payload.departingToken.pid) {
+                handleAppActivation(
+                    pid: candidatePID,
+                    source: source,
+                    origin: .appTerminationProbe,
+                    callbackGeneration: callbackGeneration
+                )
+                return
+            }
+            replayAppTerminationFallbackActivationIfFrontmost(candidatePID, controller: controller)
+
+        case let .recovering(fallbackPID),
+             let .retiring(fallbackPID):
+            guard let fallbackPID else { return }
+            replayAppTerminationFallbackActivationIfFrontmost(fallbackPID, controller: controller)
+        }
+    }
+
+    private func replayAppTerminationFallbackActivationIfFrontmost(
+        _ fallbackPID: pid_t,
+        controller: WMController
+    ) {
+        guard frontmostApplicationPIDProvider() == fallbackPID else { return }
+        if let activeRequest = controller.intentLedger.activeManagedRequest,
+           activeRequest.token.pid != fallbackPID
+        {
+            return
+        }
+        handleAppActivation(
+            pid: fallbackPID,
+            source: .workspaceDidActivateApplication,
+            origin: .external
+        )
     }
 
     func handleAppTerminationFocusActivation(
@@ -291,6 +340,9 @@ extension AXEventHandler {
         guard !pending.terminationHandled else { return nil }
         let resolvedFallbackPID = appTerminationFallbackPID(
             fallbackPID,
+            payload: pending
+        ) ?? appTerminationFallbackPID(
+            pending.phase.fallbackPID,
             payload: pending
         ) ?? appTerminationFallbackPID(
             pending.phase.candidatePID,

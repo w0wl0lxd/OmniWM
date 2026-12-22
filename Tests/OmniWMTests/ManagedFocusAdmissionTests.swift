@@ -929,6 +929,255 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
     }
 
+    func testUnboundDeferredFocusProbeDropsWhenFocusMovedAway() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMDeferredFocusProbeTests")
+        defer {
+            controller.eventIntake.close()
+            controller.deadlineWheel.stop()
+            controller.layoutRefreshController.resetState()
+            controller.hasStartedServices = false
+        }
+        let manager = controller.workspaceManager
+        let monitor = Monitor(
+            id: .init(displayId: 468_900),
+            displayId: 468_900,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
+            hasNotch: false,
+            name: "Deferred Focus Probe Test"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let oldWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let activeWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        let oldToken = WindowToken(pid: 468_901, windowId: 468_911)
+        let activeToken = WindowToken(pid: 468_902, windowId: 468_912)
+        let oldRef = WindowAdmissionTestSupport.track(oldToken, in: oldWorkspaceId, controller: controller)
+        _ = WindowAdmissionTestSupport.track(activeToken, in: activeWorkspaceId, controller: controller)
+
+        _ = manager.focusWorkspace(id: activeWorkspaceId)
+        XCTAssertTrue(
+            manager.confirmManagedFocus(
+                activeToken,
+                in: activeWorkspaceId,
+                activateWorkspaceOnMonitor: false
+            )
+        )
+
+        var resolvedPIDs: [pid_t] = []
+        controller.factResolver.factProvider = { pid in
+            resolvedPIDs.append(pid)
+            if pid == oldToken.pid {
+                return FocusedWindowFact(
+                    axRef: oldRef,
+                    isFullscreen: false,
+                    isSystemModalSurface: false
+                )
+            }
+            return nil
+        }
+        controller.hasStartedServices = true
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+
+        // Schedule a deferred focus probe without a live ManagedFocusRequest for oldToken.
+        controller.axEventHandler.probeFocusedWindowAfterFronting(
+            expectedToken: oldToken,
+            workspaceId: oldWorkspaceId
+        )
+        await Task.yield()
+        await Task.yield()
+        controller.eventIntake.drainNow()
+
+        XCTAssertTrue(resolvedPIDs.isEmpty)
+        XCTAssertEqual(manager.selectedManagedToken, activeToken)
+        XCTAssertEqual(controller.activeWorkspace()?.id, activeWorkspaceId)
+    }
+
+    func testBoundDeferredFocusProbeFollowsRekeyedManagedFocusRequest() async throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMRekeyedFocusProbeTests")
+        defer {
+            controller.eventIntake.close()
+            controller.deadlineWheel.stop()
+            controller.layoutRefreshController.resetState()
+            controller.hasStartedServices = false
+        }
+        let manager = controller.workspaceManager
+        let monitor = Monitor(
+            id: .init(displayId: 468_930),
+            displayId: 468_930,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
+            hasNotch: false,
+            name: "Rekeyed Focus Probe Test"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        _ = manager.focusWorkspace(id: workspaceId)
+
+        let oldToken = WindowToken(pid: 468_931, windowId: 468_941)
+        let rekeyedToken = WindowToken(pid: 468_932, windowId: 468_942)
+        _ = WindowAdmissionTestSupport.track(oldToken, in: workspaceId, controller: controller)
+        let rekeyedRef = WindowAdmissionTestSupport.axRef(for: rekeyedToken)
+
+        let request = controller.intentLedger.beginManagedRequest(
+            token: oldToken,
+            workspaceId: workspaceId
+        )
+        XCTAssertTrue(
+            manager.beginManagedFocusRequest(
+                oldToken,
+                in: workspaceId,
+                requestId: request.requestId
+            )
+        )
+
+        var resolvedPIDs: [pid_t] = []
+        controller.factResolver.factProvider = { pid in
+            resolvedPIDs.append(pid)
+            if pid == rekeyedToken.pid {
+                return FocusedWindowFact(
+                    axRef: rekeyedRef,
+                    isFullscreen: false,
+                    isSystemModalSurface: false
+                )
+            }
+            return nil
+        }
+        controller.hasStartedServices = true
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+
+        controller.axEventHandler.probeFocusedWindowAfterFronting(
+            expectedToken: oldToken,
+            workspaceId: workspaceId
+        )
+        XCTAssertNotNil(
+            manager.rekeyWindow(
+                from: oldToken,
+                to: rekeyedToken,
+                newAXRef: rekeyedRef,
+                managedReplacementMetadata: nil
+            )
+        )
+        controller.intentLedger.rekeyManagedRequest(from: oldToken, to: rekeyedToken)
+
+        await Task.yield()
+        await Task.yield()
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(resolvedPIDs, [rekeyedToken.pid])
+        XCTAssertEqual(manager.selectedManagedToken, rekeyedToken)
+    }
+
+    func testStaleSamePIDManagedActivationDoesNotCancelInFlightManagedFocusRequest() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMStaleSamePIDRequestTests")
+        defer { controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        _ = try XCTUnwrap(manager.focusWorkspace(named: "1"))
+
+        let oldToken = WindowToken(pid: 468_950, windowId: 468_951)
+        let newToken = WindowToken(pid: 468_950, windowId: 468_952)
+        _ = WindowAdmissionTestSupport.track(oldToken, in: workspaceId, controller: controller)
+        _ = WindowAdmissionTestSupport.track(newToken, in: workspaceId, controller: controller)
+
+        XCTAssertTrue(
+            manager.confirmManagedFocus(
+                oldToken,
+                in: workspaceId,
+                activateWorkspaceOnMonitor: false
+            )
+        )
+        let request = controller.intentLedger.beginManagedRequest(
+            token: newToken,
+            workspaceId: workspaceId
+        )
+        XCTAssertTrue(
+            manager.beginManagedFocusRequest(
+                newToken,
+                in: workspaceId,
+                requestId: request.requestId
+            )
+        )
+        let oldEntry = try XCTUnwrap(manager.entry(for: oldToken))
+
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: oldEntry,
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            source: .focusedWindowChanged,
+            confirmRequest: true,
+            origin: .retry
+        )
+
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest, request)
+        XCTAssertEqual(manager.pendingFocusedToken, newToken)
+        XCTAssertEqual(manager.selectedManagedToken, oldToken)
+    }
+
+    func testRejectedHiddenAppReconciliationDoesNotOverwriteLatestNativeActivationPID() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMHiddenReconcilePIDTests")
+        defer {
+            controller.deadlineWheel.stop()
+            controller.layoutRefreshController.resetState()
+            controller.hasStartedServices = false
+        }
+        let manager = controller.workspaceManager
+        let monitor = Monitor(
+            id: .init(displayId: 468_960),
+            displayId: 468_960,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
+            hasNotch: false,
+            name: "Hidden Reconcile Test"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        _ = try XCTUnwrap(manager.focusWorkspace(named: "1"))
+
+        let hiddenToken = WindowToken(pid: 468_960, windowId: 468_961)
+        let otherPID: pid_t = 468_962
+        let backgroundPID: pid_t = 468_963
+        _ = WindowAdmissionTestSupport.track(hiddenToken, in: workspaceId, controller: controller)
+        XCTAssertTrue(
+            manager.confirmManagedFocus(
+                hiddenToken,
+                in: workspaceId,
+                activateWorkspaceOnMonitor: false
+            )
+        )
+        controller.hasStartedServices = true
+        controller.axEventHandler.frontmostApplicationPIDProvider = { otherPID }
+        controller.axEventHandler.applicationIsHiddenProvider = { $0 == hiddenToken.pid }
+
+        // First external activation for otherPID reconciles hiddenToken.pid as hidden, hands off focus
+        // to OmniWM on the now-empty workspace, and rejects the observation.
+        XCTAssertFalse(
+            controller.axEventHandler.acceptsActivationObservation(
+                pid: otherPID,
+                source: .workspaceDidActivateApplication,
+                origin: .external
+            )
+        )
+        XCTAssertTrue(manager.isAppHidden(pid: hiddenToken.pid))
+
+        // Expire the hide-handoff activateApp intent so suppression is solely governed by
+        // latestNativeActivationPID vs frontmostApplicationPIDProvider.
+        let ownPid = getpid()
+        if let handoffIntent = controller.intentLedger.lastIntent(where: { $0.kind == .activateApp(pid: ownPid) }) {
+            controller.deadlineWheel.cancel(intentId: handoffIntent.id)
+            _ = controller.intentLedger.cancel(id: handoffIntent.id)
+        }
+
+        // Because the observation for otherPID was rejected, latestNativeActivationPID must not be
+        // overwritten with otherPID to suppress a subsequent focusedWindowChanged observation.
+        XCTAssertTrue(
+            controller.axEventHandler.acceptsActivationObservation(
+                pid: backgroundPID,
+                source: .focusedWindowChanged,
+                origin: .external
+            )
+        )
+    }
+
     private typealias ParentContinuityFixture = (
         controller: WMController,
         workspaceId: WorkspaceDescriptor.ID,

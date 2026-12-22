@@ -155,15 +155,18 @@ extension AXEventHandler {
             )
             return true
         }
-        if let request = observation.activeRequest,
-           !controller.workspaceManager.pendingManagedFocusMatches(
-               token: entry.token,
-               workspaceId: entry.workspaceId,
-               requestId: request.requestId
-           )
-        {
-            _ = controller.cancelManagedFocusRequest(request)
-            return false
+        if let request = observation.activeRequest {
+            if request.token != entry.token {
+                return false
+            }
+            if !controller.workspaceManager.pendingManagedFocusMatches(
+                token: entry.token,
+                workspaceId: entry.workspaceId,
+                requestId: request.requestId
+            ) {
+                _ = controller.cancelManagedFocusRequest(request)
+                return false
+            }
         }
         let confirmationRequestId = observation.activeRequest?.requestId
         guard controller.workspaceManager.canConfirmManagedFocus(
