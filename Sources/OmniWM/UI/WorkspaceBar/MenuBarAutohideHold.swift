@@ -161,12 +161,24 @@ final class MenuBarAutohideHold {
         return true
     }
 
+    private func release(_ hold: MenuBarHideHold) -> Bool {
+        guard system.apply(hold.previous) else {
+            Log.shell.error("Failed to restore the macOS menu bar")
+            return false
+        }
+        saveHold(nil)
+        return true
+    }
+
     @discardableResult
     private func apply(hiding: Bool) -> Bool? {
-        guard request != hiding else { return nil }
-        request = hiding
         let current = system.preference()
         let hold = currentHold(matching: current)
+        if request == hiding {
+            // If a previous release failed, hold still remains and matches current preference — retry release.
+            return !hiding ? hold.map(release) : nil
+        }
+        request = hiding
         if hold == nil { saveHold(nil) }
         if hiding {
             guard current != true else { return nil }
@@ -183,12 +195,7 @@ final class MenuBarAutohideHold {
             if nextHold.previous == true { saveHold(nil) }
             return true
         } else if let hold {
-            guard system.apply(hold.previous) else {
-                Log.shell.error("Failed to restore the macOS menu bar")
-                return false
-            }
-            saveHold(nil)
-            return true
+            return release(hold)
         }
         return nil
     }

@@ -5,6 +5,45 @@ import CoreGraphics
 
 extension WorkspaceBarManager {
     static func workspacesRoom(
+        for island: WorkspaceBarIslandSlice,
+        beside slots: [WorkspaceBarShellWidget],
+        geometry: WorkspaceBarGeometry,
+        monitor: Monitor,
+        resolved: ResolvedBarSettings,
+        scratchpads: CGFloat? = nil
+    ) -> Double? {
+        let length: CGFloat
+        let zones: WorkspaceBarZones
+        switch island {
+        case .active:
+            guard let widths = geometry.splitAvailableWidths(monitor: monitor, resolved: resolved) else { return nil }
+            length = widths.active
+            zones = WorkspaceBarZones(notch: nil, mode: .off)
+        case .secondary:
+            guard let widths = geometry.splitAvailableWidths(monitor: monitor, resolved: resolved) else { return nil }
+            length = widths.secondary
+            zones = WorkspaceBarZones(notch: nil, mode: .off)
+        case .all:
+            let frame = geometry.frame(fittingLength: 0, monitor: monitor, resolved: resolved)
+            if let resolvedZones = geometry.zones(frame: frame, monitor: monitor, resolved: resolved) {
+                length = frame.width
+                zones = resolvedZones
+            } else if resolved.notchMode == .rightOfNotch, monitor.hasNotch, monitor.notchRange != nil {
+                length = geometry.availableWidth(monitor: monitor, resolved: resolved)
+                zones = WorkspaceBarZones(notch: nil, mode: .off)
+            } else {
+                return nil
+            }
+        }
+        return workspacesRoom(
+            beside: slots,
+            length: length,
+            zones: zones,
+            scratchpads: scratchpads
+        )
+    }
+
+    static func workspacesRoom(
         beside slots: [WorkspaceBarShellWidget],
         length: CGFloat,
         zones: WorkspaceBarZones,

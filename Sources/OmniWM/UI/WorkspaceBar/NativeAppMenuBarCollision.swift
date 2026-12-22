@@ -9,6 +9,14 @@ struct NativeMenuBarItemMetric: Equatable, Sendable {
     let x: CGFloat
     let width: CGFloat
     let title: String
+    let isMenuBarExtra: Bool
+
+    init(x: CGFloat, width: CGFloat, title: String, isMenuBarExtra: Bool = false) {
+        self.x = x
+        self.width = width
+        self.title = title
+        self.isMenuBarExtra = isMenuBarExtra
+    }
 }
 
 enum NativeAppMenuBarCollision {
@@ -23,27 +31,36 @@ enum NativeAppMenuBarCollision {
         items: [NativeMenuBarItemMetric],
         titleWidth: (String, Bool) -> CGFloat = defaultTitleWidth
     ) -> CGFloat? {
-        guard !items.isEmpty else { return nil }
+        let appItems = items.filter { !$0.isMenuBarExtra }
+        guard !appItems.isEmpty else { return nil }
 
-        let measured = items.filter { $0.width > 0 }.sorted { $0.x < $1.x }
-        if let first = measured.first {
-            var clusterMaxX = first.x + first.width
-            for item in measured.dropFirst() {
-                if item.x - clusterMaxX > contiguousClusterMaxGap {
-                    break
+        // Only trust measured frames when the leading menu item (index 0, Apple/app menu)
+        // actually has a non-zero width. When _HIHideMenuBar is active, macOS zeroes out
+        // the leading app menu items while right-side extras may retain non-zero widths.
+        if let leading = appItems.first, leading.width > 0 {
+            let measured = appItems.filter { $0.width > 0 }.sorted { $0.x < $1.x }
+            if let first = measured.first {
+                var clusterMaxX = first.x + first.width
+                for item in measured.dropFirst() {
+                    if item.x - clusterMaxX > contiguousClusterMaxGap {
+                        break
+                    }
+                    clusterMaxX = max(clusterMaxX, item.x + item.width)
                 }
-                clusterMaxX = max(clusterMaxX, item.x + item.width)
+                return leadingScreenInset + (clusterMaxX - first.x)
             }
-            return leadingScreenInset + (clusterMaxX - first.x)
         }
 
         // Fallback when macOS zeroes AX menu item frames while _HIHideMenuBar is active:
-        // estimate the menu bar width from the top-level menu titles.
-        let titledItems = items.filter { !$0.title.isEmpty }
-        guard !titledItems.isEmpty else { return nil }
+        // estimate the menu bar width from the leading top-level menu titles.
+        // Exclude trailing items that retained a non-zero width when leading items were zeroed,
+        // as those belong to right-side extras (e.g. ControlCenter).
+        let titledItems = appItems.filter { !$0.title.isEmpty && $0.width <= 0 }
+        let fallbackItems = titledItems.isEmpty ? appItems.filter { !$0.title.isEmpty } : titledItems
+        guard !fallbackItems.isEmpty else { return nil }
 
         var span = appleMenuLeadingWidth
-        for (index, item) in titledItems.enumerated() {
+        for (index, item) in fallbackItems.enumerated() {
             if index == 0, item.title == "Apple" || item.title == "\u{F8FF}" {
                 continue
             }
@@ -101,9 +118,16 @@ final class NativeAppMenuBarWatcher {
 
     private let onChange: @MainActor () -> Void
     private let clock: ContinuousClock
+    private let readMenuItemsProvider: @MainActor (pid_t) -> [NativeMenuBarItemMetric]
+    private let targetPidProvider: (@MainActor () -> pid_t?)?
+    private let observesSystemAX: Bool
     private var active = false
-    private nonisolated(unsafe) var activationObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
+    private var axObserver: AXObserver?
+    private var observedPid: pid_t = 0
     private var delayedRecheckTask: Task<Void, Never>?
+    private var followUpRecheckTask: Task<Void, Never>?
+    private var axCoalesceTask: Task<Void, Never>?
     private var cachedApp: NSRunningApplication?
     private var cachedMetrics: [NativeMenuBarItemMetric] = []
     private var cachedPid: pid_t = 0
@@ -112,16 +136,25 @@ final class NativeAppMenuBarWatcher {
 
     init(
         clock: ContinuousClock = ContinuousClock(),
+        readMenuItems: @escaping @MainActor (pid_t) -> [NativeMenuBarItemMetric] = {
+            NativeAppMenuBarWatcher.readMenuBarItems(for: $0)
+        },
+        targetPid: (@MainActor () -> pid_t?)? = nil,
+        observesSystemAX: Bool = true,
         onChange: @escaping @MainActor () -> Void
     ) {
         self.clock = clock
+        readMenuItemsProvider = readMenuItems
+        targetPidProvider = targetPid
+        self.observesSystemAX = observesSystemAX
         self.onChange = onChange
     }
 
-    deinit {
+    isolated deinit {
         if let activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
         }
+        removeAXObserver()
     }
 
     var targetApplication: NSRunningApplication? {
@@ -141,13 +174,18 @@ final class NativeAppMenuBarWatcher {
         guard active != shouldBeActive else { return }
         active = shouldBeActive
         if shouldBeActive {
-            activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didActivateApplicationNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.handleAppActivation()
+            if observesSystemAX {
+                activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                    forName: NSWorkspace.didActivateApplicationNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        self?.handleAppActivation()
+                    }
+                }
+                if let pid = targetApplication?.processIdentifier {
+                    attachAXObserver(for: pid)
                 }
             }
             invalidateCache()
@@ -156,8 +194,13 @@ final class NativeAppMenuBarWatcher {
                 NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
                 self.activationObserver = nil
             }
+            removeAXObserver()
             delayedRecheckTask?.cancel()
             delayedRecheckTask = nil
+            followUpRecheckTask?.cancel()
+            followUpRecheckTask = nil
+            axCoalesceTask?.cancel()
+            axCoalesceTask = nil
             invalidateCache()
         }
     }
@@ -167,22 +210,110 @@ final class NativeAppMenuBarWatcher {
         lastReadInstant = nil
     }
 
-    private func handleAppActivation() {
+    func handleAXMenuChange() {
+        guard active else { return }
         invalidateCache()
-        onChange()
-
-        delayedRecheckTask?.cancel()
-        delayedRecheckTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(250))
+        axCoalesceTask?.cancel()
+        axCoalesceTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled, let self, self.active else { return }
             self.invalidateCache()
             self.onChange()
         }
     }
 
+    func handleAppActivation() {
+        invalidateCache()
+        if observesSystemAX {
+            if let pid = targetApplication?.processIdentifier {
+                attachAXObserver(for: pid)
+            } else {
+                removeAXObserver()
+            }
+        }
+        onChange()
+
+        delayedRecheckTask?.cancel()
+        followUpRecheckTask?.cancel()
+        delayedRecheckTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self, self.active else { return }
+            self.invalidateCache()
+            let items = self.currentMenuItems()
+            self.onChange()
+            if items.count <= 2 {
+                self.followUpRecheckTask?.cancel()
+                self.followUpRecheckTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(750))
+                    guard !Task.isCancelled, let self, self.active else { return }
+                    self.invalidateCache()
+                    _ = self.currentMenuItems()
+                    self.onChange()
+                }
+            }
+        }
+    }
+
+    private func attachAXObserver(for pid: pid_t) {
+        guard observesSystemAX, observedPid != pid || axObserver == nil else { return }
+        removeAXObserver()
+        var created: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, context in
+            guard let context else { return }
+            let watcher = Unmanaged<NativeAppMenuBarWatcher>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated { watcher.handleAXMenuChange() }
+        }
+        guard AXObserverCreate(pid, callback, &created) == .success, let created else {
+            return
+        }
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.15)
+        let appNotifications: [String] = [
+            kAXFocusedWindowChangedNotification,
+            kAXMainWindowChangedNotification
+        ]
+        var registeredAny = false
+        for notification in appNotifications
+            where AXObserverAddNotification(created, axApp, notification as CFString, context) == .success
+        {
+            registeredAny = true
+        }
+        var menuBarRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(axApp, kAXMenuBarAttribute as CFString, &menuBarRef) == .success,
+           let menuBar = AXUIElement.from(menuBarRef)
+        {
+            AXUIElementSetMessagingTimeout(menuBar, 0.15)
+            let menuBarNotifications: [String] = [
+                kAXLayoutChangedNotification,
+                kAXCreatedNotification,
+                kAXUIElementDestroyedNotification
+            ]
+            for notification in menuBarNotifications
+                where AXObserverAddNotification(created, menuBar, notification as CFString, context) == .success
+            {
+                registeredAny = true
+            }
+        }
+        guard registeredAny else { return }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
+        axObserver = created
+        observedPid = pid
+    }
+
+    private func removeAXObserver() {
+        if let axObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(axObserver), .defaultMode)
+            self.axObserver = nil
+        }
+        observedPid = 0
+    }
+
     func currentMenuItems() -> [NativeMenuBarItemMetric] {
-        guard let app = targetApplication else { return [] }
-        let pid = app.processIdentifier
+        guard let pid = targetPidProvider?() ?? targetApplication?.processIdentifier else { return [] }
+        if active, observesSystemAX, observedPid != pid {
+            attachAXObserver(for: pid)
+        }
         let now = clock.now
         let isCacheFresh = !cacheDirty
             && cachedPid == pid
@@ -191,7 +322,7 @@ final class NativeAppMenuBarWatcher {
         if isCacheFresh {
             return cachedMetrics
         }
-        let items = Self.readMenuBarItems(for: pid)
+        let items = readMenuItemsProvider(pid)
         if !items.isEmpty {
             cacheDirty = false
             lastReadInstant = now
@@ -230,6 +361,10 @@ final class NativeAppMenuBarWatcher {
         var metrics: [NativeMenuBarItemMetric] = []
         metrics.reserveCapacity(children.count)
         for child in children {
+            var subroleRef: CFTypeRef?
+            let hasSubrole = AXUIElementCopyAttributeValue(child, kAXSubroleAttribute as CFString, &subroleRef) ==
+                .success
+            let isExtra = hasSubrole && (subroleRef as? String) == "AXMenuBarExtra"
             var posRef: CFTypeRef?
             var sizeRef: CFTypeRef?
             var titleRef: CFTypeRef?
@@ -253,7 +388,12 @@ final class NativeAppMenuBarWatcher {
             {
                 title = text
             }
-            metrics.append(NativeMenuBarItemMetric(x: pos.x, width: size.width, title: title))
+            metrics.append(NativeMenuBarItemMetric(
+                x: pos.x,
+                width: size.width,
+                title: title,
+                isMenuBarExtra: isExtra
+            ))
         }
         return metrics
     }
@@ -293,9 +433,12 @@ final class CompactAppleMenuPanel {
     let panel: WorkspaceBarPanel
     private let hostingView: NSHostingView<CompactAppleMenuButtonView>
     private var lastAppliedFrame: NSRect?
+    private var lastObservedFrame: NSRect?
 
     init(
         panel: WorkspaceBarPanel,
+        resolved: ResolvedBarSettings,
+        monitor: Monitor,
         backgroundOpacity: Double,
         appearance: NSAppearance?,
         onTap: @escaping @MainActor () -> Void
@@ -308,24 +451,57 @@ final class CompactAppleMenuPanel {
         hostingView.appearance = appearance
         self.panel = panel
         self.hostingView = hostingView
+        applySettings(resolved: resolved, monitor: monitor)
     }
 
-    func update(backgroundOpacity: Double, appearance: NSAppearance?, onTap: @escaping @MainActor () -> Void) {
-        hostingView.rootView = CompactAppleMenuButtonView(backgroundOpacity: backgroundOpacity, onTap: onTap)
+    func applyAppearance(_ appearance: NSAppearance?) {
         panel.appearance = appearance
         hostingView.appearance = appearance
     }
 
+    func applySettings(resolved: ResolvedBarSettings, monitor _: Monitor) {
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let level = resolved.windowLevel.nsWindowLevel
+        panel.level = NSWindow.Level(rawValue: max(level.rawValue, NSWindow.Level.statusBar.rawValue + 1))
+    }
+
+    func update(
+        resolved: ResolvedBarSettings,
+        monitor: Monitor,
+        backgroundOpacity: Double,
+        appearance: NSAppearance?,
+        onTap: @escaping @MainActor () -> Void
+    ) {
+        hostingView.rootView = CompactAppleMenuButtonView(backgroundOpacity: backgroundOpacity, onTap: onTap)
+        applyAppearance(appearance)
+        applySettings(resolved: resolved, monitor: monitor)
+    }
+
     func applyFrame(_ frame: NSRect, using frameApplier: (WorkspaceBarPanel, NSRect) -> Void) {
-        guard lastAppliedFrame != frame || panel.frame != frame else { return }
+        guard lastAppliedFrame != frame || lastObservedFrame != panel.frame else { return }
         frameApplier(panel, frame)
         panel.layoutIfNeeded()
         lastAppliedFrame = frame
+        lastObservedFrame = panel.frame
     }
 
-    static func frame(for monitor: Monitor, geometry: WorkspaceBarGeometry) -> NSRect {
+    static func frame(
+        for monitor: Monitor,
+        geometry: WorkspaceBarGeometry,
+        resolved: ResolvedBarSettings
+    ) -> NSRect {
         let height = min(geometry.barHeight, 24)
-        let originY = geometry.originY(for: monitor) + floor((geometry.barHeight - height) / 2)
+        let barOriginY = WorkspaceBarGeometry.overMenuBarOriginY(
+            monitor: monitor,
+            resolved: resolved,
+            barHeight: geometry.barHeight
+        )
+        let centeredOriginY = barOriginY + floor((geometry.barHeight - height) / 2)
+        let originY = WorkspaceBarGeometry.constrainedOriginY(
+            centeredOriginY,
+            height: height,
+            screenFrame: monitor.frame
+        )
         return NSRect(
             x: monitor.frame.minX + leadingInset,
             y: originY,
@@ -340,9 +516,20 @@ final class CompactAppleMenuPanel {
 }
 
 extension WorkspaceBarManager {
-    func syncCompactAppleMenu(for bars: [DesiredBarSurface], settings: SettingsStore) -> Bool {
+    private struct CompactAppleMenuCandidate {
+        let bar: DesiredBarSurface
+        let instance: WorkspaceBarInstance
+        let resolved: ResolvedBarSettings
+    }
+
+    func syncCompactAppleMenu(
+        for bars: [DesiredBarSurface],
+        settings: SettingsStore,
+        globalMenuBarHidden: Bool = false
+    ) -> Bool {
         let menuItems = nativeAppMenuWatcher?.currentMenuItems() ?? []
-        var anyCompactActive = false
+        var eligible: [CompactAppleMenuCandidate] = []
+        var anyCollides = false
 
         for bar in bars where bar.isRetained {
             guard let instance = barsByMonitor[bar.monitor.id] else { continue }
@@ -350,14 +537,17 @@ extension WorkspaceBarManager {
             let effectivePosition = WorkspaceBarGeometry.effectivePosition(for: bar.monitor, resolved: resolved)
             guard effectivePosition == .overlappingMenuBar,
                   !Self.coversAppMenus(resolved),
-                  bar.visible
+                  bar.visible,
+                  monitorHasNativeMenuBar(bar.monitor)
             else {
-                removeCompactAppleMenuPanel(from: instance)
+                deactivateCompactAppleMenu(on: instance, resolved: resolved)
                 continue
             }
 
             let maxBoundaryX = bar.monitor.notchRange?.lowerBound ?? bar.monitor.frame.midX
-            let panelFrames = [instance.primary.panel.frame, instance.secondary?.panel.frame].compactMap { $0 }
+            let panelFrames = [instance.primary, instance.secondary]
+                .compactMap { $0 }
+                .map { $0.panel.frame.width > 0 ? $0.panel.frame : ($0.lastAppliedFrame ?? .zero) }
             let leftIslandMinX = NativeAppMenuBarCollision.leftOfNotchIslandMinX(
                 panelFrames: panelFrames,
                 monitorMinX: bar.monitor.frame.minX,
@@ -367,57 +557,83 @@ extension WorkspaceBarManager {
                 items: menuItems,
                 monitorMinX: bar.monitor.frame.minX
             )
-            let shouldCompact = NativeAppMenuBarCollision.collides(
+            let collides = NativeAppMenuBarCollision.collides(
                 menuRightEdge: menuRightEdge,
                 leftIslandMinX: leftIslandMinX,
                 currentlyCompact: instance.compactAppleMenuActive
             )
+            if collides { anyCollides = true }
+            eligible.append(CompactAppleMenuCandidate(bar: bar, instance: instance, resolved: resolved))
+        }
 
-            guard shouldCompact else {
-                removeCompactAppleMenuPanel(from: instance)
-                continue
-            }
-
-            anyCompactActive = true
-            instance.compactAppleMenuActive = true
-            let geometry = WorkspaceBarGeometry.resolve(monitor: bar.monitor, resolved: resolved, isVisible: true)
-            let frame = CompactAppleMenuPanel.frame(for: bar.monitor, geometry: geometry)
-            let appearance = instance.primary.panel.appearance
-            let monitorId = bar.monitor.id
-            let tapAction: @MainActor () -> Void = { [weak self] in
-                self?.openCompactAppleMenu(on: monitorId)
-            }
-
-            if let existing = instance.compactAppleMenu {
-                existing.update(
-                    backgroundOpacity: resolved.backgroundOpacity,
-                    appearance: appearance,
-                    onTap: tapAction
-                )
-                existing.applyFrame(frame, using: frameApplier)
-                if !existing.panel.isVisible {
-                    existing.panel.orderFrontRegardless()
-                }
+        // Because _HIHideMenuBar is system-wide, once any display triggers compact Apple menu
+        // mode (or another monitor's full-width bar hides the menu bar), every menu-bar-bearing
+        // overlapping-bar display loses its native menu bar and displays the compact Apple pill.
+        let showCompact = anyCollides || globalMenuBarHidden
+        for entry in eligible {
+            if showCompact {
+                activateCompactAppleMenu(for: entry)
             } else {
-                let panel = makePanel(screen: screenProvider(bar.monitor.displayId))
-                let compact = CompactAppleMenuPanel(
-                    panel: panel,
-                    backgroundOpacity: resolved.backgroundOpacity,
-                    appearance: appearance,
-                    onTap: tapAction
-                )
-                compact.applyFrame(frame, using: frameApplier)
-                compact.panel.orderFrontRegardless()
-                surfaceCoordinator.register(
-                    window: compact.panel,
-                    id: CompactAppleMenuPanel.surfaceId(for: monitorId),
-                    policy: WorkspaceBarInstance.surfacePolicy
-                )
-                instance.compactAppleMenu = compact
+                deactivateCompactAppleMenu(on: entry.instance, resolved: entry.resolved)
             }
         }
 
-        return anyCompactActive
+        return anyCollides
+    }
+
+    private func deactivateCompactAppleMenu(on instance: WorkspaceBarInstance, resolved: ResolvedBarSettings) {
+        let wasActive = instance.compactAppleMenuActive
+        removeCompactAppleMenuPanel(from: instance)
+        if wasActive {
+            instance.applyPanelSettings(resolved: resolved)
+        }
+    }
+
+    private func activateCompactAppleMenu(for entry: CompactAppleMenuCandidate) {
+        let instance = entry.instance
+        let bar = entry.bar
+        let resolved = entry.resolved
+        instance.compactAppleMenuActive = true
+        instance.applyPanelSettings(resolved: resolved)
+        let geometry = WorkspaceBarGeometry.resolve(monitor: bar.monitor, resolved: resolved, isVisible: true)
+        let frame = CompactAppleMenuPanel.frame(for: bar.monitor, geometry: geometry, resolved: resolved)
+        let appearance = instance.primary.panel.appearance
+        let monitorId = bar.monitor.id
+        let tapAction: @MainActor () -> Void = { [weak self] in
+            self?.openCompactAppleMenu(on: monitorId)
+        }
+
+        if let existing = instance.compactAppleMenu {
+            existing.update(
+                resolved: resolved,
+                monitor: bar.monitor,
+                backgroundOpacity: resolved.backgroundOpacity,
+                appearance: appearance,
+                onTap: tapAction
+            )
+            existing.applyFrame(frame, using: frameApplier)
+            if !existing.panel.isVisible {
+                existing.panel.orderFrontRegardless()
+            }
+        } else {
+            let panel = makePanel(screen: screenProvider(bar.monitor.displayId))
+            let compact = CompactAppleMenuPanel(
+                panel: panel,
+                resolved: resolved,
+                monitor: bar.monitor,
+                backgroundOpacity: resolved.backgroundOpacity,
+                appearance: appearance,
+                onTap: tapAction
+            )
+            compact.applyFrame(frame, using: frameApplier)
+            compact.panel.orderFrontRegardless()
+            surfaceCoordinator.register(
+                window: compact.panel,
+                id: CompactAppleMenuPanel.surfaceId(for: monitorId),
+                policy: WorkspaceBarInstance.surfacePolicy
+            )
+            instance.compactAppleMenu = compact
+        }
     }
 
     func removeCompactAppleMenuPanel(from instance: WorkspaceBarInstance) {

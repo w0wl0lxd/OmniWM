@@ -215,4 +215,54 @@ final class WorkspaceBarOverflowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(surface.rootScroll).offset, 0)
         withExtendedLifetime(host) {}
     }
+
+    func testClampedPillSliceEngagesZoneGiveWayAndScrollWithoutSettingFullWidthZones() throws {
+        let widget = try ShellRenderedWidget("workspaces")
+        widget.render(data(windows: [2, 3, 1, 3, 1, 4, 3]))
+        let surface = widget.surface
+        let natural = surface.naturalSize
+        let stats = NSView()
+        let statsWidth: CGFloat = 24
+        let pillWidth: CGFloat = 400
+        let shown = pillWidth - inset * 2 - tight - statsWidth
+        XCTAssertGreaterThan(natural.width, shown)
+
+        let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
+            projection: WorkspaceBarProjection(items: [], scratchpads: []),
+            backgroundOpacity: 0.1,
+            barHeight: 33,
+            shellWidgets: [
+                WorkspaceBarShellWidget(
+                    id: "workspaces", size: natural, lane: .leading, island: .active, priority: 1,
+                    stops: surface.layout.parts.stops(in: natural, vertical: false, keepsEnd: false)
+                ),
+                WorkspaceBarShellWidget(
+                    id: "system-stats", size: CGSize(width: statsWidth, height: 20), lane: .leading, island: .active,
+                    priority: 0
+                )
+            ]
+        ))
+        XCTAssertNil(model.zones)
+        model.clampsOverflowSlices = [.active]
+        let host = NSHostingView(rootView: WorkspaceBarView(
+            model: model,
+            slice: .active,
+            motionPolicy: MotionPolicy(animationsEnabled: false),
+            shellSurface: { $0 == "workspaces" ? surface.view : stats }
+        ))
+        host.frame = CGRect(x: 0, y: 0, width: pillWidth, height: 33)
+        host.layoutSubtreeIfNeeded()
+        defer {
+            surface.view.removeFromSuperview()
+            stats.removeFromSuperview()
+        }
+
+        let clip = try XCTUnwrap(surface.view.superview as? ShellWidgetClipView)
+        XCTAssertTrue(clip.isCut)
+        XCTAssertTrue(clip.clipsToBounds)
+        XCTAssertEqual(clip.frame.width, shown, accuracy: 0.5)
+        XCTAssertEqual(surface.layout.size.width, shown, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(surface.rootScroll).limit, natural.width - shown, accuracy: 0.5)
+        withExtendedLifetime(host) {}
+    }
 }

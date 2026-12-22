@@ -613,4 +613,25 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         island.applySettings(resolved: settings.resolved(for: monitor), monitor: monitor)
         XCTAssertEqual(island.panel.level.rawValue, NSWindow.Level.statusBar.rawValue + 1)
     }
+
+    func testFailedRestoreRetriesOnNextFalseUpdate() {
+        let menuBar = FakeMenuBarAutohide()
+        let state = store()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+
+        hold.update(hiding: true)
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(state.menuBarHideHold, MenuBarHideHold(previous: false))
+
+        menuBar.succeeds = false
+        hold.update(hiding: false)
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(state.menuBarHideHold, MenuBarHideHold(previous: false))
+
+        menuBar.succeeds = true
+        hold.update(hiding: false)
+        XCTAssertEqual(menuBar.preference, false)
+        XCTAssertNil(state.menuBarHideHold)
+        XCTAssertEqual(menuBar.calls, [true, false, false])
+    }
 }

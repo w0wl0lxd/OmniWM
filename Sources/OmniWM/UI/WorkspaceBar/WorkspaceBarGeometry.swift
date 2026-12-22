@@ -79,7 +79,11 @@ struct WorkspaceBarGeometry: Equatable {
     }
 
     static func overMenuBarOriginY(monitor: Monitor, resolved: ResolvedBarSettings, barHeight: CGFloat) -> CGFloat {
-        let top = resolved.fullWidth ? monitor.frame.maxY - barHeight : monitor.visibleFrame.maxY
+        let top = if resolved.fullWidth {
+            monitor.frame.maxY - barHeight
+        } else {
+            min(monitor.visibleFrame.maxY, monitor.frame.maxY - menuBarHeight(for: monitor))
+        }
         return constrainedOriginY(top + CGFloat(resolved.yOffset), height: barHeight, screenFrame: monitor.frame)
     }
 
@@ -112,13 +116,17 @@ struct WorkspaceBarGeometry: Equatable {
         let centerX = effectivePosition == .bottom ? monitor.visibleFrame.midX : monitor.frame.midX
         var x = centerX - width / 2
         if let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) {
-            x = anchor
+            let clampedOffset = effectivePosition == .overlappingMenuBar
+                ? max(0, CGFloat(resolved.xOffset))
+                : CGFloat(resolved.xOffset)
+            x = anchor + clampedOffset
             width = min(width, availableWidth(monitor: monitor, resolved: resolved))
+        } else {
+            x += CGFloat(resolved.xOffset)
         }
-        var y = originY(for: monitor)
-
-        x += CGFloat(resolved.xOffset)
-        y += CGFloat(resolved.yOffset)
+        let y = effectivePosition == .overlappingMenuBar
+            ? Self.overMenuBarOriginY(monitor: monitor, resolved: resolved, barHeight: barHeight)
+            : originY(for: monitor) + CGFloat(resolved.yOffset)
 
         return CGRect(x: x, y: y, width: width, height: barHeight)
     }
@@ -210,7 +218,10 @@ struct WorkspaceBarGeometry: Equatable {
         guard let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) else {
             return monitor.frame.width
         }
-        return max(0, monitor.frame.maxX - anchor - CGFloat(resolved.xOffset))
+        let clampedOffset = effectivePosition == .overlappingMenuBar
+            ? max(0, CGFloat(resolved.xOffset))
+            : CGFloat(resolved.xOffset)
+        return max(0, monitor.frame.maxX - anchor - clampedOffset)
     }
 
     private func rightOfNotchAnchor(monitor: Monitor, resolved: ResolvedBarSettings) -> CGFloat? {
@@ -232,7 +243,9 @@ struct WorkspaceBarGeometry: Equatable {
             max(CGFloat(resolved.notchActiveZoneWidth), Self.minimumSplitSideSpace),
             metrics.availableActive
         )
-        let y = originY(for: monitor)
+        let y = effectivePosition == .overlappingMenuBar
+            ? Self.overMenuBarOriginY(monitor: monitor, resolved: resolved, barHeight: barHeight)
+            : originY(for: monitor) + CGFloat(resolved.yOffset)
         let activeSize = max(activeWidth, Self.minimumIslandWidth)
         var active = if activeSize <= zoneWidth {
             CGRect(
@@ -264,10 +277,31 @@ struct WorkspaceBarGeometry: Equatable {
         }
 
         let dx = CGFloat(resolved.xOffset)
-        let dy = CGFloat(resolved.yOffset)
+        active = active.offsetBy(dx: dx, dy: 0)
+        secondary = secondary?.offsetBy(dx: dx, dy: 0)
+
+        if effectivePosition == .overlappingMenuBar, monitor.hasNotch, let notch = monitor.notchRange {
+            let leftLimit = notch.lowerBound - Self.notchGap
+            let rightLimit = notch.upperBound + Self.notchGap
+            let leftIsActive = !metrics.inverted
+            if leftIsActive {
+                active.origin.x = min(active.origin.x, leftLimit - active.width)
+                if var sec = secondary {
+                    sec.origin.x = max(sec.origin.x, rightLimit)
+                    secondary = sec
+                }
+            } else {
+                active.origin.x = max(active.origin.x, rightLimit)
+                if var sec = secondary {
+                    sec.origin.x = min(sec.origin.x, leftLimit - sec.width)
+                    secondary = sec
+                }
+            }
+        }
+
         return WorkspaceBarSplitLayout(
-            activeFrame: active.offsetBy(dx: dx, dy: dy),
-            secondaryFrame: secondary?.offsetBy(dx: dx, dy: dy)
+            activeFrame: active,
+            secondaryFrame: secondary
         )
     }
 
@@ -284,7 +318,8 @@ struct WorkspaceBarGeometry: Equatable {
 
     func originY(for monitor: Monitor) -> CGFloat {
         switch effectivePosition {
-        case .overlappingMenuBar: monitor.visibleFrame.maxY
+        case .overlappingMenuBar:
+            min(monitor.visibleFrame.maxY, monitor.frame.maxY - menuBarHeight)
         case .belowMenuBar:
             min(monitor.visibleFrame.maxY, monitor.frame.maxY - menuBarHeight) - barHeight
         case .bottom,

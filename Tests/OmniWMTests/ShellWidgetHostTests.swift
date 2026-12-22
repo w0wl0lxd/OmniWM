@@ -5039,4 +5039,33 @@ extension ShellWidgetClickTests {
         harness.host.updateBars()
         XCTAssertEqual(surface.followedTarget, "workspace a")
     }
+
+    func testSurfaceViewScaleChangeRecreatesSurfaceAndSyncsSlotSize() async throws {
+        executionTimeAllowance = failureBound
+        let harness = try harness("function render(ctx) return ui.box{ w = 42, h = 18 } end")
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+
+        let scale2View = try XCTUnwrap(
+            harness.host.surfaceView(widget: "test", key: Harness.bar, scale: 2) as? ShellSurfaceView
+        )
+        let scale2Surface = try XCTUnwrap(scale2View.surface)
+        XCTAssertEqual(scale2Surface.scale, 2)
+
+        // Mutate cached instance size to verify surfaceView resyncs instance.size and placedSlots on scale change.
+        let instance = try XCTUnwrap(harness.host.widgets["test"]?.instances[Harness.bar])
+        instance.size = CGSize(width: 10, height: 10)
+        harness.host.refreshSlots()
+        XCTAssertEqual(harness.slot?.size, CGSize(width: 10, height: 10))
+
+        let scale1View = try XCTUnwrap(
+            harness.host.surfaceView(widget: "test", key: Harness.bar, scale: 1) as? ShellSurfaceView
+        )
+        let scale1Surface = try XCTUnwrap(scale1View.surface)
+        XCTAssertFalse(scale1View === scale2View)
+        XCTAssertEqual(scale1Surface.scale, 1)
+        XCTAssertEqual(instance.size, scale1Surface.layout.naturalSize)
+        XCTAssertEqual(harness.slot?.size, scale1Surface.layout.naturalSize)
+    }
 }

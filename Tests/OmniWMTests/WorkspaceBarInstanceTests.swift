@@ -236,6 +236,74 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         }
     }
 
+    func testBackingScaleAndAppearanceChangesInvalidateMeasurementsAndPropagateToCompactAppleMenu() throws {
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let snapshot = instance.model.snapshot
+        let compactPanel = WorkspaceBarPanel.defaultPanel()
+        let resolved = makeResolved()
+        let compact = CompactAppleMenuPanel(
+            panel: compactPanel,
+            resolved: resolved,
+            monitor: instance.monitor,
+            backgroundOpacity: 0.6,
+            appearance: nil,
+            onTap: {}
+        )
+        instance.compactAppleMenu = compact
+        instance.compactAppleMenuActive = true
+        defer {
+            instance.primary.panel.close()
+            compactPanel.close()
+        }
+
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
+
+        // Same scale monitor update keeps cached measurement.
+        let sameScale = makeMonitor(width: 1200, backingScale: 1)
+        XCTAssertTrue(instance.updateMonitor(sameScale, screen: nil))
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
+
+        // Backing scale change invalidates measuredLengths.
+        let retina = makeMonitor(width: 1200, backingScale: 2)
+        XCTAssertTrue(instance.updateMonitor(retina, screen: nil))
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+
+        // Appearance change invalidates measuredLengths and propagates to compactAppleMenu.
+        let dark = NSAppearance(named: .darkAqua)
+        instance.applyAppearance(dark)
+        XCTAssertEqual(compactPanel.appearance?.name, .darkAqua)
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 3)
+
+        // Applying identical appearance preserves cached measurement.
+        instance.applyAppearance(dark)
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 3)
+
+        // Panel settings propagate to compactAppleMenu and elevate overlapping primary when compact is active.
+        let floating = makeResolved(windowLevel: .floating)
+        instance.applyPanelSettings(resolved: floating)
+        XCTAssertEqual(instance.primary.panel.level.rawValue, NSWindow.Level.statusBar.rawValue + 1)
+        XCTAssertEqual(compactPanel.level.rawValue, NSWindow.Level.statusBar.rawValue + 1)
+
+        // Snapshot equality detects backingScale changes.
+        var scaledSnapshot = snapshot
+        scaledSnapshot.backingScale = 2
+        XCTAssertNotEqual(snapshot, scaledSnapshot)
+        XCTAssertEqual(scaledSnapshot.replacingShellWidgets([]).backingScale, 2)
+
+        if let screen = NSScreen.screens.first {
+            let screenMonitor = makeMonitor(width: screen.frame.width, backingScale: screen.backingScaleFactor)
+            instance.screenDisplayId = screen.displayId
+            XCTAssertTrue(instance.updateMonitor(screenMonitor, screen: screen))
+            XCTAssertTrue(compactPanel.targetScreen === screen)
+        }
+    }
+
     private func makeFixture(screenDisplayId: CGDirectDisplayID? = nil, barHeight: CGFloat = 24) -> Fixture {
         let snapshot = WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []),
@@ -269,7 +337,8 @@ final class WorkspaceBarInstanceTests: XCTestCase {
     private func makeMonitor(
         width: CGFloat = 1200,
         origin: CGPoint = .zero,
-        notchRange: ClosedRange<CGFloat>? = nil
+        notchRange: ClosedRange<CGFloat>? = nil,
+        backingScale: CGFloat = 1
     ) -> Monitor {
         Monitor(
             id: Monitor.ID(displayId: 1),
@@ -278,12 +347,14 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             visibleFrame: CGRect(origin: origin, size: CGSize(width: width, height: 772)),
             hasNotch: notchRange != nil,
             notchRange: notchRange,
+            backingScale: backingScale,
             name: "Test"
         )
     }
 
     private func makeResolved(
         notchMode: WorkspaceBarNotchMode = .off,
+        windowLevel: WorkspaceBarWindowLevel = .popup,
         accentColor: SettingsColor? = nil
     ) -> ResolvedBarSettings {
         ResolvedBarSettings(
@@ -298,7 +369,7 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             notchActiveZoneWidth: 180,
             systemStatsButton: false,
             position: .overlappingMenuBar,
-            windowLevel: .popup,
+            windowLevel: windowLevel,
             height: 24,
             backgroundOpacity: 0.1,
             inactiveIconOpacity: nil,

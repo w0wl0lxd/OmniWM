@@ -50,7 +50,9 @@ final class WorkspaceBarInstance {
         monitor: Monitor,
         resolved: ResolvedBarSettings
     ) -> CGFloat {
-        if slice == .secondary {
+        if slice == .active {
+            geometry.splitAvailableWidths(monitor: monitor, resolved: resolved)?.active ?? monitor.frame.width
+        } else if slice == .secondary {
             geometry.splitAvailableWidths(monitor: monitor, resolved: resolved)?.secondary ?? monitor.frame.width
         } else if resolved.notchMode == .fillLeftOfNotch {
             geometry.frame(fittingLength: 0, monitor: monitor, resolved: resolved).width
@@ -96,7 +98,11 @@ final class WorkspaceBarInstance {
         primary.hostingView.appearance = appearance
         secondary?.panel.appearance = appearance
         secondary?.hostingView.appearance = appearance
-        measurementView.appearance = appearance
+        compactAppleMenu?.applyAppearance(appearance)
+        if measurementView.appearance != appearance {
+            measurementView.appearance = appearance
+            measuredLengths = [:]
+        }
     }
 
     func updateSnapshot(_ snapshot: WorkspaceBarSnapshot) {
@@ -118,17 +124,22 @@ final class WorkspaceBarInstance {
             return false
         }
 
+        if self.monitor.backingScale != monitor.backingScale {
+            measuredLengths = [:]
+        }
         self.monitor = monitor
         screenDisplayId = nextScreenDisplayId
         primary.panel.targetScreen = screen
         secondary?.panel.targetScreen = screen
+        compactAppleMenu?.panel.targetScreen = screen
 
         return true
     }
 
     func applyPanelSettings(resolved: ResolvedBarSettings) {
-        primary.applySettings(resolved: resolved, monitor: monitor)
-        secondary?.applySettings(resolved: resolved, monitor: monitor)
+        primary.applySettings(resolved: resolved, monitor: monitor, elevateAboveMenuBar: compactAppleMenuActive)
+        secondary?.applySettings(resolved: resolved, monitor: monitor, elevateAboveMenuBar: compactAppleMenuActive)
+        compactAppleMenu?.applySettings(resolved: resolved, monitor: monitor)
     }
 
     func surfaceId() -> String {

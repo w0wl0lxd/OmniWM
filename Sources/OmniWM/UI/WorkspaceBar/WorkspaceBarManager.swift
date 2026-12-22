@@ -19,6 +19,10 @@ final class WorkspaceBarManager {
         panel.setFrame(frame, display: true)
     }
 
+    var monitorHasNativeMenuBar: @MainActor (Monitor) -> Bool = { monitor in
+        monitor.isMain || NSScreen.screensHaveSeparateSpaces
+    }
+
     var menuBarIsDark = false
 
     private(set) var barsByMonitor: [Monitor.ID: WorkspaceBarInstance] = [:]
@@ -169,15 +173,23 @@ final class WorkspaceBarManager {
             return bar.isRetained
                 && effectivePosition == .overlappingMenuBar
                 && !Self.coversAppMenus(resolved)
+                && monitorHasNativeMenuBar(bar.monitor)
         }
         nativeAppMenuWatcher?.setActive(watchesNativeAppMenu)
-        let compactAppleActive = syncCompactAppleMenu(for: bars, settings: settings)
-        if let menuBarHold, let controller {
-            menuBarHold.update(hiding: compactAppleActive || bars.contains { bar in
+        let globalFullWidthHide = controller.map { controller in
+            bars.contains { bar in
                 let resolved = settings.workspaceBar.resolved(for: bar.monitor)
                 return controller.isWorkspaceBarEnabled(on: bar.monitor, resolved: resolved)
                     && Self.hidesMenuBar(resolved)
-            })
+            }
+        } ?? false
+        let compactAppleActive = syncCompactAppleMenu(
+            for: bars,
+            settings: settings,
+            globalMenuBarHidden: globalFullWidthHide
+        )
+        if let menuBarHold {
+            menuBarHold.update(hiding: compactAppleActive || globalFullWidthHide)
         }
     }
 
@@ -326,6 +338,20 @@ final class WorkspaceBarManager {
             if instance.model.zones != nil {
                 instance.model.zones = nil
             }
+            var clampedSlices: Set<WorkspaceBarIslandSlice> = []
+            if !snapshot.orientation.isVertical {
+                if instance.measuredLength(for: snapshot, slice: .active) > split.activeFrame.width {
+                    clampedSlices.insert(.active)
+                }
+                if let secondaryFrame = split.secondaryFrame,
+                   instance.measuredLength(for: snapshot, slice: .secondary) > secondaryFrame.width
+                {
+                    clampedSlices.insert(.secondary)
+                }
+            }
+            if instance.model.clampsOverflowSlices != clampedSlices {
+                instance.model.clampsOverflowSlices = clampedSlices
+            }
             applySplitLayout(split, resolved: resolved, instance: instance)
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
@@ -335,6 +361,13 @@ final class WorkspaceBarManager {
             let zones = geometry.zones(frame: frame, monitor: monitor, resolved: resolved)
             if instance.model.zones != zones {
                 instance.model.zones = zones
+            }
+            var clampedSlices: Set<WorkspaceBarIslandSlice> = []
+            if zones == nil, !snapshot.orientation.isVertical, length > frame.width {
+                clampedSlices.insert(.all)
+            }
+            if instance.model.clampsOverflowSlices != clampedSlices {
+                instance.model.clampsOverflowSlices = clampedSlices
             }
             instance.primary.applyFrame(frame, using: frameApplier)
         }
@@ -437,6 +470,11 @@ extension WorkspaceBarManager {
             resolved: resolved,
             monitor: instance.monitor,
             appearance: instance.primary.panel.appearance
+        )
+        island.applySettings(
+            resolved: resolved,
+            monitor: instance.monitor,
+            elevateAboveMenuBar: instance.compactAppleMenuActive
         )
         surfaceCoordinator.register(
             window: island.panel,

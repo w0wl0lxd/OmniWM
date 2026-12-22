@@ -31,16 +31,17 @@ final class WorkspaceBarIslandPanel {
         applySettings(resolved: resolved, monitor: monitor)
     }
 
-    func applySettings(resolved: ResolvedBarSettings, monitor: Monitor) {
+    func applySettings(resolved: ResolvedBarSettings, monitor: Monitor, elevateAboveMenuBar: Bool = false) {
         let fillsMenuBar = resolved.notchMode == .fillLeftOfNotch
         panel.collectionBehavior = fillsMenuBar
             ? [.canJoinAllSpaces, .stationary]
             : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         let level = resolved.windowLevel.nsWindowLevel
+        let effectivePosition = WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved)
         panel.level = if fillsMenuBar {
             NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
-        } else if resolved.fullWidth,
-                  WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar
+        } else if resolved.fullWidth || elevateAboveMenuBar,
+                  effectivePosition == .overlappingMenuBar
         {
             NSWindow.Level(rawValue: max(level.rawValue, NSWindow.Level.statusBar.rawValue + 1))
         } else {

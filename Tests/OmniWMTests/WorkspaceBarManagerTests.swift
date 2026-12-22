@@ -1137,6 +1137,79 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertTrue(manager.autoHideDelays.pendingIds.isEmpty)
     }
 
+    func testCompactAppleMenuRespectsNativeMenuBarAvailabilityAndCoversAllMenuBarDisplays() throws {
+        let primaryMonitor = Monitor(
+            id: .init(displayId: 92_300),
+            displayId: 92_300,
+            frame: CGRect(x: 0, y: 0, width: 1512, height: 982),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1512, height: 949),
+            hasNotch: true,
+            notchRange: 656 ... 856,
+            notchHeight: 33,
+            name: "Primary",
+            isMain: true
+        )
+        let secondaryMonitor = Monitor(
+            id: .init(displayId: 92_301),
+            displayId: 92_301,
+            frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 1512, y: 0, width: 2560, height: 1415),
+            hasNotch: false,
+            name: "Secondary",
+            isMain: false
+        )
+        controller.settings.workspaceBar.position = .overlappingMenuBar
+        controller.settings.workspaceBar.fullWidth = false
+        controller.settings.workspaceBar.notchMode = .splitActiveLeft
+        controller.settings.workspaceBar.windowLevel = .floating
+
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        manager.nativeAppMenuWatcher = NativeAppMenuBarWatcher(
+            readMenuItems: { _ in
+                [
+                    .init(x: 8, width: 30, title: "Apple"),
+                    .init(x: 38, width: 520, title: "Very Wide Application Menu")
+                ]
+            },
+            targetPid: { 4242 },
+            observesSystemAX: false,
+            onChange: {}
+        )
+        let bars = [
+            DesiredBarSurface(monitor: primaryMonitor, visible: true, snapshot: snapshot(itemCount: 1)),
+            DesiredBarSurface(monitor: secondaryMonitor, visible: true, snapshot: snapshot(itemCount: 1))
+        ]
+
+        // When secondary has no native menu bar (screensHaveSeparateSpaces == false),
+        // compact Apple pill only renders on the primary display.
+        manager.monitorHasNativeMenuBar = { $0.isMain }
+        manager.apply(bars)
+        let primaryInstance = try XCTUnwrap(manager.barsByMonitor[primaryMonitor.id])
+        let secondaryInstance = try XCTUnwrap(manager.barsByMonitor[secondaryMonitor.id])
+        XCTAssertTrue(primaryInstance.compactAppleMenuActive)
+        XCTAssertNotNil(primaryInstance.compactAppleMenu)
+        XCTAssertEqual(
+            try XCTUnwrap(primaryInstance.compactAppleMenu).panel.level.rawValue,
+            NSWindow.Level.statusBar.rawValue + 1
+        )
+        XCTAssertEqual(primaryInstance.primary.panel.level.rawValue, NSWindow.Level.statusBar.rawValue + 1)
+        XCTAssertFalse(secondaryInstance.compactAppleMenuActive)
+        XCTAssertNil(secondaryInstance.compactAppleMenu)
+
+        // When both displays have native menu bars (screensHaveSeparateSpaces == true),
+        // global _HIHideMenuBar hides the secondary display's menu bar too, so both show compact pills.
+        manager.monitorHasNativeMenuBar = { _ in true }
+        manager.apply(bars)
+        XCTAssertTrue(primaryInstance.compactAppleMenuActive)
+        XCTAssertTrue(secondaryInstance.compactAppleMenuActive)
+        XCTAssertNotNil(secondaryInstance.compactAppleMenu)
+        XCTAssertEqual(
+            try XCTUnwrap(secondaryInstance.compactAppleMenu).panel.level.rawValue,
+            NSWindow.Level.statusBar.rawValue + 1
+        )
+    }
+
     private static let edgePoint = CGPoint(x: 200, y: 1079.5)
     private static let retentionPoint = CGPoint(x: 500, y: 1070)
 

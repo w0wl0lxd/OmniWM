@@ -260,7 +260,7 @@ extension WorkspaceBarManager {
         return shellHost?.surfaceView(
             widget: widget,
             key: key,
-            scale: screenProvider(instance.monitor.displayId)?.backingScaleFactor ?? 2
+            scale: screenProvider(instance.monitor.displayId)?.backingScaleFactor ?? instance.monitor.backingScale
         )
     }
 }
