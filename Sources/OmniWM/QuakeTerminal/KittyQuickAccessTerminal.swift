@@ -224,10 +224,7 @@ final class KittyQuickAccessTerminal {
     private func hideInstance() async {
         guard let kitten = environment.kittenURL() else { return }
         guard FileManager.default.fileExists(atPath: socketPath) else { return }
-        let reached = await runRemote(kitten, visibilityArguments("hide"))
-        if !reached {
-            report(.commandRejected)
-        }
+        _ = await runRemote(kitten, visibilityArguments("hide"))
     }
 
     private func runRemote(_ kitten: URL, _ arguments: [String]) async -> Bool {
@@ -273,6 +270,9 @@ final class KittyQuickAccessTerminal {
 
     private func instanceDidExit(_ status: Int32) {
         instance = nil
+        if FileManager.default.fileExists(atPath: socketPath) {
+            try? FileManager.default.removeItem(atPath: socketPath)
+        }
         if status != 0 {
             problem = .instanceExited(Int(status))
         }

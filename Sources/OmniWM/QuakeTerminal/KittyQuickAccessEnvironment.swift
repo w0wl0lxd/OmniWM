@@ -17,23 +17,10 @@ extension KittyQuickAccessTerminal.Environment {
                 )
             },
             runCommand: { executable, arguments in
-                let process = ExternalTerminalProcess.make(executable, arguments)
-                let status: Int32? = await withCheckedContinuation { continuation in
-                    process.terminationHandler = { finished in
-                        continuation.resume(returning: finished.terminationStatus)
-                    }
-                    do {
-                        try process.run()
-                    } catch {
-                        process.terminationHandler = nil
-                        continuation.resume(returning: nil)
-                    }
-                }
-                withExtendedLifetime(process) {}
-                return status
+                await ExternalTerminalProcess.capture(executable, arguments, deadline: .seconds(2))?.status
             },
             runControl: { executable, arguments in
-                await ExternalTerminalProcess.capture(executable, arguments)
+                await ExternalTerminalProcess.capture(executable, arguments, deadline: .seconds(2))
             },
             helperURL: {
                 Bundle.module.url(forResource: "kitty-quake-control", withExtension: "py")

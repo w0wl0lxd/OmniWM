@@ -75,8 +75,8 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     }
 
     @MainActor
-    func centeredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
-        let visibleFrame = screen.visibleFrame
+    func centeredOrigin(for window: NSWindow, on screen: NSScreen, topBarBottom: CGFloat? = nil) -> CGPoint {
+        let visibleFrame = QuakeTerminalPlacement.safePlacementFrame(on: screen, topBarBottom: topBarBottom)
         switch self {
         case .top,
              .bottom:
@@ -96,8 +96,8 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     }
 
     @MainActor
-    func verticallyCenteredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
-        let visibleFrame = screen.visibleFrame
+    func verticallyCenteredOrigin(for window: NSWindow, on screen: NSScreen, topBarBottom: CGFloat? = nil) -> CGPoint {
+        let visibleFrame = QuakeTerminalPlacement.safePlacementFrame(on: screen, topBarBottom: topBarBottom)
         switch self {
         case .left,
              .right:

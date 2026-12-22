@@ -52,6 +52,61 @@ enum QuakeTerminalGeometryPolicy {
             .contains(frame)
     }
 
+    static func normalizedAnimationDuration(_ value: Double) -> Double {
+        guard value.isFinite, value > 0 else { return 0 }
+        return value
+    }
+
+    static func safePlacementFrame(
+        frame: CGRect,
+        visibleFrame: CGRect,
+        safeAreaTop: CGFloat = 0,
+        topBarBottom: CGFloat? = nil
+    ) -> CGRect {
+        let bottom = visibleFrame.minY
+        var top = visibleFrame.maxY
+        if safeAreaTop.isFinite, safeAreaTop > 0, frame.height > 0, frame.maxY.isFinite {
+            top = min(top, frame.maxY - safeAreaTop)
+        }
+        if let topBarBottom, topBarBottom.isFinite {
+            top = min(top, topBarBottom)
+        }
+        guard visibleFrame.minX.isFinite,
+              bottom.isFinite,
+              visibleFrame.width.isFinite,
+              top.isFinite,
+              visibleFrame.width > 0,
+              top > bottom
+        else {
+            return visibleFrame
+        }
+        return CGRect(x: visibleFrame.minX, y: bottom, width: visibleFrame.width, height: top - bottom)
+    }
+
+    static func clampedInteractiveFrame(_ frame: CGRect, in safeFrame: CGRect) -> CGRect {
+        guard safeFrame.width > 0,
+              safeFrame.height > 0,
+              safeFrame.minX.isFinite,
+              safeFrame.minY.isFinite,
+              safeFrame.width.isFinite,
+              safeFrame.height.isFinite,
+              frame.origin.x.isFinite,
+              frame.origin.y.isFinite,
+              frame.size.width.isFinite,
+              frame.size.height.isFinite
+        else {
+            return frame
+        }
+
+        let clampedWidth = min(max(frame.width, min(minimumFrameWidthPoints, safeFrame.width)), safeFrame.width)
+        let clampedHeight = min(max(frame.height, min(minimumFrameHeightPoints, safeFrame.height)), safeFrame.height)
+        let maxOriginX = safeFrame.maxX - clampedWidth
+        let maxOriginY = safeFrame.maxY - clampedHeight
+        let clampedX = min(max(frame.origin.x, safeFrame.minX), maxOriginX)
+        let clampedY = min(max(frame.origin.y, safeFrame.minY), maxOriginY)
+        return CGRect(x: clampedX, y: clampedY, width: clampedWidth, height: clampedHeight)
+    }
+
     static func changedFrame(from start: CGRect, to end: CGRect) -> CGRect? {
         end == start ? nil : end
     }

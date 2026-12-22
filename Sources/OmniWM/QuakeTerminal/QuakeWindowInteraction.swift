@@ -84,20 +84,77 @@ final class QuakeWindowInteraction {
     }
 
     func handleMouseDrag(in view: NSView) -> Bool {
+        handleMouseDrag(in: view, currentMouseLocation: NSEvent.mouseLocation)
+    }
+
+    func handleMouseDrag(in view: NSView, currentMouseLocation current: CGPoint) -> Bool {
+        guard let window = view.window else { return false }
+        let quakeWindow = window as? QuakeTerminalWindow
         switch interactionMode {
         case .terminal:
             return false
         case let .windowMove(startOrigin, startMouseLocation):
-            let current = NSEvent.mouseLocation
             let delta = CGPoint(x: current.x - startMouseLocation.x, y: current.y - startMouseLocation.y)
-            view.window?.setFrameOrigin(CGPoint(x: startOrigin.x + delta.x, y: startOrigin.y + delta.y))
+            let proposedFrame = NSRect(
+                origin: CGPoint(x: startOrigin.x + delta.x, y: startOrigin.y + delta.y),
+                size: window.frame.size
+            )
+            let targetFrame = constrainedInteractiveFrame(proposedFrame, for: window, pointerLocation: current)
+            quakeWindow?.allowsUnconstrainedFrame = true
+            defer { quakeWindow?.allowsUnconstrainedFrame = false }
+            if targetFrame.size == window.frame.size {
+                window.setFrameOrigin(targetFrame.origin)
+            } else {
+                window.setFrame(targetFrame, display: true)
+            }
         case let .windowResize(edges, startFrame, startMouseLocation):
-            let current = NSEvent.mouseLocation
             let delta = CGPoint(x: current.x - startMouseLocation.x, y: current.y - startMouseLocation.y)
-            let newFrame = calculateResizedFrame(startFrame: startFrame, edges: edges, delta: delta)
-            view.window?.setFrame(newFrame, display: true)
+            let activeSafeFrame = safeFrame(for: window, pointerLocation: nil)
+            let proposedFrame = calculateResizedFrame(
+                startFrame: startFrame,
+                edges: edges,
+                delta: delta,
+                safeFrame: activeSafeFrame
+            )
+            let targetFrame = if let activeSafeFrame {
+                QuakeTerminalGeometryPolicy.clampedInteractiveFrame(proposedFrame, in: activeSafeFrame)
+            } else {
+                proposedFrame
+            }
+            quakeWindow?.allowsUnconstrainedFrame = true
+            defer { quakeWindow?.allowsUnconstrainedFrame = false }
+            window.setFrame(targetFrame, display: true)
         }
         return true
+    }
+
+    private func constrainedInteractiveFrame(
+        _ proposedFrame: NSRect,
+        for window: NSWindow,
+        pointerLocation: CGPoint?
+    ) -> NSRect {
+        guard let activeSafeFrame = safeFrame(for: window, pointerLocation: pointerLocation) else {
+            return proposedFrame
+        }
+        return QuakeTerminalGeometryPolicy.clampedInteractiveFrame(proposedFrame, in: activeSafeFrame)
+    }
+
+    private func safeFrame(
+        for window: NSWindow,
+        pointerLocation: CGPoint?
+    ) -> NSRect? {
+        let screen: NSScreen? = if let pointerLocation,
+                                   let pointerScreen = NSScreen.screens.first(where: {
+                                       $0.frame.contains(pointerLocation)
+                                   })
+        {
+            pointerScreen
+        } else {
+            window.screen
+        }
+        guard let screen else { return nil }
+        return (window as? QuakeTerminalWindow)?.safeFrameProvider?(screen)
+            ?? QuakeTerminalPlacement.safePlacementFrame(on: screen)
     }
 
     private func detectResizeEdges(at point: CGPoint, in view: NSView) -> ResizeEdge {
@@ -110,30 +167,68 @@ final class QuakeWindowInteraction {
         )
     }
 
-    private func calculateResizedFrame(startFrame: NSRect, edges: ResizeEdge, delta: CGPoint) -> NSRect {
+    private func validatedSafeFrame(_ safeFrame: NSRect?) -> NSRect? {
+        guard let safeFrame,
+              safeFrame.width > 0,
+              safeFrame.height > 0,
+              safeFrame.minX.isFinite,
+              safeFrame.minY.isFinite,
+              safeFrame.width.isFinite,
+              safeFrame.height.isFinite
+        else {
+            return nil
+        }
+        return safeFrame
+    }
+
+    private func calculateResizedFrame(
+        startFrame: NSRect,
+        edges: ResizeEdge,
+        delta: CGPoint,
+        safeFrame: NSRect?
+    ) -> NSRect {
         var frame = startFrame
-        let minWidth: CGFloat = 200
-        let minHeight: CGFloat = 100
+        let validSafeFrame = validatedSafeFrame(safeFrame)
+        let minWidth = min(
+            QuakeTerminalGeometryPolicy.minimumFrameWidthPoints,
+            validSafeFrame?.width ?? QuakeTerminalGeometryPolicy.minimumFrameWidthPoints
+        )
+        let minHeight = min(
+            QuakeTerminalGeometryPolicy.minimumFrameHeightPoints,
+            validSafeFrame?.height ?? QuakeTerminalGeometryPolicy.minimumFrameHeightPoints
+        )
 
         if edges.contains(.right) {
-            frame.size.width = max(minWidth, startFrame.width + delta.x)
+            var width = max(minWidth, startFrame.width + delta.x)
+            if let validSafeFrame {
+                width = min(width, max(minWidth, validSafeFrame.maxX - frame.origin.x))
+            }
+            frame.size.width = width
         }
         if edges.contains(.left) {
-            let proposed = startFrame.width - delta.x
-            if proposed >= minWidth {
-                frame.origin.x = startFrame.origin.x + delta.x
-                frame.size.width = proposed
+            let maxX = startFrame.maxX
+            var newMinX = min(startFrame.origin.x + delta.x, maxX - minWidth)
+            if let validSafeFrame {
+                newMinX = max(newMinX, min(validSafeFrame.minX, maxX - minWidth))
             }
+            frame.origin.x = newMinX
+            frame.size.width = maxX - newMinX
         }
         if edges.contains(.top) {
-            frame.size.height = max(minHeight, startFrame.height + delta.y)
+            var height = max(minHeight, startFrame.height + delta.y)
+            if let validSafeFrame {
+                height = min(height, max(minHeight, validSafeFrame.maxY - frame.origin.y))
+            }
+            frame.size.height = height
         }
         if edges.contains(.bottom) {
-            let proposed = startFrame.height - delta.y
-            if proposed >= minHeight {
-                frame.origin.y = startFrame.origin.y + delta.y
-                frame.size.height = proposed
+            let maxY = startFrame.maxY
+            var newMinY = min(startFrame.origin.y + delta.y, maxY - minHeight)
+            if let validSafeFrame {
+                newMinY = max(newMinY, min(validSafeFrame.minY, maxY - minHeight))
             }
+            frame.origin.y = newMinY
+            frame.size.height = maxY - newMinY
         }
         return frame
     }
