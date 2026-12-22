@@ -269,7 +269,49 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         preview.setSourceSnapshot(try makeImage())
         XCTAssertTrue(swipe.animateSwitch(to: destination, on: monitor.id, isNext: true))
         XCTAssertTrue(swipe.hasPresentation)
+        XCTAssertTrue(preview.hasMountedSourceSnapshot)
         XCTAssertEqual(controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, destination)
+    }
+
+    func testExpiredSourceSnapshotIsDroppedBeforeThumbnailFallbackBegin() async throws {
+        var mediaTime: CFTimeInterval = 10
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(),
+            previewCapture: capture,
+            backdrop: try makeBackdrop(),
+            hasCaptureAccess: { true },
+            now: { mediaTime }
+        )
+        defer { preview.stop() }
+
+        let handle = WindowHandle(id: WindowToken(pid: 551_035, windowId: 551_036))
+        let item = WorkspaceSwipePreview.Item(
+            handle: handle,
+            frame: CGRect(x: 40, y: 40, width: 600, height: 500)
+        )
+        preview.setSourceSnapshot(try makeImage())
+
+        // Advance past freshnessTTL so sourceSnapshot expires, then warm a fresh per-window thumbnail.
+        mediaTime = 30
+        preview.warm(source: [item], destination: [], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publishPreservingCallback(
+            try makeOverviewPreviewFrame(width: 600, height: 500),
+            through: driver.streams[0],
+            into: capture
+        )
+        try await driver.waitForStops(1)
+
+        XCTAssertTrue(preview.hasFreshSourcePreview(for: [item], monitor: monitor))
+        XCTAssertTrue(preview.begin(source: [item], destination: [], monitor: monitor))
+        XCTAssertFalse(preview.hasMountedSourceSnapshot)
     }
 
     func testHandoffShortfallsRejectMissingAndOversizedOrShiftedIncomingWindows() {

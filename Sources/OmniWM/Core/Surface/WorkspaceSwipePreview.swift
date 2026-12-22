@@ -222,9 +222,19 @@ final class WorkspaceSwipePreview {
         CATransaction.commit()
     }
 
+    private var hasFreshSourceSnapshot: Bool {
+        guard sourceSnapshot != nil, let capturedAt = sourceSnapshotCapturedAt else {
+            return false
+        }
+        return now() - capturedAt < freshnessTTL
+    }
+
     func hasFreshSourcePreview(for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
-        if sourceSnapshot != nil, let capturedAt = sourceSnapshotCapturedAt, now() - capturedAt < freshnessTTL {
+        if hasFreshSourceSnapshot {
             return true
+        }
+        if sourceSnapshot != nil {
+            dropSourceSnapshot()
         }
         let frame = workingFrame ?? monitor.visibleFrame
         let scale = Self.scale(for: monitor)
@@ -242,7 +252,12 @@ final class WorkspaceSwipePreview {
         freezeSource()
         sourceSnapshot = nil
         sourceSnapshotCapturedAt = nil
+        sourceSnapshotLayer?.contents = nil
         sourceSnapshotLayer = nil
+    }
+
+    var hasMountedSourceSnapshot: Bool {
+        sourceSnapshotLayer?.contents != nil
     }
 
     func prefetch(shown: [Item], upcoming: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
@@ -424,6 +439,9 @@ final class WorkspaceSwipePreview {
         let destinationLayer = makeWorkspaceLayer(
             destination, monitor: monitor, frame: frame, scale: scale, image: wallpaperImage
         )
+        if sourceSnapshot != nil, !hasFreshSourceSnapshot {
+            dropSourceSnapshot()
+        }
         destinationLayer.isHidden = true
         sourceSnapshotLayer = makeSourceSnapshotLayer(in: sourceLayer)
         suppressMidFlightUpdates = true
