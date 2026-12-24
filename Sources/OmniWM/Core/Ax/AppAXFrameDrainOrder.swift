@@ -13,7 +13,8 @@ struct AppAXFrameDrainOrder {
     }
 
     mutating func noteFinished(windowId: Int, drainId: UInt64, result: AXFrameApplyResult) {
-        guard result.didAttemptWrite || result.writeResult.failureReason != .cancelled else { return }
+        let reason = result.writeResult.failureReason
+        guard result.didAttemptWrite || (reason != .cancelled && reason != .timedOut) else { return }
         guard let liveWindowId = liveWindowIdByDrainedWindowId[windowId] else { return }
         lastServedDrainIdByWindowId[liveWindowId] = drainId
     }

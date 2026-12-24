@@ -34,6 +34,7 @@ enum AXFrameWriteFailureReason: Equatable, Sendable {
     case sizeWriteFailed(AXError)
     case positionWriteFailed(AXError)
     case staleElement
+    case timedOut
     case contextUnavailable
     case readbackFailed
     case verificationMismatch
@@ -50,6 +51,8 @@ enum AXFrameWriteFailureReason: Equatable, Sendable {
             "positionWriteFailed(raw=\(error.rawValue))"
         case .staleElement:
             "staleElement"
+        case .timedOut:
+            "timedOut"
         case .contextUnavailable:
             "contextUnavailable"
         case .readbackFailed:

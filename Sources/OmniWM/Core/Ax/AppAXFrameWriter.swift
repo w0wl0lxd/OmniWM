@@ -16,7 +16,7 @@ func applyClosingFrameWriteRequest(
     generations: LockedClosingFrameGenerationMap,
     isCancelled: () -> Bool = { false },
     writeFrame: (AXWindowRef, CGRect, CGRect?, Bool) -> AXFrameWriteResult = {
-        AXWindowService.setFrame($0, frame: $1, currentFrameHint: $2, verify: $3)
+        AXWindowService.setFrame($0, frame: $1, currentFrameHint: $2, verify: $3, messenger: .bounded)
     }
 ) -> AXClosingFrameWriteOutcome {
     guard !isCancelled(),
@@ -40,7 +40,9 @@ func applyFrameWriteRequest(
     callbackGeneration: UInt64 = 0,
     generations: LockedWindowGenerationMap,
     writeFrame: (AXWindowRef, CGRect, CGRect?, AXFrameComponents, Bool) -> AXFrameWriteResult = {
-        AXWindowService.setFrame($0, frame: $1, currentFrameHint: $2, components: $3, verify: $4)
+        AXWindowService.setFrame(
+            $0, frame: $1, currentFrameHint: $2, components: $3, verify: $4, messenger: .bounded
+        )
     },
     refreshWindow: (UInt32, pid_t) -> AXWindowRef? = {
         AXWindowService.axWindowRef(for: $0, pid: $1)
@@ -200,7 +202,8 @@ private struct AppAXFrameTraceContext {
                 frame: request.frame,
                 currentFrameHint: request.currentFrameHint,
                 components: request.components,
-                verify: request.verify
+                verify: request.verify,
+                messenger: .bounded
             )
         } failure: { $0.result.failureKind }
         traceAttempt(.init(number: attempt, startedNs: startedNs, timing: traced.timing, result: traced.result))

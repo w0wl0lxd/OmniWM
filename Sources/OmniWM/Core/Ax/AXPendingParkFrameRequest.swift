@@ -8,7 +8,8 @@ import Foundation
 
 struct AXPendingParkFrameRequest {
     let request: AXFrameApplicationRequest
-    let retriesRemaining: Int
+    var retryBudget = AXFrameRetryBudget()
+    var retryDelay: Duration = .zero
 
     @MainActor
     func retry(requestId: AXFrameRequestId) -> AXFrameApplicationRequest {

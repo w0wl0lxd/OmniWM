@@ -49,6 +49,7 @@ extension AXFrameWriteResult {
         case .sizeWriteFailed: .sizeRejected
         case .positionWriteFailed: .positionRejected
         case .staleElement: .staleElement
+        case .timedOut: .cannotComplete
         case .readbackFailed: .readbackFailed
         case .verificationMismatch: .verificationMismatch
         case .valueCreationFailed,

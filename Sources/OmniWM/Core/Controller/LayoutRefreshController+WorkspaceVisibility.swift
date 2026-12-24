@@ -149,7 +149,8 @@ extension LayoutRefreshController {
              .positionWriteFailed,
              .readbackFailed,
              .verificationMismatch,
-             .staleElement:
+             .staleElement,
+             .timedOut:
             return true
         case .valueCreationFailed,
              .contextUnavailable,

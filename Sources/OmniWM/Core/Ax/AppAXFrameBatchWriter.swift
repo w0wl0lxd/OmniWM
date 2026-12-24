@@ -9,13 +9,16 @@ struct AppAXFrameBatchWriter {
     private let suppression: LockedWindowIdSet?
     private let hardSuppression: LockedWindowIdSet?
     private let trace: AppAXFrameWriteTrace
+    private let messenger: AXFrameMessenger
 
     init(
         generations: LockedWindowGenerationMap,
         suppression: LockedWindowIdSet?,
         hardSuppression: LockedWindowIdSet?,
-        trace: AppAXFrameWriteTrace
+        trace: AppAXFrameWriteTrace,
+        messenger: AXFrameMessenger = .bounded
     ) {
+        self.messenger = messenger
         self.generations = generations
         self.suppression = suppression
         self.hardSuppression = hardSuppression
@@ -37,12 +40,15 @@ struct AppAXFrameBatchWriter {
             )
         }
         let batchStartNs = latencyActive ? DispatchTime.now().uptimeNanoseconds : 0
-        let enhancedUI = AppAXEnhancedUIWriteScope(axApp: axApp, pid: trace.context.pid, tracing: latencyActive)
+        let enhancedUI = AppAXEnhancedUIWriteScope(
+            axApp: axApp, pid: trace.context.pid, tracing: latencyActive, messenger: messenger
+        )
         var activeTrace = latencyActive ? trace : nil
         activeTrace?.enhancedUI = enhancedUI.wasEnabled
         let results = applyRequests(
             items,
             trace: activeTrace,
+            appHasTimedOut: enhancedUI.hasTimedOut,
             isCancelled: isCancelled
         )
         let timing = enhancedUI.restore()
@@ -97,14 +103,16 @@ struct AppAXFrameBatchWriter {
     private func applyRequests(
         _ items: Span<AppAXFrameMailbox.Item>,
         trace activeTrace: AppAXFrameWriteTrace?,
+        appHasTimedOut: Bool,
         isCancelled: () -> Bool
     ) -> [AXFrameApplyResult] {
+        var hasTimedOut = appHasTimedOut
         var results: [AXFrameApplyResult] = []
         results.reserveCapacity(items.count)
         for index in items.indices {
             let item = items[index]
             let request = item.request
-            if let reason = skipReason(for: request, isCancelled: isCancelled) {
+            if let reason = skipReason(for: request, isCancelled: isCancelled) ?? (hasTimedOut ? .timedOut : nil) {
                 let result = skippedFrameApplyResult(for: request, reason: reason)
                 results.append(result)
                 if let activeTrace {
@@ -112,27 +120,41 @@ struct AppAXFrameBatchWriter {
                 }
                 continue
             }
-            if let activeTrace {
-                results.append(applyFrameWriteRequest(
-                    request,
-                    pid: trace.context.pid,
-                    callbackGeneration: trace.context.callbackGeneration,
-                    generations: generations,
-                    traceLane: trace.lane
-                ) { attempt in
-                    activeTrace.recordAttempt(request, item: item, attempt: attempt)
-                })
-            } else {
-                results.append(applyFrameWriteRequest(
-                    request,
-                    pid: trace.context.pid,
-                    callbackGeneration: trace.context.callbackGeneration,
-                    generations: generations,
-                    traceLane: trace.lane
-                ))
-            }
+            let result = applyRequest(request, item: item, trace: activeTrace)
+            hasTimedOut = result.attemptedWriteResult?.failureReason == .timedOut
+            results.append(result)
         }
         return results
+    }
+
+    private func applyRequest(
+        _ request: AppAXFrameWriteRequest,
+        item: AppAXFrameMailbox.Item,
+        trace activeTrace: AppAXFrameWriteTrace?
+    ) -> AXFrameApplyResult {
+        guard let activeTrace else {
+            return applyFrameWriteRequest(
+                request,
+                pid: trace.context.pid,
+                callbackGeneration: trace.context.callbackGeneration,
+                generations: generations,
+                writeFrame: {
+                    AXWindowService.setFrame(
+                        $0, frame: $1, currentFrameHint: $2, components: $3, verify: $4, messenger: messenger
+                    )
+                },
+                traceLane: trace.lane
+            )
+        }
+        return applyFrameWriteRequest(
+            request,
+            pid: trace.context.pid,
+            callbackGeneration: trace.context.callbackGeneration,
+            generations: generations,
+            traceLane: trace.lane
+        ) { attempt in
+            activeTrace.recordAttempt(request, item: item, attempt: attempt)
+        }
     }
 
     private func skipReason(

@@ -28,6 +28,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
     let components: AXFrameComponents
     let traceRequestId: UInt64
     let widthPresetGeneration: WidthPresetGeneration
+    let delay: Duration
 
     init(
         requestId: AXFrameRequestId,
@@ -38,8 +39,10 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         currentFrameHint: CGRect?,
         components: AXFrameComponents = .all,
         traceRequestId: UInt64 = 0,
-        widthPresetGeneration: WidthPresetGeneration = .none
+        widthPresetGeneration: WidthPresetGeneration = .none,
+        delay: Duration = .zero
     ) {
+        self.delay = delay
         self.requestId = requestId
         self.pid = pid
         self.windowId = windowId
@@ -70,6 +73,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.components == rhs.components
             && lhs.widthPresetGeneration == rhs.widthPresetGeneration
+            && lhs.delay == rhs.delay
     }
 }
 

@@ -11,6 +11,13 @@ extension AXWindowService {
         let currentFrameHint: CGRect?
         let components: AXFrameComponents
         let verify: Bool
+        let messenger: AXFrameMessenger
+    }
+
+    private struct FrameAttributeWrites {
+        var sizeError: AXError = .success
+        var positionError: AXError = .success
+        var timedOut = false
     }
 
     private enum FrameWriteAttribute {
@@ -33,12 +40,15 @@ extension AXWindowService {
         frame: CGRect,
         currentFrameHint: CGRect? = nil,
         components: AXFrameComponents = .all,
-        verify: Bool = true
+        verify: Bool = true,
+        messenger: AXFrameMessenger = .unbounded
     ) -> AXFrameWriteResult {
         setFrame(
             window,
             frame: frame,
-            options: FrameWriteOptions(currentFrameHint: currentFrameHint, components: components, verify: verify),
+            options: FrameWriteOptions(
+                currentFrameHint: currentFrameHint, components: components, verify: verify, messenger: messenger
+            ),
             timing: nil
         )
     }
@@ -49,15 +59,15 @@ extension AXWindowService {
         options: FrameWriteOptions,
         timing: UnsafeMutablePointer<AXFrameSetterTiming>?
     ) -> AXFrameWriteResult {
-        let currentFrameHint = options.currentFrameHint
         let components = options.components
-        let verify = options.verify
         precondition(!components.isEmpty)
-        var currentFrame = currentFrameHint
+        var currentFrame = options.currentFrameHint
         if components == .all, currentFrame == nil {
             let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            currentFrame = try? self.frame(window)
+            let preRead = options.messenger.frame(of: window)
             if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
+            guard !preRead.timedOut else { return timedOutBeforeWrite }
+            currentFrame = preRead.value
         }
         let writeOrder = components == .all
             ? frameWriteOrder(currentFrame: currentFrame, targetFrame: frame)
@@ -72,50 +82,63 @@ extension AXWindowService {
         else {
             return .skipped(
                 targetFrame: frame,
-                currentFrameHint: currentFrameHint,
+                currentFrameHint: options.currentFrameHint,
                 failureReason: .valueCreationFailed,
                 components: components
             )
         }
 
-        let (sizeError, positionError) = setFrameAttributes(
-            window, values: (sizeValue, positionValue), order: writeOrder, timing: timing
+        let writes = setFrameAttributes(
+            window, values: (sizeValue, positionValue), order: writeOrder, messenger: options.messenger, timing: timing
         )
 
-        let shouldVerify = verify && !isFatalWriteError(sizeError) && !isFatalWriteError(positionError)
+        let shouldVerify = options.verify && !isFatalWriteError(writes.sizeError)
+            && !isFatalWriteError(writes.positionError)
         let verificationStart = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-        let observedFrame = shouldVerify ? (try? self.frame(window)) : nil
+        let readback = shouldVerify ? options.messenger.frame(of: window) : (value: nil, timedOut: false)
         if let timing, shouldVerify {
             timing.pointee.verificationNs = elapsedNanoseconds(since: verificationStart)
         }
 
-        let failureReason = frameWriteFailure(
-            errors: (sizeError, positionError), observedFrame: observedFrame, frame: frame, options: options
+        let failureReason = writes.timedOut || readback.timedOut ? .timedOut : frameWriteFailure(
+            errors: (writes.sizeError, writes.positionError), observedFrame: readback.value, frame: frame,
+            options: options
         )
 
         return AXFrameWriteResult(
-            observedFrame: observedFrame,
+            observedFrame: readback.value,
             writeOrder: writeOrder,
-            sizeError: sizeError,
-            positionError: positionError,
+            sizeError: writes.sizeError,
+            positionError: writes.positionError,
             failureReason: failureReason,
             components: components
         )
     }
+
+    private static let timedOutBeforeWrite = AXFrameWriteResult(
+        observedFrame: nil,
+        writeOrder: .sizeThenPosition,
+        sizeError: .cannotComplete,
+        positionError: .cannotComplete,
+        failureReason: .timedOut
+    )
 
     static func setFrameTraced(
         _ window: AXWindowRef,
         frame: CGRect,
         currentFrameHint: CGRect? = nil,
         components: AXFrameComponents = .all,
-        verify: Bool = true
+        verify: Bool = true,
+        messenger: AXFrameMessenger = .unbounded
     ) -> (result: AXFrameWriteResult, timing: AXFrameSetterTiming) {
         var timing = AXFrameSetterTiming()
         let result = withUnsafeMutablePointer(to: &timing) { pointer in
             setFrame(
                 window,
                 frame: frame,
-                options: FrameWriteOptions(currentFrameHint: currentFrameHint, components: components, verify: verify),
+                options: FrameWriteOptions(
+                    currentFrameHint: currentFrameHint, components: components, verify: verify, messenger: messenger
+                ),
                 timing: pointer
             )
         }
@@ -145,49 +168,47 @@ extension AXWindowService {
         _ window: AXWindowRef,
         values: (size: AXValue?, position: AXValue?),
         order: AXFrameWriteOrder,
+        messenger: AXFrameMessenger,
         timing: UnsafeMutablePointer<AXFrameSetterTiming>?
-    ) -> (AXError, AXError) {
-        var positionError: AXError = .success
-        var sizeError: AXError = .success
+    ) -> FrameAttributeWrites {
+        var writes = FrameAttributeWrites()
 
-        func setSize() -> AXError {
-            guard let sizeValue = values.size else { return .success }
+        func setSize() {
+            guard let sizeValue = values.size else { return }
             let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            let error = AXUIElementSetAttributeValue(window.element, kAXSizeAttribute as CFString, sizeValue)
+            let write = messenger.write(sizeValue, to: kAXSizeAttribute as CFString, of: window.element)
             if let timing {
                 timing.pointee.sizeNs = elapsedNanoseconds(since: start)
             }
-            return error
+            writes.sizeError = write.error
+            writes.timedOut = writes.timedOut || write.timedOut
         }
 
-        func setPosition() -> AXError {
-            guard let positionValue = values.position else { return .success }
+        func setPosition() {
+            guard let positionValue = values.position else { return }
             let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            let error = AXUIElementSetAttributeValue(
-                window.element,
-                kAXPositionAttribute as CFString,
-                positionValue
-            )
+            let write = messenger.write(positionValue, to: kAXPositionAttribute as CFString, of: window.element)
             if let timing {
                 timing.pointee.positionNs = elapsedNanoseconds(since: start)
             }
-            return error
+            writes.positionError = write.error
+            writes.timedOut = writes.timedOut || write.timedOut
         }
 
         switch order {
         case .sizeThenPosition:
-            sizeError = setSize()
-            if !isFatalWriteError(sizeError) {
-                positionError = setPosition()
+            setSize()
+            if !isFatalWriteError(writes.sizeError) {
+                setPosition()
             }
         case .positionThenSize:
-            positionError = setPosition()
-            if !isFatalWriteError(positionError) {
-                sizeError = setSize()
+            setPosition()
+            if !isFatalWriteError(writes.positionError) {
+                setSize()
             }
         }
 
-        return (sizeError, positionError)
+        return writes
     }
 
     private static func isFatalWriteError(_ error: AXError) -> Bool {
