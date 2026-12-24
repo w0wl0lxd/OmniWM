@@ -46,6 +46,7 @@ extension CommandPaletteController {
     private func selectedWindowItemForMarkAction() -> CommandPaletteWindowItem? {
         guard case let .window(token)? = selectedItemID else { return nil }
         let selection = selectedItemID
+        if isUnifiedSearch { highlightUnifiedRow(selection) }
         refreshWindowItems()
         guard selection == selectedItemID else {
             selectedItemID = nil

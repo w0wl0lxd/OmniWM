@@ -53,6 +53,7 @@ extension CommandPaletteController {
         }
         let previousSelectionID = selectedItemID
         if case .window? = previousSelectionID {
+            highlightUnifiedRow(previousSelectionID)
             refreshWindowItems()
         }
         guard selectedItemID == previousSelectionID,
