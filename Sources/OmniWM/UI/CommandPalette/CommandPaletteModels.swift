@@ -73,6 +73,10 @@ struct CommandPaletteFocusTarget {
     let app: CommandPaletteAppSnapshot
     let focusedWindow: AXUIElement?
     let focusedWindowID: CGWindowID?
+
+    var windowToken: WindowToken? {
+        focusedWindowID.map { WindowToken(pid: app.processIdentifier, windowId: Int($0)) }
+    }
 }
 
 enum CommandPaletteSelectionID: Hashable {

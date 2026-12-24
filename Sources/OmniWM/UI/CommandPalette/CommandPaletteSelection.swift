@@ -346,11 +346,23 @@ extension CommandPaletteController {
         }
 
         if isUnifiedSearch, unifiedSelectionFollowsFirstRow {
-            selectedItemID = selectionList.first
+            selectedItemID = defaultSelection(in: selectionList)
         } else if let selectedItemID, !selectionList.contains(selectedItemID) {
-            self.selectedItemID = selectionList.first
+            self.selectedItemID = defaultSelection(in: selectionList)
         } else if selectedItemID == nil {
-            selectedItemID = selectionList.first
+            selectedItemID = defaultSelection(in: selectionList)
         }
+    }
+
+    private func defaultSelection(in selectionList: [CommandPaletteSelectionID]) -> CommandPaletteSelectionID? {
+        let listsEveryWindow = unifiedQuery.isEmpty && (isUnifiedSearch || selectedMode == .windows)
+        guard listsEveryWindow,
+              let focusedWindowToken = focusSession.focusedWindowToken,
+              selectionList.first == .window(focusedWindowToken),
+              let previous = windows.dropFirst().first(where: { !$0.isAppHidden && !$0.isMinimized })
+        else {
+            return selectionList.first
+        }
+        return .window(previous.id)
     }
 }

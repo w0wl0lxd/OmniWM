@@ -123,6 +123,58 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isExpanded)
     }
 
+    func testEmptyQueryPreselectsThePreviousWindow() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        let previous = tokens[0]
+        let current = tokens[1]
+        let marks = fixture.controller.windowMarkRegistry
+        XCTAssertEqual(marks.set("work-a", for: current), .inserted)
+        XCTAssertEqual(marks.set("work-b", for: previous), .inserted)
+
+        for mode in [nil, CommandPaletteMode.windows] {
+            try confirmFocus(on: current, controller: fixture.controller)
+            _ = try fixture.show(mode: mode)
+            XCTAssertEqual(fixture.palette.windows.map(\.id), [current, previous])
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+
+            fixture.palette.refreshWindowItems()
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+
+            fixture.palette.searchText = "work"
+            XCTAssertEqual(fixture.palette.currentSelectionList(), [.window(current), .window(previous)])
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+
+            fixture.palette.searchText = ""
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+            fixture.palette.dismiss(reason: .cancel)
+        }
+    }
+
+    func testEmptyQueryKeepsTheFirstRowWhenItIsTheBestTarget() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        let previous = tokens[0]
+        let current = tokens[1]
+        let manager = fixture.controller.workspaceManager
+        try confirmFocus(on: current, controller: fixture.controller)
+
+        manager.setAppHidden(true, pid: previous.pid, source: .service)
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.windows.map(\.id), [current, previous])
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+        fixture.palette.dismiss(reason: .cancel)
+
+        manager.setAppHidden(false, pid: previous.pid, source: .service)
+        _ = manager.recordExternalFocus(pid: 94_900, windowId: 94_901)
+        XCTAssertNil(manager.nativeManagedFocusToken)
+        XCTAssertEqual(manager.selectedManagedToken, current)
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+    }
+
     func testEnterCannotOpenAFileAfterItsModeIsDisabledDuringUnifiedSearch() async throws {
         let (fixture, recorder) = makeFixture(searchedModes: [.files])
         defer { fixture.cleanup() }
@@ -515,6 +567,14 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
                 to: workspaceId
             )
         }
+    }
+
+    private func confirmFocus(on token: WindowToken, controller: WMController) throws {
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspace(for: token))
+        _ = manager.recordReconcileEvent(.managedFocusConfirmed(
+            token: token, workspaceId: workspaceId, monitorId: nil, requestId: nil, source: .workspaceManager
+        ))
     }
 
     private func key(_ keyCode: Int, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {

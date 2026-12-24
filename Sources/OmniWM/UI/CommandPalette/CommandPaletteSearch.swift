@@ -310,16 +310,11 @@ enum CommandPaletteSearch {
             ))
         }
 
-        let focusedWindowToken = focusedWindow.flatMap { target in
-            target.focusedWindowID.map {
-                WindowToken(pid: target.app.processIdentifier, windowId: Int($0))
-            }
-        }
         return orderWindowItems(
             items,
             focusRecencyOrder: wmController.workspaceManager.windowFocusRecencyOrder,
             confirmedFocusToken: wmController.workspaceManager.selectedManagedToken,
-            focusedWindowToken: focusedWindowToken
+            focusedWindowToken: focusedWindow?.windowToken
         )
     }
 }
