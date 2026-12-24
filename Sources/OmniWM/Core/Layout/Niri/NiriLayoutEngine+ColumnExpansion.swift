@@ -18,6 +18,7 @@ extension NiriLayoutEngine {
         case .vertical:
             guard !column.isFullHeight else { return }
         }
+        guard !column.holdsUnmarkedFullSpan(horizontal: context.orientation == .horizontal) else { return }
         guard column.windowNodes.allSatisfy({ $0.sizingMode == .normal }) else { return }
 
         if centerFocusedColumn == .always || context.orientation == .vertical {
@@ -50,6 +51,29 @@ extension NiriLayoutEngine {
         if let resultingWidth {
             column.cachedWidth = resultingWidth
         }
+    }
+
+    func leaveUnmarkedFullSpan(
+        _ column: NiriContainer,
+        context: NiriInteractionContext,
+        state: inout ViewportState,
+        readySharedEdgeTokens: borrowing Set<WindowToken>? = nil
+    ) -> Bool {
+        guard column.holdsUnmarkedFullSpan(horizontal: context.orientation == .horizontal) else { return false }
+        let before = column.spanBeforeFull.flatMap { $0.orientation == context.orientation ? $0 : nil }
+        let reset = configuredContainerResetPrimarySpan(in: context.workspaceId)
+        let spec = before?.spec ?? .proportion(reset.proportion)
+        guard !spec.isFullProportion else { return false }
+        setContainerPrimarySpan(
+            column,
+            to: spec,
+            presetIndex: before == nil ? reset.presetWidthIdx : before?.presetIndex,
+            context: context,
+            state: &state,
+            readySharedEdgeTokens: readySharedEdgeTokens
+        )
+        before?.restoreManualOverride(on: column)
+        return true
     }
 
     private func applyColumnExpansion(

@@ -892,6 +892,7 @@ final class NiriEdgePeekTests: XCTestCase {
                 }
                 let target = widths.count / 2
                 fixture.focus(target, from: widths.count - 1)
+                if widths[target] == 1 { fixture.engine.defaultContainerPrimarySpan = 1 }
                 fixture.engine.toggleContainerFullPrimarySpan(
                     fixture.column(target), context: fixture.context, state: &fixture.state
                 )

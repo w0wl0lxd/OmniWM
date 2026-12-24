@@ -40,6 +40,10 @@ enum ProportionalSize: Codable, Equatable, Sendable {
         return false
     }
 
+    var isFullProportion: Bool {
+        isProportion && value >= 1 - 0.000_001
+    }
+
     func rawPixels(availableSpan: CGFloat, gaps: CGFloat) -> CGFloat {
         switch self {
         case let .proportion(proportion): (availableSpan - gaps) * proportion - gaps

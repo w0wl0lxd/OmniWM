@@ -46,6 +46,7 @@ struct ColumnSpanBeforeFull: Equatable {
     let presetIndex: Int?
     let hadManualSpan: Bool
     let centre: CGFloat?
+    var returnsOnDoubleClick = true
 
     func restoreManualOverride(on column: NiriContainer) {
         if orientation == .horizontal {
@@ -68,8 +69,8 @@ extension NiriLayoutEngine {
         let presetIndex = horizontal ? column.presetWidthIdx : nil
         let isFull = horizontal ? column.isFullWidth : column.isFullHeight
         let full = ProportionalSize.proportion(1)
-        if let before = column.spanBeforeFull, before.orientation == context.orientation, spec == full,
-           presetIndex == nil, !isFull
+        if let before = column.spanBeforeFull, before.returnsOnDoubleClick,
+           before.orientation == context.orientation, spec == full, presetIndex == nil, !isFull
         {
             column.centreCycle = nil
             setContainerPrimarySpan(
