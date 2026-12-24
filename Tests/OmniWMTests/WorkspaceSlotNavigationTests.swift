@@ -94,6 +94,62 @@ final class WorkspaceSlotNavigationTests: XCTestCase {
         }
     }
 
+    func testBarAndFocusNameSwitchesReleaseFocusOnAnEmptyWorkspace() throws {
+        let routes: [(String, (Fixture) -> Void)] = [
+            ("bar", { $0.controller.focusWorkspaceFromBar(id: $0.workspace3) }),
+            ("focus-name IPC", {
+                XCTAssertEqual($0.router.handle(IPCWorkspaceRequest.focusName(target: .rawID("3"))), .executed)
+            })
+        ]
+        for (label, invoke) in routes {
+            var activatedPIDs: [pid_t] = []
+            let fixture = try makeFixture(
+                windowFocusOperations: WindowFocusOperations(
+                    activateApp: { activatedPIDs.append($0) },
+                    focusSpecificWindow: { _, _, _ in },
+                    raiseWindow: { _ in }
+                )
+            )
+            defer { fixture.controller.layoutRefreshController.resetState() }
+            let terminal = addFocusedWindow(to: fixture.workspace1, in: fixture)
+            fixture.controller.layoutRefreshController.resetState()
+            XCTAssertEqual(fixture.manager.nativeManagedFocusToken, terminal, label)
+
+            blockLayoutRefresh(in: fixture, for: fixture.workspace1)
+            invoke(fixture)
+            XCTAssertEqual(fixture.controller.activeWorkspace()?.id, fixture.workspace3, label)
+            try runPendingPostLayoutActions(in: fixture)
+
+            XCTAssertEqual(activatedPIDs, [getpid()], label)
+            XCTAssertEqual(fixture.manager.nativeFocusOwner, .none, label)
+            XCTAssertNil(fixture.manager.selectedManagedToken, label)
+        }
+    }
+
+    func testBarClickOnTheCurrentWorkspaceTakesFocusBackFromAnUnmanagedApp() throws {
+        var focusedWindowIds: [UInt32] = []
+        let fixture = try makeFixture(
+            windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { _, windowId, _ in focusedWindowIds.append(windowId) },
+                raiseWindow: { _ in }
+            )
+        )
+        defer { fixture.controller.layoutRefreshController.resetState() }
+        let terminal = addFocusedWindow(to: fixture.workspace1, in: fixture)
+        XCTAssertTrue(fixture.manager.recordExternalFocus(pid: 473_900, windowId: 90))
+        fixture.controller.layoutRefreshController.resetState()
+
+        blockLayoutRefresh(in: fixture, for: fixture.workspace1)
+        fixture.controller.focusWorkspaceFromBar(id: fixture.workspace1)
+        try runPendingPostLayoutActions(in: fixture)
+
+        XCTAssertEqual(focusedWindowIds, [UInt32(terminal.windowId)])
+        let request = try XCTUnwrap(fixture.controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(request.token, terminal)
+        XCTAssertEqual(request.origin, .pointerSelection)
+    }
+
     func testWorkspaceSlotShortcutTransfersFocusAfterMouseWarp() throws {
         var focusedWindowIds: [UInt32] = []
         let fixture = try makeFixture(

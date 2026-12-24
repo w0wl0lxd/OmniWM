@@ -265,45 +265,17 @@ final class WindowActionHandler {
 
     @discardableResult
     func focusWorkspaceFromBar(named name: String) -> Bool {
-        guard let controller else { return false }
-        if let currentWorkspace = controller.activeWorkspace() {
-            controller.workspaceNavigationHandler.saveNiriViewportState(for: currentWorkspace.id)
-        }
-
-        guard let result = controller.workspaceManager.focusWorkspace(named: name) else { return false }
-        return completeWorkspaceFocusFromBar(result, focusOrigin: .keyboardOrProgrammatic)
+        guard let workspaceId = controller?.workspaceManager.workspaceId(for: name, createIfMissing: false)
+        else { return false }
+        return focusWorkspaceFromBar(id: workspaceId)
     }
 
     @discardableResult
     func focusWorkspaceFromBar(
         id workspaceId: WorkspaceDescriptor.ID,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin? = nil
     ) -> Bool {
-        guard let controller else { return false }
-        if let currentWorkspace = controller.activeWorkspace() {
-            controller.workspaceNavigationHandler.saveNiriViewportState(for: currentWorkspace.id)
-        }
-
-        guard let result = controller.workspaceManager.focusWorkspace(id: workspaceId) else { return false }
-        return completeWorkspaceFocusFromBar(result, focusOrigin: focusOrigin)
-    }
-
-    private func completeWorkspaceFocusFromBar(
-        _ result: (workspace: WorkspaceDescriptor, monitor: Monitor),
-        focusOrigin: ManagedFocusOrigin
-    ) -> Bool {
-        guard let controller else { return false }
-        let focusedToken = controller.resolveAndSetWorkspaceFocusToken(for: result.workspace.id)
-        if let focusedToken {
-            _ = prepareDwindleNavigationTarget(focusedToken, workspaceId: result.workspace.id)
-        }
-        controller.layoutRefreshController
-            .commitWorkspaceTransition(reason: .workspaceTransition) { [weak controller] in
-                if let focusedToken {
-                    controller?.focusWindow(focusedToken, origin: focusOrigin)
-                }
-            }
-        return true
+        controller?.workspaceNavigationHandler.focusWorkspaceFromBar(id: workspaceId, focusOrigin: focusOrigin) == true
     }
 
     @discardableResult

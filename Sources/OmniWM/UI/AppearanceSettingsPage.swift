@@ -71,7 +71,7 @@ struct AppearanceSettingsPage: View {
                     .disabled(!controller.motionPolicy.animationsEnabled)
                     .settingsField(.generalSlideWorkspaceSwitches)
                 SettingsCaption(
-                    "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
+                    "Workspace switches from shortcuts, the workspace bar, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
                 )
 
                 SettingsSliderRow(

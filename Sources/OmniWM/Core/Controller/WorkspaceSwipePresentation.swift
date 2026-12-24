@@ -472,6 +472,7 @@ extension WorkspaceSwipePresentation {
             focusOwed = false
             controller.workspaceNavigationHandler.commitWorkspaceTransitionFocusHandoff(
                 targetWorkspaceId: flight.destination.id, monitor: monitor, startScrollAnimation: false,
+                focusOrigin: flight.isKeyboard ? flight.focusOrigin : nil,
                 placementSubmitted: placementSubmitted, placementInvalidated: placementInvalidated,
                 tracePreview: tracePreview(for: flight), keyboardFlight: flight.isKeyboard ? .init(flight) : nil
             )

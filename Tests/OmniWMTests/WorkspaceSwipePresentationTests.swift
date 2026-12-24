@@ -580,6 +580,28 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
     }
 
+    func testBarAndNamedWorkspaceFocusSlideLikeAShortcut() throws {
+        for fromBar in [false, true] {
+            let (controller, swipe, monitor, source) = try fixture()
+            defer { swipe.cancelAll(reason: "test-complete") }
+            controller.settings.slideWorkspaceSwitches = true
+            let manager = controller.workspaceManager
+            let next = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+
+            if fromBar {
+                controller.focusWorkspaceFromBar(id: next.id)
+            } else {
+                XCTAssertTrue(controller.windowActionHandler.focusWorkspaceFromBar(named: next.name))
+            }
+
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
+            let flight = try XCTUnwrap(swipe.flights[monitor.id])
+            XCTAssertTrue(flight.isKeyboard)
+            XCTAssertEqual(flight.destination.id, next.id)
+            XCTAssertEqual(flight.focusOrigin, fromBar ? .pointerSelection : .workspaceSwipeHandoff)
+        }
+    }
+
     func testConfirmedSwipeAndKeyboardSlideFadeAfterThePreviewFinishes() throws {
         for keyboard in [false, true] {
             let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { .zero })

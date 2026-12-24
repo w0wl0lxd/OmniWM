@@ -333,10 +333,12 @@ struct RefreshPostLayoutAction {
         let monitorId: Monitor.ID
         let flight: ObjectIdentifier
         let focusIntent: IntentID?
+        let origin: ManagedFocusOrigin
 
         init?(
             workspaceId: WorkspaceDescriptor.ID, token: WindowToken?, monitorId: Monitor.ID?,
-            flight: ObjectIdentifier?, focusIntent: IntentID?
+            flight: ObjectIdentifier?, focusIntent: IntentID?,
+            origin: ManagedFocusOrigin = .workspaceSwipeHandoff
         ) {
             guard let flight, let token, let monitorId else { return nil }
             self.workspaceId = workspaceId
@@ -344,6 +346,7 @@ struct RefreshPostLayoutAction {
             self.monitorId = monitorId
             self.flight = flight
             self.focusIntent = focusIntent
+            self.origin = origin
         }
     }
 
@@ -441,7 +444,7 @@ struct RefreshPostLayoutAction {
             return
         }
         if let target = keyboardFocusTarget, let keyboardFocusController {
-            keyboardFocusController.focusWindow(target.token, origin: .workspaceSwipeHandoff)
+            keyboardFocusController.focusWindow(target.token, origin: target.origin)
         }
         action()
     }

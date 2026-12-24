@@ -144,7 +144,7 @@ extension LayoutRefreshController {
                     controller.commitWorkspaceFocusCandidate(target.token, in: target.workspaceId, layout: .niri)
                     if controller.focusWindow(
                         target.token,
-                        origin: .workspaceSwipeHandoff,
+                        origin: target.origin,
                         requiresAppliedFocus: true
                     ) == nil {
                         validateWorkspaceFocus(

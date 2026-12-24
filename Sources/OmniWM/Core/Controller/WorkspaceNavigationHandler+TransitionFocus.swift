@@ -63,6 +63,7 @@ extension WorkspaceNavigationHandler {
         targetWorkspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor?,
         startScrollAnimation: Bool,
+        focusOrigin: ManagedFocusOrigin? = nil,
         affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [],
         placementSubmitted: LayoutRefreshController.PostLayoutAction? = nil,
         placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil,
@@ -76,7 +77,7 @@ extension WorkspaceNavigationHandler {
         }
         let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        let placedFocusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
+        let placedFocusOrigin = focusOrigin ?? .workspaceSwipeHandoff
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
@@ -95,7 +96,7 @@ extension WorkspaceNavigationHandler {
                   controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
             else { return }
             WorkspacePostLayoutTrace.recordFallback()
-            handoffAction(.keyboardOrProgrammatic)
+            handoffAction(focusOrigin ?? .keyboardOrProgrammatic)
         }
         let invalidatedAction = traceWorkspaceInvalidation(
             consume invalidated, destination: targetWorkspaceId, target: handoff.focusToken,
@@ -104,7 +105,7 @@ extension WorkspaceNavigationHandler {
         let keyboardFocusTarget = RefreshPostLayoutAction.KeyboardFocusTarget(
             workspaceId: targetWorkspaceId, token: handoff.focusToken, monitorId: monitor?.id,
             flight: startScrollAnimation || placementSubmitted == nil ? nil : keyboardFlight,
-            focusIntent: newestFocusIntentId
+            focusIntent: newestFocusIntentId, origin: placedFocusOrigin
         )
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: affectedWorkspaces,

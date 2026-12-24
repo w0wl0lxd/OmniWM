@@ -43,6 +43,7 @@ extension WorkspaceSwipePresentation {
         var chained = false
         var serial = 0
         var isKeyboard = false
+        var focusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
         var motionFinished = false
         var lastPresentTime = -TimeInterval.infinity
         var deferredHandoffConfirmation: Bool?

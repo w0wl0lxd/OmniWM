@@ -88,6 +88,39 @@ extension WorkspaceNavigationHandler {
         return .executed
     }
 
+    func focusWorkspaceFromBar(id targetId: WorkspaceDescriptor.ID, focusOrigin: ManagedFocusOrigin?) -> Bool {
+        guard let controller, controller.workspaceManager.descriptor(for: targetId) != nil,
+              let targetMonitor = controller.workspaceManager.monitorForWorkspace(targetId)
+        else { return false }
+        let activeCurrent = controller.activeWorkspace()
+        if targetMonitor.id == interactionMonitorId(for: controller) {
+            let pendingCurrent = pendingWorkspaceDescriptor(on: targetMonitor.id, in: controller)
+            if pendingCurrent?.id == targetId { return true }
+            if controller.settings.slideWorkspaceSwitchesUntracked,
+               let current = pendingCurrent ?? activeCurrent, current.id != targetId,
+               controller.layoutRefreshController.workspaceSwipe.animateSwitch(
+                   to: targetId, on: targetMonitor.id, isNext: nil,
+                   focusOrigin: focusOrigin ?? .workspaceSwipeHandoff
+               )
+            {
+                return true
+            }
+        }
+        cancelUncommittedFlightIfNeeded(on: targetMonitor.id, in: controller)
+        if let activeCurrent { saveNiriViewportState(for: activeCurrent.id) }
+        guard let result = controller.workspaceManager.focusWorkspace(id: targetId) else { return false }
+        if let focusToken = controller.resolveAndSetWorkspaceFocusToken(for: targetId) {
+            _ = controller.windowActionHandler.prepareDwindleNavigationTarget(focusToken, workspaceId: targetId)
+        }
+        commitWorkspaceTransitionFocusHandoff(
+            targetWorkspaceId: targetId,
+            monitor: activeCurrent?.id == targetId ? nil : result.monitor,
+            startScrollAnimation: false,
+            focusOrigin: focusOrigin
+        )
+        return true
+    }
+
     struct SwitchOrigin {
         let id: WorkspaceDescriptor.ID?
     }
