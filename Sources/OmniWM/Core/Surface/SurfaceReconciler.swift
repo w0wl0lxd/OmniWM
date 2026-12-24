@@ -214,6 +214,7 @@ final class SurfaceReconciler {
         else {
             return
         }
+        appliedScene.applyTabRailGeometry(commands, in: workspaceId)
         controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
     }
 
@@ -269,7 +270,7 @@ final class SurfaceReconciler {
         let desiredBorder = world.hasStartedServices
             ? SurfaceDerivation.deriveBorder(world: world, retainedBounds: &settledBorderBounds)
             : nil
-        let outcome = applyReconciledBorder(
+        let outcome = applyBorderAndRestackPictures(
             desiredBorder, forceOrdering: forceOrdering,
             refreshCornerRadii: shouldRefreshCornerRadii(for: desiredBorder, controller: controller),
             beforePreviewUncover: beforePreviewUncover
@@ -302,7 +303,7 @@ final class SurfaceReconciler {
         } else {
             controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
         }
-        let borderOutcome = applyReconciledBorder(
+        let borderOutcome = applyBorderAndRestackPictures(
             desired.border,
             forceOrdering: forceOrdering,
             refreshCornerRadii: refreshCornerRadii
@@ -386,7 +387,7 @@ extension SurfaceReconciler {
         pendingWorkspaceBorderFadeWorkspaceId = nil
     }
 
-    private func applyReconciledBorder(
+    private func applyBorderAndRestackPictures(
         _ desired: DesiredBorderSurface?,
         forceOrdering: Bool,
         refreshCornerRadii: Bool,
@@ -394,12 +395,14 @@ extension SurfaceReconciler {
     ) -> BorderSurfaceApplyResult {
         let fadeInDuration = pendingWorkspaceBorderFadeToken == nil
             ? nil : consumeWorkspaceBorderFade(for: desired, beforePreviewUncover: beforePreviewUncover)
-        return borderApplier.apply(
+        let outcome = borderApplier.apply(
             desired,
             forceOrdering: forceOrdering,
             refreshCornerRadii: refreshCornerRadii,
             fadeInDuration: fadeInDuration
         )
+        controller?.niriEdgePictures.restackMountedPictures(forceOrdering: forceOrdering)
+        return outcome
     }
 
     private func consumeWorkspaceBorderFade(

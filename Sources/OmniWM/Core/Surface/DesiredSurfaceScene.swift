@@ -116,4 +116,14 @@ struct DesiredSurfaceScene: Equatable {
     var niriColumnsAreFlexOnly = false
 
     static let empty = DesiredSurfaceScene()
+
+    mutating func applyTabRailGeometry(
+        _ commands: [TabRailGeometryCommand],
+        in workspaceId: WorkspaceDescriptor.ID
+    ) {
+        for command in commands where command.key.workspaceId == workspaceId {
+            guard let index = tabRails.firstIndex(where: { $0.key == command.key }) else { continue }
+            tabRails[index] = tabRails[index].applying(command)
+        }
+    }
 }

@@ -3,6 +3,7 @@
 
 import IOSurface
 @testable import OmniWM
+import os
 import XCTest
 
 @MainActor
@@ -145,6 +146,164 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         XCTAssertTrue(capture.preview(for: handles[1]) === frames[1])
         XCTAssertTrue(capture.preview(for: handles[2]) === replacement)
         capture.releaseCache()
+    }
+
+    func testExpiredCachedPreviewIsEvictedInsteadOfFlashingOnReopen() async throws {
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 100)
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(
+            maximumRetainedPreviewAge: 15,
+            now: { currentTime.withLock { $0 } }
+        )
+        defer {
+            capture.clear()
+            driver.finish()
+        }
+        let window = handles(count: 1)[0]
+        let staleFrame = try makeOverviewPreviewFrame()
+        capture.reconcile(represented: [window], visible: requests(for: [window]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: capture)
+        capture.clear()
+        try await driver.waitForStops(1)
+
+        currentTime.withLock { $0 = 110 }
+        XCTAssertTrue(capture.preview(for: window) === staleFrame)
+
+        currentTime.withLock { $0 = 116 }
+        XCTAssertNil(capture.preview(for: window))
+        XCTAssertEqual(capture.cachedByteCount, 0)
+    }
+
+    func testExpiredCachedPreviewIsEvictedOnReconcileOpenAndNotSharedAcrossConsumers() async throws {
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 200)
+        let driver = OverviewPreviewTestDriver()
+        let owner = driver.makeCapture(
+            consumer: .overview,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        let adopter = driver.makeCapture(
+            consumer: .workspaceBarHover,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        defer {
+            owner.clear()
+            adopter.clear()
+            driver.finish()
+        }
+        let window = handles(count: 1)[0]
+        let staleFrame = try makeOverviewPreviewFrame()
+        owner.reconcile(represented: [window], visible: requests(for: [window]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: owner)
+        owner.clear()
+        try await driver.waitForStops(1)
+
+        currentTime.withLock { $0 = 215 }
+        XCTAssertNil(adopter.preview(for: window))
+
+        var cleared: [WindowHandle] = []
+        owner.onPreview = { handle, frame in if frame == nil { cleared.append(handle) } }
+        owner.reconcile(represented: [window], visible: requests(for: [window]))
+        XCTAssertEqual(cleared, [window])
+        XCTAssertNil(owner.preview(for: window))
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        owner.clear()
+        try await driver.waitForStops(2)
+    }
+
+    func testTrimRetainedPreviewsEvictsExpiredPreviewBeforeFreshPreviewUnderBudget() async throws {
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 300)
+        let staleFrame = try makeOverviewPreviewFrame()
+        let freshFrame = try makeOverviewPreviewFrame()
+        let budget = freshFrame.surface.allocationSize
+        let driver = OverviewPreviewTestDriver()
+        let first = driver.makeCapture(
+            consumer: .overview,
+            maximumRetainedBytes: budget,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        let second = driver.makeCapture(
+            consumer: .windowSwitcher,
+            adoptsProvisionalPreviews: false,
+            maximumRetainedBytes: budget,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        defer {
+            first.clear()
+            second.clear()
+            driver.finish()
+        }
+        let windows = handles(count: 2)
+        first.reconcile(represented: [windows[0]], visible: requests(for: [windows[0]]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(staleFrame, through: driver.streams[0], into: first)
+        first.clear()
+        try await driver.waitForStops(1)
+
+        currentTime.withLock { $0 = 308 }
+        second.reconcile(represented: [windows[1]], visible: requests(for: [windows[1]]))
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publish(freshFrame, through: driver.streams[1], into: second)
+        currentTime.withLock { $0 = 309 }
+        XCTAssertTrue(first.preview(for: windows[0]) === staleFrame)
+
+        currentTime.withLock { $0 = 312 }
+        second.clear()
+        try await driver.waitForStops(2)
+
+        XCTAssertEqual(first.cachedByteCount, 0)
+        XCTAssertNil(first.preview(for: windows[0]))
+        XCTAssertTrue(second.preview(for: windows[1]) === freshFrame)
+    }
+
+    func testWarmedSwipePreviewOutlivesRetentionAgeWithoutReachingOtherConsumers() async throws {
+        let currentTime = OSAllocatedUnfairLock<CFTimeInterval>(initialState: 400)
+        let driver = OverviewPreviewTestDriver()
+        let swipe = driver.makeCapture(
+            consumer: .workspaceSwipe,
+            adoptsProvisionalPreviews: false,
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        let overview = driver.makeCapture(
+            maximumRetainedPreviewAge: 10,
+            now: { currentTime.withLock { $0 } }
+        )
+        defer {
+            swipe.clear()
+            overview.clear()
+            driver.finish()
+        }
+        let window = handles(count: 1)[0]
+        let request = requests(for: [window])[0]
+        let warmed = try makeOverviewPreviewFrame()
+        swipe.reconcile(
+            represented: [window],
+            visible: [request],
+            retainingUnrepresentedPreviews: true,
+            firstFrameOnly: true
+        )
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(warmed, through: driver.streams[0], into: swipe)
+        try await driver.waitForStops(1)
+        swipe.clear()
+
+        currentTime.withLock { $0 = 500 }
+        driver.coordinator.trimRetainedPreviews()
+
+        XCTAssertTrue(swipe.preview(satisfying: request) === warmed)
+        XCTAssertNil(overview.preview(for: window))
     }
 
     private func handles(count: Int) -> [WindowHandle] {

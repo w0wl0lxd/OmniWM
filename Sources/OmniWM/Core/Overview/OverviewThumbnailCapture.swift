@@ -44,8 +44,10 @@ final class OverviewThumbnailCapture {
         let token: WindowToken
         var lastRequestedUse: UInt64
         let capturedAt: UInt64
+        let capturedMediaTime: CFTimeInterval
     }
 
+    static let defaultMaximumRetainedPreviewAge: CFTimeInterval = 15
     private static let startTimeout: Duration = .seconds(3)
 
     let consumer: OverviewFrameTrace.PreviewConsumer
@@ -56,6 +58,8 @@ final class OverviewThumbnailCapture {
     private let hasCaptureAccess: @MainActor () -> Bool
     private let streamFactory: StreamFactory?
     private let sleep: @MainActor (Duration) async throws -> Void
+    let now: @MainActor () -> CFTimeInterval
+    let maximumRetainedPreviewAge: CFTimeInterval
     private var generation: UInt64 = 1
     private var nextSourceId: UInt64 = 0
     private var sources: [ObjectIdentifier: Source] = [:]
@@ -76,6 +80,8 @@ final class OverviewThumbnailCapture {
         hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
         adoptsProvisionalPreviews: Bool = true,
         maximumRetainedBytes: Int = 128 * 1_024 * 1_024,
+        maximumRetainedPreviewAge: CFTimeInterval = OverviewThumbnailCapture.defaultMaximumRetainedPreviewAge,
+        now: @escaping @MainActor () -> CFTimeInterval = CACurrentMediaTime,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         streamFactory: StreamFactory? = nil
     ) {
@@ -87,6 +93,8 @@ final class OverviewThumbnailCapture {
         self.adoptsProvisionalPreviews = adoptsProvisionalPreviews
         self.hasCaptureAccess = hasCaptureAccess
         self.maximumRetainedBytes = max(0, maximumRetainedBytes)
+        self.maximumRetainedPreviewAge = max(0, maximumRetainedPreviewAge)
+        self.now = now
         self.streamFactory = streamFactory
         self.sleep = sleep
         coordinator.register(self)
@@ -120,17 +128,14 @@ final class OverviewThumbnailCapture {
         firstFrameHandles: Set<WindowHandle> = [],
         refreshing: Set<WindowHandle> = []
     ) {
+        let wasPresenting = isPresenting
         isPresenting = true
         stopsAfterFirstFrame = firstFrameOnly
-        for handle in Array(previewCache.keys)
-            where (!retainingUnrepresentedPreviews && !represented.contains(handle))
-            || previewCache[handle]?.token != handle.token
-        {
-            let reason: OverviewFrameTrace.PreviewReason = previewCache[handle]?.token != handle.token
-                ? .tokenChanged : .unrepresented
-            removeCachedPreview(for: handle, reason: reason)
-            onPreview(handle, nil)
-        }
+        discardStalePreviews(
+            represented: represented,
+            retainingUnrepresented: retainingUnrepresentedPreviews,
+            discardingExpired: !wasPresenting
+        )
         var requests = OverviewThumbnailSizing.collectRequests(
             represented: represented, visible: visible, selectedHandle: selectedHandle, sourceOrder: &sourceOrder
         )
@@ -421,7 +426,8 @@ extension OverviewThumbnailCapture {
             frame: frame,
             token: source.request.token,
             lastRequestedUse: source.lastRequestedUse,
-            capturedAt: coordinator.nextUse()
+            capturedAt: coordinator.nextUse(),
+            capturedMediaTime: now()
         )
         if !source.published {
             source.published = true

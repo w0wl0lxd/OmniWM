@@ -4,6 +4,7 @@
 import Dispatch
 import Foundation
 import IOSurface
+import QuartzCore
 import ScreenCaptureKit
 
 @MainActor
@@ -14,6 +15,7 @@ final class PreviewCaptureCoordinator {
     struct SharedPreview {
         let frame: OverviewPreviewFrame
         let capturedAt: UInt64
+        let capturedMediaTime: CFTimeInterval
     }
 
     private final class WeakCapture {
@@ -220,12 +222,15 @@ final class PreviewCaptureCoordinator {
     func sharedPreview(
         for token: WindowToken,
         excluding requester: OverviewThumbnailCapture? = nil,
-        satisfying request: OverviewPreviewRequest? = nil
+        satisfying request: OverviewPreviewRequest? = nil,
+        maximumAge: CFTimeInterval? = nil,
+        now: CFTimeInterval = CACurrentMediaTime()
     ) -> SharedPreview? {
         var newest: SharedPreview?
         for capture in liveCaptures() where capture !== requester {
             guard let candidate = capture.retainedPreview(matching: token),
                   request.map({ candidate.frame.covers($0) }) ?? true,
+                  maximumAge.map({ now - candidate.capturedMediaTime <= $0 }) ?? true,
                   candidate.capturedAt > newest?.capturedAt ?? 0
             else { continue }
             newest = candidate
@@ -384,6 +389,7 @@ extension PreviewCaptureCoordinator {
 
     func trimRetainedPreviews() {
         let captures = liveCaptures()
+        for capture in captures { capture.evictExpiredRetainedPreviews() }
         guard let budget = captures.map(\.maximumRetainedBytes).max() else { return }
         let frames = retainedFrames(in: captures)
         let pinnedBytes = frames.values.reduce(0) { $0 + ($1.pinned ? $1.bytes : 0) }

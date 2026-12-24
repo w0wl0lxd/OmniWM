@@ -525,4 +525,179 @@ final class SurfaceReconcileScopeTests: XCTestCase {
             .layoutConfigChanged
         )
     }
+
+    func testBorderOnlyRestackPreservesAnimatedTabRailGeometry() throws {
+        let controller = startedController()
+        let (workspaceId, _) = try tiledWindows(count: 2, controller: controller)
+        _ = try XCTUnwrap(controller.workspaceManager.focusWorkspace(id: workspaceId))
+        let settledFrame = CGRect(x: 100, y: 100, width: 500, height: 600)
+        let columnId = try tabFirstTwoColumns(in: workspaceId, renderedFrame: settledFrame, controller: controller)
+        var appliedTabRails: [[TabRailInfo]] = []
+        let reconciler = SurfaceReconciler(
+            controller: controller,
+            applyTabRails: { controller, infos, forceOrdering in
+                appliedTabRails.append(infos)
+                controller.tabRailManager.updateRails(
+                    infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
+                )
+            }
+        )
+        addTeardownBlock { @MainActor in
+            reconciler.cleanup()
+            controller.tabRailManager.removeAll()
+        }
+        reconciler.reconcileNow()
+        let initialRail = try XCTUnwrap(reconciler.appliedScene.tabRails.first)
+        XCTAssertEqual(initialRail.key, TabRailKey(workspaceId: workspaceId, owner: .niriColumn(columnId)))
+        XCTAssertEqual(initialRail.tileFrame, settledFrame)
+
+        let animatedFrame = CGRect(x: 420, y: 100, width: 500, height: 600)
+        let animatedDisplayFrame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        reconciler.applyAcceptedTabRailGeometry(
+            [TabRailGeometryCommand(
+                key: initialRail.key,
+                tileFrame: animatedFrame,
+                visibleTileFrame: animatedFrame,
+                orderingWindowId: 999,
+                displayFrame: animatedDisplayFrame
+            )],
+            workspaceId: workspaceId,
+            displayId: 812_301
+        )
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.tileFrame, animatedFrame)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.visibleTileFrame, animatedFrame)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.orderingWindowId, 999)
+        XCTAssertEqual(reconciler.appliedScene.tabRails.first?.displayFrame, animatedDisplayFrame)
+
+        appliedTabRails.removeAll()
+        reconciler.noteRestackOccurred()
+        XCTAssertEqual(reconciler.pendingReconcileScope, .borderOnly)
+        reconciler.reconcileNow()
+
+        let restackedRail = try XCTUnwrap(appliedTabRails.last?.first)
+        XCTAssertEqual(restackedRail.tileFrame, animatedFrame)
+        XCTAssertEqual(restackedRail.visibleTileFrame, animatedFrame)
+        XCTAssertEqual(restackedRail.orderingWindowId, 999)
+        XCTAssertEqual(restackedRail.displayFrame, animatedDisplayFrame)
+    }
+
+    func testBorderOnlyRestackReordersMountedEdgePicturesBelowFocusTarget() throws {
+        let fixture = try mountedEdgePictureFixture()
+        XCTAssertEqual(fixture.panel.orderBackCount, 1)
+        XCTAssertEqual(fixture.panel.orderFrontCount, 0)
+        XCTAssertEqual(fixture.panel.windowServerOrders, [nil])
+
+        try fixture.confirmFocus(on: fixture.tokens[1])
+        fixture.reconciler.noteRestackOccurred()
+        XCTAssertEqual(fixture.reconciler.pendingReconcileScope, .borderOnly)
+        fixture.reconciler.reconcileNow()
+        let focused = UInt32(fixture.tokens[1].windowId)
+        XCTAssertEqual(fixture.panel.windowServerOrders, [nil, focused])
+
+        fixture.reconciler.noteBorderChanged()
+        fixture.reconciler.reconcileNow()
+        XCTAssertEqual(fixture.panel.windowServerOrders, [nil, focused])
+
+        fixture.reconciler.noteRestackOccurred()
+        XCTAssertEqual(fixture.reconciler.pendingReconcileScope, .borderOnly)
+        fixture.reconciler.reconcileNow()
+        XCTAssertEqual(fixture.panel.windowServerOrders, [nil, focused, focused])
+    }
+
+    func testBorderPassReordersMountedEdgePicturesWhileBordersAreDisabled() throws {
+        let fixture = try mountedEdgePictureFixture()
+        fixture.controller.settings.borders.enabled = false
+        try fixture.confirmFocus(on: fixture.tokens[1])
+        fixture.reconciler.noteWorldChanged()
+        fixture.reconciler.reconcileNow()
+        XCTAssertNil(fixture.reconciler.appliedScene.border)
+        XCTAssertEqual(fixture.panel.windowServerOrders, [nil, UInt32(fixture.tokens[1].windowId)])
+
+        try fixture.confirmFocus(on: fixture.tokens[0])
+        fixture.reconciler.noteBorderChanged()
+        XCTAssertEqual(fixture.reconciler.pendingReconcileScope, .borderOnly)
+        fixture.reconciler.reconcileNow()
+
+        XCTAssertNil(fixture.reconciler.appliedScene.border)
+        XCTAssertEqual(
+            fixture.panel.windowServerOrders,
+            [nil, UInt32(fixture.tokens[1].windowId), UInt32(fixture.tokens[0].windowId)]
+        )
+    }
+
+    private func tabFirstTwoColumns(
+        in workspaceId: WorkspaceDescriptor.ID,
+        renderedFrame: CGRect,
+        controller: WMController
+    ) throws -> NodeId {
+        let engine = try XCTUnwrap(controller.niriEngine)
+        return controller.workspaceManager.withEngineMutationScope {
+            let columns = engine.columns(in: workspaceId)
+            let moved = columns[1].windowNodes[0]
+            moved.detach()
+            columns[1].remove()
+            columns[0].appendChild(moved)
+            columns[0].displayMode = .tabbed
+            columns[0].setActiveTileIdx(0)
+            columns[0].renderedFrame = renderedFrame
+            return columns[0].id
+        }
+    }
+
+    @MainActor
+    private struct MountedEdgePictureFixture {
+        let controller: WMController
+        let reconciler: SurfaceReconciler
+        let workspaceId: WorkspaceDescriptor.ID
+        let monitor: Monitor
+        let tokens: [WindowToken]
+        let picture: NiriEdgePictures.Picture
+        let panel: RecordingEdgePictureWindow
+
+        func confirmFocus(on token: WindowToken) throws {
+            XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                token, in: workspaceId, onMonitor: monitor.id, activateWorkspaceOnMonitor: true
+            ))
+            let retained = try XCTUnwrap(controller.niriEdgePictures.pictures[tokens[0]])
+            XCTAssertTrue(retained === picture)
+        }
+    }
+
+    private func mountedEdgePictureFixture() throws -> MountedEdgePictureFixture {
+        let controller = startedController()
+        let (workspaceId, tokens) = try tiledWindows(count: 2, controller: controller)
+        let monitor = try XCTUnwrap(controller.workspaceManager.monitors.first)
+        controller.settings.monitors.updateOrientationSettings(
+            MonitorOrientationSettings(
+                monitorName: monitor.name, monitorDisplayId: monitor.displayId, orientation: .vertical
+            ),
+            for: monitor
+        )
+        let reconciler = SurfaceReconciler(controller: controller)
+        let panel = RecordingEdgePictureWindow()
+        addTeardownBlock { @MainActor in
+            reconciler.cleanup()
+            controller.niriEdgePictures.reset()
+            panel.destroy()
+        }
+
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let content = try NiriPictureContent.image(XCTUnwrap(context.makeImage()))
+        let geometry = try XCTUnwrap(NiriEdgePictureGeometry(
+            frame: CGRect(x: 200, y: 700, width: 600, height: 600), displayFrame: monitor.frame
+        ))
+        let snapshot = controller.layoutRefreshController.buildMonitorSnapshot(for: monitor, orientation: .vertical)
+        let picture = NiriEdgePictures.Picture(workspaceId: workspaceId, monitor: snapshot, geometry: geometry)
+        picture.content = content
+        picture.surface = panel
+        controller.niriEdgePictures.pictures[tokens[0]] = picture
+        panel.update(geometry: geometry, content: content, activate: {})
+        return MountedEdgePictureFixture(
+            controller: controller, reconciler: reconciler, workspaceId: workspaceId, monitor: monitor,
+            tokens: tokens, picture: picture, panel: panel
+        )
+    }
 }

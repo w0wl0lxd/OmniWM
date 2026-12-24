@@ -159,6 +159,35 @@ final class NiriFractionalPicturePlacementTests: XCTestCase {
         XCTAssertEqual(panel.windowServerOrders, [UInt32(focusedWindowId), UInt32(focusedWindowId)])
     }
 
+    func testMountedPictureReordersWhenOrderingTargetChangesOrRestacks() throws {
+        let panel = RecordingEdgePictureWindow()
+        defer { panel.destroy() }
+        let image = try image()
+        let geometry = try geometry(fractionalFrame)
+
+        panel.update(geometry: geometry, content: .image(image), activate: {})
+        XCTAssertEqual(panel.orderBackCount, 1)
+        XCTAssertEqual(panel.orderFrontCount, 0)
+        XCTAssertEqual(panel.windowServerOrders, [nil])
+
+        panel.setOrderingTarget(41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41])
+
+        panel.setOrderingTarget(41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41])
+
+        panel.restack(below: 41)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41])
+
+        panel.setOrderingTarget(42)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41, 42])
+
+        panel.setOrderingTarget(nil)
+        XCTAssertEqual(panel.orderBackCount, 2)
+        XCTAssertEqual(panel.orderFrontCount, 0)
+        XCTAssertEqual(panel.windowServerOrders, [nil, 41, 41, 42, nil])
+    }
+
     func testPictureIgnoresWindowServerMoveEvents() throws {
         let panel = PicturePanel()
         defer { panel.destroy() }

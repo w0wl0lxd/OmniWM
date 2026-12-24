@@ -182,8 +182,10 @@ class TabRailWindow: NSPanel {
 
     func updateAnimationGeometry(_ command: TabRailGeometryCommand) {
         guard let currentInfo, currentInfo.key == command.key else { return }
+        let updatedInfo = currentInfo.applying(command)
+        self.currentInfo = updatedInfo
         let frame = TabRailPlacement.frame(
-            for: command.visibleTileFrame, tabCount: currentInfo.tabCount, style: style,
+            for: command.visibleTileFrame, tabCount: updatedInfo.tabCount, style: style,
             displayFrame: command.displayFrame
         )
         guard frame.width > 1, frame.height > 1 else {
