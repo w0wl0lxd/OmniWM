@@ -133,6 +133,10 @@ final class SpringAnimation {
             : 0
     }
 
+    var startsFromRest: Bool {
+        initialVelocity == 0
+    }
+
     func value(at time: TimeInterval) -> Double {
         guard time.isFinite else { return target }
         let elapsed = max(0, time - startTime)

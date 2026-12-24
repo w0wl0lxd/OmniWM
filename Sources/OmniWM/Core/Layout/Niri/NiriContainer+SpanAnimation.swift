@@ -91,6 +91,13 @@ extension NiriContainer {
         return false
     }
 
+    func finishHeightAnimation() {
+        guard heightAnimation != nil else { return }
+        if let targetHeight { cachedHeight = targetHeight }
+        heightAnimation = nil
+        targetHeight = nil
+    }
+
     var hasHeightAnimationRunning: Bool {
         heightAnimation != nil
     }

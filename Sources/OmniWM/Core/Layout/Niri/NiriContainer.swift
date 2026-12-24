@@ -343,8 +343,7 @@ extension NiriContainer {
         animated: Bool
     ) {
         guard animated else {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
+            cancelMoveAnimation()
             return
         }
 
@@ -357,8 +356,7 @@ extension NiriContainer {
             orientation = .vertical
             displacementValue = displacement.y
         } else {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
+            cancelMoveAnimation()
             return
         }
 
@@ -368,21 +366,21 @@ extension NiriContainer {
         case .horizontal: currentOffset.x
         case .vertical: currentOffset.y
         }
-        let currentVelocity = moveAnimationOrientation == orientation
-            ? moveAnimation?.currentVelocity(at: now) ?? 0
-            : 0
+        let totalFromOffset = displacementValue + currentValue
+        guard totalFromOffset.isFinite, totalFromOffset != 0 else {
+            cancelMoveAnimation()
+            return
+        }
+        let physicalVelocity = moveAnimationOrientation == orientation
+            ? moveAnimation?.currentVelocity(at: now) ?? 0 : 0
+        let initialVelocity = MoveAnimation.retargetedInitialVelocity(
+            physicalVelocity: physicalVelocity, totalFromOffset: totalFromOffset
+        )
         let animation = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: currentVelocity,
-            startTime: now,
-            config: config,
-            displayRefreshRate: displayRefreshRate
+            from: 1, to: 0, initialVelocity: initialVelocity, startTime: now,
+            config: config, displayRefreshRate: displayRefreshRate
         )
-        moveAnimation = MoveAnimation(
-            animation: animation,
-            fromOffset: displacementValue + currentValue
-        )
+        moveAnimation = MoveAnimation(animation: animation, fromOffset: totalFromOffset)
         moveAnimationOrientation = orientation
     }
 
@@ -402,8 +400,7 @@ extension NiriContainer {
     func tickMoveAnimation(at time: TimeInterval) -> Bool {
         guard let anim = moveAnimation else { return false }
         if anim.isComplete(at: time) {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
+            cancelMoveAnimation()
             return false
         }
         return true
@@ -421,26 +418,27 @@ extension NiriContainer {
     ) -> Bool {
         guard let anim = moveAnimation, moveAnimationOrientation == orientation else { return false }
         guard !anim.animation.isComplete(at: time) else {
-            moveAnimation = nil
-            moveAnimationOrientation = nil
+            cancelMoveAnimation()
             return false
         }
         let value = anim.animation.value(at: time)
-        guard value >= 0.99 else { return false }
-        moveAnimation = MoveAnimation(animation: anim.animation, fromOffset: anim.fromOffset + offset / CGFloat(value))
+        guard value >= 0.99, anim.animation.startsFromRest else { return false }
+        let totalFromOffset = anim.fromOffset + offset / CGFloat(value)
+        guard totalFromOffset.isFinite, totalFromOffset != 0 else {
+            cancelMoveAnimation()
+            return true
+        }
+        moveAnimation = MoveAnimation(animation: anim.animation, fromOffset: totalFromOffset)
         return true
     }
 
-    func finishHeightAnimation() {
-        guard heightAnimation != nil else { return }
-        if let targetHeight { cachedHeight = targetHeight }
-        heightAnimation = nil
-        targetHeight = nil
+    private func cancelMoveAnimation() {
+        moveAnimation = nil
+        moveAnimationOrientation = nil
     }
 
     func stopAnimations() {
-        moveAnimation = nil
-        moveAnimationOrientation = nil
+        cancelMoveAnimation()
         if let targetWidth { cachedWidth = targetWidth }
         widthAnimation = nil
         targetWidth = nil

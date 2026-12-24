@@ -415,7 +415,7 @@ final class NiriSingleWindowFitEngineTests: XCTestCase {
         )
         let frame = placement.frame(for: size)
 
-        XCTAssertEqual(frame.minX, monitor.visibleFrame.maxX - 1.0)
+        XCTAssertEqual(frame.minX, monitor.frame.maxX - 1.0)
         XCTAssertEqual(frame.minY, 40)
         XCTAssertEqual(frame.width, size.width)
         XCTAssertEqual(frame.height, size.height)
