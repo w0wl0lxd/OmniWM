@@ -184,6 +184,76 @@ final class QuakeWindowInteractionTests: XCTestCase {
         XCTAssertEqual(bottomClamped, CGRect(x: 200, y: 350, width: 400, height: 100))
     }
 
+    func testInteractiveDragClampsTopEdgeBelowSafeFrame() throws {
+        let (window, view) = makeSurface()
+        defer { window.close() }
+        let quakeWindow = try XCTUnwrap(window as? QuakeTerminalWindow)
+        let safeFrame = CGRect(x: 50, y: 50, width: 800, height: 500)
+        quakeWindow.safeFrameProvider = { _ in safeFrame }
+        let interaction = QuakeWindowInteraction()
+        let topDown = try mouseEvent(
+            .leftMouseDown,
+            at: CGPoint(x: 200, y: 198),
+            in: window
+        )
+
+        XCTAssertTrue(interaction.handleMouseDown(topDown, in: view))
+        let startMouse = NSEvent.mouseLocation
+        XCTAssertTrue(interaction.handleMouseDrag(
+            in: view,
+            currentMouseLocation: CGPoint(x: startMouse.x, y: startMouse.y + 1000)
+        ))
+
+        XCTAssertEqual(window.frame, CGRect(x: 100, y: 100, width: 400, height: 450))
+        interaction.finishMouseUp()
+
+        let leftDown = try mouseEvent(
+            .leftMouseDown,
+            at: CGPoint(x: 2, y: 100),
+            in: window
+        )
+        XCTAssertTrue(interaction.handleMouseDown(leftDown, in: view))
+        let leftStartMouse = NSEvent.mouseLocation
+        XCTAssertTrue(interaction.handleMouseDrag(
+            in: view,
+            currentMouseLocation: CGPoint(x: leftStartMouse.x - 500, y: leftStartMouse.y)
+        ))
+
+        XCTAssertEqual(window.frame, CGRect(x: 50, y: 100, width: 450, height: 450))
+        interaction.finishMouseUp()
+    }
+
+    func testInteractiveCommandOptionMoveClampsOriginAndSizeIntoSafeFrame() throws {
+        let (window, view) = makeSurface()
+        defer { window.close() }
+        let quakeWindow = try XCTUnwrap(window as? QuakeTerminalWindow)
+        var activeSafeFrame = CGRect(x: 50, y: 50, width: 800, height: 500)
+        quakeWindow.safeFrameProvider = { _ in activeSafeFrame }
+        let interaction = QuakeWindowInteraction()
+        let moveDown = try mouseEvent(
+            .leftMouseDown,
+            at: CGPoint(x: 200, y: 100),
+            modifiers: [.command, .option],
+            in: window
+        )
+
+        XCTAssertTrue(interaction.handleMouseDown(moveDown, in: view))
+        let startMouse = NSEvent.mouseLocation
+        XCTAssertTrue(interaction.handleMouseDrag(
+            in: view,
+            currentMouseLocation: CGPoint(x: startMouse.x, y: startMouse.y + 1000)
+        ))
+        XCTAssertEqual(window.frame, CGRect(x: 100, y: 350, width: 400, height: 200))
+
+        activeSafeFrame = CGRect(x: 50, y: 50, width: 320, height: 150)
+        XCTAssertTrue(interaction.handleMouseDrag(
+            in: view,
+            currentMouseLocation: CGPoint(x: startMouse.x + 400, y: startMouse.y + 400)
+        ))
+        XCTAssertEqual(window.frame, activeSafeFrame)
+        interaction.finishMouseUp()
+    }
+
     private func makeSurface() -> (NSWindow, GhosttySurfaceView) {
         let window = QuakeTerminalWindow()
         window.setFrame(CGRect(x: 100, y: 100, width: 400, height: 200), display: false)

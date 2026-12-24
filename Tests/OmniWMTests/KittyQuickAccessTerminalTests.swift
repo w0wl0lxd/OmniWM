@@ -308,6 +308,35 @@ final class KittyQuickAccessTerminalTests: XCTestCase {
         XCTAssertEqual(reported, [.launchFailed])
     }
 
+    func testInstanceExitRemovesStaleSocketAndHideDoesNotReportToggleFailure() async {
+        let (terminal, fake) = makeTerminal()
+        var reported: [KittyQuickAccessTerminal.Problem] = []
+        terminal.onToggleFailure = { reported.append($0) }
+        await terminal.activate().value
+        markSocketReady(terminal)
+
+        fake.exitHandlers[0](0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: terminal.socketPath))
+
+        await terminal.hide().value
+        XCTAssertTrue(fake.commands.isEmpty)
+        XCTAssertTrue(reported.isEmpty)
+    }
+
+    func testHideFailureOnUnreachableSocketDoesNotFireToggleFailureAlert() async {
+        let (terminal, fake) = makeTerminal()
+        markSocketReady(terminal)
+        fake.commandStatus = 1
+        var reported: [KittyQuickAccessTerminal.Problem] = []
+        terminal.onToggleFailure = { reported.append($0) }
+
+        await terminal.hide().value
+
+        XCTAssertEqual(fake.commands, [terminal.visibilityArguments("hide")])
+        XCTAssertTrue(reported.isEmpty)
+        XCTAssertNil(terminal.problem)
+    }
+
     func testInstanceExitReleasesOwnershipAndReportsNonzeroStatus() async {
         let (terminal, fake) = makeTerminal()
         await terminal.activate().value
@@ -359,6 +388,17 @@ final class KittyQuickAccessTerminalTests: XCTestCase {
         XCTAssertEqual(failedOutput?.status, 1)
         XCTAssertNil(absentOutput)
         XCTAssertNil(oversized)
+    }
+
+    func testLiveCommandReportsItsExitWhenItsOutputExceedsTheCaptureLimit() async {
+        let live = KittyQuickAccessTerminal.Environment.live
+
+        let status = await live.runCommand(
+            URL(fileURLWithPath: "/usr/bin/printf"),
+            ["%s", String(repeating: "x", count: 5000)]
+        )
+
+        XCTAssertEqual(status, 0)
     }
 
     func testLiveControlHelperIsPresentInTheProductResources() throws {

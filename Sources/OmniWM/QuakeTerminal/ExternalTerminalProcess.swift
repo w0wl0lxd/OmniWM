@@ -59,14 +59,28 @@ enum ExternalTerminalProcess {
         }
         let process = make(executable, arguments)
         process.standardOutput = output
-        let capture = CommandCapture(output: output, outputURL: outputURL)
+        let capture = CommandCapture(destination: .init(handle: output, url: outputURL))
         return await withCheckedContinuation { continuation in
             capture.run(process, deadline: deadline, continuation)
         }
     }
+
+    static func status(_ executable: URL, _ arguments: [String], deadline: Duration) async -> Int32? {
+        let process = make(executable, arguments)
+        let capture = CommandCapture(destination: nil)
+        let output = await withCheckedContinuation { continuation in
+            capture.run(process, deadline: deadline, continuation)
+        }
+        return output?.status
+    }
 }
 
 private final class CommandCapture: Sendable {
+    struct Destination: Sendable {
+        let handle: FileHandle
+        let url: URL
+    }
+
     private struct State {
         var continuation: CheckedContinuation<ExternalTerminalProcess.Output?, Never>?
         var process: Process?
@@ -74,12 +88,10 @@ private final class CommandCapture: Sendable {
     }
 
     private let state = Mutex(State())
-    private let output: FileHandle
-    private let outputURL: URL
+    private let destination: Destination?
 
-    init(output: FileHandle, outputURL: URL) {
-        self.output = output
-        self.outputURL = outputURL
+    init(destination: Destination?) {
+        self.destination = destination
     }
 
     func run(
@@ -146,15 +158,18 @@ private final class CommandCapture: Sendable {
     }
 
     private func collect(status: Int32?) -> ExternalTerminalProcess.Output? {
-        defer { Self.remove(outputURL) }
+        guard let destination else {
+            return status.map { ExternalTerminalProcess.Output(status: $0, data: Data()) }
+        }
+        defer { Self.remove(destination.url) }
         do {
-            try output.close()
+            try destination.handle.close()
             guard let status else { return nil }
-            let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
+            let attributes = try FileManager.default.attributesOfItem(atPath: destination.url.path)
             guard let size = attributes[.size] as? NSNumber,
                   size.uint64Value <= ExternalTerminalProcess.maximumOutputLength
             else { return nil }
-            return try ExternalTerminalProcess.Output(status: status, data: Data(contentsOf: outputURL))
+            return try ExternalTerminalProcess.Output(status: status, data: Data(contentsOf: destination.url))
         } catch {
             Log.terminal.error("Could not read terminal control output: \(error.localizedDescription)")
             return nil

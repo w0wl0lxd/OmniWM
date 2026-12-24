@@ -139,7 +139,7 @@ final class FootQuickAccessTerminal {
         let result = await readyServer()
         guard commands.presentationGeneration == generation else { return }
         switch result {
-        case let .success(binaries): await send(.toggle, binaries)
+        case let .success(binaries): await send(.toggle, binaries, generation: generation)
         case let .failure(failure): report(failure)
         }
     }
@@ -148,7 +148,9 @@ final class FootQuickAccessTerminal {
         guard let binaries = environment.binaries(), prepareSocket() == nil,
               case .reply(.visible) = await run(.status, binaries)
         else { return }
-        await send(.hide, binaries)
+        if case .reply = await run(.hide, binaries, context: context()) {
+            problem = nil
+        }
     }
 
     private func readyServer() async -> Result<Binaries, Problem> {
@@ -166,16 +168,20 @@ final class FootQuickAccessTerminal {
         }
     }
 
-    private func send(_ command: FootQuakeCommand, _ binaries: Binaries) async {
+    private func send(_ command: FootQuakeCommand, _ binaries: Binaries, generation: UInt64) async {
         guard let context = context() else {
+            guard commands.presentationGeneration == generation else { return }
             report(.displayUnavailable)
             return
         }
         if case .reply = await run(command, binaries, context: context) {
+            guard commands.presentationGeneration == generation else { return }
             problem = nil
             return
         }
+        guard commands.presentationGeneration == generation else { return }
         let probe = await run(.status, binaries)
+        guard commands.presentationGeneration == generation else { return }
         report(failure(of: probe, unreachable: server == nil ? .serverUnavailable : .starting))
     }
 

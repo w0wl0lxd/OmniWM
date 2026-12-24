@@ -29,6 +29,17 @@ final class ExternalQuakeDisplayTests: XCTestCase {
         XCTAssertEqual(display(visibleFrame: visible, bar: 2000).panelArea, visible)
     }
 
+    func testPanelAreaClampsBelowSafeAreaTopWhenMenuBarIsAutoHidden() {
+        let notched = ExternalQuakeDisplay(
+            frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            scale: 2,
+            topBarBottom: nil,
+            safeAreaTop: 37
+        )
+        XCTAssertEqual(notched.panelArea, CGRect(x: 0, y: 0, width: 1728, height: 1080))
+    }
+
     func testPanelAreaRejectsNonfiniteOrEmptyGeometry() {
         for (visibleFrame, bar) in [
             (CGRect(x: CGFloat.nan, y: 0, width: 800, height: 600), nil),

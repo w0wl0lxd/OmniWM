@@ -9,18 +9,36 @@ struct QuakeTerminalPlacement {
     private let screen: NSScreen
     private let widthPercent: Double
     private let heightPercent: Double
+    private let topBarBottom: CGFloat?
 
-    init(position: QuakeTerminalPosition, on screen: NSScreen, widthPercent: Double, heightPercent: Double) {
+    init(
+        position: QuakeTerminalPosition,
+        on screen: NSScreen,
+        widthPercent: Double,
+        heightPercent: Double,
+        topBarBottom: CGFloat? = nil
+    ) {
         self.position = position
         self.screen = screen
         self.widthPercent = widthPercent
         self.heightPercent = heightPercent
+        self.topBarBottom = topBarBottom
+    }
+
+    init(settings: SettingsStore, on screen: NSScreen, topBarBottom: CGFloat?) {
+        self.init(
+            position: settings.quakeTerminal.position,
+            on: screen,
+            widthPercent: settings.quakeTerminal.widthPercent,
+            heightPercent: settings.quakeTerminal.heightPercent,
+            topBarBottom: topBarBottom
+        )
     }
 
     func setInitial(in window: NSWindow) {
         window.alphaValue = 0
         let size = configuredFrameSize()
-        let visibleFrame = screen.visibleFrame
+        let visibleFrame = placementFrame()
         guard visibleFrame.origin.x.isFinite,
               visibleFrame.origin.y.isFinite,
               visibleFrame.width.isFinite,
@@ -35,7 +53,7 @@ struct QuakeTerminalPlacement {
     func setFinal(in window: NSWindow) {
         window.alphaValue = 1
         let size = configuredFrameSize()
-        let visibleFrame = screen.visibleFrame
+        let visibleFrame = placementFrame()
         guard visibleFrame.origin.x.isFinite,
               visibleFrame.origin.y.isFinite,
               visibleFrame.width.isFinite,
@@ -45,6 +63,18 @@ struct QuakeTerminalPlacement {
             origin: position.finalOrigin(visibleFrame: visibleFrame, windowSize: size),
             size: size
         ), display: true)
+    }
+
+    static func safePlacementFrame(on screen: NSScreen, topBarBottom: CGFloat? = nil) -> CGRect {
+        let visibleFrame = screen.visibleFrame
+        let safeAreaTop = screen.safeAreaInsets.top
+        let frame = safeAreaTop > 0 ? screen.frame : .zero
+        return QuakeTerminalGeometryPolicy.safePlacementFrame(
+            frame: frame,
+            visibleFrame: visibleFrame,
+            safeAreaTop: safeAreaTop,
+            topBarBottom: topBarBottom
+        )
     }
 
     static func targetScreen(
@@ -88,9 +118,13 @@ struct QuakeTerminalPlacement {
         return mainScreen ?? screens.first
     }
 
+    private func placementFrame() -> CGRect {
+        Self.safePlacementFrame(on: screen, topBarBottom: topBarBottom)
+    }
+
     private func configuredFrameSize() -> NSSize {
         QuakeTerminalGeometryPolicy.configuredFrameSize(
-            visibleFrame: screen.visibleFrame,
+            visibleFrame: placementFrame(),
             widthPercent: widthPercent,
             heightPercent: heightPercent
         )

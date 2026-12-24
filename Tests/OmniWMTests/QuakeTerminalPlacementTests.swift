@@ -73,6 +73,30 @@ final class QuakeTerminalPlacementTests: XCTestCase {
         )
     }
 
+    func testPlacementRespectsNotchSafeAreaAndTopBarBottom() {
+        let screen = NotchedScreen(
+            frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            safeAreaTop: 37
+        )
+        let effects = Effects()
+        let window = makeWindow(effects: effects)
+        let placement = QuakeTerminalPlacement(
+            position: .top,
+            on: screen,
+            widthPercent: 50,
+            heightPercent: 50,
+            topBarBottom: 1052
+        )
+
+        placement.setFinal(in: window)
+
+        XCTAssertEqual(
+            effects.events,
+            [.alpha(1), .frame(CGRect(x: 432, y: 526, width: 864, height: 526), display: true)]
+        )
+    }
+
     private func makeWindow(effects: Effects) -> RecordingWindow {
         let window = RecordingWindow(
             contentRect: CGRect(x: 0, y: 0, width: 100, height: 100),
@@ -110,6 +134,35 @@ final class QuakeTerminalPlacementTests: XCTestCase {
             let frame = frames[min(readIndex, frames.count - 1)]
             readIndex += 1
             return frame
+        }
+
+        override var safeAreaInsets: NSEdgeInsets {
+            NSEdgeInsets()
+        }
+    }
+
+    private final class NotchedScreen: NSScreen {
+        private let screenFrame: CGRect
+        private let screenVisibleFrame: CGRect
+        private let topInset: CGFloat
+
+        init(frame: CGRect, visibleFrame: CGRect, safeAreaTop: CGFloat) {
+            screenFrame = frame
+            screenVisibleFrame = visibleFrame
+            topInset = safeAreaTop
+            super.init()
+        }
+
+        override var frame: CGRect {
+            screenFrame
+        }
+
+        override var visibleFrame: CGRect {
+            screenVisibleFrame
+        }
+
+        override var safeAreaInsets: NSEdgeInsets {
+            NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
         }
     }
 
