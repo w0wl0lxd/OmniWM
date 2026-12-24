@@ -48,6 +48,7 @@ extension CommandPaletteController {
     func allowsWindowAlternateAction(_ item: CommandPaletteWindowItem) -> Bool {
         guard let wmController,
               let entry = wmController.workspaceManager.entry(for: item.id),
+              entry.layoutReason == .standard,
               !entry.observedState.isMinimized,
               !wmController.workspaceManager.isAppHidden(pid: item.id.pid)
         else { return false }
@@ -185,8 +186,7 @@ extension CommandPaletteController {
         guard let wmController,
               case let .window(token)? = selectedItemID,
               let item = selectableWindowItems.first(where: { $0.id == token }),
-              let entry = wmController.workspaceManager.entry(for: token),
-              entry.layoutReason == .standard,
+              wmController.workspaceManager.entry(for: token) != nil,
               let liveHandle = wmController.workspaceManager.handle(for: token),
               liveHandle === item.handle
         else {

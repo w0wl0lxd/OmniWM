@@ -5,11 +5,7 @@ import AppKit
 
 extension CommandPaletteController {
     func setMarkOnSelectedWindow() {
-        guard let wmController else { return }
-        guard let item = selectedWindowItemForMarkAction() else {
-            actionFeedbackText = markActionFeedback(for: .noSelectedWindow)
-            return
-        }
+        guard let wmController, let item = markableSelectedWindowItem() else { return }
         isPresentingModalPrompt = true
         defer {
             restoreKeyWindowAfterModalPrompt()
@@ -22,11 +18,7 @@ extension CommandPaletteController {
     }
 
     func removeMarkFromSelectedWindow() {
-        guard let wmController else { return }
-        guard let item = selectedWindowItemForMarkAction() else {
-            actionFeedbackText = markActionFeedback(for: .noSelectedWindow)
-            return
-        }
+        guard let wmController, let item = markableSelectedWindowItem() else { return }
         isPresentingModalPrompt = true
         defer {
             restoreKeyWindowAfterModalPrompt()
@@ -37,6 +29,18 @@ extension CommandPaletteController {
         guard outcome != .cancelled else { return }
         refreshWindowItems()
         actionFeedbackText = markActionFeedback(for: outcome)
+    }
+
+    private func markableSelectedWindowItem() -> CommandPaletteWindowItem? {
+        guard let item = selectedWindowItemForMarkAction() else {
+            actionFeedbackText = markActionFeedback(for: .noSelectedWindow)
+            return nil
+        }
+        guard !item.isNativeFullscreen else {
+            actionFeedbackText = "Marks cannot be changed while a window is in macOS fullscreen. Leave fullscreen first."
+            return nil
+        }
+        return item
     }
 
     private func selectedWindowItemForMarkAction() -> CommandPaletteWindowItem? {
@@ -142,7 +146,6 @@ extension CommandPaletteController {
 
         guard let wmController,
               let entry = wmController.workspaceManager.entry(for: token),
-              entry.layoutReason == .standard,
               wmController.workspaceManager.handle(for: token) != nil
         else {
             return "This window or mark is no longer available. Search again for a current result."
@@ -158,6 +161,9 @@ extension CommandPaletteController {
 
         if wmController.workspaceManager.isAppHidden(pid: token.pid) {
             return "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it."
+        }
+        if entry.layoutReason == .nativeFullscreen {
+            return "This window is in macOS fullscreen. Press Enter to focus it; Shift-Enter cannot summon it."
         }
         if entry.observedState.isMinimized {
             return "This window is minimized. Press Enter to restore and focus it; Shift-Enter cannot summon it."

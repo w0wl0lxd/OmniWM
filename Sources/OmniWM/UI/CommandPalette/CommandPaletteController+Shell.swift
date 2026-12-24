@@ -341,6 +341,9 @@ extension CommandPaletteController {
         if item.isMinimized {
             badges.append(.init(text: "Minimized", tone: .neutral, symbol: "arrow.down.right.and.arrow.up.left"))
         }
+        if item.isNativeFullscreen {
+            badges.append(.init(text: "Fullscreen", tone: .neutral, symbol: "arrow.up.left.and.arrow.down.right"))
+        }
         badges.append(.init(text: item.workspaceName, tone: .neutral, symbol: nil))
         return ShellCommandPaletteData.Row(
             id: shellRowID(item.id),

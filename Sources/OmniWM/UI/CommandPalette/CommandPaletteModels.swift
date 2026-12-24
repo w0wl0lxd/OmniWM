@@ -17,6 +17,7 @@ struct CommandPaletteWindowItem: Identifiable {
     var bundleIdentifier: String?
     var hostedSymbol: String?
     var isMinimized = false
+    var isNativeFullscreen = false
 }
 
 struct CommandPaletteCommandItem: Identifiable {

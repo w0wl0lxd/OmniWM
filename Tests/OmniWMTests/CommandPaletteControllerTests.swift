@@ -676,6 +676,45 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(handle === item.handle)
     }
 
+    func testNativeFullscreenWindowIsListedWithOnlyItsPrimaryAction() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        wmController.workspaceManager.setLayoutReason(.nativeFullscreen, for: token)
+        let palette = makeWindowPalette(wmController)
+        palette.selectedItemID = .window(token)
+
+        let item = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["Fullscreen", "1"])
+        guard case let .navigateWindow(_, handle)? = palette.resolvedSelectionAction(for: .primary) else {
+            return XCTFail("The fullscreen row keeps its primary exact-window action")
+        }
+        XCTAssertTrue(handle === item.handle)
+        XCTAssertFalse(palette.allowsWindowAlternateAction(item))
+        XCTAssertNil(palette.resolvedSelectionAction(for: .alternate))
+        XCTAssertEqual(
+            palette.windowSelectionFeedback(for: .alternate, selectedItemID: .window(token)),
+            "This window is in macOS fullscreen. Press Enter to focus it; Shift-Enter cannot summon it."
+        )
+    }
+
+    func testMarkActionsExplainThatAFullscreenWindowCannotBeMarked() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        XCTAssertEqual(wmController.windowMarkRegistry.set("editor", for: token), .inserted)
+        wmController.workspaceManager.setLayoutReason(.nativeFullscreen, for: token)
+        let palette = makeWindowPalette(wmController)
+
+        for action in [palette.setMarkOnSelectedWindow, palette.removeMarkFromSelectedWindow] {
+            palette.selectedItemID = .window(token)
+            palette.actionFeedbackText = nil
+            action()
+            XCTAssertEqual(
+                palette.actionFeedbackText,
+                "Marks cannot be changed while a window is in macOS fullscreen. Leave fullscreen first."
+            )
+            XCTAssertEqual(palette.selectedItemID, .window(token))
+        }
+        XCTAssertEqual(wmController.windowMarkRegistry.names(for: token), ["editor"])
+    }
+
     func testSelectedWindowShellHintTracksTheCapturedSummonAnchor() throws {
         let (wmController, anchor, selected) = try makeWindowFixture()
         wmController.workspaceManager.setAppHidden(false, pid: selected.pid, source: .service)

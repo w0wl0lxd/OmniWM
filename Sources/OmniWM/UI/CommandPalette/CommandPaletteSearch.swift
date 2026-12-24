@@ -285,8 +285,7 @@ enum CommandPaletteSearch {
         items.reserveCapacity(entries.count)
 
         for entry in entries {
-            guard entry.layoutReason == .standard,
-                  let handle = wmController.workspaceManager.handle(for: entry.token) else { continue }
+            guard let handle = wmController.workspaceManager.handle(for: entry.token) else { continue }
 
             let presentation = wmController.appInfoCache.presentation(
                 for: entry, title: AXWindowService.titlePreferFast(windowId: UInt32(entry.windowId))
@@ -305,7 +304,8 @@ enum CommandPaletteSearch {
                     ? wmController.appInfoCache.bundleId(for: entry.pid)
                     : nil,
                 hostedSymbol: entry.target.hostedMetadata?.icon,
-                isMinimized: entry.observedState.isMinimized
+                isMinimized: entry.observedState.isMinimized,
+                isNativeFullscreen: entry.layoutReason == .nativeFullscreen
             ))
         }
 
