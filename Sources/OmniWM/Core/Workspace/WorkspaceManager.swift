@@ -29,6 +29,7 @@ final class WorkspaceManager {
     var nativeFullscreenOriginalTokenByCurrentToken: [WindowToken: WindowToken] = [:]
     var nativeFullscreenTransitionGenerationCounter = 0
     var nativeFullscreenTransitionTimeoutTasks: [WindowToken: Task<Void, Never>] = [:]
+    var areNativeFullscreenTransitionTimeoutsSuspended = false
     var pendingRuntimeMonitorOverrideClearWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
     var isDrainingPendingRuntimeMonitorOverrideClears = false
     var quietArrivalTokens: Set<WindowToken> = []

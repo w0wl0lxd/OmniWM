@@ -72,6 +72,7 @@ final class WMController {
                 windowSwitcherControllerStorage?.dismiss()
                 hotkeys.cancelArmedKeyboardMode()
                 layoutRefreshController.suspendForLockScreen()
+                workspaceManager.suspendNativeFullscreenTransitionTimeouts()
                 resetWorkspaceBarReveal()
                 mouseEventHandler.handleInputSuppressionBegan()
             } else {

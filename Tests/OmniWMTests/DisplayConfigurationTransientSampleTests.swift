@@ -335,6 +335,228 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         XCTAssertTrue(offMainFlipY.isFinite)
     }
 
+    func testRejectedUnusableDrainSyncsObserverBaselineAndRetriesRecovery() async {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let lifecycle = controller.serviceLifecycleManager
+        let initial = makeMonitor(displayId: 1, name: "Primary", originX: 0, width: 1440)
+        let resized = makeMonitor(displayId: 1, name: "Primary", originX: 0, width: 1920)
+        let unusable = makeMonitor(displayId: 1, name: "Primary", originX: 0, width: 1)
+        var retrySampled: XCTestExpectation?
+
+        controller.workspaceManager.applyMonitorConfigurationChange([initial])
+        sampledMonitors = [resized]
+        lifecycle.monitorConfiguration.currentMonitorsProvider = {
+            retrySampled?.fulfill()
+            retrySampled = nil
+            return self.sampledMonitors
+        }
+        parkTopologyInventory(of: controller)
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+        defer {
+            lifecycle.monitorConfiguration.stopObserving()
+            controller.eventIntake.close()
+            lifecycle.topologyInventory.cancel()
+            controller.layoutRefreshController.resetState()
+        }
+
+        // The observer accepts the resized display, but the display is unusable when the change is applied.
+        lifecycle.monitorConfiguration.startObserving()
+        sampledMonitors = [unusable]
+        controller.eventIntake.drainNow()
+        XCTAssertEqual(controller.workspaceManager.monitors, [initial])
+
+        sampledMonitors = [resized]
+        let recovered = expectation(description: "Observer resampled after the rejected change")
+        retrySampled = recovered
+        await fulfillment(of: [recovered], timeout: failureBound)
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.monitors, [resized])
+    }
+
+    func testSystemWakeReconcilesMonitorConfigurationChangedWhileAsleep() {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let lifecycle = controller.serviceLifecycleManager
+        let initial = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1440)
+        let updated = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 2048)
+
+        controller.workspaceManager.applyMonitorConfigurationChange([initial])
+        sampledMonitors = [initial]
+        lifecycle.monitorConfiguration.currentMonitorsProvider = { self.sampledMonitors }
+        parkTopologyInventory(of: controller)
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+        defer {
+            lifecycle.monitorConfiguration.stopObserving()
+            controller.eventIntake.close()
+            lifecycle.topologyInventory.cancel()
+            controller.layoutRefreshController.resetState()
+        }
+
+        lifecycle.monitorConfiguration.startObserving()
+        controller.eventIntake.drainNow()
+        XCTAssertEqual(controller.workspaceManager.monitors, [initial])
+
+        sampledMonitors = [updated]
+        lifecycle.handleSystemWake()
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.monitors, [updated])
+    }
+
+    func testSleepAndLockSuspendNativeFullscreenTimeoutsUntilWakeAndUnlock() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let lifecycle = controller.serviceLifecycleManager
+        let workspaceManager = controller.workspaceManager
+        let monitor = makeMonitor(displayId: 1, name: "Main", originX: 0, width: 1440)
+        workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id)
+        let token = WindowToken(pid: 88_102, windowId: 88_202)
+        _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+        parkTopologyInventory(of: controller)
+        defer {
+            _ = workspaceManager.restoreNativeFullscreenRecord(for: token)
+            lifecycle.topologyInventory.cancel()
+            controller.layoutRefreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+        XCTAssertTrue(workspaceManager.requestNativeFullscreenEnter(token, in: workspaceId))
+        XCTAssertEqual(workspaceManager.nativeFullscreenTransitionTimeoutCount, 1)
+
+        controller.eventInterpreter.handleIntakeEvent(StampedIntakeEvent(seq: 1, event: .systemSleep))
+        XCTAssertEqual(workspaceManager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        lifecycle.handleSystemWake()
+        XCTAssertEqual(workspaceManager.nativeFullscreenTransitionTimeoutCount, 1)
+
+        controller.isLockScreenActive = true
+        XCTAssertEqual(workspaceManager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        controller.isLockScreenActive = false
+        lifecycle.handleUnlockDetected()
+        XCTAssertEqual(workspaceManager.nativeFullscreenTransitionTimeoutCount, 1)
+    }
+
+    func testDisplayReconfigurationInvalidatesNiriPrimarySpansAndRequestsRelayoutForActiveWorkspaces() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let lifecycle = controller.serviceLifecycleManager
+        let refreshController = controller.layoutRefreshController
+        let initial = makeMonitor(displayId: 1, name: "Main", originX: 0, width: 1440)
+        let resized = makeMonitor(displayId: 1, name: "Main", originX: 0, width: 1920)
+
+        controller.workspaceManager.applyMonitorConfigurationChange([initial])
+        controller.niriLayoutHandler.enableNiriLayout()
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.activeWorkspaceOrFirst(on: initial.id)?.id)
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let column = NiriContainer()
+        column.width = .proportion(0.5)
+        column.cachedWidth = 720
+        column.cachedHeight = 450
+        engine.ensureRoot(for: workspaceId).appendChild(column)
+        parkTopologyInventory(of: controller)
+        refreshController.resetState()
+        controller.isLockScreenActive = true
+        defer {
+            lifecycle.topologyInventory.cancel()
+            refreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+        XCTAssertNil(refreshController.layoutState.pendingRefresh)
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(currentMonitors: [resized])
+
+        XCTAssertEqual(column.cachedWidth, 0)
+        XCTAssertEqual(column.cachedHeight, 0)
+        let pending = try XCTUnwrap(refreshController.layoutState.pendingRefresh)
+        XCTAssertEqual(pending.kind, .relayout)
+        XCTAssertEqual(pending.reason, .monitorSettingsChanged)
+        XCTAssertTrue(pending.affectedWorkspaceIds.isEmpty)
+    }
+
+    func testDisplayReconfigurationSuppressesStalePlaceholderDisplayContextUntilFreshProjection() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let placeholders = controller.nativeFullscreenPlaceholderManager
+        let initial = makeMonitor(displayId: 1, name: "Main", originX: 0, width: 1440)
+        let resized = makeMonitor(displayId: 1, name: "Main", originX: 0, width: 1920)
+        controller.workspaceManager.applyMonitorConfigurationChange([initial])
+        let staleUpdate = try makePlaceholderUpdate(on: initial, controller: controller)
+        parkTopologyInventory(of: controller)
+        defer {
+            controller.serviceLifecycleManager.topologyInventory.cancel()
+            placeholders.removeAll()
+            controller.layoutRefreshController.resetState()
+        }
+
+        placeholders.apply([staleUpdate])
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, true)
+
+        controller.serviceLifecycleManager.monitorConfiguration
+            .applyMonitorConfigurationChanged(currentMonitors: [resized])
+        placeholders.setTopologyStabilityRevealSuppressed(false)
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, false)
+
+        placeholders.apply([staleUpdate])
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, false)
+
+        // The surface reconciler reports a frame-only change of a known placeholder as a move.
+        try placeholders.moveForAnimation(makePlaceholderUpdate(on: resized, controller: controller))
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, true)
+    }
+
+    func testNativeFullscreenPlaceholderClearsStaleSuppressionWhenDisplayReturnsToOriginalGeometry() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayConfigurationTransientSampleTests")
+        let lifecycle = controller.serviceLifecycleManager
+        let placeholders = controller.nativeFullscreenPlaceholderManager
+        let initial = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1512)
+        let intermediate = makeMonitor(displayId: 1, name: "Built-in", originX: 0, width: 1728)
+        controller.workspaceManager.applyMonitorConfigurationChange([initial])
+        let initialUpdate = try makePlaceholderUpdate(on: initial, controller: controller)
+        parkTopologyInventory(of: controller)
+        defer {
+            lifecycle.topologyInventory.cancel()
+            placeholders.removeAll()
+            controller.layoutRefreshController.resetState()
+        }
+
+        placeholders.apply([initialUpdate])
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, true)
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(currentMonitors: [intermediate])
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, false)
+
+        lifecycle.monitorConfiguration.applyMonitorConfigurationChanged(currentMonitors: [initial])
+        placeholders.setTopologyStabilityRevealSuppressed(false)
+
+        XCTAssertEqual(placeholders.diagnosticsSnapshot().first?.appliedVisible, true)
+    }
+
+    // Keeps the topology inventory waiting so that it never reaches its full-rescan fallback.
+    private func parkTopologyInventory(of controller: WMController) {
+        let inventory = controller.serviceLifecycleManager.topologyInventory
+        inventory.sampleProvider = { nil }
+        inventory.sleeper = { _ in try await Task.sleep(for: .seconds(60)) }
+    }
+
+    private func makePlaceholderUpdate(
+        on monitor: Monitor,
+        controller: WMController
+    ) throws -> NativeFullscreenPlaceholderUpdate {
+        let token = WindowToken(pid: 88_101, windowId: 88_201)
+        let scale = controller.backingScaleFactor(for: monitor)
+        return try NativeFullscreenPlaceholderUpdate(
+            originalToken: token,
+            currentToken: token,
+            workspaceId: XCTUnwrap(controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id),
+            windowTitle: "Doc",
+            frame: CGRect(x: 100, y: 100, width: 600, height: 400),
+            displayContext: NativeFullscreenDisplayContext(
+                workingFrame: controller.layoutFrames(for: monitor, scale: scale).workingFrame,
+                scale: scale
+            ),
+            selected: false,
+            visible: true
+        )
+    }
+
     private func makeMonitor(
         displayId: CGDirectDisplayID,
         name: String,

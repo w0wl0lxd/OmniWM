@@ -50,21 +50,36 @@ final class DisplayConfigurationObserver: NSObject {
                 object: nil
             )
         }
-        DistributedNotificationCenter.default().addObserver(
-            self,
-            selector: #selector(screensDidChange),
-            name: .menuBarHidingDidChange,
-            object: nil
-        )
+        for name in [Notification.Name.menuBarHidingDidChange, .sessionScreenIsUnlocked] {
+            DistributedNotificationCenter.default().addObserver(
+                self,
+                selector: #selector(screensDidChange),
+                name: name,
+                object: nil
+            )
+        }
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self,
+                selector: #selector(screensDidChange),
+                name: name,
+                object: nil
+            )
+        }
     }
 
     isolated deinit {
+        stop()
+    }
+
+    func stop() {
         debounceTask?.cancel()
         debounceTask = nil
         retryTask?.cancel()
         retryTask = nil
-        NotificationCenter.default.removeObserver(self)
-        DistributedNotificationCenter.default().removeObserver(self)
+        NotificationCenter.default.removeObserver(self, name: nil, object: nil)
+        DistributedNotificationCenter.default().removeObserver(self, name: nil, object: nil)
+        NSWorkspace.shared.notificationCenter.removeObserver(self, name: nil, object: nil)
     }
 
     func setEventHandler(_ handler: @escaping EventHandler) {
@@ -101,6 +116,11 @@ final class DisplayConfigurationObserver: NSObject {
             guard let self, !Task.isCancelled else { return }
             sampleNow()
         }
+    }
+
+    func syncBaselineMonitors(_ monitors: [Monitor]) {
+        guard Monitor.isUsableConfiguration(monitors) else { return }
+        updatePreviousMonitors(monitors)
     }
 
     func sampleNow() {
@@ -163,7 +183,7 @@ final class DisplayConfigurationObserver: NSObject {
         return true
     }
 
-    private func scheduleUnusableSampleRetry() {
+    func scheduleUnusableSampleRetry() {
         let attempts = maxUnusableSampleRetries
         guard attempts > 0 else { return }
         let interval = unusableSampleRetryInterval
@@ -194,4 +214,5 @@ final class DisplayConfigurationObserver: NSObject {
 
 extension Notification.Name {
     static let screenSafeApertureDidChange = Notification.Name("_NSScreenDidChangeSafeApertureNotification")
+    fileprivate static let sessionScreenIsUnlocked = Notification.Name("com.apple.screenIsUnlocked")
 }

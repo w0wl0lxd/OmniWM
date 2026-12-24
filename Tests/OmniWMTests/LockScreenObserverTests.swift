@@ -270,6 +270,77 @@ final class LockScreenObserverTests: XCTestCase {
         XCTAssertEqual(snapshot?.supersededTerminations, 0)
     }
 
+    func testAppActivationAfterMissedLockReconcilesFromSessionAndAllowsUnlockRecovery() async {
+        let observer = LockScreenObserver()
+        observer.screenLockedProvider = { false }
+        var lockDetections = 0
+        var unlockDetections = 0
+        observer.onLockDetected = { lockDetections += 1 }
+        observer.onUnlockDetected = { unlockDetections += 1 }
+        observer.start()
+        defer { observer.stop() }
+
+        observer.screenLockedProvider = { true }
+        await observer.enqueueAppActivatedForTests(bundleId: LockScreenObserver.lockScreenAppBundleId).value
+
+        XCTAssertEqual(lockDetections, 1)
+        XCTAssertTrue(observer.isFrontmostAppLockScreen())
+        guard case .locked = observer.state else {
+            return XCTFail("expected locked state after app activation lock reconciliation")
+        }
+
+        observer.screenLockedProvider = { false }
+        await observer.enqueueUnlockEventForTests().value
+
+        XCTAssertEqual(unlockDetections, 1)
+        XCTAssertFalse(observer.isFrontmostAppLockScreen())
+        guard case .transitioning = observer.state else {
+            return XCTFail("expected transitioning state after unlock notification")
+        }
+    }
+
+    func testUnlockNotificationAfterCompletelyMissedLockStillInvokesOnUnlockDetected() async {
+        let observer = LockScreenObserver()
+        observer.screenLockedProvider = { false }
+        var unlockDetections = 0
+        observer.onUnlockDetected = { unlockDetections += 1 }
+        observer.start()
+        defer { observer.stop() }
+
+        await observer.enqueueUnlockEventForTests().value
+
+        XCTAssertEqual(unlockDetections, 1)
+        XCTAssertFalse(observer.isFrontmostAppLockScreen())
+    }
+
+    func testStopDuringTransitioningSettlesStateToUnlockedAcrossRestart() {
+        let observer = LockScreenObserver()
+        observer.screenLockedProvider = { true }
+        var unlockDetections = 0
+        observer.onUnlockDetected = { unlockDetections += 1 }
+        observer.start()
+
+        observer.handleUnlockEvent()
+        XCTAssertEqual(unlockDetections, 1)
+        guard case .transitioning = observer.state else {
+            return XCTFail("expected transitioning state")
+        }
+
+        observer.stop()
+        guard case .unlocked = observer.state else {
+            return XCTFail("expected stop during transitioning to settle to unlocked")
+        }
+        XCTAssertFalse(observer.isFrontmostAppLockScreen())
+
+        observer.screenLockedProvider = { nil }
+        observer.start()
+        defer { observer.stop() }
+
+        guard case .unlocked = observer.state else {
+            return XCTFail("expected unlocked state after restart with nil session")
+        }
+    }
+
     private func postActivation() {
         NSWorkspace.shared.notificationCenter.post(
             name: NSWorkspace.didActivateApplicationNotification,

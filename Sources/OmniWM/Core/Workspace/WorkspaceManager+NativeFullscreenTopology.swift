@@ -26,28 +26,37 @@ extension WorkspaceManager {
         }
     }
 
-    func reconcileNativeFullscreenWithTopology() {
+    func reconcileNativeFullscreenWithTopology(previousTopologies: [SpaceTopology] = []) {
         let topology = spaceTopology
         guard topology.isPopulated else { return }
         for entry in allEntries() where entry.mode == .tiling {
-            reconcileNativeFullscreenWithTopology(for: entry.token)
+            reconcileNativeFullscreenWithTopology(for: entry.token, previousTopologies: previousTopologies)
         }
     }
 
     @discardableResult
-    func reconcileNativeFullscreenWithTopology(for token: WindowToken) -> Bool {
+    func reconcileNativeFullscreenWithTopology(
+        for token: WindowToken,
+        previousTopologies: [SpaceTopology] = []
+    ) -> Bool {
         let topology = spaceTopology
         guard topology.isPopulated,
               let entry = entry(for: token),
               entry.mode == .tiling,
-              entry.windowId > 0,
-              let spaceId = topology.spaceForWindow(entry.windowId)
+              entry.windowId > 0
         else {
             return false
         }
 
-        let onFullscreenSpace = topology.isFullscreenSpace(spaceId)
         let isSuspended = entry.layoutReason == .nativeFullscreen
+        guard let spaceId = topology.spaceForWindow(entry.windowId) else {
+            guard isSuspended,
+                  hasLostFullscreenSpace(windowId: entry.windowId, previousTopologies: previousTopologies)
+            else { return false }
+            return restoreNativeFullscreenRecord(for: entry.token, clearsNativeFocusOwner: false)
+        }
+
+        let onFullscreenSpace = topology.isFullscreenSpace(spaceId)
         if onFullscreenSpace, !isSuspended, topology.isCurrentSpace(spaceId) {
             return markNativeFullscreenSuspended(entry.token, ownsNativeFocus: false)
         }
@@ -58,6 +67,15 @@ extension WorkspaceManager {
             )
         }
         return false
+    }
+
+    // macOS destroys a native fullscreen Space on exit, and the window can stay unmapped until its
+    // desktop Space reports it, so the previous topologies are the only evidence of the exit.
+    private func hasLostFullscreenSpace(windowId: Int, previousTopologies: [SpaceTopology]) -> Bool {
+        previousTopologies.contains { previous in
+            guard let previousSpaceId = previous.spaceForWindow(windowId) else { return false }
+            return previous.isFullscreenSpace(previousSpaceId) && !spaceTopology.isFullscreenSpace(previousSpaceId)
+        }
     }
 
     func isWindowOnObservedNativeFullscreenSpace(_ windowId: Int) -> Bool {

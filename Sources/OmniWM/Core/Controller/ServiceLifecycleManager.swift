@@ -188,6 +188,7 @@ final class ServiceLifecycleManager {
         if isLockScreenActive {
             controller.isLockScreenActive = true
             controller.layoutRefreshController.suspendForLockScreen()
+            controller.workspaceManager.suspendNativeFullscreenTransitionTimeouts()
             return
         }
         guard controller.isLockScreenActive != isLockScreenActive else { return }
