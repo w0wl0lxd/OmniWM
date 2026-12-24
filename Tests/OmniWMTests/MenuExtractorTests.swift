@@ -732,6 +732,149 @@ final class MenuExtractorTests: XCTestCase {
         XCTAssertEqual(reads, 1)
     }
 
+    func testBuildAllMenuSkipsUnreadableHeadingsAndDisablesMissingEnabledEvidence() throws {
+        let menuBar = AXUIElementCreateApplication(91_740)
+        let unreadable = AXUIElementCreateApplication(91_741)
+        let staleHeading = AXUIElementCreateApplication(91_742)
+        let staleRoot = AXUIElementCreateApplication(91_743)
+        let file = AXUIElementCreateApplication(91_744)
+        let fileRoot = AXUIElementCreateApplication(91_745)
+        let missingEnabled = AXUIElementCreateApplication(91_746)
+        let target = MenuExtractorTarget()
+        let extractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { 0 },
+                readAttribute: { element, _, _ in
+                    if CFEqual(element, menuBar) { return [unreadable, staleHeading, file, missingEnabled] }
+                    if CFEqual(element, fileRoot) { return kAXMenuRole as String }
+                    throw MenuExtractionError.ax(.cannotComplete)
+                },
+                readAttributes: { element, attributes, _ in
+                    if CFEqual(element, unreadable) { throw MenuExtractionError.ax(.cannotComplete) }
+                    let values: [String: Any] = if CFEqual(element, staleHeading) {
+                        self.menuAttributes(title: "Stale", root: staleRoot)
+                    } else if CFEqual(element, file) {
+                        self.menuAttributes(title: "File", root: fileRoot)
+                    } else {
+                        ["AXTitle": "Broken", "AXRole": "AXMenuBarItem"]
+                    }
+                    return self.attributeValues(attributes, values: values)
+                }
+            )
+        )
+
+        let items = try extractor.buildMenu(
+            from: menuBar,
+            content: .all,
+            target: target,
+            action: #selector(MenuExtractorTarget.activate(_:))
+        )
+
+        XCTAssertEqual(items.map(\.title), ["File", "Broken"])
+        XCTAssertEqual(items.map(\.isEnabled), [true, false])
+        XCTAssertNil(items.last?.target)
+        XCTAssertNil(items.last?.action)
+    }
+
+    func testBuildAllMenuThrowsWhenTheMenuBarIsUnreadable() {
+        let menuBar = AXUIElementCreateApplication(91_750)
+        let extractor = contentExtractor(children: [], attributes: [])
+
+        XCTAssertThrowsError(
+            try extractor.buildMenu(from: menuBar, content: .all, target: nil, action: nil)
+        ) { error in
+            XCTAssertEqual(error as? MenuExtractionError, .ax(.cannotComplete))
+        }
+        XCTAssertTrue(extractor.buildMenu(from: menuBar, target: nil, action: nil).isEmpty)
+    }
+
+    func testFlattenMenuItemsSkipsDisabledSubtreesAndUnpopulatedHeadings() {
+        let menuBar = AXUIElementCreateApplication(91_760)
+        let appleHeading = AXUIElementCreateApplication(91_761)
+        let emptyHeading = AXUIElementCreateApplication(91_762)
+        let disabledHeading = AXUIElementCreateApplication(91_763)
+        let disabledRoot = AXUIElementCreateApplication(91_764)
+        let hiddenLeaf = AXUIElementCreateApplication(91_765)
+        let fileHeading = AXUIElementCreateApplication(91_766)
+        let fileRoot = AXUIElementCreateApplication(91_767)
+        let missingEnabledLeaf = AXUIElementCreateApplication(91_768)
+        let openLeaf = AXUIElementCreateApplication(91_769)
+        let extractor = contentExtractor(
+            children: [
+                (menuBar, [appleHeading, emptyHeading, disabledHeading, fileHeading]),
+                (disabledRoot, [hiddenLeaf]),
+                (fileRoot, [missingEnabledLeaf, openLeaf])
+            ],
+            attributes: [
+                (appleHeading, [
+                    "AXTitle": "Apple", "AXRole": "AXMenuItem", "AXRoleDescription": "Apple menu", "AXEnabled": true
+                ]),
+                (emptyHeading, ["AXTitle": "IntelliJ IDEA", "AXRole": "AXMenuBarItem", "AXEnabled": true]),
+                (disabledHeading, [
+                    "AXTitle": "Disabled", "AXRole": "AXMenuBarItem", "AXEnabled": false,
+                    "AXChildren": [disabledRoot]
+                ]),
+                (hiddenLeaf, ["AXTitle": "Hidden", "AXRole": "AXMenuItem", "AXEnabled": true]),
+                (fileHeading, menuAttributes(title: "File", root: fileRoot)),
+                (missingEnabledLeaf, ["AXTitle": "Missing enabled", "AXRole": "AXMenuItem"]),
+                (openLeaf, [
+                    "AXTitle": "Open", "AXRole": "AXMenuItem", "AXEnabled": true,
+                    "AXMenuItemCmdChar": "o", "AXMenuItemCmdModifiers": 0
+                ])
+            ],
+            onReadAttribute: { element, _ in XCTAssertFalse(CFEqual(element, disabledRoot)) }
+        )
+
+        let items = extractor.flattenMenuItems(from: menuBar, excludeAppleMenu: true)
+
+        XCTAssertEqual(items.map(\.fullPath), ["File > Open"])
+        XCTAssertEqual(items.first?.keyboardShortcut, "⌘O")
+    }
+
+    func testFetcherUsesBoundedReadsAndSkipsUnreadableSubmenus() {
+        let menuBar = AXUIElementCreateApplication(91_770)
+        let fileHeading = AXUIElementCreateApplication(91_771)
+        let fileRoot = AXUIElementCreateApplication(91_772)
+        let recentItem = AXUIElementCreateApplication(91_773)
+        let recentRoot = AXUIElementCreateApplication(91_774)
+        let saveLeaf = AXUIElementCreateApplication(91_775)
+        var menuBarTimeouts: [Float] = []
+        let extractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { 0 },
+                readAttribute: { element, attribute, timeout in
+                    if attribute == kAXMenuBarAttribute as CFString {
+                        menuBarTimeouts.append(timeout)
+                        return menuBar
+                    }
+                    if CFEqual(element, menuBar) { return [fileHeading] }
+                    if CFEqual(element, recentRoot) { throw MenuExtractionError.ax(.cannotComplete) }
+                    if attribute == kAXRoleAttribute as CFString { return kAXMenuRole as String }
+                    return [recentItem, saveLeaf]
+                },
+                readAttributes: { element, attributes, _ in
+                    let values: [String: Any] = if CFEqual(element, fileHeading) {
+                        self.menuAttributes(title: "File", root: fileRoot)
+                    } else if CFEqual(element, recentItem) {
+                        [
+                            "AXTitle": "Open Recent", "AXRole": "AXMenuItem", "AXEnabled": true,
+                            "AXChildren": [recentRoot]
+                        ]
+                    } else {
+                        ["AXTitle": "Save", "AXRole": "AXMenuItem", "AXEnabled": true]
+                    }
+                    return self.attributeValues(attributes, values: values)
+                }
+            ),
+            submenuTimeout: 0.25
+        )
+
+        let items = MenuAnywhereFetcher(menuExtractor: extractor).fetchMenuItemsSync(for: 91_776)
+
+        XCTAssertEqual(menuBarTimeouts, [0.25])
+        XCTAssertEqual(items.map(\.fullPath), ["File > Save"])
+    }
+
     private func contentExtractor(
         children: [(AXUIElement, [AXUIElement])],
         attributes: [(AXUIElement, [String: Any])],

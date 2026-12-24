@@ -6,7 +6,11 @@ import AppKit
 
 @MainActor
 final class MenuAnywhereFetcher {
-    private let menuExtractor = MenuExtractor()
+    private let menuExtractor: MenuExtractor
+
+    init(menuExtractor: MenuExtractor = MenuExtractor()) {
+        self.menuExtractor = menuExtractor
+    }
 
     func fetchMenuItemsSync(for pid: pid_t) -> [MenuItemModel] {
         guard let menuBar = menuExtractor.getMenuBar(for: pid) else {
