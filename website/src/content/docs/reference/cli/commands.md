@@ -95,7 +95,7 @@ omniwmctl command <command-path> [arguments...]
 | `command consume-or-expel-window-left` | — | niri | Consume or expel using the previous Niri column without wrapping or crossing monitors |
 | `command consume-or-expel-window-right` | — | niri | Consume or expel using the next Niri column without wrapping or crossing monitors |
 | `command consume-window-into-column` | — | niri | Consume the top window from the next Niri column into the focused column |
-| `command expel-window-from-column` | — | niri | Expel the bottom window from the focused Niri column into a new following column |
+| `command expel-window-from-column` | — | niri | Expel the bottom window, or the shown tab of a tabbed column, from the focused Niri column into a new following column |
 
 `command move <direction>` follows the active layout's orientation and configured edge behavior, including optional monitor crossing. The explicit consume-or-expel commands use fixed Niri column order, never wrap or cross monitors, and cannot be assigned as shortcuts.
 

@@ -147,7 +147,7 @@ The **Overview** section edits the keys used inside Overview. The defaults are `
 | Pull Top Window from Next Column into Focused Column | `Unassigned` | `Niri` |
 | Push Bottom Window from Focused Column into New Column | `Unassigned` | `Niri` |
 
-The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column. Neither action wraps, and there is no pull-from-previous action.
+The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column; from a tabbed column it moves the shown tab (**Unreleased**, available when building from `main`). Focus stays on the same window. Neither action wraps, and there is no pull-from-previous action.
 
 ## Monitor
 

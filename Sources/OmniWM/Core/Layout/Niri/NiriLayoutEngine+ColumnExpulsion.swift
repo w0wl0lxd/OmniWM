@@ -6,17 +6,23 @@ import Foundation
 import QuartzCore
 
 extension NiriLayoutEngine {
+    func windowToExpel(from column: NiriContainer, in workspaceId: WorkspaceDescriptor.ID) -> NiriWindow? {
+        if column.isTabbed, let shownTab = projectedActiveWindow(in: column, workspaceId: workspaceId) {
+            return shownTab
+        }
+        return projectedWindows(in: column, workspaceId: workspaceId).first
+    }
+
     func expelWindowFromColumn(
         focusedColumn sourceColumn: NiriContainer,
         context: NiriInteractionContext,
         state: inout ViewportState
     ) -> Bool {
         assertSanctionedMutation()
-        let visibleWindows = projectedWindows(in: sourceColumn, workspaceId: context.workspaceId)
-        guard visibleWindows.count > 1,
+        guard projectedWindows(in: sourceColumn, workspaceId: context.workspaceId).count > 1,
               let root = root(for: context.workspaceId),
               let sourceColumnIdx = columnIndex(of: sourceColumn, in: context.workspaceId),
-              let window = visibleWindows.first
+              let window = windowToExpel(from: sourceColumn, in: context.workspaceId)
         else {
             return false
         }
@@ -28,8 +34,6 @@ extension NiriLayoutEngine {
             window, in: (sourceColumn, sourceColumnIdx), columns: cols, state: state,
             sampling: ColumnRenderSampling(geometry: snapshot.geometry, time: now, context: context)
         )
-        let replacementSelectionId = visibleWindows.dropFirst().first?.id
-        let selectedExpelledWindow = state.selectedNodeId == window.id
 
         let newColumn = NiriContainer()
         copyContainerSizingState(from: sourceColumn, to: newColumn)
@@ -51,10 +55,6 @@ extension NiriLayoutEngine {
                 source: sourceSample, geometry: currentGeometry, time: now, context: context
             ), state: state
         )
-
-        if selectedExpelledWindow {
-            state.selectedNodeId = replacementSelectionId
-        }
 
         return true
     }
