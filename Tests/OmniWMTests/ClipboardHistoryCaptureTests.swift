@@ -4,7 +4,28 @@
 import AppKit
 import Foundation
 @testable import OmniWM
+import Synchronization
 import XCTest
+
+private final class TrackingProvider: NSObject, NSPasteboardItemDataProvider {
+    let requestedTypes = Mutex<[NSPasteboard.PasteboardType]>([])
+    let payloads: [NSPasteboard.PasteboardType: Data]
+
+    init(payloads: [NSPasteboard.PasteboardType: Data]) {
+        self.payloads = payloads
+    }
+
+    func pasteboard(
+        _: NSPasteboard?,
+        item: NSPasteboardItem,
+        provideDataForType type: NSPasteboard.PasteboardType
+    ) {
+        requestedTypes.withLock { $0.append(type) }
+        if let data = payloads[type] {
+            item.setData(data, forType: type)
+        }
+    }
+}
 
 final class ClipboardHistoryCaptureTests: XCTestCase {
     func testRetainsNativeRepresentationsAndItemGrouping() throws {
@@ -176,6 +197,156 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         ))
 
         XCTAssertEqual(capture.contents.map(\.kind), [.text])
+    }
+
+    func testOversizeRepresentationShortCircuitsRemainingNonTextTypesAndSkipsRedundantTIFF() throws {
+        let pdfType = NSPasteboard.PasteboardType("com.adobe.pdf")
+        let extraType = NSPasteboard.PasteboardType("org.example.trailing-heavy")
+        let provider = TrackingProvider(
+            payloads: [
+                .string: Data("ok".utf8),
+                .png: Data([1, 2, 3, 4]),
+                .tiff: Data(repeating: 0x11, count: 64),
+                pdfType: Data(repeating: 0x22, count: 64),
+                extraType: Data(repeating: 0x33, count: 64)
+            ]
+        )
+        let item = NSPasteboardItem()
+        XCTAssertTrue(item.setDataProvider(provider, forTypes: [.string, .png, .tiff, pdfType, extraType]))
+
+        let capture = try XCTUnwrap(ClipboardHistoryPasteboard.capture(
+            pasteboardItems: [item],
+            configuration: configuration(maxItemBytes: 16)
+        ))
+
+        XCTAssertEqual(capture.contents.map(\.kind), [.text])
+        let accessed = provider.requestedTypes.withLock { $0 }
+        XCTAssertFalse(accessed.contains(.tiff), "Redundant TIFF should be skipped when PNG is present")
+        XCTAssertFalse(accessed.contains(extraType), "Remaining non-text types must not be read after budget overflow")
+    }
+
+    func testTIFFIsCapturedWhenDeclaredCompactImageDeliversNoData() throws {
+        let compactPayloads: [Data?] = [nil, Data()]
+        for compactPayload in compactPayloads {
+            var payloads: [NSPasteboard.PasteboardType: Data] = [.tiff: Data([1, 2, 3, 4])]
+            payloads[.png] = compactPayload
+            let provider = TrackingProvider(payloads: payloads)
+            let item = NSPasteboardItem()
+            XCTAssertTrue(item.setDataProvider(provider, forTypes: [.tiff, .png]))
+
+            let capture = try XCTUnwrap(ClipboardHistoryPasteboard.capture(
+                pasteboardItems: [item],
+                configuration: configuration()
+            ))
+
+            XCTAssertEqual(capture.contents.map(\.type), [NSPasteboard.PasteboardType.tiff.rawValue])
+            XCTAssertEqual(capture.contents.map(\.kind), [.image])
+        }
+    }
+
+    func testCompactImageInOneItemDoesNotSuppressTIFFInAnother() throws {
+        let first = NSPasteboardItem()
+        first.setData(Data([1, 2]), forType: .tiff)
+        first.setData(Data([3, 4]), forType: .png)
+        let second = NSPasteboardItem()
+        second.setData(Data([5, 6]), forType: .tiff)
+
+        let capture = try XCTUnwrap(ClipboardHistoryPasteboard.capture(
+            pasteboardItems: [first, second],
+            configuration: configuration()
+        ))
+
+        XCTAssertEqual(capture.contents.map(\.type), [
+            NSPasteboard.PasteboardType.png.rawValue,
+            NSPasteboard.PasteboardType.tiff.rawValue
+        ])
+        XCTAssertEqual(capture.contents.map(\.itemIndex), [0, 1])
+    }
+
+    func testPlainTextFromHTMLKeepsLiteralAngleBrackets() {
+        let expectations = [
+            "<p>if a < b then</p>": "if a < b then",
+            "<p>x <3 y</p><p>next</p>": "x <3 y\nnext",
+            "<pre>a <= b</pre>": "a <= b",
+            "<?xml version=\"1.0\"?><!DOCTYPE html><p>one</ >two</p>": "onetwo"
+        ]
+        for (html, expected) in expectations {
+            XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)), expected, html)
+        }
+    }
+
+    func testHTMLPlainTextStripsScriptsStylesAndDecodesEntitiesOffMainThread() async throws {
+        let html = """
+        <html>
+          <head><meta charset="utf-8"><title>Ignored Title</title><style>body { color: red; }</style>
+          <body>
+            <!-- hidden comment -->
+            <script>const secret = "1 < 2";</script>
+            <p>Hello &amp; welcome&#33;</p>
+            <div data-title="a > b">Line &#x32;&nbsp;here</div>
+          </body>
+        </html>
+        """
+        let extracted = await Task.detached(priority: .utility) {
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8))
+        }.value
+
+        XCTAssertEqual(extracted, "Hello & welcome!\nLine 2 here")
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data("<!-- trailing comment -->OK".utf8)),
+            "OK"
+        )
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data("<p>One&#160;Two&#0;!</p>".utf8)),
+            "One Two!"
+        )
+
+        let evenLengthLatin1 = Data("<p>caf".utf8) + Data([0xE9]) + Data("!</p>".utf8)
+        XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(evenLengthLatin1), "café!")
+
+        let utf16LENoBOM = Data("<p>UTF16LE</p>".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
+        XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(utf16LENoBOM), "UTF16LE")
+
+        let utf16BEWithBOM = Data([0xFE, 0xFF])
+            + Data("<p>UTF16BE</p>".utf16.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] })
+        XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(utf16BEWithBOM), "UTF16BE")
+    }
+
+    func testPlainTextFromHTMLPreservesPreformattedWhitespace() {
+        let html = "<pre>line 1\n    line 2\n\nline 4</pre>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)),
+            "line 1\n    line 2\n\nline 4"
+        )
+
+        let htmlWithLeadingNewline = "<pre>\n\tindented\n</pre>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(htmlWithLeadingNewline.utf8)),
+            "\tindented"
+        )
+    }
+
+    func testPlainTextFromHTMLDecodesStandardNamedEntities() {
+        let html = "<p>caf&eacute; &times; 2 &rarr; &Eacute;t&eacute;</p>"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)),
+            "caf\u{00E9} \u{00D7} 2 \u{2192} \u{00C9}t\u{00E9}"
+        )
+    }
+
+    func testPlainTextFromHTMLHandlesRepeatedUnmatchedAngleBracketsLinearly() {
+        let count = 32_000
+        let unmatched = String(repeating: "<", count: count)
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(unmatched.utf8)),
+            unmatched
+        )
+
+        let unmatchedQuoted = String(repeating: "<x", count: count) + "\">"
+        XCTAssertEqual(
+            ClipboardHistoryPasteboard.plainTextFromHTML(Data(unmatchedQuoted.utf8)),
+            unmatchedQuoted
+        )
     }
 
     private func configuration(

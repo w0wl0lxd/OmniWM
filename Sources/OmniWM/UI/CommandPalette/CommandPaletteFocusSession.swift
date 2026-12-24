@@ -160,7 +160,8 @@ final class CommandPaletteFocusSession {
         return unsafeDowncast(windowValue, to: AXUIElement.self)
     }
 
-    func focus(target: CommandPaletteFocusTarget) -> Bool {
+    func focus(target: CommandPaletteFocusTarget, wmController explicitController: WMController? = nil) -> Bool {
+        let wmController = explicitController ?? wmController
         guard let app = environment.runningApplication(target.app.processIdentifier),
               !app.isTerminated,
               !app.isHidden

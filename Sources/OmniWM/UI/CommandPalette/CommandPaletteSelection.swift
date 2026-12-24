@@ -217,7 +217,7 @@ extension CommandPaletteController {
         else {
             return nil
         }
-        return .pressMenu(menuFocusTarget, item.axElement)
+        return .pressMenu(wmController, menuFocusTarget, item.axElement)
     }
 
     private func clipboardSelectionAction(
