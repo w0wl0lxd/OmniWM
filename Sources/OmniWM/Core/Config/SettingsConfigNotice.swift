@@ -21,12 +21,14 @@ enum SettingsConfigNotice: Equatable {
     case persistenceWriteBlocked(reason: String)
     case invalidRejected(reason: String)
     case tomlImportFailed(reason: String)
+    case workspaceRowsIgnored(reason: String)
 
     var blockingReason: String? {
         switch self {
         case let .persistenceWriteBlocked(reason),
              let .tomlImportFailed(reason): reason
-        case .invalidRejected:
+        case .invalidRejected,
+             .workspaceRowsIgnored:
             nil
         }
     }
@@ -40,7 +42,8 @@ enum SettingsConfigNotice: Equatable {
         return switch self {
         case let .persistenceWriteBlocked(reason): .persistenceWriteBlocked(reason: reason + suffix)
         case let .invalidRejected(reason): .invalidRejected(reason: reason + suffix)
-        case .tomlImportFailed: self
+        case .tomlImportFailed,
+             .workspaceRowsIgnored: self
         }
     }
 }

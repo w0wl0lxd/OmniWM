@@ -121,6 +121,41 @@ final class SettingsConfigNoticeTests: XCTestCase {
         XCTAssertTrue(fixture.registry.visibleWindows().isEmpty)
     }
 
+    func testIgnoredWorkspaceRowsAreReportedWithoutBlockingSettings() throws {
+        var export = SettingsExport.defaults()
+        let kept = WorkspaceConfiguration(name: "3", displayName: "chat")
+        export.workspaceConfigurations = [
+            kept,
+            WorkspaceConfiguration(name: "3", displayName: "dev"),
+            WorkspaceConfiguration(name: "mail")
+        ]
+        export.gaps.size += 3
+        let source = String(decoding: try SettingsLuauDocument.initialSource(export), as: UTF8.self)
+        let fixture = try Fixture(initialText: source)
+        defer { fixture.close() }
+
+        XCTAssertEqual(fixture.settings.workspaces.configurations, [kept])
+        XCTAssertEqual(fixture.settings.gaps.size, export.gaps.size)
+        XCTAssertFalse(fixture.settings.settingsWritesBlocked)
+        guard case let .settingsWorkspaceRowsIgnored(reason) = fixture.notices.issue?.kind else {
+            return XCTFail("Expected a notice for the ignored workspace rows")
+        }
+        XCTAssertTrue(reason.contains("Row 2 (dev): the name \"3\""), reason)
+        XCTAssertTrue(reason.contains("Row 3 (mail): the name \"mail\""), reason)
+
+        var edited = fixture.settings.toExport()
+        edited.gaps.size += 1
+        fixture.persistence.save(edited)
+        XCTAssertEqual(fixture.settings.configNotice, .workspaceRowsIgnored(reason: reason))
+        let saved = try SettingsLuauDocument(Data(contentsOf: fixture.persistence.fileURL)).export
+        XCTAssertEqual(saved.gaps.size, edited.gaps.size)
+        XCTAssertEqual(saved.workspaceConfigurations, export.workspaceConfigurations)
+
+        export.workspaceConfigurations = [kept]
+        try fixture.edit(String(decoding: SettingsLuauDocument.initialSource(export), as: UTF8.self))
+        XCTAssertNil(fixture.notices.issue)
+    }
+
     func testClosingNoticeReleasesItsRegisteredSurface() throws {
         weak var panel: NSPanel?
         let registry = try autoreleasepool {
@@ -181,6 +216,37 @@ final class SettingsConfigNoticeTests: XCTestCase {
             return XCTFail("Expected the init.luau load error once settings.luau loads")
         }
         XCTAssertTrue(panel.isVisible)
+    }
+
+    func testScriptErrorsReplaceTheIgnoredRowsNoticeUntilTheScriptRecovers() async throws {
+        var export = SettingsExport.defaults()
+        export.workspaceConfigurations = [
+            WorkspaceConfiguration(name: "3"), WorkspaceConfiguration(name: "3", displayName: "dev")
+        ]
+        let source = String(decoding: try SettingsLuauDocument.initialSource(export), as: UTF8.self)
+        let fixture = try Fixture(initialText: source)
+        defer { fixture.close() }
+        let rowsIssue = try XCTUnwrap(fixture.notices.issue)
+        guard case .settingsWorkspaceRowsIgnored = rowsIssue.kind else {
+            return XCTFail("Expected the ignored workspace row first")
+        }
+        let panel = try fixture.panel()
+        fixture.notices.dismiss()
+        XCTAssertFalse(panel.isVisible)
+
+        try await processed(fixture) {
+            try fixture.writeScript(brokenScript)
+            fixture.script.start()
+        }
+        guard case .configScriptFailed = fixture.notices.issue?.kind else {
+            return XCTFail("Expected the init.luau load error above the ignored workspace row")
+        }
+        XCTAssertTrue(panel.isVisible)
+
+        try await processed(fixture) { try fixture.writeScript(validScript, atomic: true) }
+        XCTAssertEqual(fixture.notices.issue, rowsIssue)
+        fixture.script.publishCallbackDiagnostic("Callback failed")
+        XCTAssertEqual(fixture.notices.issue?.message, "Callback failed")
     }
 
     func testScriptRecoveryClosesTheNotice() async throws {

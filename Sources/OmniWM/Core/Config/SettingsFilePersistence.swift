@@ -75,6 +75,11 @@ final class SettingsFilePersistence {
         observeTask?.cancel()
     }
 
+    var documentNotice: SettingsConfigNotice? {
+        let ignored = WorkspaceSettings.ignoredRows(in: document?.export.workspaceConfigurations ?? [])
+        return ignored.isEmpty ? nil : .workspaceRowsIgnored(reason: ignored.map(\.reason).joined(separator: " "))
+    }
+
     var settingsWritesBlocked: Bool {
         writeBlockNotice != nil
     }
@@ -139,7 +144,7 @@ extension SettingsFilePersistence {
     func save(_ export: SettingsExport, origins: SettingsListOrigins = [:]) {
         do {
             try saveImmediately(export, origins: origins)
-            onSaveNotice?(nil)
+            onSaveNotice?(documentNotice)
         } catch {
             Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
         }
@@ -284,7 +289,7 @@ extension SettingsFilePersistence {
         }
         do {
             try finish(save, edit: edit, candidate: SettingsLuauDocument(edit.patch.source, at: fileURL))
-            onSaveNotice?(nil)
+            onSaveNotice?(documentNotice)
         } catch {
             rejectEdit(error, restore: edit.patch.question == nil)
             handlePossibleSettingsFileChange()
@@ -309,7 +314,7 @@ extension SettingsFilePersistence {
             do {
                 try commit(edit, document: candidate, export: values, approved: true)
                 applyFormulaValues?(values, true)
-                onSaveNotice?(nil)
+                onSaveNotice?(documentNotice)
             } catch {
                 rejectEdit(error, restore: false)
                 handlePossibleSettingsFileChange()
@@ -326,7 +331,7 @@ extension SettingsFilePersistence {
                     guard !Task.isCancelled, save.revision == pendingSave?.revision else { continue }
                     try finish(save, edit: edit, candidate: SettingsLuauDocument(result))
                 }
-                onSaveNotice?(nil)
+                onSaveNotice?(documentNotice)
             } catch {
                 guard !Task.isCancelled, save.revision == pendingSave?.revision else { continue }
                 formulaAfterSave = nil
@@ -413,7 +418,7 @@ extension SettingsFilePersistence {
                 keepLastWorkingCopy(of: candidate.export)
             }
             writeBlockNotice = nil
-            return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: nil)
+            return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: documentNotice)
         case let .failure(error):
             let reason = error.localizedDescription
             blockWritesIfUnblocked(reason: reason)

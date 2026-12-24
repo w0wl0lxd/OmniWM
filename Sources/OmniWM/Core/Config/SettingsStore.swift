@@ -311,7 +311,7 @@ final class SettingsStore {
         guard changesSettings || verifyUnchanged else { return }
         try persistence.saveImmediately(draft, staged: true)
         guard changesSettings else { return }
-        transitionConfigNotice(to: nil)
+        transitionConfigNotice(to: persistence.documentNotice)
         applyExport(draft)
         persistence.recordAppliedExport(toExport())
         onConfirmedSettingsEdit?()
