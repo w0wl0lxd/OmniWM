@@ -18,6 +18,12 @@ struct CommandPaletteWindowItem: Identifiable {
     var hostedSymbol: String?
     var isMinimized = false
     var isNativeFullscreen = false
+    var workspaceDisplayName: String?
+
+    var workspaceNames: [String] {
+        guard let workspaceDisplayName, workspaceDisplayName != workspaceName else { return [workspaceName] }
+        return [workspaceDisplayName, workspaceName]
+    }
 }
 
 struct CommandPaletteCommandItem: Identifiable {

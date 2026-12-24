@@ -248,7 +248,7 @@ extension CommandPaletteController {
             UnifiedSearchCandidate(
                 id: .window(item.id),
                 title: item.title.isEmpty ? item.appName : item.title,
-                otherFields: [item.appName, item.workspaceName] + item.markNames,
+                otherFields: [item.appName] + item.workspaceNames + item.markNames,
                 pickKey: item.bundleIdentifier.map { .window(bundleID: $0) },
                 focusRecency: recency[item.id]
             )

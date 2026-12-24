@@ -56,7 +56,7 @@ enum CommandPaletteSearch {
         if let offset = matchOffset(in: item.appName, query: query) {
             return 1000 + offset
         }
-        if let offset = matchOffset(in: item.workspaceName, query: query) {
+        if let offset = item.workspaceNames.compactMap({ matchOffset(in: $0, query: query) }).min() {
             return 2000 + offset
         }
         if item.isAppHidden,
@@ -305,7 +305,8 @@ enum CommandPaletteSearch {
                     : nil,
                 hostedSymbol: entry.target.hostedMetadata?.icon,
                 isMinimized: entry.observedState.isMinimized,
-                isNativeFullscreen: entry.layoutReason == .nativeFullscreen
+                isNativeFullscreen: entry.layoutReason == .nativeFullscreen,
+                workspaceDisplayName: wmController.settings.workspaces.displayName(for: workspaceName)
             ))
         }
 

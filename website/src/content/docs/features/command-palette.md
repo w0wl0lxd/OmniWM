@@ -89,7 +89,7 @@ Typed app/file searches use the available macOS Spotlight ranking integration. W
 
 ## How search ranks results
 
-Window search uses substring matching with tiered ranking. Mark-name matches rank first, followed by window title, app name, and workspace name. Typing part of the literal word "hidden" surfaces windows of hidden apps. Title, app, and workspace matches closer to the start rank higher; ties and mark matches retain the window list's order.
+Window search uses substring matching with tiered ranking. Mark-name matches rank first, followed by window title, app name, and workspace. A workspace matches by its display name or by its underlying name, so `ws:chat` and `ws:3` both find the windows of workspace 3 when it is displayed as Chat. Typing part of the literal word "hidden" surfaces windows of hidden apps. Title, app, and workspace matches closer to the start rank higher; ties and mark matches retain the window list's order.
 
 With no search, windows use focus history, then app name and title, with hidden apps last.
 
