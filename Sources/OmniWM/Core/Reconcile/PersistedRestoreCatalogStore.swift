@@ -133,6 +133,7 @@ final class PersistedRestoreCatalogStore {
     private var hydratedTokens: Set<WindowToken> = []
     private var restoredNiriColumns: [WindowToken: RestoredNiriColumn] = [:]
     private var reservedBootEntriesByToken: [WindowToken: Int] = [:]
+    private var workspaceRules: [WindowToken: WorkspaceRuleAssignment] = [:]
     private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     private(set) var supersededBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
@@ -239,6 +240,14 @@ final class PersistedRestoreCatalogStore {
         restoredNiriColumns[token]
     }
 
+    func noteWorkspaceRule(_ rule: WorkspaceRuleAssignment, for token: WindowToken) {
+        workspaceRules[token] = rule
+    }
+
+    func workspaceRule(for token: WindowToken) -> WorkspaceRuleAssignment? {
+        workspaceRules[token]
+    }
+
     func noteRekeyed(from oldToken: WindowToken, to newToken: WindowToken) {
         if sightedTokens.remove(oldToken) != nil {
             sightedTokens.insert(newToken)
@@ -250,12 +259,16 @@ final class PersistedRestoreCatalogStore {
         if let index = reservedBootEntriesByToken.removeValue(forKey: oldToken) {
             reservedBootEntriesByToken[newToken] = index
         }
+        if let rule = workspaceRules.removeValue(forKey: oldToken) {
+            workspaceRules[newToken] = rule
+        }
     }
 
     func noteWindowDeparted(_ token: WindowToken, entry: PersistedWindowRestoreEntry?) {
         sightedTokens.remove(token)
         hydratedTokens.remove(token)
         restoredNiriColumns[token] = nil
+        workspaceRules[token] = nil
         let reservedBootEntryIndex = reservedBootEntriesByToken.removeValue(forKey: token)
         guard let entry, let identity = entry.identity else { return }
         let now = now()

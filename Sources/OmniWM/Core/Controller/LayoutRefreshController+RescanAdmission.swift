@@ -95,7 +95,10 @@ extension LayoutRefreshController {
             refreshedEntry: refreshedEntry,
             admittedMode: admittedMode,
             managedReplacementMetadata: metadata,
-            initialPlacement: placement, resolvedMonitorId: resolvedMonitorId
+            initialPlacement: placement, resolvedMonitorId: resolvedMonitorId,
+            workspaceRule: refreshedEntry == nil ? initialPlacement.flatMap {
+                controller.workspaceRuleAssignment(for: window.decision.evaluation.decision, placement: $0)
+            } : nil
         )
     }
 
@@ -185,7 +188,8 @@ extension LayoutRefreshController {
                     && window.candidate.windowServerInfo?.isOrderedIn != false,
                 isMinimized: isMinimized,
                 managedReplacementMetadata: managedReplacementMetadata,
-                initialPlacement: admission.initialPlacement, resolvedMonitorId: admission.resolvedMonitorId
+                initialPlacement: admission.initialPlacement, resolvedMonitorId: admission.resolvedMonitorId,
+                workspaceRule: admission.workspaceRule
             )
         }
     }

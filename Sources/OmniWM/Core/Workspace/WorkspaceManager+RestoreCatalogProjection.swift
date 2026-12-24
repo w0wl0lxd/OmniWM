@@ -43,6 +43,7 @@ extension WorkspaceManager {
     ) -> PersistedRestorePlanner.Plan? {
         let store = persistedRestoreCatalogStore
         guard !store.hasHydrated(token) else { return nil }
+        let restoresReopenedWindows = settings.workspaces.restoreReopenedAppWindowsUntracked
         return PersistedRestorePlanner.plan(
             .init(
                 token: token,
@@ -54,9 +55,12 @@ extension WorkspaceManager {
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
                 },
                 titleReservedEntries: store.titleReservedEntries,
-                supersededEntries: store.supersededBootEntries
+                supersededEntries: store.supersededBootEntries,
+                workspaceRule: store.workspaceRule(for: token),
+                restoresReopenedWindows: restoresReopenedWindows,
+                monitorForWorkspace: { [weak self] in self?.effectiveMonitor(for: $0) }
             ),
-            isFirstSighting: isFirstSighting && settings.workspaces.restoreReopenedAppWindowsUntracked,
+            isFirstSighting: isFirstSighting && restoresReopenedWindows,
             claimableDepartures: { store.claimableDepartedEntries },
             hasBlockingSibling: { baseKey, blocksSameProcess in
                 hasBlockingRestoreSibling(of: token, baseKey: baseKey, blocksSameProcess: blocksSameProcess)

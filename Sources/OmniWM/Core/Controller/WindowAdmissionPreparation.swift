@@ -18,6 +18,7 @@ extension AXEventHandler {
         var observedFrame: CGRect?
         var scratchpadAdmission: ScratchpadAdmission?
         var initialPlacementContext: InitialPlacementContext?
+        var workspaceRule: WorkspaceRuleAssignment?
 
         var bundleId: String? {
             replacementMetadata.bundleId

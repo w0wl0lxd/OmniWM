@@ -89,4 +89,21 @@ extension WMController {
             context: placementContext
         )
     }
+
+    func workspaceRuleAssignment(
+        for decision: WindowDecision, placement: WorkspacePlacementResolution
+    ) -> WorkspaceRuleAssignment? {
+        if placement.rung == .workspaceRule {
+            return WorkspaceRuleAssignment(workspaceId: placement.workspaceId, placedWindow: true)
+        }
+        guard let workspaceName = decision.workspaceName,
+              let workspaceId = workspaceManager.workspaceId(for: workspaceName, createIfMissing: false)
+        else { return nil }
+        return WorkspaceRuleAssignment(workspaceId: workspaceId, placedWindow: false)
+    }
+
+    func noteWorkspaceRule(for decision: WindowDecision, placement: WorkspacePlacementResolution, token: WindowToken) {
+        guard let rule = workspaceRuleAssignment(for: decision, placement: placement) else { return }
+        workspaceManager.persistedRestoreCatalogStore.noteWorkspaceRule(rule, for: token)
+    }
 }

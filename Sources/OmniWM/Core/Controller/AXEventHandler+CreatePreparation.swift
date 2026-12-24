@@ -279,7 +279,8 @@ extension AXEventHandler {
             structuralReplacementMatch: replacementMatch,
             observedFrame: admission.geometry?.frame,
             scratchpadAdmission: scratchpadAdmission,
-            initialPlacementContext: initialPlacementContext
+            initialPlacementContext: initialPlacementContext,
+            workspaceRule: controller.workspaceRuleAssignment(for: evaluation.decision, placement: resolvedPlacement)
         )
         WindowAdmissionTrace.record(
             .init(

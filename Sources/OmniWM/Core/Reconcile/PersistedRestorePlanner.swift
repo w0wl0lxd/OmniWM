@@ -14,6 +14,9 @@ enum PersistedRestorePlanner {
         let workspaceIdForName: (String) -> WorkspaceDescriptor.ID?
         var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
         var supersededEntries: Set<PersistedWindowRestoreConsumptionKey> = []
+        var workspaceRule: WorkspaceRuleAssignment?
+        var restoresReopenedWindows = true
+        var monitorForWorkspace: (WorkspaceDescriptor.ID) -> Monitor? = { _ in nil }
     }
 
     struct Plan: Equatable {
@@ -53,26 +56,28 @@ enum PersistedRestorePlanner {
             )
         }
         guard let (persistedEntry, claimSource) = match,
-              let workspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
+              let savedWorkspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
         else { return nil }
 
-        let preferredMonitor = resolvePersistedPreferredMonitor(
-            persistedEntry.restoreIntent.preferredMonitor,
-            fallbackWorkspaceId: workspaceId,
-            monitors: input.monitors
-        )
-
-        let targetMode: TrackedWindowMode = persistedEntry.restoreIntent.restoreToFloating ? .floating : input.metadata
-            .mode
-        let floatingFrame = persistedEntry.restoreIntent.rescueEligible
-            ? resolvedPersistedFloatingFrame(
-                for: persistedEntry.restoreIntent,
-                preferredMonitor: preferredMonitor
-            )
-            : nil
+        let intent = persistedEntry.restoreIntent
         let isIdentityMatch = titledMatch?.isIdentityMatch == true
-        let niriPlacement = persistedEntry.restoreIntent.niriPlacement
-        let keepsNiriSlot = isIdentityMatch || titledMatch != nil && niriPlacement.map {
+        let currentWorkspaceId = input.metadata.workspaceId
+        let keepsRuleWorkspace = isIdentityMatch || savedWorkspaceId == currentWorkspaceId
+            ? false
+            : workspaceRuleOutranksSavedWorkspace(input)
+        let workspaceId = keepsRuleWorkspace ? currentWorkspaceId : savedWorkspaceId
+        let preferredMonitor = keepsRuleWorkspace
+            ? input.monitorForWorkspace(workspaceId)
+            : resolvePersistedPreferredMonitor(
+                intent.preferredMonitor, fallbackWorkspaceId: workspaceId, monitors: input.monitors
+            )
+
+        let targetMode: TrackedWindowMode = intent.restoreToFloating ? .floating : input.metadata.mode
+        let floatingFrame = intent.rescueEligible
+            ? resolvedPersistedFloatingFrame(for: intent, preferredMonitor: preferredMonitor)
+            : nil
+        let niriPlacement = intent.niriPlacement
+        let keepsNiriSlot = isIdentityMatch || titledMatch != nil && !keepsRuleWorkspace && niriPlacement.map {
             savedNiriColumnIsFree(workspaceId, $0.columnIndex)
         } == true
 
@@ -83,8 +88,8 @@ enum PersistedRestorePlanner {
             targetMode: targetMode,
             floatingFrame: floatingFrame,
             niriPlacement: keepsNiriSlot ? niriPlacement : niriPlacement?.withoutColumnPosition,
-            detachedNiriContainerSizingState: persistedEntry.restoreIntent.detachedNiriContainerSizingState,
-            dwindlePlacement: titledMatch == nil ? nil : persistedEntry.restoreIntent.dwindlePlacement,
+            detachedNiriContainerSizingState: intent.detachedNiriContainerSizingState,
+            dwindlePlacement: titledMatch == nil || keepsRuleWorkspace ? nil : intent.dwindlePlacement,
             consumedKey: persistedEntry.key,
             consumedEntry: PersistedWindowRestoreConsumptionKey(entry: persistedEntry),
             claimSource: claimSource,
@@ -92,6 +97,11 @@ enum PersistedRestorePlanner {
                 && persistedEntry.key.title != title,
             isTitleClaim: titledMatch != nil && !isIdentityMatch
         )
+    }
+
+    private static func workspaceRuleOutranksSavedWorkspace(_ input: borrowing Input) -> Bool {
+        guard let rule = input.workspaceRule, rule.placedWindow else { return false }
+        return !input.restoresReopenedWindows
     }
 
     private static func soleHydrationMatch(
@@ -117,10 +127,12 @@ enum PersistedRestorePlanner {
             matchCount += 1
         }
         if !hasHardMatch {
+            let untitledEntryMatchesAnyTitle = input.restoresReopenedWindows
             for index in span.indices
                 where span[index].key.baseKey == baseKey
                 && (span[index].key.title == nil || span[index].key.title == title)
             {
+                guard span[index].key.title == title || untitledEntryMatchesAnyTitle else { continue }
                 let key = PersistedWindowRestoreConsumptionKey(entry: span[index])
                 guard !input.consumedEntries.contains(key), !input.supersededEntries.contains(key) else { continue }
                 match = index

@@ -15,6 +15,7 @@ windows, windows that are closing, and windows the app closed but kept in memory
 Additional windows use the workspace active when creation began. Automatic reevaluation preserves existing managed
 windows' workspaces, while
 readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
+When a window of a restarted app is recognized only by its title, the workspace that a rule assigned wins.
 With **Restore Windows of Reopened Apps** on, that includes
 windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
 the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a

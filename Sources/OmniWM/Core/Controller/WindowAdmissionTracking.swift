@@ -280,7 +280,8 @@ extension AXEventHandler {
             allowsNativeFocusAdoption: !candidate.appFullscreen && !isMinimized,
             isMinimized: isMinimized,
             managedReplacementMetadata: candidate.replacementMetadata,
-            initialPlacement: placement.decision, resolvedMonitorId: placement.monitorId
+            initialPlacement: placement.decision, resolvedMonitorId: placement.monitorId,
+            workspaceRule: candidate.workspaceRule
         )
         guard let trackedEntry = controller.workspaceManager.entry(for: trackedToken) else {
             handleDisappearedCreate(candidate, axPid: axPid)

@@ -20,7 +20,8 @@ extension WorkspaceManager {
         isMinimized: Bool = false,
         managedReplacementMetadata: consuming ManagedReplacementMetadata? = nil,
         initialPlacement: InitialWindowPlacement? = nil,
-        resolvedMonitorId: Monitor.ID? = nil
+        resolvedMonitorId: Monitor.ID? = nil,
+        workspaceRule: WorkspaceRuleAssignment? = nil
     ) -> WindowToken {
         let token = WindowToken(pid: pid, windowId: windowId)
         if let existingEntry = windowQueries.entry(forWindowId: windowId), existingEntry.token != token {
@@ -31,6 +32,7 @@ extension WorkspaceManager {
         }
         let existingIsAX = windowQueries.withEntry(token) { $0.axRef != nil }
         guard existingIsAX != false else { return token }
+        if let workspaceRule { persistedRestoreCatalogStore.noteWorkspaceRule(workspaceRule, for: token) }
         let placement = existingIsAX == nil ? initialPlacement : nil
         let workspace = placement?.workspaceId ?? defaultWorkspace
         var managedReplacementMetadata = consume managedReplacementMetadata
