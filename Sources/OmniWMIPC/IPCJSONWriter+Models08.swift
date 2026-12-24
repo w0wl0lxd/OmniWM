@@ -56,6 +56,14 @@ extension IPCJSONWriter {
         var first = true
         self.key("completedRelayoutCycles", &first)
         try self.value(value.completedRelayoutCycles)
+        if let fieldValue = value.onDemandBuilds {
+            self.key("onDemandBuilds", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.relayoutBuilds {
+            self.key("relayoutBuilds", &first)
+            try self.value(fieldValue)
+        }
         self.key("totalBuilds", &first)
         try self.value(value.totalBuilds)
         end(125)

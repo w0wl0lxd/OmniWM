@@ -66,7 +66,9 @@ final class MetricsQueryContractTests: XCTestCase {
                 minEntrySlackMicroseconds: -2_500,
                 minCompletionSlackMicroseconds: -13_000
             ),
-            layoutBuilds: IPCLayoutBuildMetrics(totalBuilds: 7, completedRelayoutCycles: 5),
+            layoutBuilds: IPCLayoutBuildMetrics(
+                totalBuilds: 7, relayoutBuilds: 6, onDemandBuilds: 1, completedRelayoutCycles: 5
+            ),
             process: IPCProcessResourceMetrics(
                 energyNanojoules: 1_234,
                 userTimeNanoseconds: 10,
@@ -93,6 +95,15 @@ final class MetricsQueryContractTests: XCTestCase {
             return XCTFail("Expected a metrics payload")
         }
         XCTAssertEqual(payload, result)
+    }
+
+    func testLayoutBuildMetricsDecodeAPayloadWithoutRouteCounts() throws {
+        let payload = Data(#"{"completedRelayoutCycles":1,"totalBuilds":2}"#.utf8)
+
+        XCTAssertEqual(
+            try JSONDecoder().decode(IPCLayoutBuildMetrics.self, from: payload),
+            IPCLayoutBuildMetrics(totalBuilds: 2, completedRelayoutCycles: 1)
+        )
     }
 
     func testMachTimebaseConversionTruncatesAndSaturates() {
@@ -141,7 +152,9 @@ final class MetricsQueryContractTests: XCTestCase {
         let result = IPCMetricsQueryResult(
             axWrites: .empty,
             displayTicks: DisplayTickMetrics(),
-            layoutBuilds: (totalBuilds: 2, completedRelayoutCycles: 1),
+            layoutBuilds: LayoutBuildMetrics.Counts(
+                relayoutBuilds: 2, onDemandBuilds: 3, completedRelayoutCycles: 1
+            ),
             process: process,
             traceCaptureActive: false,
             timebase: MachTimebase(numerator: 125, denominator: 3)
@@ -159,12 +172,15 @@ final class MetricsQueryContractTests: XCTestCase {
                 physicalFootprintBytes: 19
             )
         )
-        XCTAssertEqual(result.layoutBuilds, IPCLayoutBuildMetrics(totalBuilds: 2, completedRelayoutCycles: 1))
+        XCTAssertEqual(
+            result.layoutBuilds,
+            IPCLayoutBuildMetrics(totalBuilds: 5, relayoutBuilds: 2, onDemandBuilds: 3, completedRelayoutCycles: 1)
+        )
         XCTAssertNil(
             IPCMetricsQueryResult(
                 axWrites: .empty,
                 displayTicks: DisplayTickMetrics(),
-                layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+                layoutBuilds: LayoutBuildMetrics.Counts(),
                 process: nil,
                 traceCaptureActive: true
             ).process
@@ -336,7 +352,7 @@ final class MetricsQueryContractTests: XCTestCase {
         let result = IPCMetricsQueryResult(
             axWrites: .empty,
             displayTicks: ticks,
-            layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+            layoutBuilds: LayoutBuildMetrics.Counts(),
             process: nil,
             traceCaptureActive: false
         )
@@ -373,7 +389,7 @@ final class MetricsQueryContractTests: XCTestCase {
         let result = IPCMetricsQueryResult(
             axWrites: metrics.snapshot(),
             displayTicks: DisplayTickMetrics(),
-            layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+            layoutBuilds: LayoutBuildMetrics.Counts(),
             process: nil,
             traceCaptureActive: false
         )

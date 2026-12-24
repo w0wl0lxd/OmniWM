@@ -135,10 +135,19 @@ public struct IPCDisplayTickMetrics: Codable, Equatable, Sendable {
 
 public struct IPCLayoutBuildMetrics: Codable, Equatable, Sendable {
     public let totalBuilds: Int
+    public let relayoutBuilds: Int?
+    public let onDemandBuilds: Int?
     public let completedRelayoutCycles: Int
 
-    public init(totalBuilds: Int, completedRelayoutCycles: Int) {
+    public init(
+        totalBuilds: Int,
+        relayoutBuilds: Int? = nil,
+        onDemandBuilds: Int? = nil,
+        completedRelayoutCycles: Int
+    ) {
         self.totalBuilds = totalBuilds
+        self.relayoutBuilds = relayoutBuilds
+        self.onDemandBuilds = onDemandBuilds
         self.completedRelayoutCycles = completedRelayoutCycles
     }
 }

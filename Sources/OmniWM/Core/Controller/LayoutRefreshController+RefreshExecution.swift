@@ -41,14 +41,7 @@ extension LayoutRefreshController {
             recoverFocus: recoverFocus,
             affectedWorkspaceIds: resolvedScheduledWorkspaceIds(refresh)
         )
-        recordLayoutBuild(
-            seconds: CACurrentMediaTime() - buildStart,
-            route: .relayout,
-            workspaceCount: plan.workspacePlans.count,
-            windowCount: plan.workspacePlans.reduce(0) {
-                $0 + controller.workspaceManager.entries(in: $1.workspaceId).count
-            }
-        )
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .relayout, controller: controller)
         plan.effects.validatesFocusAfterPostLayoutActions = refresh.kind == .immediateRelayout
         applyRefreshMetadata(refresh, includePostLayoutActions: false, to: &plan)
         if !refresh.postLayoutActions.isEmpty || !pendingBeforeBuild.isEmpty {
@@ -74,11 +67,13 @@ extension LayoutRefreshController {
             return false
         }
 
+        let buildStart = CACurrentMediaTime()
         var plan = buildVisibilityEffectPlan(
             affectedWorkspaceIds: resolvedScheduledWorkspaceIds(refresh)
                 .intersection(currentActiveWorkspaceIds()),
             recoverFocus: refresh.reason.recoversFocusAfterVisibilityChange
         )
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .visibility, controller: controller)
         applyRefreshMetadata(refresh, to: &plan)
         return executeEffectPlan(plan, generation: generation)
     }
@@ -102,7 +97,9 @@ extension LayoutRefreshController {
             return false
         }
 
+        let buildStart = CACurrentMediaTime()
         var plan = buildWindowRemovalEffectPlan(payloads: payloads)
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .windowRemoval, controller: controller)
         applyRefreshMetadata(refresh, to: &plan)
         return executeEffectPlan(plan, generation: generation)
     }

@@ -7,7 +7,7 @@ extension IPCMetricsQueryResult {
     init(
         axWrites snapshot: AXWriteMetricsSnapshot,
         displayTicks ticks: DisplayTickMetrics,
-        layoutBuilds: (totalBuilds: Int, completedRelayoutCycles: Int),
+        layoutBuilds: LayoutBuildMetrics.Counts,
         process: ProcessResourceSnapshot?,
         traceCaptureActive: Bool,
         timebase: MachTimebase = .current
@@ -18,6 +18,8 @@ extension IPCMetricsQueryResult {
             displayTicks: IPCDisplayTickMetrics(ticks: ticks),
             layoutBuilds: IPCLayoutBuildMetrics(
                 totalBuilds: layoutBuilds.totalBuilds,
+                relayoutBuilds: layoutBuilds.relayoutBuilds,
+                onDemandBuilds: layoutBuilds.onDemandBuilds,
                 completedRelayoutCycles: layoutBuilds.completedRelayoutCycles
             ),
             process: process.map { IPCProcessResourceMetrics(snapshot: $0, timebase: timebase) }

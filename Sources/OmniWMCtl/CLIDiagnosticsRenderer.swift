@@ -76,9 +76,12 @@ enum CLIDiagnosticsRenderer {
                 + " at completion \(String(format: "%.2f", ticks.minCompletionSlackMicroseconds / 1_000)) ms"
                 + " (negative = past the frame's target timestamp)"
         )
+        let builds = payload.layoutBuilds
         lines.append(
-            "layout builds: \(payload.layoutBuilds.totalBuilds)"
-                + " cycles \(payload.layoutBuilds.completedRelayoutCycles)"
+            "layout builds: \(builds.totalBuilds)"
+                + (builds.relayoutBuilds.map { " relayout \($0)" } ?? "")
+                + (builds.onDemandBuilds.map { " on-demand \($0)" } ?? "")
+                + " cycles \(builds.completedRelayoutCycles)"
         )
         if let process = payload.process {
             lines.append(

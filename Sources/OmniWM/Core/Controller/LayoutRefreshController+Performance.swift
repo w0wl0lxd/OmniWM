@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
+import QuartzCore
+
 extension LayoutRefreshController {
     struct PerformanceSnapshot: Equatable, Sendable {
         let refreshesEnqueued: UInt64
@@ -72,6 +75,22 @@ extension LayoutRefreshController {
                 displayLinkResetStops: displayLinkResetStops
             )
         }
+    }
+
+    func recordRefreshBuild(
+        _ workspacePlans: [WorkspaceLayoutPlan],
+        since buildStart: TimeInterval,
+        route: LayoutBuildMetrics.Route,
+        controller: WMController
+    ) {
+        recordLayoutBuild(
+            seconds: CACurrentMediaTime() - buildStart,
+            route: route,
+            workspaceCount: workspacePlans.count,
+            windowCount: workspacePlans.reduce(0) {
+                $0 + controller.workspaceManager.windowCount(in: $1.workspaceId)
+            }
+        )
     }
 
     func beginPerformanceCapture() {

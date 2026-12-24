@@ -2696,6 +2696,7 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         XCTAssertEqual(commandRefreshKind, .immediateRelayout)
         XCTAssertEqual(inventoryReadsAtCommand, 1)
         XCTAssertEqual(incompleteRefreshesAtCommand, restartsRescan ? 1 : 0)
+        XCTAssertTrue(refresh.layoutBuildMetricsDump().contains("route=fullRescan"))
         guard !restartsRescan else {
             XCTAssertGreaterThan(inventoryReads, 1)
             return

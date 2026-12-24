@@ -215,6 +215,28 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
         }
     }
 
+    func testEveryLayoutRefreshRecordsOneRelayoutBuildPerCycle() async {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+        let refreshes: [LayoutRefreshController.ScheduledRefresh] = [
+            .init(kind: .relayout, reason: .layoutConfigChanged, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .immediateRelayout, reason: .layoutCommand, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .visibilityRefresh, reason: .appHidden, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .windowRemoval, reason: .windowDestroyed)
+        ]
+        for refresh in refreshes {
+            var expected = refreshController.layoutBuildMetricsCounts()
+            expected.relayoutBuilds += 1
+            expected.completedRelayoutCycles += 1
+
+            refreshController.enqueueRefresh(refresh)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(refreshController.layoutBuildMetricsCounts(), expected, "\(refresh.kind)")
+        }
+    }
+
     func testSupersededRelayoutStillRunsBeforeAPendingRescan() async throws {
         let controller = WindowAdmissionTestSupport.controller()
         let refreshController = controller.layoutRefreshController

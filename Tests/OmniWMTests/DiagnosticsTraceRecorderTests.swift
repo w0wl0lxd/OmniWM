@@ -1142,8 +1142,12 @@ final class DiagnosticsTraceRecorderTests: XCTestCase {
         metrics.recordBuild(seconds: 0.001, route: .relayout, workspaceCount: 1, windowCount: 12)
         metrics.recordBuild(seconds: 0.002, route: .scrollTick, workspaceCount: 1, windowCount: 12)
 
+        XCTAssertEqual(
+            metrics.counts,
+            .init(relayoutBuilds: 1, onDemandBuilds: 1, completedRelayoutCycles: 0)
+        )
         let dump = metrics.dump()
-        XCTAssertTrue(dump.contains("builds=2"))
+        XCTAssertTrue(dump.contains("builds=2 relayoutBuilds=1 onDemandBuilds=1 completedCycles=0"))
         XCTAssertTrue(dump.contains("route=relayout ws=1 win=11-20"))
         XCTAssertTrue(dump.contains("route=scrollTick ws=1 win=11-20"))
     }

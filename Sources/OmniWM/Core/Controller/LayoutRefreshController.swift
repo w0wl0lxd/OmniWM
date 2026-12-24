@@ -167,8 +167,8 @@ import QuartzCore
         displayTickMetrics
     }
 
-    func layoutBuildMetricsCounts() -> (totalBuilds: Int, completedRelayoutCycles: Int) {
-        (layoutBuildMetrics.totalBuilds, layoutBuildMetrics.completedRelayoutCycles)
+    func layoutBuildMetricsCounts() -> LayoutBuildMetrics.Counts {
+        layoutBuildMetrics.counts
     }
 
     func layoutBuildMetricsDump() -> String {
