@@ -13,19 +13,23 @@ struct AppAXEnhancedUITiming {
 struct AppAXEnhancedUIWriteScope {
     private let axApp: AXUIElement
     private let key: CFString
+    private let pid: pid_t
     private let tracing: Bool
+    private let states: LockedEnhancedUIStateMap
     let wasEnabled: Bool
     private let probeNs: UInt64
     private let disableNs: UInt64
 
-    init(axApp: AXUIElement, pid: pid_t, tracing: Bool) {
+    init(axApp: AXUIElement, pid: pid_t, tracing: Bool, states: LockedEnhancedUIStateMap = .shared) {
         self.axApp = axApp
+        self.pid = pid
         self.tracing = tracing
+        self.states = states
         key = "AXEnhancedUserInterface" as CFString
         var enabled = false
         var value: CFTypeRef?
         let probeStartNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
-        if let cached = LockedEnhancedUIStateMap.shared.state(for: pid) {
+        if let cached = states.state(for: pid) {
             enabled = cached
         } else {
             AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
@@ -33,7 +37,7 @@ struct AppAXEnhancedUIWriteScope {
                let boolValue = value as? Bool
             {
                 enabled = boolValue
-                LockedEnhancedUIStateMap.shared.store(boolValue, for: pid)
+                states.store(boolValue, for: pid)
             }
         }
         let probeEndNs = tracing ? DispatchTime.now().uptimeNanoseconds : 0
@@ -53,6 +57,7 @@ struct AppAXEnhancedUIWriteScope {
         if wasEnabled {
             AppAXContextRuntimeMetrics.shared.noteEnhancedUICalls(1)
             AXUIElementSetAttributeValue(axApp, key, kCFBooleanTrue)
+            states.store(true, for: pid)
         }
         let restoreEndNs = tracing && wasEnabled ? DispatchTime.now().uptimeNanoseconds : 0
         return AppAXEnhancedUITiming(

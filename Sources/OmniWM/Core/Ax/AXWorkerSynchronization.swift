@@ -117,13 +117,14 @@ final class LockedWindowGenerationMap: @unchecked Sendable {
 }
 
 final class LockedEnhancedUIStateMap: @unchecked Sendable {
-    private enum State {
-        case enabled
-        case disabled(expiresAt: ContinuousClock.Instant)
+    private struct State {
+        let enabled: Bool
+        let expiresAt: ContinuousClock.Instant
     }
 
     static let shared = LockedEnhancedUIStateMap()
 
+    private static let enabledStateLifetime: Duration = .milliseconds(500)
     private static let disabledStateLifetime: Duration = .seconds(1)
 
     private let clock: @Sendable () -> ContinuousClock.Instant
@@ -138,33 +139,18 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard let state = statesByPid[pid] else { return nil }
-        switch state {
-        case .enabled:
-            return true
-        case let .disabled(expiresAt):
-            guard clock() < expiresAt else {
-                statesByPid.removeValue(forKey: pid)
-                return nil
-            }
-            return false
+        guard clock() < state.expiresAt else {
+            statesByPid.removeValue(forKey: pid)
+            return nil
         }
+        return state.enabled
     }
 
     func store(_ enabled: Bool, for pid: pid_t) {
-        if enabled {
-            lock.lock()
-            statesByPid[pid] = .enabled
-            lock.unlock()
-            return
-        }
-
-        let expiresAt = clock().advanced(by: Self.disabledStateLifetime)
+        let lifetime = enabled ? Self.enabledStateLifetime : Self.disabledStateLifetime
+        let state = State(enabled: enabled, expiresAt: clock().advanced(by: lifetime))
         lock.lock()
-        if case .enabled? = statesByPid[pid] {
-            lock.unlock()
-            return
-        }
-        statesByPid[pid] = .disabled(expiresAt: expiresAt)
+        statesByPid[pid] = state
         lock.unlock()
     }
 

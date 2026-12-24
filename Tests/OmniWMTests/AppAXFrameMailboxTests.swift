@@ -425,7 +425,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
         XCTAssertTrue(trace.contains("event=batch count=1"))
     }
 
-    func testEnhancedUICacheExpiryRenewalAndPersistentPromotion() {
+    func testEnhancedUICacheExpiresAndAFreshProbeReplacesTheEnabledState() {
         let initialNow = ContinuousClock.now
         let now = Mutex(initialNow)
         let cache = LockedEnhancedUIStateMap(clock: { now.withLock { $0 } })
@@ -443,10 +443,40 @@ final class AppAXFrameMailboxTests: XCTestCase {
         now.withLock { $0 = initialNow.advanced(by: .seconds(2)) }
         XCTAssertNil(cache.state(for: pid))
         cache.store(true, for: pid)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(10_000)) }
+        now.withLock { $0 = initialNow.advanced(by: .milliseconds(2_499)) }
         XCTAssertEqual(cache.state(for: pid), true)
+        now.withLock { $0 = initialNow.advanced(by: .milliseconds(2_500)) }
+        XCTAssertNil(cache.state(for: pid))
+        cache.store(true, for: pid)
         cache.store(false, for: pid)
-        XCTAssertEqual(cache.state(for: pid), true)
+        XCTAssertEqual(cache.state(for: pid), false)
+    }
+
+    func testEnhancedUIStateIsProbedAgainAfterAnIdleGapFollowingARestore() {
+        let initialNow = ContinuousClock.now
+        let now = Mutex(initialNow)
+        let states = LockedEnhancedUIStateMap(clock: { now.withLock { $0 } })
+        let pid = pid_t(410_204)
+        let axApp = AXUIElementCreateApplication(pid)
+        let metrics = AppAXContextRuntimeMetrics.shared
+        metrics.beginCapture()
+        defer { metrics.endCapture() }
+        states.store(true, for: pid)
+
+        now.withLock { $0 = initialNow.advanced(by: .milliseconds(400)) }
+        let cached = AppAXEnhancedUIWriteScope(axApp: axApp, pid: pid, tracing: false, states: states)
+        XCTAssertTrue(cached.wasEnabled)
+        _ = cached.restore()
+        XCTAssertEqual(metrics.snapshot().enhancedUICalls, 2)
+
+        now.withLock { $0 = initialNow.advanced(by: .milliseconds(899)) }
+        XCTAssertEqual(states.state(for: pid), true)
+        now.withLock { $0 = initialNow.advanced(by: .milliseconds(900)) }
+        let probed = AppAXEnhancedUIWriteScope(axApp: axApp, pid: pid, tracing: false, states: states)
+        XCTAssertFalse(probed.wasEnabled)
+        _ = probed.restore()
+        XCTAssertEqual(metrics.snapshot().enhancedUICalls, 3)
+        XCTAssertNil(states.state(for: pid))
     }
 
     func testEnhancedUICacheInvalidationRestoresProbe() {
