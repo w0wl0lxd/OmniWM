@@ -214,6 +214,36 @@ final class IPCEventPublisherTests: XCTestCase {
         XCTAssertEqual(statistics.eventsYielded, expected.count)
     }
 
+    func testInitialEventInvalidatesTheCacheOnlyWhenItDiffers() async {
+        let harness = makeHarness()
+        _ = await subscribe(harness, to: .focus)
+        harness.box.script = [1, 1, 1, 2, 1]
+
+        await harness.publisher.publish(.focus)
+        let equalInitial = await harness.publisher.initialEvent(for: .focus)
+        await harness.publisher.publish(.focus)
+        XCTAssertEqual(equalInitial?.result, IPCResult(pong: IPCPingResult(message: "1")))
+        let deduplicated = await harness.publisher.statistics
+        XCTAssertEqual(deduplicated.eventsYielded, 1)
+
+        let driftedInitial = await harness.publisher.initialEvent(for: .focus)
+        await harness.publisher.publish(.focus)
+        XCTAssertEqual(driftedInitial?.result, IPCResult(pong: IPCPingResult(message: "2")))
+        let afterDrift = await harness.publisher.statistics
+        XCTAssertEqual(afterDrift.eventsYielded, 2)
+    }
+
+    func testInitialEventAfterShutdownReturnsNil() async {
+        let harness = makeHarness()
+        _ = await subscribe(harness, to: .focus)
+
+        await harness.publisher.shutdown()
+        let event = await harness.publisher.initialEvent(for: .focus)
+
+        XCTAssertNil(event)
+        XCTAssertTrue(harness.box.processedChannels.isEmpty)
+    }
+
     func testShutdownReleasesPendingPublishCalls() async {
         let harness = makeHarness()
         _ = await subscribe(harness, to: .focus)
@@ -242,6 +272,20 @@ final class IPCEventPublisherTests: XCTestCase {
         let received = await finished.value
         XCTAssertEqual(received, 0)
         XCTAssertFalse(broker.hasSubscribers(for: .focus))
+    }
+
+    func testReleasedDemandIsNotCountedAgainWhenTheStreamIsRemoved() async {
+        let broker = IPCEventBroker()
+        let closing = await broker.registerStream(for: .focus)
+        let remaining = await broker.registerStream(for: .focus)
+
+        broker.releaseDemand(for: closing)
+        await broker.removeStream(id: closing.id, from: .focus)
+        XCTAssertTrue(broker.hasSubscribers(for: .focus))
+
+        broker.releaseDemand(for: remaining)
+        XCTAssertFalse(broker.hasSubscribers(for: .focus))
+        await broker.finishAll()
     }
 
     func testRegisterStreamAfterFinishAllReturnsTerminatedStreamWithoutDemand() async {

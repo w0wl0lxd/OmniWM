@@ -31,6 +31,7 @@ enum HiddenTitleBarRegistry {
     ) -> Bool {
         guard facts.attributeFetchSucceeded,
               facts.role == (kAXWindowRole as String),
+              facts.isModal != true,
               let windowServer,
               windowServer.level == 0,
               !windowServer.hasParentWindow
@@ -50,7 +51,7 @@ enum HiddenTitleBarRegistry {
 
         guard let bundleId = facts.bundleId?.lowercased() else { return false }
 
-        if !facts.hasFullscreenButton, fullscreenButtonOptionalBundleIds.contains(bundleId) {
+        if isStandardSubrole, !facts.hasFullscreenButton, fullscreenButtonOptionalBundleIds.contains(bundleId) {
             return true
         }
 
