@@ -7,6 +7,7 @@ extension LayoutRefreshController {
         let refreshesMerged: UInt64
         let refreshesStarted: UInt64
         let refreshesCompleted: UInt64
+        let refreshesAbsorbed: UInt64
         let refreshesIncomplete: UInt64
         let lockedRefreshDeferrals: UInt64
         let immediateRefreshRestarts: UInt64
@@ -29,6 +30,7 @@ extension LayoutRefreshController {
         var refreshesMerged: UInt64 = 0
         var refreshesStarted: UInt64 = 0
         var refreshesCompleted: UInt64 = 0
+        var refreshesAbsorbed: UInt64 = 0
         var refreshesIncomplete: UInt64 = 0
         var lockedRefreshDeferrals: UInt64 = 0
         var immediateRefreshRestarts: UInt64 = 0
@@ -52,6 +54,7 @@ extension LayoutRefreshController {
                 refreshesMerged: refreshesMerged,
                 refreshesStarted: refreshesStarted,
                 refreshesCompleted: refreshesCompleted,
+                refreshesAbsorbed: refreshesAbsorbed,
                 refreshesIncomplete: refreshesIncomplete,
                 lockedRefreshDeferrals: lockedRefreshDeferrals,
                 immediateRefreshRestarts: immediateRefreshRestarts,

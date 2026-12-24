@@ -64,6 +64,10 @@ extension LayoutRefreshController {
         let refreshGeneration = layoutState.refreshGeneration
         layoutState.activeRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            guard !self.isAbsorbedByPendingLayout(refresh) else {
+                self.finishRefresh(refresh, didComplete: false, wasAbsorbed: true, generation: refreshGeneration)
+                return
+            }
             let didComplete = await self.execute(refresh, generation: refreshGeneration)
             self.finishRefresh(refresh, didComplete: didComplete, generation: refreshGeneration)
         }
@@ -88,7 +92,12 @@ extension LayoutRefreshController {
         startNextRefreshIfNeeded()
     }
 
-    func finishRefresh(_ refresh: ScheduledRefresh, didComplete: Bool, generation: UInt64) {
+    func finishRefresh(
+        _ refresh: ScheduledRefresh,
+        didComplete: Bool,
+        wasAbsorbed: Bool = false,
+        generation: UInt64
+    ) {
         guard generation == layoutState.refreshGeneration else {
             recordVisibilityRefresh(
                 layoutState.activeRefresh ?? refresh,
@@ -102,7 +111,9 @@ extension LayoutRefreshController {
         let retriesAfterPendingCommand = !didComplete && canRunPendingCommand(beforeRetrying: completedRefresh)
 
         if !didComplete {
-            if var counters = performanceCounters {
+            if wasAbsorbed {
+                performanceCounters?.refreshesAbsorbed &+= 1
+            } else if var counters = performanceCounters {
                 counters.refreshesIncomplete &+= 1
                 counters.consecutiveRequeues &+= 1
                 counters.maximumConsecutiveRequeues = max(
@@ -124,7 +135,7 @@ extension LayoutRefreshController {
         layoutState.didExecuteEffectPlan = false
         recordVisibilityRefresh(
             completedRefresh,
-            outcome: didComplete ? .completed : .invalidated
+            outcome: didComplete ? .completed : wasAbsorbed ? .coalesced : .invalidated
         )
 
         if didComplete {

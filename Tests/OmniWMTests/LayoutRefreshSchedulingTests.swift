@@ -166,6 +166,79 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
         XCTAssertNil(preserved.followUpRefresh)
     }
 
+    func testCommandAbsorbsTheSupersededRefreshBeforeItBuilds() async throws {
+        let superseded: [(kind: LayoutRefreshController.ScheduledRefreshKind, reason: RefreshReason)] = [
+            (.relayout, .layoutConfigChanged),
+            (.visibilityRefresh, .appHidden)
+        ]
+        for older in superseded {
+            let controller = WindowAdmissionTestSupport.controller()
+            let refreshController = controller.layoutRefreshController
+            defer { refreshController.resetState() }
+            let olderWorkspaceId = WorkspaceDescriptor.ID()
+            let commandWorkspaceId = WorkspaceDescriptor.ID()
+            var executions: [(action: String, kind: LayoutRefreshController.ScheduledRefreshKind?)] = []
+            let builds = refreshController.layoutBuildMetricsCounts()
+            refreshController.beginPerformanceCapture()
+
+            refreshController.enqueueRefresh(.init(
+                kind: older.kind,
+                reason: older.reason,
+                affectedWorkspaceIds: [olderWorkspaceId],
+                postLayout: RefreshPostLayoutAction(action: {
+                    executions.append(("older", refreshController.layoutState.activeRefresh?.kind))
+                    let active = refreshController.layoutState.activeRefresh
+                    XCTAssertEqual(active?.affectedWorkspaceIds, [olderWorkspaceId, commandWorkspaceId])
+                    XCTAssertEqual(active?.absorbsRelayout, true)
+                    XCTAssertNil(active?.followUpRefresh)
+                })
+            ))
+            refreshController.enqueueRefresh(.init(
+                kind: .immediateRelayout,
+                reason: .layoutCommand,
+                affectedWorkspaceIds: [commandWorkspaceId],
+                postLayout: RefreshPostLayoutAction(action: {
+                    executions.append(("command", refreshController.layoutState.activeRefresh?.kind))
+                })
+            ))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(executions.map { $0.action }, ["older", "command"])
+            XCTAssertEqual(executions.map { $0.kind }, [.immediateRelayout, .immediateRelayout])
+            XCTAssertEqual(refreshController.layoutBuildMetricsCounts().totalBuilds, builds.totalBuilds + 1)
+            let metrics = try XCTUnwrap(refreshController.endPerformanceCapture())
+            XCTAssertEqual(metrics.refreshesStarted, 2)
+            XCTAssertEqual(metrics.refreshesCompleted, 1)
+            XCTAssertEqual(metrics.refreshesAbsorbed, 1)
+            XCTAssertEqual(metrics.refreshesIncomplete, 0)
+            XCTAssertEqual(metrics.maximumConsecutiveRequeues, 0)
+        }
+    }
+
+    func testSupersededRelayoutStillRunsBeforeAPendingRescan() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+        var executedKinds: [LayoutRefreshController.ScheduledRefreshKind?] = []
+
+        refreshController.enqueueRefresh(.init(
+            kind: .immediateRelayout,
+            reason: .layoutCommand,
+            affectedWorkspaceIds: [WorkspaceDescriptor.ID()],
+            postLayout: RefreshPostLayoutAction(action: {
+                executedKinds.append(refreshController.layoutState.activeRefresh?.kind)
+            })
+        ))
+        refreshController.enqueueRefresh(.init(
+            kind: .fullRescan,
+            reason: .appLaunched,
+            rescanScope: .targeted(appPIDs: [902], nativeSpaceIds: [])
+        ))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(executedKinds, [.immediateRelayout])
+    }
+
     func testLockSuspendsAndMergesRefreshesUntilUnlock() throws {
         let controller = WindowAdmissionTestSupport.controller()
         let refreshController = controller.layoutRefreshController

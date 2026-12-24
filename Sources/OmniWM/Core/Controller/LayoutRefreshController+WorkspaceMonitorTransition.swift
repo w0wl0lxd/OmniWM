@@ -342,6 +342,7 @@ extension LayoutRefreshController {
         case .visibilityRefresh:
             refresh.needsVisibilityReconciliation = true
             refresh.visibilityReason = incoming.reason
+            refresh.absorbsRelayout = refresh.absorbsRelayout || incoming.reason.recoversFocusAfterVisibilityChange
         case .fullRescan,
              .windowRemoval,
              .immediateRelayout,

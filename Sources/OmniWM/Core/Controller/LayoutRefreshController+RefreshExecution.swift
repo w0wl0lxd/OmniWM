@@ -143,6 +143,25 @@ extension LayoutRefreshController {
         generation == layoutState.refreshGeneration
     }
 
+    func isAbsorbedByPendingLayout(_ refresh: ScheduledRefresh) -> Bool {
+        guard Task.isCancelled,
+              let pendingRefresh = layoutState.pendingRefresh,
+              pendingRefresh.kind == .immediateRelayout || pendingRefresh.kind == .relayout,
+              pendingRefresh.suppressesWindowActivation == refresh.suppressesWindowActivation
+        else {
+            return false
+        }
+        switch refresh.kind {
+        case .immediateRelayout,
+             .relayout,
+             .visibilityRefresh:
+            return true
+        case .fullRescan,
+             .windowRemoval:
+            return false
+        }
+    }
+
     func execute(_ refresh: ScheduledRefresh, generation: UInt64) async -> Bool {
         guard isCurrentRefreshGeneration(generation) else { return false }
         do {
