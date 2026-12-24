@@ -217,6 +217,13 @@ struct CommandPaletteEnvironment {
         }
     }
 
+    var scheduleUnifiedSelectionDeadline: (@escaping () -> Void) -> Void = { action in
+        let box = CommandPaletteActionBox(action)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            box.action()
+        }
+    }
+
     var performMenuAction: (AXUIElement) -> Void = { element in
         performAXAction(element, kAXPressAction as CFString, noteKey: "performPressFailed")
     }

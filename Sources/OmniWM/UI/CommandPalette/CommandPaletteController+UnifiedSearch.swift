@@ -81,9 +81,63 @@ extension CommandPaletteController {
     }
 
     func deferUntilUnifiedResultsArrive(_ selection: PendingUnifiedSelection) -> Bool {
-        guard unifiedSelectionFollowsFirstRow, !unifiedPendingSearches.isEmpty else { return false }
-        pendingUnifiedSelection = selection
+        guard unifiedSelectionFollowsFirstRow, !isUnifiedRowSettled(at: selection.rowIndex) else {
+            pendingUnifiedSelection = nil
+            return false
+        }
+        if pendingUnifiedSelection != nil {
+            pendingUnifiedSelection?.selection = selection
+            return true
+        }
+        let wait = UnifiedSelectionWait(selection: selection)
+        pendingUnifiedSelection = wait
+        environment.scheduleUnifiedSelectionDeadline { [weak self] in
+            guard let self, self.pendingUnifiedSelection?.id == wait.id else { return }
+            self.pendingUnifiedSelection?.deadlinePassed = true
+            self.resolvePendingUnifiedSelection()
+        }
         return true
+    }
+
+    private func isUnifiedRowSettled(at index: Int) -> Bool {
+        guard !unifiedPendingSearches.isEmpty else { return true }
+        let settledModes = unifiedSearchedModes.filter { !unifiedPendingSearches.contains($0) }
+        return index < UnifiedSearch.settledTopHitCount(
+            unifiedResults.topHits,
+            query: searchText,
+            searchedModes: unifiedSearchedModes,
+            settledResults: Dictionary(uniqueKeysWithValues: settledModes.map { ($0, unifiedCandidates(for: $0)) }),
+            learnedPicks: unifiedLearnedPicks
+        )
+    }
+
+    private func resolvePendingUnifiedSelection() {
+        guard let wait = pendingUnifiedSelection else { return }
+        if isUnifiedRowSettled(at: wait.selection.rowIndex) {
+            switch wait.selection {
+            case let .current(trigger):
+                selectCurrent(trigger: trigger)
+            case let .topHit(index):
+                openUnifiedTopHit(at: index)
+            }
+        } else if wait.deadlinePassed {
+            activateAnsweredRow(for: wait.selection)
+        }
+    }
+
+    private func activateAnsweredRow(for selection: PendingUnifiedSelection) {
+        func isAnswered(_ id: CommandPaletteSelectionID) -> Bool {
+            id.mode.map { !unifiedPendingSearches.contains($0) } ?? false
+        }
+        switch selection {
+        case let .current(trigger):
+            guard let id = unifiedSelectionList.first(where: isAnswered) else { return }
+            activateUnifiedRow(id, trigger: trigger)
+        case let .topHit(index):
+            let topHits = unifiedResults.topHits
+            guard topHits.indices.contains(index), isAnswered(topHits[index]) else { return }
+            activateUnifiedRow(topHits[index], trigger: .primary)
+        }
     }
 
     func highlightUnifiedRow(_ id: CommandPaletteSelectionID?) {
@@ -181,14 +235,7 @@ extension CommandPaletteController {
     private func unifiedSearchDidPublish(_ mode: CommandPaletteMode) {
         unifiedPendingSearches.remove(mode)
         filterInputDidChange()
-        guard unifiedPendingSearches.isEmpty, let pending = pendingUnifiedSelection else { return }
-        pendingUnifiedSelection = nil
-        switch pending {
-        case let .current(trigger):
-            selectCurrent(trigger: trigger)
-        case let .topHit(index):
-            openUnifiedTopHit(at: index)
-        }
+        resolvePendingUnifiedSelection()
     }
 
     private func clearLauncherResults() {

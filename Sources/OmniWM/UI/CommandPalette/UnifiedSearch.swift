@@ -21,6 +21,10 @@ struct UnifiedSearchPickKey: RawRepresentable, Hashable, Codable, CodingKeyRepre
     static func menuItem(bundleID: String, path: String) -> Self {
         Self(rawValue: "menu:\(bundleID):\(path)")
     }
+
+    var isLauncherTarget: Bool {
+        rawValue.hasPrefix("launcher:")
+    }
 }
 
 struct UnifiedSearchCandidate: Equatable {
@@ -76,6 +80,19 @@ struct UnifiedSearchResults: Equatable {
 enum PendingUnifiedSelection: Equatable {
     case current(CommandPaletteSelectionTrigger)
     case topHit(Int)
+
+    var rowIndex: Int {
+        switch self {
+        case .current: 0
+        case let .topHit(index): index
+        }
+    }
+}
+
+struct UnifiedSelectionWait {
+    let id = UUID()
+    var selection: PendingUnifiedSelection
+    var deadlinePassed = false
 }
 
 enum UnifiedSearch {
@@ -147,6 +164,31 @@ enum UnifiedSearch {
         }
 
         return UnifiedSearchResults(topHits: topHits, groups: groups)
+    }
+
+    static func settledTopHitCount(
+        _ topHits: [CommandPaletteSelectionID],
+        query: String,
+        searchedModes: [CommandPaletteMode],
+        settledResults: [CommandPaletteMode: [UnifiedSearchCandidate]],
+        learnedPicks: [UnifiedSearchPickKey]
+    ) -> Int {
+        let foldedQuery = fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
+        let answeredKeys = Set(settledResults.values.joined().compactMap(\.pickKey))
+        let firstOpenPick = learnedPicks.firstIndex { $0.isLauncherTarget && !answeredKeys.contains($0) }
+        let firstPendingMode = searchedModes.firstIndex { settledResults[$0] == nil } ?? searchedModes.count
+        var usedKeys: Set<UnifiedSearchPickKey> = []
+        return topHits.prefix { id in
+            guard let mode = id.mode,
+                  let modeIndex = searchedModes.firstIndex(of: mode),
+                  let candidate = settledResults[mode]?.first(where: { $0.id == id })
+            else { return false }
+            if let key = candidate.pickKey, usedKeys.insert(key).inserted, let rank = learnedPicks.firstIndex(of: key) {
+                return firstOpenPick.map { rank < $0 } ?? true
+            }
+            return firstOpenPick == nil && modeIndex < firstPendingMode
+                && matchTier(candidate, foldedQuery: foldedQuery) == .titlePrefix
+        }.count
     }
 
     private static func learnedTopHits(

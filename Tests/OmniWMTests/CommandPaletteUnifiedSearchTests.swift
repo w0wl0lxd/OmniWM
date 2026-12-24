@@ -28,6 +28,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         var openedFiles: [URL] = []
         var openedApplications: [URL] = []
         var navigatedWindows: [WindowToken] = []
+        var selectionDeadlines: [() -> Void] = []
         var copiedClipboardItems: [UUID] = []
         var onClipboardCopied: (() -> Void)?
     }
@@ -486,11 +487,67 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         publishApplications(recorder, [("Replay", "com.example.Replay")])
         XCTAssertEqual(fixture.palette.selectedItemID, replay)
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
-        XCTAssertTrue(recorder.openedApplications.isEmpty)
-
-        publishFiles(recorder, ["Replica.txt"])
         XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Replay.app")])
         XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(recorder.selectionDeadlines.isEmpty)
+    }
+
+    func testEnterRunsAWeakMatchOnceTheDeadlinePasses() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "port"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+
+        recorder.selectionDeadlines[0]()
+        XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Reporter.app")])
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testThePassedDeadlineNeverRunsARowFromThePreviousQuery() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "rep"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        publishFiles(recorder, ["Report.pdf"])
+        fixture.palette.searchText = "repo"
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+
+        recorder.selectionDeadlines[0]()
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
+
+        publishFiles(recorder, ["Report.pdf"])
+        XCTAssertEqual(recorder.openedFiles, [URL(fileURLWithPath: "/tmp/Report.pdf")])
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+    }
+
+    func testEditingTheQueryCancelsAWaitingEnter() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "port"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        fixture.palette.searchText = "porte"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+        recorder.selectionDeadlines[0]()
+        publishFiles(recorder, ["Report.pdf"])
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
     }
 
     func testEnterWaitsWhenTheChosenRowDisappearsAndNothingIsLeft() throws {
@@ -566,6 +623,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
             environment.stopFileSearch = {}
             environment.stopApplicationSearch = {}
             environment.runningApplicationForResult = { _ in nil }
+            environment.scheduleUnifiedSelectionDeadline = { recorder.selectionDeadlines.append($0) }
             environment.requestWindowMarkName = { "review" }
             environment.navigateToWindow = { _, handle in recorder.navigatedWindows.append(handle.id) }
             environment.openFile = { url, completion in

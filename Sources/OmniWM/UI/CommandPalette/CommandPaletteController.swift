@@ -37,7 +37,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     var unifiedLearnedPicks: [UnifiedSearchPickKey] = []
     var unifiedSelectionFollowsFirstRow = true
     var unifiedPendingSearches: Set<CommandPaletteMode> = []
-    var pendingUnifiedSelection: PendingUnifiedSelection?
+    var pendingUnifiedSelection: UnifiedSelectionWait?
 
     var selectedMode: CommandPaletteMode = .windows {
         didSet { if selectedMode != oldValue { activateSelectedMode() } }
