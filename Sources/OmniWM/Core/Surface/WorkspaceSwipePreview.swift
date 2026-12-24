@@ -23,7 +23,7 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var scene: Scene?
-    private var sessionScale: (display: CGFloat, windows: CGFloat)?
+    private(set) var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
     private(set) var panel: WorkspaceSwipePreviewPanel?
     private(set) var sourceLayer: CALayer?
@@ -32,6 +32,9 @@ final class WorkspaceSwipePreview {
     var destinationRanks: [WindowToken: Int] = [:]
     var trailing: TrailingWorkspace?
     private(set) var isWarming = false
+    var warmedSource: [Item] = []
+    var warmedItems: [Item] = []
+    var onWarmupFinished: @MainActor () -> Void = {}
 
     var isVisible: Bool {
         panel?.isVisible == true
@@ -291,6 +294,8 @@ final class WorkspaceSwipePreview {
         capture.releaseCache(reason: .shutdown)
         freshness.removeAll()
         requestedSizes.removeAll()
+        warmedSource.removeAll()
+        warmedItems.removeAll()
     }
 }
 
@@ -325,6 +330,8 @@ extension WorkspaceSwipePreview {
         let snapshotCoversSource = !snapshotState.isIdle && snapshotKey == scene.key
             && (sourceSnapshotTask != nil || sourceSnapshot != nil)
         sourceFallback = snapshotCoversSource ? scene : nil
+        warmedSource = scene.source
+        warmedItems = scene.destination + scene.source
         reconcile(scene, includeSource: !snapshotCoversSource, warming: true)
     }
 
@@ -466,6 +473,21 @@ extension WorkspaceSwipePreview {
         guard isWarming, !capture.hasPendingFirstFrames else { return }
         isWarming = false
         capture.clear()
+        onWarmupFinished()
+    }
+
+    func captureDistant(_ requests: [OverviewPreviewRequest]) {
+        let handles = Set(requests.map(\.handle))
+        isWarming = true
+        isReconciling = true
+        defer { isReconciling = false }
+        capture.reconcile(
+            represented: handles,
+            visible: requests,
+            retainingUnrepresentedPreviews: true,
+            firstFrameOnly: true,
+            refreshing: handles
+        )
     }
 
     private func readyFrames(for items: [Item], scale: CGFloat) -> [WindowHandle: OverviewPreviewFrame]? {

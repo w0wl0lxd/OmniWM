@@ -17,6 +17,7 @@ extension WorkspaceSwipePresentation {
         forgetNewestGesture(onDisplay: displayId)
         for monitorId in previews.keys where monitorId.displayId == displayId {
             previews.removeValue(forKey: monitorId)?.release()
+            distantWarms[monitorId] = nil
         }
     }
 
@@ -84,6 +85,7 @@ extension WorkspaceSwipePresentation {
             preview.release()
         }
         previews.removeAll()
+        distantWarms.removeAll()
         unclaimedPreview = nil
     }
 
@@ -95,6 +97,7 @@ extension WorkspaceSwipePresentation {
                 now: mediaTimeProvider
             )
         unclaimedPreview = nil
+        preview.onWarmupFinished = { [weak self] in self?.scheduleDistantWarm(on: monitorId) }
         previews[monitorId] = preview
         return preview
     }

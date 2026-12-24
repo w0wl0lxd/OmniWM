@@ -30,6 +30,7 @@ final class WorkspaceSwipePresentation {
     var warmSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     var warmTask: Task<Void, Never>?
     var deferredWarms: [Monitor.ID: Int] = [:]
+    var distantWarms: [Monitor.ID: DistantWarms] = [:]
 
     init(
         refreshController: LayoutRefreshController,

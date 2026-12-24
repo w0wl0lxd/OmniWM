@@ -4,14 +4,14 @@
 import AppKit
 
 extension WorkspaceSwipePresentation {
-    private var warmsPreviews: Bool {
+    var warmsPreviews: Bool {
         guard let controller, controller.hasStartedServices, !controller.isLockScreenActive else { return false }
         return controller.motionPolicy.animationsEnabled
             && (controller.settings.gestures.workspaceSwipeEnabled
                 || controller.settings.slideWorkspaceSwitchesUntracked)
     }
 
-    private func isBusy(_ monitorId: Monitor.ID) -> Bool {
+    func isBusy(_ monitorId: Monitor.ID) -> Bool {
         preparation != nil || flights[monitorId] != nil
             || refreshController?.layoutState.modifierResizeDisplayId == monitorId.displayId
             || refreshController?.hasDisplayAnimationWork(for: monitorId.displayId) == true
@@ -77,6 +77,7 @@ extension WorkspaceSwipePresentation {
                 workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
             )
         }
+        queueDistantWarms(for: preparation)
         surface.warm(
             source: preparation.source.items,
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
