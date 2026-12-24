@@ -171,6 +171,116 @@ final class AppAXFrameMailboxTests: XCTestCase {
         XCTAssertEqual(completions.map { $0.first?.requestId }, [2, 1, 3])
     }
 
+    func testWindowsSkippedByASupersededDrainAreWrittenFirstInTheNextDrain() throws {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let windowIds = [42, 43, 44]
+        var nextRequestId: UInt64 = 0
+        func newerFrames() -> [AppAXFrameWriteRequest] {
+            windowIds.map {
+                nextRequestId += 1
+                return request(id: nextRequestId, windowId: $0, generations: generations)
+            }
+        }
+
+        var drain = try XCTUnwrap(mailbox.enqueue(newerFrames()) { _ in }.drain)
+        var attemptedWindowIds: [Int] = []
+        for _ in 0 ..< 6 {
+            XCTAssertNil(mailbox.enqueue(newerFrames()) { _ in }.drain)
+            attemptedWindowIds.append(try XCTUnwrap(drain.items.first).request.windowId)
+            drain = try XCTUnwrap(mailbox.finish(
+                drainId: drain.id,
+                results: drain.items.enumerated().map { index, item in
+                    index == 0
+                        ? attemptedResult(for: item.request)
+                        : skippedFrameApplyResult(for: item.request, reason: .cancelled)
+                }
+            ).drain)
+        }
+
+        XCTAssertEqual(attemptedWindowIds, [42, 43, 44, 42, 43, 44])
+    }
+
+    func testServedOrderFollowsAReboundWindowId() throws {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let served = request(id: 1, windowId: 42, generations: generations)
+        let drain = try XCTUnwrap(mailbox.enqueue([served]) { _ in }.drain)
+        _ = mailbox.enqueue([
+            request(id: 2, windowId: 45, generations: generations),
+            request(id: 3, windowId: 43, generations: generations)
+        ]) { _ in }
+        let afterServing = try XCTUnwrap(mailbox.finish(
+            drainId: drain.id,
+            results: [attemptedResult(for: served)]
+        ).drain)
+        XCTAssertEqual(afterServing.items.map(\.request.windowId), [45, 43])
+
+        mailbox.drainOrder.move(from: 42, to: 46)
+        _ = mailbox.enqueue([
+            request(id: 4, windowId: 46, generations: generations),
+            request(id: 5, windowId: 47, generations: generations)
+        ]) { _ in }
+        let afterRebind = try XCTUnwrap(mailbox.finish(
+            drainId: afterServing.id,
+            results: afterServing.items.map { attemptedResult(for: $0.request) }
+        ).drain)
+        XCTAssertEqual(afterRebind.items.map(\.request.windowId), [47, 46])
+    }
+
+    func testAWindowReboundDuringItsDrainIsCreditedUnderItsNewId() throws {
+        let order = try drainOrder(ofNextWindowIds: [46, 47]) { $0.move(from: 42, to: 46) }
+        XCTAssertEqual(order, [47, 46])
+    }
+
+    func testAWindowRemovedDuringItsDrainLeavesNoServedRecord() throws {
+        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.remove(42) }, [42, 47])
+        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.retainOnly([43]) }, [42, 47])
+        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.retainOnly([42, 43]) }, [47, 42])
+    }
+
+    private func drainOrder(
+        ofNextWindowIds nextWindowIds: [Int],
+        changedWhileWindow42Drains change: (inout AppAXFrameDrainOrder) -> Void
+    ) throws -> [Int] {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        let served = request(id: 1, windowId: 42, generations: generations)
+        let blocker = request(id: 2, windowId: 43, generations: generations)
+        let drain = try XCTUnwrap(mailbox.enqueue([served]) { _ in }.drain)
+        _ = mailbox.enqueue([blocker]) { _ in }
+        change(&mailbox.drainOrder)
+        let blockerDrain = try XCTUnwrap(mailbox.finish(
+            drainId: drain.id,
+            results: [attemptedResult(for: served)]
+        ).drain)
+        _ = mailbox.enqueue(nextWindowIds.enumerated().map { index, windowId in
+            request(id: UInt64(index + 3), windowId: windowId, generations: generations)
+        }) { _ in }
+        let next = try XCTUnwrap(mailbox.finish(
+            drainId: blockerDrain.id,
+            results: [attemptedResult(for: blocker)]
+        ).drain)
+        return next.items.map(\.request.windowId)
+    }
+
+    private func attemptedResult(for request: AppAXFrameWriteRequest) -> AXFrameApplyResult {
+        AXFrameApplyResult(
+            requestId: request.requestId,
+            pid: request.pid,
+            windowId: request.windowId,
+            expectedWindow: request.expectedWindow,
+            targetFrame: request.frame,
+            currentFrameHint: request.currentFrameHint,
+            writeResult: .skipped(
+                targetFrame: request.frame,
+                currentFrameHint: request.currentFrameHint,
+                failureReason: .cancelled
+            ),
+            didAttemptWrite: true
+        )
+    }
+
     func testCancelAllCompletesInFlightAndPendingSubmissionsOnlyOnce() throws {
         let mailbox = AppAXFrameMailbox()
         let generations = LockedWindowGenerationMap()
