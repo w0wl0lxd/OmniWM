@@ -93,7 +93,7 @@ extension NiriLayoutEngine {
         guard sourceWorkspaceId != targetWorkspaceId else { return nil }
 
         guard let sourceWorkspaceState = states[sourceWorkspaceId],
-              columnIndex(of: column, in: sourceWorkspaceId) != nil
+              let sourceColumnIndex = columnIndex(of: column, in: sourceWorkspaceId)
         else {
             return nil
         }
@@ -110,25 +110,16 @@ extension NiriLayoutEngine {
 
         removeEmptyColumnsIfWorkspaceEmpty(in: targetRoot)
 
-        let allCols = columns(in: sourceWorkspaceId)
-        let sourceColumnIndex = columnIndex(of: column, in: sourceWorkspaceId)
-        var fallbackSelection: NodeId?
-        if let colIdx = sourceColumnIndex {
-            if colIdx > 0 {
-                fallbackSelection = allCols[colIdx - 1].firstChild()?.id
-            } else if allCols.count > 1 {
-                fallbackSelection = allCols[1].firstChild()?.id
-            }
-        }
+        let sourceSelection = selectionAfterDetachingColumn(
+            at: sourceColumnIndex, selectedNodeId: sourceState.selectedNodeId, in: sourceWorkspaceId
+        )
 
         cancelInteractions(for: Set(movedWindows.map(\.id)), in: sourceWorkspaceId)
 
         column.detach()
-        if let sourceColumnIndex {
-            adjustActiveColumnIndexAfterRemoval(
-                of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
-            )
-        }
+        adjustActiveColumnIndexAfterRemoval(
+            of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
+        )
         targetRoot.appendChild(column)
         column.invalidateCachedPrimarySpan(orientation: destination.orientation)
 
@@ -138,14 +129,14 @@ extension NiriLayoutEngine {
         }
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
-        sourceState.selectedNodeId = fallbackSelection
+        sourceState.selectedNodeId = sourceSelection
 
         targetState.selectedNodeId = column.firstChild()?.id
 
         let firstWindowToken = movedWindows.first?.token
 
         return WorkspaceMoveResult(
-            newFocusNodeId: fallbackSelection,
+            newFocusNodeId: sourceSelection,
             movedToken: firstWindowToken,
             targetWorkspaceId: targetWorkspaceId
         )

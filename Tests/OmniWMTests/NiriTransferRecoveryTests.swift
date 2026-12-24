@@ -19,6 +19,47 @@ private struct NiriColumnCollisionFixture {
     let sourceColumn: NiriContainer
 }
 
+private struct NiriTabbedNeighbourFixture {
+    let engine: NiriLayoutEngine
+    let workspaceId: WorkspaceDescriptor.ID
+    let windows: [NiriWindow]
+    var state: ViewportState
+}
+
+private enum SourceTransfer: CaseIterable {
+    case moveWindow
+    case moveColumn
+    case detachWindow
+    case detachColumn
+
+    @MainActor
+    func run(_ window: NiriWindow, in fixture: inout NiriTabbedNeighbourFixture) -> WindowToken? {
+        let engine = fixture.engine
+        let workspaceId = fixture.workspaceId
+        let target = WorkspaceDescriptor.ID()
+        var targetState = ViewportState()
+        guard let column = engine.findColumn(containing: window, in: workspaceId) else { return nil }
+        switch self {
+        case .moveWindow:
+            return engine.moveWindowToWorkspace(
+                window, from: workspaceId, to: target, sourceState: &fixture.state, targetState: &targetState
+            )?.movedToken
+        case .moveColumn:
+            return engine.moveColumnToWorkspace(
+                column, from: workspaceId,
+                to: NiriWorkspaceDestination(workspaceId: target, orientation: .horizontal),
+                sourceState: &fixture.state, targetState: &targetState
+            )?.movedToken
+        case .detachWindow:
+            return engine.detachWindowForTransfer(window, from: workspaceId, sourceState: &fixture.state)
+                .map { _ in window.token }
+        case .detachColumn:
+            return engine.detachColumnForTransfer(column, from: workspaceId, sourceState: &fixture.state)?
+                .activeWindow.token
+        }
+    }
+}
+
 @MainActor
 final class NiriTransferRecoveryTests: XCTestCase {
     private let workingFrame = CGRect(x: 0, y: 0, width: 1600, height: 900)
@@ -366,6 +407,75 @@ final class NiriTransferRecoveryTests: XCTestCase {
         assertSelectionValid(restoredState.selectedNodeId, in: restoredWorkspace, engine: engine)
         assertIndexMatchesTree(engine, in: sourceWorkspace)
         assertIndexMatchesTree(engine, in: restoredWorkspace)
+    }
+
+    func testTransfersSelectTheShownTabOfTheNeighbourColumn() throws {
+        for transfer in SourceTransfer.allCases {
+            var fixture = try makeTabbedNeighbourFixture(pid: 952)
+            let moved = fixture.windows[3]
+            fixture.state.selectedNodeId = moved.id
+            fixture.state.activeColumnIndex = 1
+
+            XCTAssertNotNil(transfer.run(moved, in: &fixture), "\(transfer)")
+
+            XCTAssertEqual(fixture.state.selectedNodeId, fixture.windows[2].id, "\(transfer)")
+            XCTAssertEqual(fixture.state.activeColumnIndex, 0, "\(transfer)")
+        }
+    }
+
+    func testTransfersSkipAnExcludedNeighbourColumn() throws {
+        for transfer in SourceTransfer.allCases {
+            var fixture = try makeTabbedNeighbourFixture(pid: 953)
+            let first = fixture.windows[3]
+            let last = fixture.engine.addWindow(
+                token: WindowToken(pid: 953, windowId: 5), to: fixture.workspaceId, afterSelection: first.id
+            )
+            fixture.engine.setProjectionExclusions([first.token], in: fixture.workspaceId)
+            fixture.state.selectedNodeId = last.id
+            fixture.state.activeColumnIndex = 2
+
+            XCTAssertNotNil(transfer.run(last, in: &fixture), "\(transfer)")
+
+            XCTAssertEqual(fixture.state.selectedNodeId, fixture.windows[2].id, "\(transfer)")
+        }
+    }
+
+    func testTransferringAnUnselectedColumnKeepsTheSourceSelection() throws {
+        for transfer in SourceTransfer.allCases {
+            var fixture = try makeTabbedNeighbourFixture(pid: 954)
+            fixture.state.selectedNodeId = fixture.windows[2].id
+            fixture.state.activeColumnIndex = 0
+
+            XCTAssertNotNil(transfer.run(fixture.windows[3], in: &fixture), "\(transfer)")
+
+            XCTAssertEqual(fixture.state.selectedNodeId, fixture.windows[2].id, "\(transfer)")
+            XCTAssertEqual(fixture.state.activeColumnIndex, 0, "\(transfer)")
+        }
+    }
+
+    private func makeTabbedNeighbourFixture(pid: pid_t) throws -> NiriTabbedNeighbourFixture {
+        let engine = NiriLayoutEngine()
+        let workspaceId = WorkspaceDescriptor.ID()
+        var windows: [NiriWindow] = []
+        for windowId in 1 ... 4 {
+            windows.append(engine.addWindow(
+                token: WindowToken(pid: pid, windowId: windowId), to: workspaceId, afterSelection: windows.last?.id
+            ))
+        }
+        for index in 1 ... 2 {
+            XCTAssertTrue(
+                engine.stackWindow(windows[index], beside: windows[index - 1], position: .after, in: workspaceId)
+            )
+        }
+        let tabbed = try XCTUnwrap(engine.findColumn(containing: windows[0], in: workspaceId))
+        tabbed.displayMode = .tabbed
+        tabbed.setActiveTileIdx(2)
+        engine.updateTabbedColumnVisibility(column: tabbed)
+        XCTAssertEqual(tabbed.windowNodes.map(\.id), windows.prefix(3).map(\.id))
+        XCTAssertEqual(engine.columns(in: workspaceId).count, 2)
+        return NiriTabbedNeighbourFixture(
+            engine: engine, workspaceId: workspaceId, windows: windows, state: ViewportState()
+        )
     }
 
     private func makeColumnCollisionFixture() throws -> NiriColumnCollisionFixture {

@@ -317,25 +317,33 @@ extension NiriLayoutEngine {
             return prevSibling.id
         }
 
-        let cols = columns(in: workspaceId)
-        if let currentCol = column(of: removingNode),
-           let currentIdx = cols.firstIndex(where: { $0 === currentCol })
+        guard let currentColumn = column(of: removingNode),
+              let currentIndex = columnIndex(of: currentColumn, in: workspaceId)
+        else {
+            return nil
+        }
+        return neighbourWindow(ofColumnAt: currentIndex, in: workspaceId)?.id
+    }
+
+    func neighbourWindow(ofColumnAt index: Int, in workspaceId: WorkspaceDescriptor.ID) -> NiriWindow? {
+        let columns = columns(in: workspaceId)
+        let excludedTokens = projectionExclusions(in: workspaceId)
+        let neighbours = Array(columns[..<index].reversed()) + Array(columns[(index + 1)...])
+        return neighbours.lazy.compactMap { $0.shownWindow(excluding: excludedTokens) }.first
+    }
+
+    func selectionAfterDetachingColumn(
+        at index: Int,
+        selectedNodeId: NodeId?,
+        in workspaceId: WorkspaceDescriptor.ID
+    ) -> NodeId? {
+        if let selectedNodeId,
+           let selected = findNode(by: selectedNodeId, in: workspaceId),
+           column(of: selected) !== columns(in: workspaceId)[index]
         {
-            if currentIdx > 0, let window = cols[currentIdx - 1].firstChild() {
-                return window.id
-            }
-            if currentIdx < cols.count - 1, let window = cols[currentIdx + 1].firstChild() {
-                return window.id
-            }
+            return selectedNodeId
         }
-
-        for col in cols where col.id != column(of: removingNode)?.id {
-            if let firstWindow = col.firstChild() {
-                return firstWindow.id
-            }
-        }
-
-        return nil
+        return neighbourWindow(ofColumnAt: index, in: workspaceId)?.id
     }
 
     func updateFocusTimestamp(for nodeId: NodeId, in workspaceId: WorkspaceDescriptor.ID) {

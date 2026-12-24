@@ -40,24 +40,21 @@ extension NiriLayoutEngine {
     ) -> NiriTransferredColumn? {
         assertSanctionedMutation()
         guard let workspace = states[workspaceId] else { return nil }
-        let allColumns = columns(in: workspaceId)
-        guard let index = allColumns.firstIndex(where: { $0 === column }) else { return nil }
+        guard let index = columnIndex(of: column, in: workspaceId) else { return nil }
         let windows = column.windowNodes
         guard !windows.isEmpty else { return nil }
         let sizing = containerSizingState(for: column)
         let activeIndex = min(column.activeTileIdx, windows.count - 1)
         let wasSingleWindow = singleWindowLayoutContext(in: workspaceId) != nil
-        let fallback = index > 0 ? allColumns[index - 1].firstChild()?.id
-            : (allColumns.count > 1 ? allColumns[1].firstChild()?.id : nil)
-        var ids: Set<NodeId> = []
-        for window in windows { ids.insert(window.id) }
-        let retained = sourceState.selectedNodeId.flatMap { ids.contains($0) ? nil : $0 }
-        cancelInteractions(for: ids, in: workspaceId)
+        let selection = selectionAfterDetachingColumn(
+            at: index, selectedNodeId: sourceState.selectedNodeId, in: workspaceId
+        )
+        cancelInteractions(for: Set(windows.map(\.id)), in: workspaceId)
         column.detach()
         for window in windows { workspace.unindex(window) }
         adjustActiveColumnIndexAfterRemoval(of: index, in: workspaceId, state: &sourceState)
         clearManualSpanOverridesOnSingleWindowEntry(in: workspaceId, wasSingleWindow: wasSingleWindow)
-        sourceState.selectedNodeId = retained ?? fallback
+        sourceState.selectedNodeId = selection
         return NiriTransferredColumn(windows: windows, activeIndex: activeIndex, sizing: sizing)
     }
 
