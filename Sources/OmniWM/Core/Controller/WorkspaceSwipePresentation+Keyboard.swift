@@ -85,17 +85,13 @@ extension WorkspaceSwipePresentation {
 
     private func showKeyboardPreview(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
-        preview.prepare(
-            source: preparation.source.items, destination: flight.destination.items,
-            monitor: preparation.monitor, workingFrame: preparation.frame
-        )
-        if preview.begin(
-            source: preparation.source.items, destination: flight.destination.items,
-            monitor: preparation.monitor, workingFrame: preparation.frame
-        ) { return true }
+        if preview.claimFreshSource(
+            for: preparation.source.items, monitor: preparation.monitor,
+            workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
+        ), show(preview, for: flight) { return true }
         preview.warm(
             source: preparation.source.items, destination: flight.destination.items,
-            monitor: preparation.monitor, workingFrame: preparation.frame
+            monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
         )
         return false
     }

@@ -76,7 +76,7 @@ extension LayoutRefreshController {
             onSuccess: onSuccess, revealGroupId: revealGroupId,
             frameEntry: [(entry.pid, entry.windowId)]
         )
-        switch restoreWindowFromHiddenState(entry, monitor: monitor, hiddenState: hiddenState) {
+        switch revealOperation(for: entry, monitor: monitor, hiddenState: hiddenState) {
         case .none:
             guard hiddenState.workspaceInactive else {
                 if entry.axRef != nil { controller.axManager.suppressFrameWrites(reveal.frameEntry) }
@@ -143,6 +143,13 @@ extension LayoutRefreshController {
             return true
         }
         if !shouldUsePendingRevealTransaction(for: reveal.entry, hiddenState: reveal.hiddenState) {
+            _ = controller.axManager.cancelParkFrameJobs(reveal.frameEntry, reason: "revealed")
+            if !controller.workspaceManager.isWindowSuppressedByMacOS(reveal.entry.token) {
+                controller.axManager.applyPositionsViaSkyLight(
+                    [SkyLightPositionTarget(token: reveal.entry.token, frame: frame)],
+                    allowInactive: true
+                )
+            }
             prepareImmediateReveal(reveal, controller: controller)
             controller.axManager.forceApplyNextFrame(for: reveal.entry.windowId)
             controller.axManager.applyFramesParallel([
@@ -173,6 +180,20 @@ extension LayoutRefreshController {
             }
         )
         return true
+    }
+
+    private func revealOperation(
+        for entry: WindowState,
+        monitor: Monitor,
+        hiddenState: HiddenState
+    ) -> HiddenRevealOperation {
+        if hiddenState.workspaceInactive,
+           entry.mode == .tiling,
+           let settled = settledWorkspaceInactiveFrame(for: entry, monitor: monitor)
+        {
+            return .asyncFrame(settled)
+        }
+        return restoreWindowFromHiddenState(entry, monitor: monitor, hiddenState: hiddenState)
     }
 
     private struct HiddenRevealContext {

@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import CoreGraphics
+import Foundation
+
+extension WorkspaceSwipePreview {
+    nonisolated static let defaultFreshnessTTL: TimeInterval = 5
+
+    struct Freshness {
+        let token: WindowToken
+        weak var frame: OverviewPreviewFrame?
+        let size: CGSize?
+        let capturedAt: TimeInterval
+        var isDirty = false
+    }
+
+    struct SnapshotState {
+        var monitor: Monitor?
+        var capturedAt: TimeInterval?
+        var isIdle = false
+        var isDirty = false
+    }
+
+    func markDirty(handles: some Sequence<WindowHandle>) {
+        for handle in handles {
+            freshness[handle]?.isDirty = true
+        }
+    }
+
+    func markDirty(windowId: Int) {
+        markDirty(handles: freshness.keys.filter { $0.token.windowId == windowId })
+    }
+
+    func markAllDirty() {
+        markDirty(handles: Array(freshness.keys))
+    }
+
+    func invalidateSourceSnapshot() {
+        guard panel == nil else { return }
+        if snapshotState.isIdle {
+            dropSourceSnapshot()
+        } else if sourceSnapshot != nil {
+            recaptureSource()
+        } else {
+            snapshotState.isDirty = sourceSnapshotTask != nil
+        }
+    }
+
+    var hasStaleContactCapture: Bool {
+        panel == nil && sourceSnapshotTask != nil && snapshotState.isDirty
+    }
+
+    var hasExpiredSnapshot: Bool {
+        sourceSnapshot != nil && !hasFreshSnapshot
+    }
+
+    func dropExpiredIdleSource() {
+        guard panel == nil, snapshotState.isIdle, hasExpiredSnapshot else { return }
+        dropSourceSnapshot()
+    }
+
+    func captureIdleSourceIfStale(
+        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?
+    ) {
+        let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
+        guard panel == nil, sourceSnapshotTask == nil || snapshotKey != key,
+              !hasFreshSource(for: items, key: key)
+        else { return }
+        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace)
+        snapshotState.isIdle = snapshotKey == key
+    }
+
+    func claimFreshSource(
+        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?
+    ) -> Bool {
+        guard panel == nil else { return false }
+        let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
+        if snapshotKey != key || !hasFreshSnapshot { dropSourceSnapshot() }
+        return hasFreshSource(for: items, key: key)
+    }
+
+    func needsRefresh(_ request: OverviewPreviewRequest) -> Bool {
+        capture.preview(satisfying: request) == nil || !isFresh(request.handle)
+    }
+
+    func noteRequestedSizes(for items: [Item]) {
+        var sizes: [WindowHandle: CGSize] = [:]
+        for item in items {
+            let previous = sizes[item.handle] ?? .zero
+            sizes[item.handle] = CGSize(
+                width: max(previous.width, item.frame.width), height: max(previous.height, item.frame.height)
+            )
+        }
+        requestedSizes.merge(sizes) { _, latest in latest }
+    }
+
+    func hasResized(_ handle: WindowHandle) -> Bool {
+        guard let captured = freshness[handle]?.size, let requested = requestedSizes[handle] else { return false }
+        return abs(captured.width - requested.width) > 1 || abs(captured.height - requested.height) > 1
+    }
+
+    func noteArrival(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
+        guard let frame, !isReconciling else {
+            freshness[handle] = nil
+            return
+        }
+        freshness[handle] = Freshness(
+            token: handle.token, frame: frame, size: requestedSizes[handle], capturedAt: now()
+        )
+    }
+
+    private var hasFreshSnapshot: Bool {
+        guard sourceSnapshot != nil, let capturedAt = snapshotState.capturedAt else { return false }
+        return now() - capturedAt < freshnessTTL
+    }
+
+    private func hasFreshSource(for items: [Item], key: WorkspaceSwipeDisplaySnapshot.Key) -> Bool {
+        if snapshotKey == key, hasFreshSnapshot { return true }
+        return items.allSatisfy { !$0.frame.intersects(key.frame) || isFresh($0.handle) }
+    }
+
+    private func isFresh(_ handle: WindowHandle) -> Bool {
+        guard let state = freshness[handle], state.token == handle.token, !state.isDirty,
+              let frame = state.frame, capture.previewCache[handle]?.frame === frame
+        else { return false }
+        return now() - state.capturedAt < freshnessTTL
+    }
+}

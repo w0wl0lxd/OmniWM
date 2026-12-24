@@ -12,6 +12,56 @@ extension WorkspaceSwipePreview {
         let reservation: PreviewCaptureCoordinator.Reservation
     }
 
+    struct Scene {
+        let key: WorkspaceSwipeDisplaySnapshot.Key
+        let monitorFrame: CGRect
+        let source: [Item]
+        let destination: [Item]
+        var windowScale: CGFloat
+
+        init(
+            source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect?,
+            sourceWorkspace: WorkspaceDescriptor.ID?
+        ) {
+            let key = WorkspaceSwipeDisplaySnapshot.Key(
+                monitor: monitor,
+                frame: workingFrame,
+                workspace: sourceWorkspace
+            )
+            self.key = key
+            monitorFrame = monitor.frame
+            self.source = source.filter { $0.frame.intersects(key.frame) }
+            self.destination = destination.filter { $0.frame.intersects(key.frame) }
+            windowScale = key.scale
+        }
+
+        var sharpBytes: Int {
+            var bytes = key.estimatedBytes
+            var sizes: [WindowHandle: CGSize] = [:]
+            for item in source + destination {
+                let previous = sizes[item.handle] ?? .zero
+                sizes[item.handle] = CGSize(
+                    width: max(previous.width, item.frame.width), height: max(previous.height, item.frame.height)
+                )
+            }
+            for size in sizes.values {
+                let cost = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
+                    of: CGRect(origin: .zero, size: size), scale: key.scale
+                )
+                guard cost <= Int.max - bytes else { return .max }
+                bytes += cost
+            }
+            return bytes
+        }
+
+        func requests(for items: [Item], scale: CGFloat? = nil) -> [OverviewPreviewRequest] {
+            items.compactMap {
+                guard $0.handle.token == $0.token else { return nil }
+                return $0.captureRequest(backingScale: scale ?? windowScale)
+            }
+        }
+    }
+
     @MainActor
     final class TrailingWorkspace {
         let layer: CALayer

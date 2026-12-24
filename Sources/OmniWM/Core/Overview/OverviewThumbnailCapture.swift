@@ -117,7 +117,8 @@ final class OverviewThumbnailCapture {
         prioritizing selectedHandle: WindowHandle? = nil,
         retainingUnrepresentedPreviews: Bool = false,
         firstFrameOnly: Bool = false,
-        firstFrameHandles: Set<WindowHandle> = []
+        firstFrameHandles: Set<WindowHandle> = [],
+        refreshing: Set<WindowHandle> = []
     ) {
         isPresenting = true
         stopsAfterFirstFrame = firstFrameOnly
@@ -134,8 +135,12 @@ final class OverviewThumbnailCapture {
             represented: represented, visible: visible, selectedHandle: selectedHandle, sourceOrder: &sourceOrder
         )
         if usesStrictCoverage { discardInsufficientPreviews(for: requests.values) }
-        adoptSharedPreviews(for: &requests) { firstFrameOnly || firstFrameHandles.contains($0) }
-        retireStaleSources(for: requests, firstFrameOnly: firstFrameOnly, firstFrameHandles: firstFrameHandles)
+        adoptSharedPreviews(for: &requests) {
+            (firstFrameOnly || firstFrameHandles.contains($0)) && !refreshing.contains($0)
+        }
+        retireStaleSources(
+            for: requests, firstFrameOnly: firstFrameOnly, firstFrameHandles: firstFrameHandles, refreshing: refreshing
+        )
         guard !requests.isEmpty, hasCaptureAccess() else {
             for source in sources.values { retire(source) }
             sources.removeAll()
@@ -167,12 +172,15 @@ final class OverviewThumbnailCapture {
     private func retireStaleSources(
         for requests: [ObjectIdentifier: OverviewPreviewRequest],
         firstFrameOnly: Bool,
-        firstFrameHandles: Set<WindowHandle>
+        firstFrameHandles: Set<WindowHandle>,
+        refreshing: Set<WindowHandle>
     ) {
         for (key, source) in sources {
             let request = requests[key]
             let live = request.map { !firstFrameOnly && !firstFrameHandles.contains($0.handle) } ?? false
-            guard let request, request.token == source.request.token, !(live && source.status == .completed),
+            let isSpent = live
+                ? source.status == .completed : source.published && refreshing.contains(source.request.handle)
+            guard let request, request.token == source.request.token, !isSpent,
                   !usesStrictCoverage || request == source.request && source.status != .failed
             else {
                 retire(source)
