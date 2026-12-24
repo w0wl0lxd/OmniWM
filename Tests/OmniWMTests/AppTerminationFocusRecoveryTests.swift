@@ -145,6 +145,168 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.fallbackToken)
     }
 
+    func testQuittingATiledAppFocusesTheMostRecentSiblingWhenTerminationArrivesFirst() throws {
+        for (suffix, finderWorkspace) in [(13, "1"), (14, "2")] {
+            let fixture = try makeFixture(suffix: suffix, departingMode: .tiling, finderWorkspace: finderWorkspace)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, fixture.departingToken)
+
+            controller.axEventHandler.handleAppTerminated(
+                pid: fixture.departingToken.pid,
+                frontmostPID: fixture.finderToken.pid
+            )
+
+            XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+            XCTAssertFalse(
+                controller.axEventHandler
+                    .preservesAppTerminationRecoveryViewport(for: fixture.fallbackToken)
+            )
+
+            XCTAssertFalse(
+                controller.axEventHandler.handleAppActivation(
+                    pid: fixture.finderToken.pid,
+                    source: .workspaceDidActivateApplication
+                )
+            )
+            XCTAssertFalse(fixture.recorder.factPIDs.contains(fixture.finderToken.pid))
+            XCTAssertTrue(
+                controller.axEventHandler.handleAppActivation(
+                    pid: fixture.fallbackToken.pid,
+                    source: .focusedWindowChanged
+                )
+            )
+            controller.eventIntake.drainNow()
+            XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.fallbackToken)
+            XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+        }
+    }
+
+    func testQuittingATiledAppStaysOnTheWorkspaceWhenActivationArrivesFirst() throws {
+        let fixture = try makeFixture(suffix: 15, departingMode: .tiling, finderWorkspace: "2")
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.axEventHandler.applicationIsTerminatedProvider = { $0 == fixture.departingToken.pid }
+
+        XCTAssertFalse(
+            controller.axEventHandler.handleAppActivation(
+                pid: fixture.finderToken.pid,
+                source: .workspaceDidActivateApplication
+            )
+        )
+        let verifying = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertEqual(verifying.payload.preferredToken, fixture.fallbackToken)
+        controller.deadlineWheel.cancel(intentId: verifying.intent.id)
+        controller.axEventHandler.handleIntentExpired(verifying.intent.id)
+        controller.eventIntake.drainNow()
+
+        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+        XCTAssertFalse(fixture.recorder.factPIDs.contains(fixture.finderToken.pid))
+
+        XCTAssertTrue(
+            controller.axEventHandler.handleAppActivation(
+                pid: fixture.fallbackToken.pid,
+                source: .focusedWindowChanged
+            )
+        )
+        controller.eventIntake.drainNow()
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.fallbackToken)
+        XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+    }
+
+    func testQuittingATiledAppStaysOnTheWorkspaceWhenItsWindowClosesBeforeActivation() throws {
+        for (suffix, siblingIsRequested) in [(17, true), (18, false)] {
+            let fixture = try makeFixture(suffix: suffix, departingMode: .tiling, finderWorkspace: "2")
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            controller.motionPolicy.animationsEnabled = false
+            controller.axEventHandler.applicationIsTerminatedProvider = { $0 == fixture.departingToken.pid }
+
+            controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+            if siblingIsRequested {
+                controller.ensureFocusedTokenValid(
+                    in: fixture.workspaceId,
+                    preferredRecoveryToken: fixture.fallbackToken
+                )
+            }
+            XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+            XCTAssertEqual(controller.workspaceManager.nativeFocusOwner, .none)
+            XCTAssertEqual(
+                controller.intentLedger.activeManagedRequest?.token,
+                siblingIsRequested ? fixture.fallbackToken : nil
+            )
+
+            XCTAssertFalse(
+                controller.axEventHandler.handleAppActivation(
+                    pid: fixture.finderToken.pid,
+                    source: .workspaceDidActivateApplication
+                )
+            )
+            let verifying = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery())
+            XCTAssertEqual(verifying.payload.departingToken, fixture.departingToken)
+            XCTAssertEqual(verifying.payload.preferredToken, fixture.fallbackToken)
+            controller.deadlineWheel.cancel(intentId: verifying.intent.id)
+            controller.axEventHandler.handleIntentExpired(verifying.intent.id)
+            controller.eventIntake.drainNow()
+
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+            XCTAssertFalse(fixture.recorder.factPIDs.contains(fixture.finderToken.pid))
+
+            XCTAssertTrue(
+                controller.axEventHandler.handleAppActivation(
+                    pid: fixture.fallbackToken.pid,
+                    source: .focusedWindowChanged
+                )
+            )
+            controller.eventIntake.drainNow()
+            XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.fallbackToken)
+            XCTAssertEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+        }
+    }
+
+    func testSwitchingAwayAfterALivingAppClosesItsWindowIsNotDeferred() throws {
+        let fixture = try makeFixture(suffix: 19, departingMode: .tiling, finderWorkspace: "2")
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.motionPolicy.animationsEnabled = false
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
+
+        controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+        XCTAssertTrue(
+            controller.axEventHandler.handleAppActivation(
+                pid: fixture.finderToken.pid,
+                source: .workspaceDidActivateApplication
+            )
+        )
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+        XCTAssertNotEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+    }
+
+    func testSwitchingAwayFromALivingTiledAppIsNotDeferred() throws {
+        let fixture = try makeFixture(suffix: 16, departingMode: .tiling, finderWorkspace: "2")
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
+
+        XCTAssertTrue(
+            controller.axEventHandler.handleAppActivation(
+                pid: fixture.finderToken.pid,
+                source: .workspaceDidActivateApplication
+            )
+        )
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+        controller.eventIntake.drainNow()
+
+        XCTAssertNotNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+        XCTAssertNotEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+    }
+
     func testTerminationRecoversWhenDepartingEntryWasAlreadyRemoved() throws {
         let fixture = try makeFixture(suffix: 9)
         defer { stop(fixture) }
@@ -245,7 +407,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            fixture.controller.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredTiledToken,
+            fixture.controller.intentLedger.openAppTerminationFocusRecovery()?.payload.preferredToken,
             replacement
         )
         XCTAssertEqual(
@@ -550,7 +712,11 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.finderToken)
     }
 
-    private func makeFixture(suffix: Int) throws -> Fixture {
+    private func makeFixture(
+        suffix: Int,
+        departingMode: TrackedWindowMode = .floating,
+        finderWorkspace: String = "1"
+    ) throws -> Fixture {
         let recorder = OperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMAppTerminationFocusRecoveryTests\(suffix)",
@@ -575,13 +741,16 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let workspaceId = try XCTUnwrap(
             controller.workspaceManager.workspaceId(for: "1", createIfMissing: true)
         )
+        let finderWorkspaceId = try XCTUnwrap(
+            controller.workspaceManager.workspaceId(for: finderWorkspace, createIfMissing: true)
+        )
         _ = controller.workspaceManager.focusWorkspace(named: "1")
         controller.niriLayoutHandler.enableNiriLayout()
 
         let finderToken = WindowToken(pid: pid_t(780_000 + suffix * 10), windowId: 780_001 + suffix * 10)
         let fallbackToken = WindowToken(pid: pid_t(780_002 + suffix * 10), windowId: 780_003 + suffix * 10)
         let departingToken = WindowToken(pid: pid_t(780_004 + suffix * 10), windowId: 780_005 + suffix * 10)
-        let finderRef = addWindow(finderToken, mode: .tiling, workspaceId: workspaceId, controller: controller)
+        let finderRef = addWindow(finderToken, mode: .tiling, workspaceId: finderWorkspaceId, controller: controller)
         let fallbackRef = addWindow(
             fallbackToken,
             mode: .tiling,
@@ -590,21 +759,28 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
         _ = addWindow(
             departingToken,
-            mode: .floating,
+            mode: departingMode,
             workspaceId: workspaceId,
             controller: controller
         )
 
         let engine = try XCTUnwrap(controller.niriEngine)
-        let finderNode = engine.addWindow(token: finderToken, to: workspaceId, afterSelection: nil)
+        let finderNode = engine.addWindow(token: finderToken, to: finderWorkspaceId, afterSelection: nil)
         let fallbackNode = engine.addWindow(
             token: fallbackToken,
             to: workspaceId,
-            afterSelection: finderNode.id,
-            focusedToken: finderToken
+            afterSelection: finderWorkspaceId == workspaceId ? finderNode.id : nil,
+            focusedToken: finderWorkspaceId == workspaceId ? finderToken : nil
         )
         engine.column(of: finderNode)?.cachedWidth = 700
         engine.column(of: fallbackNode)?.cachedWidth = 700
+        let departingNode = departingMode == .tiling ? engine.addWindow(
+            token: departingToken,
+            to: workspaceId,
+            afterSelection: fallbackNode.id,
+            focusedToken: fallbackToken
+        ) : nil
+        departingNode.flatMap { engine.column(of: $0) }?.cachedWidth = 700
         let monitorId = controller.workspaceManager.monitorId(for: workspaceId)
         _ = controller.workspaceManager.commitWorkspaceSelection(
             nodeId: fallbackNode.id,
@@ -628,7 +804,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
         var viewport = controller.workspaceManager.niriViewportState(for: workspaceId)
         controller.niriLayoutHandler.activateNode(
-            fallbackNode,
+            departingNode ?? fallbackNode,
             in: workspaceId,
             state: &viewport,
             options: .init(

@@ -419,6 +419,7 @@ extension AXEventHandler {
     struct WindowCloseFocusRecoveryContext {
         let workspaceId: WorkspaceDescriptor.ID
         let closedToken: WindowToken
+        let closedMode: TrackedWindowMode
         let expiresAt: Date
         var handedOffFocus = false
     }

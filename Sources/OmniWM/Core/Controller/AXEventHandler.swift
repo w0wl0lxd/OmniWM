@@ -142,19 +142,17 @@ extension AXEventHandler {
         }
     }
 
-    func beginWindowCloseFocusRecovery(
-        in workspaceId: WorkspaceDescriptor.ID,
-        closedToken: WindowToken
-    ) -> Bool {
+    func beginWindowCloseFocusRecovery(for entry: WindowState) -> Bool {
         guard let controller else { return false }
-        guard isWorkspaceActive(workspaceId) else {
+        guard isWorkspaceActive(entry.workspaceId) else {
             endWindowCloseFocusRecovery(reason: "inactive_workspace")
             return false
         }
 
         windowCloseFocusRecoveryContext = WindowCloseFocusRecoveryContext(
-            workspaceId: workspaceId,
-            closedToken: closedToken,
+            workspaceId: entry.workspaceId,
+            closedToken: entry.token,
+            closedMode: entry.mode,
             expiresAt: Date().addingTimeInterval(Self.windowCloseFocusRecoveryDuration)
         )
         controller.focusPolicyEngine.beginLease(

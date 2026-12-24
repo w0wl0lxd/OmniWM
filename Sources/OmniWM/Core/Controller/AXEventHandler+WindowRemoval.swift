@@ -172,10 +172,7 @@ extension AXEventHandler {
         let shouldRecoverFocus = manager.nativeManagedFocusToken == entry.token
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {
-            closeRecoveryArmed = beginWindowCloseFocusRecovery(
-                in: entry.workspaceId,
-                closedToken: entry.token
-            )
+            closeRecoveryArmed = beginWindowCloseFocusRecovery(for: entry)
         } else {
             _ = activeWindowCloseFocusRecoveryWorkspaceId()
             closeRecoveryArmed = false
