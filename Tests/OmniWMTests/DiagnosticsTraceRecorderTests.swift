@@ -868,7 +868,6 @@ final class DiagnosticsTraceRecorderTests: XCTestCase {
                 ),
                 scrollMs: 5,
                 dwindleMs: 0,
-                closingMs: 0,
                 reconcileMs: 1,
                 surfaceMs: 0.1,
                 transactionScopeMs: 0.2,
@@ -950,7 +949,7 @@ final class DiagnosticsTraceRecorderTests: XCTestCase {
         XCTAssertFalse(tickDump.contains("WORK_OVER_PERIOD"))
         XCTAssertTrue(tickDump.hasSuffix(
             "t=1.000 effect=0 disp=1 interval=99.00ms expected=6.00ms entry_slack=2.50ms"
-                + " completion_slack=-3.50ms scroll=5.00ms dwindle=0.00ms closing=0.00ms"
+                + " completion_slack=-3.50ms scroll=5.00ms dwindle=0.00ms"
                 + " reconcile=1.00ms total=6.00ms"
                 + " surface=0.100ms transaction_scope=0.200ms idle_stop=0.300ms park_audit=0.400ms"
                 + " LONG_GAP COMPLETION_PAST_TARGET"

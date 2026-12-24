@@ -188,11 +188,6 @@ extension AXEventHandler {
         else {
             return (shouldRecoverFocus, closeRecoveryArmed)
         }
-        let shouldAnimate = controller.niriEngine?
-            .findNode(for: entry.token, in: entry.workspaceId)?.isHiddenInTabbedMode != true
-        if shouldAnimate {
-            controller.layoutRefreshController.startWindowCloseAnimation(entry: entry, monitor: monitor)
-        }
         if closeRecoveryArmed, entry.mode == .tiling,
            let previous = manager.focusSession.windowFocusHistory.first(where: { $0 != entry.token }),
            let floating = manager.entry(for: previous),

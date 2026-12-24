@@ -40,7 +40,6 @@ extension AXEventHandler {
             controller.layoutRefreshController.cancelActiveAnimations(for: workspaceId)
         }
         controller.layoutRefreshController.stopAllDwindleAnimations()
-        controller.layoutRefreshController.cancelFrameAnimations(forPID: pid)
         controller.axManager.setMacOSAppHidden(
             true,
             pid: pid,

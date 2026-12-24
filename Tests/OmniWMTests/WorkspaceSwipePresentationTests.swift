@@ -2278,7 +2278,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.cancelAll(reason: "test-complete")
     }
 
-    func testEffectPlanDefersWarmupUntilScrollDwindleAndClosingMotionEnds() async throws {
+    func testEffectPlanDefersWarmupUntilResizeScrollAndDwindleMotionEnds() async throws {
         typealias Change = @MainActor (PreviewFixture, WorkspaceDescriptor.ID) -> Void
         let motions: [(start: Change, stop: Change)] = [
             (
@@ -2292,21 +2292,6 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             (
                 { $0.refresh.dwindleHandler.dwindleAnimationByDisplay[$0.monitor.displayId] = ($1, $0.monitor) },
                 { fixture, _ in fixture.refresh.dwindleHandler.dwindleAnimationByDisplay.removeAll() }
-            ),
-            (
-                { fixture, _ in
-                    fixture.refresh.layoutState.closingAnimationsByDisplay[fixture.monitor.displayId] = [
-                        1: LayoutRefreshState.ClosingAnimation(
-                            pid: 1, windowId: 1,
-                            axRef: AXWindowRef(element: AXUIElementCreateApplication(1), windowId: 1),
-                            fromFrame: .zero, displacement: .zero,
-                            animation: SpringAnimation(from: 0, to: 1, startTime: 0)
-                        )
-                    ]
-                },
-                { fixture, _ in
-                    fixture.refresh.layoutState.closingAnimationsByDisplay[fixture.monitor.displayId] = [:]
-                }
             )
         ]
         for motion in motions {

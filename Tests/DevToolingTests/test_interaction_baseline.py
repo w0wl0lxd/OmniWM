@@ -57,7 +57,7 @@ def tick(end, interval_ms, flags=""):
     seconds = end / (NS_PER_MS * 1_000)
     return (f"t={seconds:.3f} effect=2 disp={DISPLAY} interval={interval_ms:.2f}ms expected=16.67ms "
             "entry_slack=10.00ms completion_slack=9.00ms scroll=0.00ms dwindle=0.00ms "
-            "closing=0.00ms reconcile=1.00ms total=1.00ms surface=0.000ms "
+            "reconcile=1.00ms total=1.00ms surface=0.000ms "
             f"transaction_scope=0.000ms idle_stop=0.000ms park_audit=0.000ms{flags}")
 
 
