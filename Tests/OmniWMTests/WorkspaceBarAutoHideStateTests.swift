@@ -20,8 +20,8 @@ final class WorkspaceBarAutoHideStateTests: XCTestCase {
                 .overlappingMenuBar,
                 CGPoint(x: -400, y: 0),
                 CGPoint(x: -790, y: 0),
-                CGPoint(x: -790, y: -20),
-                CGPoint(x: -790, y: -20.5)
+                CGPoint(x: -790, y: -24),
+                CGPoint(x: -790, y: -24.5)
             ),
             (
                 .belowMenuBar,

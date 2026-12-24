@@ -32,6 +32,7 @@ extension WorkspaceBarManager {
     func shellSnapshot(for bar: DesiredBarSurface) -> WorkspaceBarSnapshot {
         var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
         snapshot.barShader = shellHost?.config.barShader
+        snapshot.backingScale = screenProvider(bar.monitor.displayId)?.backingScaleFactor ?? bar.monitor.backingScale
         return snapshot
     }
 
@@ -343,12 +344,14 @@ extension WorkspaceBarManager {
             ) ? [.active, .secondary] : [.all]
             for island in islands {
                 data.island = island
-                if island != .active {
-                    compactScratchpads(in: &data, bar: bar, geometry: geometry, resolved: resolved)
-                }
-                data.workspacesRoom = island == .all
-                    ? workspacesRoom(for: bar, geometry: geometry, resolved: resolved)
-                    : nil
+                let compacted = compactScratchpads(in: &data, bar: bar, geometry: geometry, resolved: resolved)
+                data.workspacesRoom = workspacesRoom(
+                    for: bar,
+                    island: island,
+                    geometry: geometry,
+                    resolved: resolved,
+                    compactedScratchpads: compacted
+                )
                 result[ShellBarKey(monitor: bar.monitor.id, island: island)] = data
             }
         }
@@ -356,16 +359,37 @@ extension WorkspaceBarManager {
         return result
     }
 
+    @discardableResult
     private func compactScratchpads(
         in data: inout ShellBarData,
         bar: DesiredBarSurface,
         geometry: WorkspaceBarGeometry,
         resolved: ResolvedBarSettings
-    ) {
-        guard !data.scratchpads.isEmpty, !bar.snapshot.orientation.isVertical, let shellHost else { return }
+    ) -> Set<Int>? {
+        guard !data.scratchpads.isEmpty, !bar.snapshot.orientation.isVertical, let shellHost else { return nil }
+        let slots = shellHost.slots(for: bar.monitor.id).filter { $0.island == data.island }
+        let scratchpadLane = shellHost.config.barLane(of: ShellConfig.bundledScratchpads)
+        let ownsScratchpads = switch data.island {
+        case .all:
+            true
+        case .active:
+            scratchpadLane == .leading
+                || scratchpadLane == .center
+                || slots.contains { $0.id == ShellConfig.bundledScratchpads }
+        case .secondary:
+            scratchpadLane == nil
+                || scratchpadLane == .trailing
+                || slots.contains { $0.id == ShellConfig.bundledScratchpads }
+        }
+        guard ownsScratchpads else {
+            for index in data.scratchpads.indices {
+                data.scratchpads[index].compact = false
+            }
+            return nil
+        }
         let compact = Self.compactScratchpads(
             bar.snapshot,
-            beside: shellHost.slots(for: bar.monitor.id).filter { $0.island == data.island },
+            beside: slots,
             availableWidth: WorkspaceBarInstance.scratchpadWidth(
                 on: data.island,
                 geometry: geometry,
@@ -377,31 +401,35 @@ extension WorkspaceBarManager {
         for index in data.scratchpads.indices {
             data.scratchpads[index].compact = compact.contains(data.scratchpads[index].id)
         }
-        shellCompactedScratchpads[bar.monitor.id] = compact
+        shellCompactedScratchpads[bar.monitor.id, default: []].formUnion(compact)
+        return compact
     }
 
     private func workspacesRoom(
         for bar: DesiredBarSurface,
+        island: WorkspaceBarIslandSlice,
         geometry: WorkspaceBarGeometry,
-        resolved: ResolvedBarSettings
+        resolved: ResolvedBarSettings,
+        compactedScratchpads: Set<Int>?
     ) -> Double? {
         guard !bar.snapshot.orientation.isVertical, let shellHost else { return nil }
-        let frame = geometry.frame(fittingLength: 0, monitor: bar.monitor, resolved: resolved)
-        guard let zones = geometry.zones(frame: frame, monitor: bar.monitor, resolved: resolved) else { return nil }
-        let compact = shellCompactedScratchpads[bar.monitor.id]
+        let slots = shellHost.slots(for: bar.monitor.id).filter { $0.island == island }
+        let scratchpadsWidth = compactedScratchpads.map { compact in
+            WorkspaceBarScratchpadLayout.estimatedWidth(
+                of: bar.snapshot.scratchpads.map {
+                    $0.presented(as: compact.contains($0.index) ? .compact : .expanded)
+                },
+                barHeight: bar.snapshot.barHeight,
+                icons: shellHost.config.scratchpadIcons
+            )
+        }
         return Self.workspacesRoom(
-            beside: shellHost.slots(for: bar.monitor.id).filter { $0.island == .all },
-            length: frame.width,
-            zones: zones,
-            scratchpads: compact.map { compact in
-                WorkspaceBarScratchpadLayout.estimatedWidth(
-                    of: bar.snapshot.scratchpads.map {
-                        $0.presented(as: compact.contains($0.index) ? .compact : .expanded)
-                    },
-                    barHeight: bar.snapshot.barHeight,
-                    icons: shellHost.config.scratchpadIcons
-                )
-            }
+            for: island,
+            beside: slots,
+            geometry: geometry,
+            monitor: bar.monitor,
+            resolved: resolved,
+            scratchpads: scratchpadsWidth
         )
     }
 

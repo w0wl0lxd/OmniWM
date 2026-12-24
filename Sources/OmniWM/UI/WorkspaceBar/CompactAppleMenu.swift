@@ -40,6 +40,7 @@ final class CompactAppleMenuPanel {
     let panel: WorkspaceBarPanel
     private let hostingView: NSHostingView<CompactAppleMenuButtonView>
     private var lastAppliedFrame: NSRect?
+    private var lastObservedFrame: NSRect?
 
     init(panel: WorkspaceBarPanel, backgroundOpacity: Double, onTap: @escaping @MainActor () -> Void) {
         let rootView = CompactAppleMenuButtonView(backgroundOpacity: backgroundOpacity, onTap: onTap)
@@ -67,10 +68,11 @@ final class CompactAppleMenuPanel {
     }
 
     func applyFrame(_ frame: NSRect, using frameApplier: (WorkspaceBarPanel, NSRect) -> Void) {
-        guard lastAppliedFrame != frame || panel.frame != frame else { return }
+        guard lastAppliedFrame != frame || lastObservedFrame != panel.frame else { return }
         frameApplier(panel, frame)
         panel.layoutIfNeeded()
         lastAppliedFrame = frame
+        lastObservedFrame = panel.frame
     }
 
     static func frame(
@@ -79,10 +81,10 @@ final class CompactAppleMenuPanel {
         resolved: ResolvedBarSettings
     ) -> NSRect {
         let height = min(geometry.barHeight, maximumHeight)
-        let barOriginY = WorkspaceBarGeometry.constrainedOriginY(
-            geometry.originY(for: monitor) + CGFloat(resolved.yOffset),
-            height: geometry.barHeight,
-            screenFrame: monitor.frame
+        let barOriginY = WorkspaceBarGeometry.overMenuBarOriginY(
+            monitor: monitor,
+            resolved: resolved,
+            barHeight: geometry.barHeight
         )
         return NSRect(
             x: monitor.frame.minX + leadingInset,
@@ -95,6 +97,13 @@ final class CompactAppleMenuPanel {
     static func surfaceId(for monitorId: Monitor.ID) -> String {
         "workspace-bar-compact-apple-\(String(describing: monitorId))"
     }
+}
+
+struct LaidOutWorkspaceBar {
+    let surface: DesiredBarSurface
+    let instance: WorkspaceBarInstance
+    let resolved: ResolvedBarSettings
+    let snapshot: WorkspaceBarSnapshot
 }
 
 extension WorkspaceBarManager {
@@ -117,6 +126,7 @@ extension WorkspaceBarManager {
     private func sitsBesideNativeAppMenus(_ resolved: ResolvedBarSettings, on monitor: Monitor) -> Bool {
         WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar
             && !Self.coversAppMenus(resolved, menuBarHidden: menuBarHiddenByShellBars)
+            && monitorHasNativeMenuBar(monitor)
     }
 
     func updateMenuBarHold(hadCompactAppleMenu: Bool) {
@@ -124,34 +134,37 @@ extension WorkspaceBarManager {
         if hadCompactAppleMenu, !hasCompactAppleMenu { recheckMenuTitlesAfterMenuBarReturns() }
     }
 
-    func settleCompactAppleMenu(
-        for bar: DesiredBarSurface,
-        resolved: ResolvedBarSettings,
-        snapshot: WorkspaceBarSnapshot
-    ) {
-        guard let instance = barsByMonitor[bar.monitor.id],
-              syncCompactAppleMenu(for: bar, instance: instance, resolved: resolved)
-        else { return }
-        updateBarFrameAndPosition(for: bar.monitor, resolved: resolved, snapshot: snapshot, instance: instance)
-        shellHost?.updateBars()
+    // Hiding the menu bar hides it on every display, so menus that collapse on one display collapse on all of them.
+    func settleCompactAppleMenus(on bars: [LaidOutWorkspaceBar]) {
+        let beside = bars.map { $0.surface.visible && sitsBesideNativeAppMenus($0.resolved, on: $0.surface.monitor) }
+        let collapses = zip(bars, beside).contains { bar, isBeside in
+            isBeside && nativeMenusCollide(on: bar.surface.monitor, instance: bar.instance, resolved: bar.resolved)
+        }
+        var changed = false
+        for (bar, isBeside) in zip(bars, beside) {
+            let active = collapses && isBeside
+            guard syncCompactAppleMenu(on: bar, active: active) else { continue }
+            updateBarFrameAndPosition(
+                for: bar.surface.monitor,
+                resolved: bar.resolved,
+                snapshot: bar.snapshot,
+                instance: bar.instance
+            )
+            changed = true
+        }
+        if changed { shellHost?.updateBars() }
     }
 
     // Returns true when the bar has to be laid out again because its native menus collapsed or came back.
-    private func syncCompactAppleMenu(
-        for bar: DesiredBarSurface,
-        instance: WorkspaceBarInstance,
-        resolved: ResolvedBarSettings
-    ) -> Bool {
-        let wasActive = instance.compactAppleMenuActive
-        guard bar.visible, sitsBesideNativeAppMenus(resolved, on: bar.monitor),
-              nativeMenusCollide(on: bar.monitor, instance: instance, resolved: resolved)
-        else {
-            removeCompactAppleMenuPanel(from: instance)
-            return wasActive
+    private func syncCompactAppleMenu(on bar: LaidOutWorkspaceBar, active: Bool) -> Bool {
+        let wasActive = bar.instance.compactAppleMenuActive
+        if active {
+            bar.instance.compactAppleMenuActive = true
+            showCompactAppleMenuPanel(on: bar.surface.monitor, instance: bar.instance, resolved: bar.resolved)
+        } else {
+            removeCompactAppleMenuPanel(from: bar.instance)
         }
-        instance.compactAppleMenuActive = true
-        showCompactAppleMenuPanel(on: bar.monitor, instance: instance, resolved: resolved)
-        return !wasActive
+        return wasActive != active
     }
 
     private func nativeMenusCollide(

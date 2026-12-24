@@ -7,6 +7,7 @@ struct NativeMenuBarItemMetric: Equatable, Sendable {
     let x: CGFloat
     let width: CGFloat
     let title: String
+    var isMenuBarExtra = false
 }
 
 enum NativeAppMenuBarCollision {
@@ -16,6 +17,7 @@ enum NativeAppMenuBarCollision {
     static let itemHorizontalPadding: CGFloat = 18
     static let leadingScreenInset: CGFloat = 8
     static let contiguousClusterMaxGap: CGFloat = 80
+    private static let menuBarExtraSubroles: Set = ["AXMenuExtra", "AXMenuBarExtra"]
     private static let roundingTolerance: CGFloat = 0.5
 
     // Distance from the left edge of a display to the right edge of the app menus drawn on it.
@@ -26,10 +28,9 @@ enum NativeAppMenuBarCollision {
         notchOffset: CGFloat? = nil,
         titleWidth: (String, Bool) -> CGFloat = defaultTitleWidth
     ) -> CGFloat? {
-        guard !items.isEmpty else { return nil }
-
-        let measured = items.filter { $0.width > 0 }.sorted { $0.x < $1.x }
-        if let first = measured.first {
+        let appItems = items.filter { !$0.isMenuBarExtra }
+        let measured = appItems.filter { $0.width > 0 }.sorted { $0.x < $1.x }
+        if isMeasured(items), let first = measured.first {
             let fullSpan = leadingScreenInset + (measured.map { $0.x + $0.width }.max() ?? first.x) - first.x
             if let notchOffset, fullSpan > notchOffset { return fullSpan }
 
@@ -44,7 +45,10 @@ enum NativeAppMenuBarCollision {
         }
 
         // macOS zeroes the menu item frames while the menu bar is hidden, so only the titles are left to measure.
-        let titledItems = items.filter { !$0.title.isEmpty }
+        // An item that kept its width beside them sits on the right side and is not an app menu.
+        let allTitledItems = appItems.filter { !$0.title.isEmpty }
+        let zeroedItems = allTitledItems.filter { $0.width <= 0 }
+        let titledItems = zeroedItems.isEmpty ? allTitledItems : zeroedItems
         guard !titledItems.isEmpty else { return nil }
 
         var span = appleMenuLeadingWidth
@@ -58,14 +62,23 @@ enum NativeAppMenuBarCollision {
         return span
     }
 
+    // Items on the right side can keep their frames while the menu bar is hidden, so the leading menu decides.
+    private static func isMeasured(_ items: [NativeMenuBarItemMetric]) -> Bool {
+        items.first { !$0.isMenuBarExtra }.map { $0.width > 0 } ?? false
+    }
+
+    private static func appMenuTitles(_ items: [NativeMenuBarItemMetric]) -> [String] {
+        items.filter { !$0.isMenuBarExtra }.map(\.title)
+    }
+
     // Measured frames beat the title estimate for the same menus. Hiding the menu bar must not change the verdict.
     static func retainingMeasuredFrames(
         _ next: [NativeMenuBarItemMetric],
         over previous: [NativeMenuBarItemMetric]
     ) -> [NativeMenuBarItemMetric] {
-        guard !next.contains(where: { $0.width > 0 }),
-              previous.contains(where: { $0.width > 0 }),
-              next.map(\.title) == previous.map(\.title)
+        guard !isMeasured(next),
+              isMeasured(previous),
+              appMenuTitles(next) == appMenuTitles(previous)
         else { return next }
         return previous
     }
@@ -105,14 +118,19 @@ enum NativeAppMenuBarCollision {
         return ceil(size.width)
     }
 
+    nonisolated static func menuBar(of app: AXUIElement) -> AXUIElement? {
+        var barRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &barRef) == .success else {
+            return nil
+        }
+        return AXUIElement.from(barRef)
+    }
+
     nonisolated static func readItems(pid: pid_t) -> [NativeMenuBarItemMetric] {
         guard AXIsProcessTrusted() else { return [] }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, MenuBarItemLocator.messagingTimeoutSeconds)
-        var barRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXMenuBarAttribute as CFString, &barRef) == .success,
-              let menuBar = AXUIElement.from(barRef)
-        else { return [] }
+        guard let menuBar = menuBar(of: app) else { return [] }
         var childrenRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(menuBar, kAXChildrenAttribute as CFString, &childrenRef) == .success,
               let children = childrenRef as? [AXUIElement]
@@ -121,8 +139,69 @@ enum NativeAppMenuBarCollision {
             let frame = MenuBarItemLocator.frame(of: child) ?? .zero
             var titleRef: CFTypeRef?
             _ = AXUIElementCopyAttributeValue(child, kAXTitleAttribute as CFString, &titleRef)
-            return NativeMenuBarItemMetric(x: frame.minX, width: frame.width, title: titleRef as? String ?? "")
+            var subroleRef: CFTypeRef?
+            _ = AXUIElementCopyAttributeValue(child, kAXSubroleAttribute as CFString, &subroleRef)
+            return NativeMenuBarItemMetric(
+                x: frame.minX,
+                width: frame.width,
+                title: titleRef as? String ?? "",
+                isMenuBarExtra: (subroleRef as? String).map { menuBarExtraSubroles.contains($0) } ?? false
+            )
         }
+    }
+}
+
+// Reports changes to the menus of one app, on the main run loop between `attach` and `detach`.
+private struct NativeAppMenuObservation: @unchecked Sendable {
+    private final class Relay: Sendable {
+        let onChange: @MainActor @Sendable () -> Void
+
+        init(_ onChange: @escaping @MainActor @Sendable () -> Void) {
+            self.onChange = onChange
+        }
+    }
+
+    let coversMenuBar: Bool
+    private let observer: AXObserver
+    private let relay: Relay
+
+    // The accessibility calls wait for the app, so create an observation off the main thread.
+    init?(pid: pid_t, onChange: @escaping @MainActor @Sendable () -> Void) {
+        guard AXIsProcessTrusted() else { return nil }
+        let callback: AXObserverCallback = { _, _, _, context in
+            guard let context else { return }
+            let relay = Unmanaged<Relay>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated { relay.onChange() }
+        }
+        var created: AXObserver?
+        guard AXObserverCreate(pid, callback, &created) == .success, let created else { return nil }
+        let relay = Relay(onChange)
+        func add(_ notifications: [String], to element: AXUIElement) -> Bool {
+            AXUIElementSetMessagingTimeout(element, MenuBarItemLocator.messagingTimeoutSeconds)
+            let context = Unmanaged.passUnretained(relay).toOpaque()
+            let added = notifications.filter {
+                AXObserverAddNotification(created, element, $0 as CFString, context) == .success
+            }
+            return !added.isEmpty
+        }
+        let app = AXUIElementCreateApplication(pid)
+        let coversApp = add([kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification], to: app)
+        coversMenuBar = NativeAppMenuBarCollision.menuBar(of: app).map {
+            add([kAXLayoutChangedNotification, kAXCreatedNotification, kAXUIElementDestroyedNotification], to: $0)
+        } ?? false
+        guard coversApp || coversMenuBar else { return nil }
+        observer = created
+        self.relay = relay
+    }
+
+    @MainActor
+    func attach() {
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+    }
+
+    @MainActor
+    func detach() {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
     }
 }
 
@@ -132,6 +211,10 @@ final class NativeAppMenuBarWatcher {
 
     static let cacheTTL: Duration = .seconds(2)
     static let recheckDelay: Duration = .milliseconds(250)
+    static let followUpRecheckDelay: Duration = .milliseconds(750)
+    static let menuChangeDelay: Duration = .milliseconds(50)
+    // An app that is still starting shows only the Apple menu and its own menu.
+    private static let startingItemCount = 2
     private static let queue = DispatchQueue(label: "com.barut.OmniWM.nativeAppMenuBar", qos: .userInitiated)
 
     private(set) var items: [NativeMenuBarItemMetric] = []
@@ -140,6 +223,10 @@ final class NativeAppMenuBarWatcher {
     private let clock = ContinuousClock()
     private var token: NSObjectProtocol?
     private var recheckTask: Task<Void, Never>?
+    private var menuChangeTask: Task<Void, Never>?
+    private var observation: NativeAppMenuObservation?
+    private var observedPid: pid_t?
+    private var observationGeneration = 0
     private var lastTarget: NSRunningApplication?
     private var itemsPid: pid_t?
     private var lastRefresh: ContinuousClock.Instant?
@@ -151,6 +238,8 @@ final class NativeAppMenuBarWatcher {
 
     isolated deinit {
         recheckTask?.cancel()
+        menuChangeTask?.cancel()
+        observation?.detach()
         if let token { NSWorkspace.shared.notificationCenter.removeObserver(token) }
     }
 
@@ -196,13 +285,68 @@ final class NativeAppMenuBarWatcher {
             lastTarget = app
         }
         guard let pid = targetApplication?.processIdentifier else { return }
+        watch(pid: pid)
+    }
+
+    func watch(pid: pid_t) {
+        cancelPendingReads()
         refresh(pid: pid)
-        recheckTask?.cancel()
+        observeMenus(of: pid)
         recheckTask = Task { [weak self] in
             try? await Task.sleep(for: Self.recheckDelay)
-            guard !Task.isCancelled, let self, isActive else { return }
+            guard !Task.isCancelled else { return }
+            self?.refresh(pid: pid)
+            self?.observeMenus(of: pid)
+            try? await Task.sleep(for: Self.followUpRecheckDelay)
+            guard !Task.isCancelled, let self,
+                  items.count(where: { !$0.isMenuBarExtra }) <= Self.startingItemCount
+            else { return }
+            refresh(pid: pid)
+            observeMenus(of: pid)
+        }
+    }
+
+    // Menus change in bursts, so one read covers every change within the delay.
+    func menusChanged(pid: pid_t) {
+        guard menuChangeTask == nil else { return }
+        menuChangeTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.menuChangeDelay)
+            guard !Task.isCancelled, let self else { return }
+            menuChangeTask = nil
             refresh(pid: pid)
         }
+    }
+
+    private func observeMenus(of pid: pid_t) {
+        guard observedPid != pid else { return }
+        stopObserving()
+        observedPid = pid
+        let current = observationGeneration
+        let onMenuChange: @MainActor @Sendable () -> Void = { [weak self] in self?.menusChanged(pid: pid) }
+        Self.queue.async { [weak self] in
+            let next = NativeAppMenuObservation(pid: pid, onChange: onMenuChange)
+            Task { @MainActor [weak self] in
+                guard let self, observationGeneration == current else { return }
+                next?.attach()
+                observation = next
+                // An app that is still starting has no menu bar to observe yet, so the next recheck tries again.
+                if next?.coversMenuBar != true { observedPid = nil }
+            }
+        }
+    }
+
+    private func stopObserving() {
+        observationGeneration &+= 1
+        observation?.detach()
+        observation = nil
+        observedPid = nil
+    }
+
+    private func cancelPendingReads() {
+        recheckTask?.cancel()
+        recheckTask = nil
+        menuChangeTask?.cancel()
+        menuChangeTask = nil
     }
 
     private func refreshIfStale() {
@@ -212,11 +356,11 @@ final class NativeAppMenuBarWatcher {
     }
 
     private func stop() {
+        cancelPendingReads()
+        stopObserving()
         guard let token else { return }
         NSWorkspace.shared.notificationCenter.removeObserver(token)
         self.token = nil
-        recheckTask?.cancel()
-        recheckTask = nil
         generation &+= 1
         lastRefresh = nil
         itemsPid = nil

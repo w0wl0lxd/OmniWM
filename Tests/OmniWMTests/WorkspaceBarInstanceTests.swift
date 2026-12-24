@@ -330,6 +330,82 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         }
     }
 
+    func testBackingScaleAndAppearanceChangesInvalidateMeasurementsAndPropagateToCompactAppleMenu() throws {
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let snapshot = instance.model.snapshot
+        let compactPanel = WorkspaceBarPanel.defaultPanel()
+        instance.compactAppleMenu = CompactAppleMenuPanel(panel: compactPanel, backgroundOpacity: 0.6, onTap: {})
+        instance.compactAppleMenuActive = true
+        defer {
+            instance.primary.panel.close()
+            compactPanel.close()
+        }
+
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
+
+        // Same scale monitor update keeps cached measurement.
+        let sameScale = makeMonitor(width: 1200, backingScale: 1)
+        XCTAssertTrue(instance.updateMonitor(sameScale, screen: nil))
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
+
+        // Backing scale change invalidates measuredLengths.
+        let retina = makeMonitor(width: 1200, backingScale: 2)
+        XCTAssertTrue(instance.updateMonitor(retina, screen: nil))
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
+
+        // Appearance change invalidates measuredLengths and propagates to compactAppleMenu.
+        let dark = NSAppearance(named: .darkAqua)
+        instance.applyAppearance(dark)
+        XCTAssertEqual(compactPanel.appearance?.name, .darkAqua)
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 3)
+
+        // Applying identical appearance preserves cached measurement.
+        instance.applyAppearance(dark)
+        _ = instance.measuredLength(for: snapshot, slice: .all)
+        XCTAssertEqual(fixture.measurementView.measurementCount, 3)
+
+        // Snapshot equality detects backingScale changes.
+        var scaledSnapshot = snapshot
+        scaledSnapshot.backingScale = 2
+        XCTAssertNotEqual(snapshot, scaledSnapshot)
+        XCTAssertEqual(scaledSnapshot.replacingShellWidgets([]).backingScale, 2)
+
+        if let screen = NSScreen.screens.first {
+            let screenMonitor = makeMonitor(width: screen.frame.width, backingScale: screen.backingScaleFactor)
+            instance.screenDisplayId = screen.displayId
+            XCTAssertTrue(instance.updateMonitor(screenMonitor, screen: screen))
+            XCTAssertTrue(compactPanel.targetScreen === screen)
+        }
+    }
+
+    func testOnlyHorizontalIslandsNarrowerThanTheirWidgetsClampOverflow() {
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let snapshot = instance.model.snapshot
+        defer { instance.primary.panel.close() }
+
+        instance.updateOverflow(widths: [.active: 119, .secondary: 120], snapshot: snapshot)
+        XCTAssertEqual(instance.model.clampsOverflowSlices, [.active])
+        instance.updateOverflow(widths: [.all: 120], snapshot: snapshot)
+        XCTAssertEqual(instance.model.clampsOverflowSlices, [])
+        instance.updateOverflow(widths: [.all: 100], snapshot: snapshot)
+        XCTAssertEqual(instance.model.clampsOverflowSlices, [.all])
+
+        let vertical = WorkspaceBarSnapshot(
+            projection: snapshot.projection,
+            backgroundOpacity: snapshot.backgroundOpacity,
+            barHeight: snapshot.barHeight,
+            orientation: .vertical
+        )
+        instance.updateOverflow(widths: [.all: 10], snapshot: vertical)
+        XCTAssertEqual(instance.model.clampsOverflowSlices, [])
+    }
+
     private func makeFixture(screenDisplayId: CGDirectDisplayID? = nil, barHeight: CGFloat = 24) -> Fixture {
         let snapshot = WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []),
@@ -363,7 +439,8 @@ final class WorkspaceBarInstanceTests: XCTestCase {
     private func makeMonitor(
         width: CGFloat = 1200,
         origin: CGPoint = .zero,
-        notchRange: ClosedRange<CGFloat>? = nil
+        notchRange: ClosedRange<CGFloat>? = nil,
+        backingScale: CGFloat = 1
     ) -> Monitor {
         Monitor(
             id: Monitor.ID(displayId: 1),
@@ -372,6 +449,7 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             visibleFrame: CGRect(origin: origin, size: CGSize(width: width, height: 772)),
             hasNotch: notchRange != nil,
             notchRange: notchRange,
+            backingScale: backingScale,
             name: "Test"
         )
     }

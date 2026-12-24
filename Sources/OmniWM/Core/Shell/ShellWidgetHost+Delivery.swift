@@ -48,12 +48,25 @@ extension ShellWidgetHost {
         if key.placement == .bar {
             connectSurfaceFocus(surface) { [weak state, weak surface] in state?.instances[key]?.surface === surface }
         }
+        var layoutChanged = false
         if !instance.nodes.isEmpty {
             surface.sequence = instance.sequences[ShellWidgetView.bar.rawValue]
-            surface.apply(instance.nodes, text: state.text)
+            if surface.apply(instance.nodes, text: state.text) {
+                let next = (size: surface.layout.naturalSize, parts: surface.layout.parts)
+                if next != (instance.size, instance.parts) {
+                    (instance.size, instance.parts) = next
+                    layoutChanged = true
+                }
+            }
         }
         surface.followedTarget = followedTarget(on: key)
         instance.surface = surface
+        if layoutChanged {
+            refreshSlots()
+            Task { @MainActor [weak self] in
+                self?.onLayoutChange()
+            }
+        }
         return surface.view
     }
 

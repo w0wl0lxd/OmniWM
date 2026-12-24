@@ -28,6 +28,11 @@ final class WorkspaceBarManager {
         panel.setFrame(frame, display: true)
     }
 
+    // Without separate Spaces, macOS draws the menu bar on the main display only.
+    var monitorHasNativeMenuBar: @MainActor (Monitor) -> Bool = { monitor in
+        monitor.isMain || NSScreen.screensHaveSeparateSpaces
+    }
+
     var menuBarIsDark = false
     private(set) var menuBarHiddenByShellBars = false
 
@@ -145,6 +150,7 @@ final class WorkspaceBarManager {
         let hadCompactAppleMenu = hasCompactAppleMenu
         var staleMonitorIds = Set(barsByMonitor.keys)
         var retainedMonitorIds = Set<Monitor.ID>()
+        var laidOut: [LaidOutWorkspaceBar] = []
         for bar in bars where bar.isRetained {
             staleMonitorIds.remove(bar.monitor.id)
             retainedMonitorIds.insert(bar.monitor.id)
@@ -159,8 +165,14 @@ final class WorkspaceBarManager {
             } else {
                 createBarForMonitor(bar.monitor, snapshot: snapshot, resolved: resolved)
             }
-            settleCompactAppleMenu(for: bar, resolved: resolved, snapshot: snapshot)
-            applyVisibility(bar.visible, on: bar.monitor.id)
+            guard let instance = barsByMonitor[bar.monitor.id] else { continue }
+            laidOut.append(LaidOutWorkspaceBar(
+                surface: bar, instance: instance, resolved: resolved, snapshot: snapshot
+            ))
+        }
+        settleCompactAppleMenus(on: laidOut)
+        for bar in laidOut {
+            applyVisibility(bar.surface.visible, on: bar.surface.monitor.id)
         }
 
         for monitorId in staleMonitorIds {
@@ -320,6 +332,9 @@ final class WorkspaceBarManager {
             if instance.model.zones != nil {
                 instance.model.zones = nil
             }
+            var widths: [WorkspaceBarIslandSlice: CGFloat] = [.active: split.activeFrame.width]
+            widths[.secondary] = split.secondaryFrame?.width
+            instance.updateOverflow(widths: widths, snapshot: snapshot)
             applySplitLayout(split, resolved: resolved, instance: instance)
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
@@ -330,6 +345,7 @@ final class WorkspaceBarManager {
             if instance.model.zones != zones {
                 instance.model.zones = zones
             }
+            instance.updateOverflow(widths: zones == nil ? [.all: frame.width] : [:], snapshot: snapshot)
             instance.primary.applyFrame(frame, using: frameApplier)
         }
         if !resolved.systemStatsButton {

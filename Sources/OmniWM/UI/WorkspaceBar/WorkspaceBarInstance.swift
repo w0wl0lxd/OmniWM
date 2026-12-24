@@ -55,7 +55,9 @@ final class WorkspaceBarInstance {
         monitor: Monitor,
         resolved: ResolvedBarSettings
     ) -> CGFloat {
-        if slice == .secondary {
+        if slice == .active {
+            geometry.splitAvailableWidths(monitor: monitor, resolved: resolved)?.active ?? monitor.frame.width
+        } else if slice == .secondary {
             geometry.splitAvailableWidths(monitor: monitor, resolved: resolved)?.secondary ?? monitor.frame.width
         } else if resolved.notchMode == .fillLeftOfNotch {
             geometry.frame(fittingLength: 0, monitor: monitor, resolved: resolved).width
@@ -110,13 +112,26 @@ final class WorkspaceBarInstance {
         return length
     }
 
+    // An island narrower than its widgets lays them out by zone, so they give way instead of spilling out.
+    func updateOverflow(widths: [WorkspaceBarIslandSlice: CGFloat], snapshot: WorkspaceBarSnapshot) {
+        let overflowing = snapshot.orientation.isVertical
+            ? []
+            : Set(widths.filter { measuredLength(for: snapshot, slice: $0.key) > $0.value }.keys)
+        if model.clampsOverflowSlices != overflowing {
+            model.clampsOverflowSlices = overflowing
+        }
+    }
+
     func applyAppearance(_ appearance: NSAppearance?) {
         primary.panel.appearance = appearance
         primary.hostingView.appearance = appearance
         secondary?.panel.appearance = appearance
         secondary?.hostingView.appearance = appearance
         compactAppleMenu?.applyAppearance(appearance)
-        measurementView.appearance = appearance
+        if measurementView.appearance != appearance {
+            measurementView.appearance = appearance
+            measuredLengths = [:]
+        }
     }
 
     func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) {
@@ -136,6 +151,9 @@ final class WorkspaceBarInstance {
             return false
         }
 
+        if self.monitor.backingScale != monitor.backingScale {
+            measuredLengths = [:]
+        }
         self.monitor = monitor
         screenDisplayId = nextScreenDisplayId
         primary.panel.targetScreen = screen
