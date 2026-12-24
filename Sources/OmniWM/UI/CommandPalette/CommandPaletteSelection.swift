@@ -48,6 +48,7 @@ extension CommandPaletteController {
     func allowsWindowAlternateAction(_ item: CommandPaletteWindowItem) -> Bool {
         guard let wmController,
               let entry = wmController.workspaceManager.entry(for: item.id),
+              !entry.observedState.isMinimized,
               !wmController.workspaceManager.isAppHidden(pid: item.id.pid)
         else { return false }
         return CommandPalettePresentation.allowsSummonRight(

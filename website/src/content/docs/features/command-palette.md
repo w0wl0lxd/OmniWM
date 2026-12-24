@@ -49,7 +49,7 @@ The palette opens with only its search field, except in Launcher and Files. Typi
 - In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
-Windows from macOS-hidden apps remain searchable and carry a **Hidden** badge; selecting one unhides its app and focuses that exact window. In Menu mode, results always show keyboard shortcuts when available.
+Windows from macOS-hidden apps remain searchable and carry an **App hidden** badge; selecting one unhides its app and focuses that exact window. Minimized windows carry a **Minimized** badge, and selecting one restores and focuses it. `Shift + Enter` cannot summon or move a hidden or minimized window. In Menu mode, results always show keyboard shortcuts when available.
 
 ## Window marks
 

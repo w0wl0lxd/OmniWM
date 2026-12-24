@@ -309,7 +309,7 @@ extension WMController {
 
     @discardableResult
     func navigateToCommandPaletteWindow(_ handle: WindowHandle) -> Bool {
-        windowActionHandler.navigateToExplicitlySelectedWindow(handle: handle)
+        windowActionHandler.focusWindowFromBar(handle: handle)
     }
 
     func summonCommandPaletteWindowRight(

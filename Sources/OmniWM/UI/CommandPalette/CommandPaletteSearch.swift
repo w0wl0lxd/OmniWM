@@ -304,7 +304,8 @@ enum CommandPaletteSearch {
                 bundleIdentifier: entry.target.hostedMetadata == nil
                     ? wmController.appInfoCache.bundleId(for: entry.pid)
                     : nil,
-                hostedSymbol: entry.target.hostedMetadata?.icon
+                hostedSymbol: entry.target.hostedMetadata?.icon,
+                isMinimized: entry.observedState.isMinimized
             ))
         }
 

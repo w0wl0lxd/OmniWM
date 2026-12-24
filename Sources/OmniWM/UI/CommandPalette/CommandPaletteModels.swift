@@ -16,6 +16,7 @@ struct CommandPaletteWindowItem: Identifiable {
     let markNames: [String]
     var bundleIdentifier: String?
     var hostedSymbol: String?
+    var isMinimized = false
 }
 
 struct CommandPaletteCommandItem: Identifiable {

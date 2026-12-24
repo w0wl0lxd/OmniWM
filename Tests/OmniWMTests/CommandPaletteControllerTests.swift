@@ -654,6 +654,28 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(handle === item.handle)
     }
 
+    func testMinimizedWindowKeepsItsPrimaryActionButRejectsAnAlternateAction() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        let palette = makeWindowPalette(wmController)
+        palette.selectedItemID = .window(token)
+        let restored = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertTrue(palette.allowsWindowAlternateAction(restored))
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["1"])
+
+        wmController.axEventHandler.updateWindowMinimizedState(true, token: token, requestRefresh: false)
+        palette.refreshWindowItems()
+        palette.selectedItemID = .window(token)
+
+        let item = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["Minimized", "1"])
+        XCTAssertFalse(palette.allowsWindowAlternateAction(item))
+        XCTAssertNil(palette.resolvedSelectionAction(for: .alternate))
+        guard case let .navigateWindow(_, handle)? = palette.resolvedSelectionAction(for: .primary) else {
+            return XCTFail("The minimized row keeps its primary exact-window action")
+        }
+        XCTAssertTrue(handle === item.handle)
+    }
+
     func testSelectedWindowShellHintTracksTheCapturedSummonAnchor() throws {
         let (wmController, anchor, selected) = try makeWindowFixture()
         wmController.workspaceManager.setAppHidden(false, pid: selected.pid, source: .service)

@@ -195,6 +195,44 @@ final class AppRevealFocusTests: XCTestCase {
         XCTAssertEqual(unminimizeCount, 0)
     }
 
+    func testCommandPaletteSelectionRestoresMinimizedWindowBeforeFocusing() throws {
+        let fixture = try makeFixture(pid: 91_033, windowId: 91_133)
+        var unminimizedWindowIds: [Int] = []
+        fixture.controller.windowActionHandlerStorage = makeHandler(
+            controller: fixture.controller,
+            unminimizeWindow: { window in
+                unminimizedWindowIds.append(window.windowId)
+                return true
+            },
+            unhideApplication: { _ in true }
+        )
+        fixture.controller.axEventHandler.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false)
+
+        XCTAssertTrue(fixture.controller.navigateToCommandPaletteWindow(fixture.handle))
+
+        XCTAssertEqual(unminimizedWindowIds, [fixture.token.windowId])
+        XCTAssertEqual(fixture.controller.workspaceManager.entry(for: fixture.token)?.observedState.isMinimized, false)
+    }
+
+    func testCommandPaletteSelectionReportsARefusedRestore() throws {
+        let fixture = try makeFixture(pid: 91_034, windowId: 91_134)
+        var unminimizedWindowIds: [Int] = []
+        fixture.controller.windowActionHandlerStorage = makeHandler(
+            controller: fixture.controller,
+            unminimizeWindow: { window in
+                unminimizedWindowIds.append(window.windowId)
+                return false
+            },
+            unhideApplication: { _ in true }
+        )
+        fixture.controller.axEventHandler.updateWindowMinimizedState(true, token: fixture.token, requestRefresh: false)
+
+        XCTAssertFalse(fixture.controller.navigateToCommandPaletteWindow(fixture.handle))
+
+        XCTAssertEqual(unminimizedWindowIds, [fixture.token.windowId])
+        XCTAssertEqual(fixture.controller.workspaceManager.entry(for: fixture.token)?.observedState.isMinimized, true)
+    }
+
     func testPendingRevealCancelsWhenApplicationTerminates() throws {
         let fixture = try makeFixture(pid: 91_018, windowId: 91_118)
         let handler = makeHandler(controller: fixture.controller) { _ in false }

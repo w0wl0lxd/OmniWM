@@ -159,6 +159,9 @@ extension CommandPaletteController {
         if wmController.workspaceManager.isAppHidden(pid: token.pid) {
             return "This app is hidden. Press Enter to unhide and focus it; Shift-Enter cannot summon it."
         }
+        if entry.observedState.isMinimized {
+            return "This window is minimized. Press Enter to restore and focus it; Shift-Enter cannot summon it."
+        }
         guard let anchor = focusSession.summonAnchor,
               wmController.workspaceManager.entry(for: anchor.token) != nil
         else {

@@ -338,6 +338,9 @@ extension CommandPaletteController {
         if item.isAppHidden {
             badges.append(.init(text: "App hidden", tone: .danger, symbol: "eye.slash.fill"))
         }
+        if item.isMinimized {
+            badges.append(.init(text: "Minimized", tone: .neutral, symbol: "arrow.down.right.and.arrow.up.left"))
+        }
         badges.append(.init(text: item.workspaceName, tone: .neutral, symbol: nil))
         return ShellCommandPaletteData.Row(
             id: shellRowID(item.id),
