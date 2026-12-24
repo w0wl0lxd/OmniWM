@@ -1531,6 +1531,56 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         }
     }
 
+    func testWorkspaceWithOnlyHiddenWindowsClearsManagedFocus() throws {
+        let cases: [(name: String, releases: Bool, hide: (WorkspaceManager, WindowToken) throws -> Void)] = [
+            ("minimized", true, { XCTAssertTrue($0.setWindowMinimized(true, token: $1)) }),
+            ("app hidden", true, { $0.setAppHidden(true, pid: $1.pid, source: .service) }),
+            ("parked scratchpad", true, { manager, token in
+                manager.setHiddenState(
+                    HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .scratchpad),
+                    for: token
+                )
+            }),
+            ("entering native fullscreen", false, { manager, token in
+                try XCTAssertTrue(manager.requestNativeFullscreenEnter(
+                    token,
+                    in: XCTUnwrap(manager.workspace(for: token))
+                ))
+                manager.setAppHidden(true, pid: token.pid, source: .service)
+            })
+        ]
+        for testCase in cases {
+            var activatedPIDs: [pid_t] = []
+            let fixture = try makeFixture(
+                windowFocusOperations: WindowFocusOperations(
+                    activateApp: { activatedPIDs.append($0) },
+                    focusSpecificWindow: { _, _, _ in },
+                    raiseWindow: { _ in }
+                )
+            )
+            fixture.controller.layoutRefreshController.resetState()
+            let manager = fixture.controller.workspaceManager
+            let hidden = addManagedWindow(to: fixture.ws2, controller: fixture.controller, pid: 7_013, windowId: 7_113)
+            let token = addManagedWindow(to: fixture.ws1, controller: fixture.controller, pid: 7_012, windowId: 7_112)
+            try testCase.hide(manager, hidden)
+            XCTAssertNil(manager.resolveWorkspaceFocusToken(in: fixture.ws2), testCase.name)
+            XCTAssertTrue(manager.confirmManagedFocus(token, in: fixture.ws1, activateWorkspaceOnMonitor: false))
+
+            try withBlockedLayoutRefreshes(fixture) {
+                fixture.controller.workspaceNavigationHandler.switchWorkspaceRelative(isNext: true)
+                let action = try XCTUnwrap(
+                    fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions.first
+                )
+                action.runIfCurrent(using: manager)
+
+                XCTAssertEqual(activeWorkspace(fixture), fixture.ws2, testCase.name)
+                XCTAssertEqual(activatedPIDs, testCase.releases ? [getpid()] : [], testCase.name)
+                XCTAssertEqual(manager.nativeManagedFocusToken, testCase.releases ? nil : token, testCase.name)
+                XCTAssertEqual(manager.selectedManagedToken, testCase.releases ? nil : token, testCase.name)
+            }
+        }
+    }
+
     func testWindowCommandsIgnoreHiddenSelectionOnEmptyWorkspace() throws {
         let fixture = try makeFixture()
         fixture.controller.layoutRefreshController.resetState()

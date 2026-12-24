@@ -175,7 +175,7 @@ extension WorkspaceNavigationHandler {
                    controller.workspaceManager.entry(for: focusToken)?.workspaceId == sourceWorkspaceId
                 {
                     controller.focusWindow(focusToken, origin: focusOrigin)
-                } else if controller.workspaceManager.entries(in: sourceWorkspaceId).isEmpty {
+                } else if self?.canReleaseManagedFocus(in: sourceWorkspaceId) == true {
                     self?.clearManagedFocusAfterEmptyWorkspaceSwitch()
                 }
             }

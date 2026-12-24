@@ -113,9 +113,8 @@ extension AXEventHandler {
         else { return false }
 
         guard controller.workspaceManager.resolveWorkspaceFocusToken(in: entry.workspaceId) == nil else { return false }
-        invalidateActivationObservations()
         _ = controller.resolveAndSetWorkspaceFocusToken(for: entry.workspaceId)
-        activateOwnAppForEmptyWorkspace(controller: controller)
+        releaseManagedFocusFromHiddenWindow()
         return true
     }
 
@@ -138,6 +137,12 @@ extension AXEventHandler {
             visibleWorkspaceIds.contains($0.workspaceId) && controller.isManagedWindowDisplayable($0)
         }) else { return }
         windowCloseFocusRecoveryContext?.handedOffFocus = true
+        activateOwnAppForEmptyWorkspace(controller: controller)
+    }
+
+    func releaseManagedFocusFromHiddenWindow() {
+        guard let controller else { return }
+        invalidateActivationObservations()
         activateOwnAppForEmptyWorkspace(controller: controller)
     }
 

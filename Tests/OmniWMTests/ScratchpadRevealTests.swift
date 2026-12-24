@@ -198,6 +198,39 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertNil(fixture.controller.workspaceManager.revealedScratchpadIndex())
     }
 
+    func testParkingTheOnlyVisibleWindowReleasesItsKeyboardFocus() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let first = addFloatingWindow(pid: 971_195, windowId: 971_295, to: fixture)
+
+        XCTAssertEqual(assign(first, to: 1, in: fixture), .executed)
+
+        XCTAssertEqual(manager.hiddenState(for: first)?.isScratchpad, true)
+        XCTAssertEqual(fixture.focusRecorder.activatedPIDs, [getpid()])
+        XCTAssertNil(manager.selectedManagedToken)
+        XCTAssertEqual(manager.nativeFocusOwner, .none)
+
+        let second = addFloatingWindow(pid: 971_196, windowId: 971_296, to: fixture)
+        XCTAssertEqual(assign(second, to: 2, in: fixture), .executed)
+        XCTAssertEqual(fixture.controller.toggleScratchpad(1), .executed)
+        try completeReveal(first, in: fixture)
+        XCTAssertEqual(manager.selectedManagedToken, first)
+        fixture.focusRecorder.reset()
+
+        XCTAssertEqual(fixture.controller.toggleScratchpad(2), .executed)
+
+        XCTAssertEqual(manager.hiddenState(for: first)?.isScratchpad, true)
+        XCTAssertTrue(fixture.focusRecorder.activatedPIDs.isEmpty)
+
+        try completeReveal(second, in: fixture, failureReason: .contextUnavailable)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(manager.hiddenState(for: second)?.isScratchpad, true)
+        XCTAssertEqual(fixture.focusRecorder.activatedPIDs, [getpid()])
+        XCTAssertNil(manager.selectedManagedToken)
+        XCTAssertEqual(manager.nativeFocusOwner, .none)
+    }
+
     func testBarScratchpadRevealsRequestFocusWithoutPointerWarp() throws {
         for revealsSingleWindow in [false, true] {
             let fixture = try makeFixture()
@@ -1831,8 +1864,10 @@ final class ScratchpadRevealTests: XCTestCase {
         var focusedWindowIds: [UInt32] = []
         var orderedWindowIds: [UInt32] = []
         var frontmostPID: pid_t?
+        var activatedPIDs: [pid_t] = []
 
         func reset() {
+            activatedPIDs.removeAll()
             focusedWindowIds.removeAll()
             orderedWindowIds.removeAll()
         }
@@ -1858,7 +1893,7 @@ final class ScratchpadRevealTests: XCTestCase {
         let controller = WMController(
             settings: settings,
             windowFocusOperations: WindowFocusOperations(
-                activateApp: { _ in },
+                activateApp: { focusRecorder.activatedPIDs.append($0) },
                 focusSpecificWindow: { pid, windowId, _ in
                     focusRecorder.frontmostPID = pid
                     focusRecorder.focusedWindowIds.append(windowId)

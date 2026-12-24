@@ -21,11 +21,20 @@ extension WorkspaceNavigationHandler {
             )
         }
         let focusToken = controller.resolveAndSetWorkspaceFocusToken(for: workspaceId)
-        let shouldClearManagedFocus = focusToken == nil && controller.workspaceManager.entries(in: workspaceId).isEmpty
+        let shouldClearManagedFocus = focusToken == nil && canReleaseManagedFocus(in: workspaceId)
         return WorkspaceTransitionFocusHandoff(
             focusToken: focusToken,
             shouldClearManagedFocus: shouldClearManagedFocus
         )
+    }
+
+    func canReleaseManagedFocus(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        guard let manager = controller?.workspaceManager,
+              !manager.hasPendingNativeFullscreenTransition(in: workspaceId)
+        else { return false }
+        return !manager.entries(in: workspaceId).contains {
+            $0.layoutReason != .standard && !manager.isWindowSuppressedByMacOS($0.token)
+        }
     }
 
     func clearManagedFocusAfterEmptyWorkspaceSwitch() {
