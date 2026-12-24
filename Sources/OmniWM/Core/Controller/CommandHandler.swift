@@ -212,7 +212,10 @@ extension CommandHandler {
             if controller.niriLayoutHandler.focusNeighbor(direction: direction) != true,
                controller.settings.focus.crossesMonitorAtEdge
             {
-                _ = controller.workspaceNavigationHandler.focusMonitor(direction: direction)
+                _ = controller.workspaceNavigationHandler.focusMonitor(
+                    direction: direction,
+                    allowsEmptyTarget: true
+                )
             }
         }
     }

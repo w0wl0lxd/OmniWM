@@ -126,6 +126,53 @@ final class WorkspaceSlotNavigationTests: XCTestCase {
         }
     }
 
+    func testMonitorFocusReleasesFocusOnAnEmptyDisplay() throws {
+        let cases: [(command: HotkeyCommand, invalidatesLayout: Bool)] = [
+            (.monitorFocus(.next), false),
+            (.focus(.right), false),
+            (.monitorFocus(.next), true)
+        ]
+        for (command, invalidatesLayout) in cases {
+            var activatedPIDs: [pid_t] = []
+            let fixture = try makeFixture(
+                windowFocusOperations: WindowFocusOperations(
+                    activateApp: { activatedPIDs.append($0) },
+                    focusSpecificWindow: { _, _, _ in },
+                    raiseWindow: { _ in }
+                )
+            )
+            defer { fixture.controller.layoutRefreshController.resetState() }
+            fixture.controller.settings.focus.crossesMonitorAtEdge = true
+            fixture.controller.settings.monitors.routingMode = .macOS
+            let terminal = addFocusedWindow(to: fixture.workspace1, in: fixture)
+            let node = try XCTUnwrap(fixture.controller.niriEngine?.findNode(for: terminal, in: fixture.workspace1))
+            fixture.manager.updateNiriViewportState(
+                ViewportState(activeColumnIndex: 0, viewOffset: 0, selectedNodeId: node.id),
+                for: fixture.workspace1
+            )
+            fixture.controller.layoutRefreshController.resetState()
+
+            blockLayoutRefresh(in: fixture, for: fixture.workspace1)
+            XCTAssertEqual(fixture.controller.commandHandler.performCommand(command), .executed, "\(command)")
+            XCTAssertEqual(fixture.manager.interactionMonitorId, fixture.monitorB.id, "\(command)")
+            if invalidatesLayout {
+                fixture.manager.invalidateLayout(for: [fixture.workspace2])
+                let action = try XCTUnwrap(
+                    fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions.first
+                )
+                XCTAssertFalse(action.isCurrent(using: fixture.manager))
+                action.runIfCurrent(using: fixture.manager)
+            } else {
+                try runPendingPostLayoutActions(in: fixture)
+            }
+
+            XCTAssertEqual(activatedPIDs, [getpid()], "\(command)")
+            XCTAssertEqual(fixture.manager.nativeFocusOwner, .none, "\(command)")
+            XCTAssertNil(fixture.manager.selectedManagedToken, "\(command)")
+            XCTAssertEqual(fixture.manager.lastFocusedToken(in: fixture.workspace1), terminal, "\(command)")
+        }
+    }
+
     func testBarClickOnTheCurrentWorkspaceTakesFocusBackFromAnUnmanagedApp() throws {
         var focusedWindowIds: [UInt32] = []
         let fixture = try makeFixture(
