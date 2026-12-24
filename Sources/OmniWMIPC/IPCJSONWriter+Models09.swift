@@ -5,6 +5,38 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCDwindleTreeQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("tooLarge", &first)
+        try self.value(value.tooLarge)
+        if let fieldValue = value.tree {
+            self.key("tree", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.workspace {
+            self.key("workspace", &first)
+            try self.value(fieldValue)
+        }
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCInactiveDimmingDirection) throws {
+        try self.value(value.rawValue)
+    }
+
+    mutating func value(_ value: borrowing IPCInactiveDimmingQueryResult) throws {
+        begin(123)
+        var first = true
+        self.key("direction", &first)
+        try self.value(value.direction)
+        self.key("enabled", &first)
+        try self.value(value.enabled)
+        self.key("strength", &first)
+        try self.value(value.strength)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCResult.Payload) throws {
         switch value {
         case let .pong(payload):
@@ -228,36 +260,5 @@ extension IPCJSONWriter {
              .moveToPreviousMonitor:
             break
         }
-    }
-
-    mutating func arguments(_ value: borrowing IPCColumnCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .move(direction):
-            try argument("direction", direction, &first)
-        case let .moveToIndex(columnIndex):
-            try argument("columnIndex", columnIndex, &first)
-        case let .moveToWorkspace(workspaceNumber):
-            try argument("workspaceNumber", workspaceNumber, &first)
-        case .moveToFirst,
-             .moveToLast,
-             .moveToWorkspaceUp,
-             .moveToWorkspaceDown,
-             .toggleTabbed:
-            break
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCSizeChangeKind) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCSizeChange) throws {
-        begin(123)
-        var first = true
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("value", &first)
-        try self.value(value.value)
-        end(125)
     }
 }

@@ -38,6 +38,7 @@ extension IPCAXWriteMetrics {
                 lane: bucket.lane.traceDescription,
                 count: bucket.writeCount,
                 failureCount: bucket.failureCount,
+                failureReasons: IPCAXWriteFailureReasons(counts: bucket.failures),
                 meanMicroseconds: Double(bucket.meanNanoseconds) / 1_000,
                 maxMicroseconds: Double(bucket.maxNanoseconds) / 1_000,
                 totalMicroseconds: Double(bucket.totalNanoseconds) / 1_000
@@ -47,10 +48,25 @@ extension IPCAXWriteMetrics {
         self.init(
             count: snapshot.totalCount,
             failureCount: snapshot.totalFailureCount,
+            failureReasons: IPCAXWriteFailureReasons(counts: snapshot.totalFailures),
             meanMicroseconds: Double(snapshot.meanNanoseconds) / 1_000,
             maxMicroseconds: Double(snapshot.maxNanoseconds) / 1_000,
             totalMicroseconds: Double(snapshot.totalNanoseconds) / 1_000,
             byApp: buckets
+        )
+    }
+}
+
+extension IPCAXWriteFailureReasons {
+    init(counts: AXWriteFailureCounts) {
+        self.init(
+            sizeRejected: counts.sizeRejected,
+            positionRejected: counts.positionRejected,
+            staleElement: counts.staleElement,
+            cannotComplete: counts.cannotComplete,
+            readbackFailed: counts.readbackFailed,
+            verificationMismatch: counts.verificationMismatch,
+            other: counts.other
         )
     }
 }

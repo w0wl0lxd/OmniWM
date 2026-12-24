@@ -52,7 +52,7 @@ struct AppAXClosingFrameExecution: Sendable {
                     metricsToken,
                     lane: .closing,
                     nanoseconds: nanoseconds,
-                    succeeded: result.failureReason == nil
+                    failure: result.failureKind
                 )
             }
         }

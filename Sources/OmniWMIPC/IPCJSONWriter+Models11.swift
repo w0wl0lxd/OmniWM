@@ -4,6 +4,83 @@
 import Foundation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCCommandRequest) throws {
+        begin(123)
+        var first = true
+        switch value.command {
+        case let .shellAppOpen(appID),
+             let .shellAppNewWindow(appID):
+            try argument("appId", appID, &first)
+        case let .focus(command):
+            try arguments(command, &first)
+        case let .windowMovement(command):
+            try arguments(command, &first)
+        case let .workspace(command):
+            try arguments(command, &first)
+        case let .column(command):
+            try arguments(command, &first)
+        case let .sizing(command):
+            try arguments(command, &first)
+        case let .dwindle(command):
+            try arguments(command, &first)
+        case let .workspaceLayout(command):
+            try arguments(command, &first)
+        case let .inactiveDimming(command):
+            try arguments(command, &first)
+        case let .scratchpad(command):
+            try arguments(command, &first)
+        case let .swapWorkspaceWithMonitor(argument):
+            try self.argument("direction", argument, &first)
+        case let .openCommandPaletteMode(argument):
+            try self.argument("mode", argument.rawValue, &first)
+        case let .windowSwitcher(direction, scope):
+            try windowSwitcherArguments(direction, scope, &first)
+        case let .hiddenBarReveal(bundleID, seconds):
+            try hiddenBarRevealArguments(bundleID, seconds, &first)
+        case .monitorFocus,
+             .openCommandPalette,
+             .raiseAllFloatingWindows,
+             .toggleFloatingFocus,
+             .rescueOffscreenWindows,
+             .fullscreen,
+             .presentation,
+             .media,
+             .keyboardMode,
+             .windowState,
+             .openMenuAnywhere,
+             .openSettings:
+            break
+        }
+        self.key("name", &first)
+        try self.value(value.name)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCCaptureRequest) throws {
+        switch value {
+        case let .start(profile):
+            begin(123)
+            var first = true
+            self.key("name", &first)
+            try self.value("start")
+            self.key("profile", &first)
+            try self.value(profile)
+            end(125)
+        case .stop:
+            begin(123)
+            var first = true
+            self.key("name", &first)
+            try self.value("stop")
+            end(125)
+        case .status:
+            begin(123)
+            var first = true
+            self.key("name", &first)
+            try self.value("status")
+            end(125)
+        }
+    }
+
     mutating func fields0(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
         if let fieldValue = value.app {
             self.key("app", &first)
@@ -200,66 +277,6 @@ extension IPCJSONWriter {
         end(125)
         self.key("name", &first)
         try self.value("add")
-        end(125)
-    }
-
-    mutating func ruleRequestReplace(_ id: borrowing String, _ rule: borrowing IPCRuleDefinition) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        begin(123)
-        var firstNested = true
-        self.key("id", &firstNested)
-        try self.value(id)
-        self.key("rule", &firstNested)
-        try self.value(rule)
-        end(125)
-        self.key("name", &first)
-        try self.value("replace")
-        end(125)
-    }
-
-    mutating func ruleRequestRemove(_ id: borrowing String) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        begin(123)
-        var firstNested = true
-        self.key("id", &firstNested)
-        try self.value(id)
-        end(125)
-        self.key("name", &first)
-        try self.value("remove")
-        end(125)
-    }
-
-    mutating func ruleRequestMove(_ id: borrowing String, _ position: borrowing Int) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        begin(123)
-        var firstNested = true
-        self.key("id", &firstNested)
-        try self.value(id)
-        self.key("position", &firstNested)
-        try self.value(position)
-        end(125)
-        self.key("name", &first)
-        try self.value("move")
-        end(125)
-    }
-
-    mutating func ruleRequestApply(_ target: borrowing IPCRuleApplyTarget) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        begin(123)
-        var firstNested = true
-        self.key("target", &firstNested)
-        try self.value(target)
-        end(125)
-        self.key("name", &first)
-        try self.value("apply")
         end(125)
     }
 }

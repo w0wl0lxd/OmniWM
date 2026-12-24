@@ -56,7 +56,7 @@ import XCTest
             uncontended.register(token, app: "Uncontended", bundleId: nil)
             report.append(
                 Self.timed("uncontended record", iterations: iterations) { index in
-                    uncontended.record(token, lane: .ordinary, nanoseconds: UInt64(index), succeeded: true)
+                    uncontended.record(token, lane: .ordinary, nanoseconds: UInt64(index), failure: nil)
                 }.formatted
             )
 
@@ -90,7 +90,7 @@ import XCTest
                     while !stop.isSet {
                         let churn = AXWriteMetrics.ContextToken(pid: 77, callbackGeneration: generation)
                         metrics.register(churn, app: "Churn", bundleId: nil)
-                        metrics.record(churn, lane: .closing, nanoseconds: 1, succeeded: true)
+                        metrics.record(churn, lane: .closing, nanoseconds: 1, failure: nil)
                         metrics.retire(churn)
                         generation &+= 1
                     }
@@ -134,7 +134,7 @@ import XCTest
                 }
                 let token = tokens[index]
                 let samples = Self.timed(label, iterations: iterations) { write in
-                    metrics.record(token, lane: .ordinary, nanoseconds: UInt64(write), succeeded: true)
+                    metrics.record(token, lane: .ordinary, nanoseconds: UInt64(write), failure: nil)
                 }.samples
                 merged.withLock { $0.append(contentsOf: samples) }
                 let lastWriter = remainingWriters.withLock { count in

@@ -52,6 +52,21 @@ enum CLIDiagnosticsRenderer {
         return lines.joined(separator: "\n")
     }
 
+    private static func failureBreakdown(_ reasons: IPCAXWriteFailureReasons) -> String {
+        [
+            ("size-rejected", reasons.sizeRejected),
+            ("position-rejected", reasons.positionRejected),
+            ("stale-element", reasons.staleElement),
+            ("cannot-complete", reasons.cannotComplete),
+            ("readback-failed", reasons.readbackFailed),
+            ("verification-mismatch", reasons.verificationMismatch),
+            ("other", reasons.other)
+        ]
+        .filter { $0.1 > 0 }
+        .map { "\($0.0) \($0.1)" }
+        .joined(separator: ", ")
+    }
+
     private static func appendMetricsSummary(_ payload: IPCMetricsQueryResult, to lines: inout [String]) {
         lines.append(
             "ax frame writes since launch: \(payload.axWrites.count) attempts"
@@ -59,6 +74,9 @@ enum CLIDiagnosticsRenderer {
                 + " max \(String(format: "%.2f", payload.axWrites.maxMicroseconds / 1_000)) ms"
                 + " failed \(payload.axWrites.failureCount)"
         )
+        if let reasons = payload.axWrites.failureReasons, payload.axWrites.failureCount > 0 {
+            lines.append("  failure reasons: \(failureBreakdown(reasons))")
+        }
         let ticks = payload.displayTicks
         lines.append(
             "display ticks: \(ticks.tickCount)"

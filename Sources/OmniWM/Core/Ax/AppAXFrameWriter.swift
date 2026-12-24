@@ -61,7 +61,7 @@ func applyFrameWriteRequest(
         } else {
             result = AXWriteMetrics.shared.measure(metricsToken, lane: traceLane) {
                 writeFrame(window, request.frame, request.currentFrameHint, request.components, request.verify)
-            } succeeded: { $0.failureReason == nil }
+            } failure: { $0.failureKind }
         }
         didAttemptWrite = didAttemptWrite || result.failureReason != .valueCreationFailed
         return result
@@ -192,7 +192,7 @@ private struct AppAXFrameTraceContext {
                 components: request.components,
                 verify: request.verify
             )
-        } succeeded: { $0.result.failureReason == nil }
+        } failure: { $0.result.failureKind }
         traceAttempt(.init(number: attempt, startedNs: startedNs, timing: traced.timing, result: traced.result))
         return traced.result
     }

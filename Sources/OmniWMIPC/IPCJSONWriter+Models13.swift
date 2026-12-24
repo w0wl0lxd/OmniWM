@@ -4,6 +4,63 @@
 import Foundation
 
 extension IPCJSONWriter {
+    mutating func shellRequestToggle(_ widget: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("name", &first)
+        try self.value("toggle")
+        self.key("widget", &first)
+        try self.value(widget)
+        end(125)
+    }
+
+    mutating func shellRequestProfile(_ name: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("key", &first)
+        try self.value(name)
+        self.key("name", &first)
+        try self.value("profile")
+        end(125)
+    }
+
+    mutating func shellRequestTheme(_ name: borrowing String, _ scheme: borrowing String?) throws {
+        begin(123)
+        var first = true
+        self.key("key", &first)
+        try self.value(name)
+        self.key("name", &first)
+        try self.value("theme")
+        switch scheme {
+        case let fieldValue?:
+            self.key("value", &first)
+            try self.value(fieldValue)
+        case nil:
+            break
+        }
+        end(125)
+    }
+
+    mutating func shellRequestEject(_ widget: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("name", &first)
+        try self.value("eject")
+        self.key("widget", &first)
+        try self.value(widget)
+        end(125)
+    }
+
+    mutating func shellRequestInitialize(_ widget: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("name", &first)
+        try self.value("init")
+        self.key("widget", &first)
+        try self.value(widget)
+        end(125)
+    }
+
     mutating func shellRequestTrigger(
         _ widget: borrowing String,
         _ name: borrowing String,
