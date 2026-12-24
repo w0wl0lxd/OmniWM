@@ -96,6 +96,10 @@ struct AXFrameWriteResult: Equatable, Sendable {
         failureReason == .staleElement
     }
 
+    var didWriteSize: Bool {
+        components.contains(.size) && sizeError == .success && positionError == .success
+    }
+
     static func skipped(
         targetFrame: CGRect,
         currentFrameHint: CGRect?,
@@ -168,6 +172,7 @@ struct AXFrameApplyResult: Equatable, Sendable {
     let currentFrameHint: CGRect?
     let writeResult: AXFrameWriteResult
     let didAttemptWrite: Bool
+    let supersededWriteResult: AXFrameWriteResult?
     let traceRequestId: UInt64
     var widthPresetGeneration: WidthPresetGeneration
 
@@ -180,6 +185,7 @@ struct AXFrameApplyResult: Equatable, Sendable {
         currentFrameHint: CGRect?,
         writeResult: AXFrameWriteResult,
         didAttemptWrite: Bool = false,
+        supersededWriteResult: AXFrameWriteResult? = nil,
         traceRequestId: UInt64 = 0,
         widthPresetGeneration: WidthPresetGeneration = .none
     ) {
@@ -191,8 +197,14 @@ struct AXFrameApplyResult: Equatable, Sendable {
         self.currentFrameHint = currentFrameHint
         self.writeResult = writeResult
         self.didAttemptWrite = didAttemptWrite
+        self.supersededWriteResult = supersededWriteResult
         self.traceRequestId = traceRequestId
         self.widthPresetGeneration = widthPresetGeneration
+    }
+
+    var attemptedWriteResult: AXFrameWriteResult? {
+        guard didAttemptWrite else { return nil }
+        return writeResult.failureReason == .cancelled ? supersededWriteResult : writeResult
     }
 
     var confirmedFrame: CGRect? {
@@ -218,6 +230,7 @@ struct AXFrameApplyResult: Equatable, Sendable {
             currentFrameHint: currentFrameHint,
             writeResult: writeResult,
             didAttemptWrite: didAttemptWrite,
+            supersededWriteResult: supersededWriteResult,
             traceRequestId: traceRequestId,
             widthPresetGeneration: widthPresetGeneration
         )
@@ -232,6 +245,7 @@ struct AXFrameApplyResult: Equatable, Sendable {
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.writeResult == rhs.writeResult
             && lhs.didAttemptWrite == rhs.didAttemptWrite
+            && lhs.supersededWriteResult == rhs.supersededWriteResult
             && lhs.widthPresetGeneration == rhs.widthPresetGeneration
     }
 }

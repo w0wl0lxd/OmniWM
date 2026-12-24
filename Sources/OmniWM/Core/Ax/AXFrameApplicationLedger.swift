@@ -334,6 +334,7 @@ extension AXFrameApplicationLedger {
             let resultResolvedThroughRekey = resolvedWindowId != result.windowId
             var resolvedResult = resultResolvedThroughRekey ? result.rekeyed(to: resolvedWindowId) : result
             guard let pending = pendingFrameWrites[resolvedWindowId], pending.matchesResult(resolvedResult) else {
+                pendingFrameWrites[resolvedWindowId]?.noteSupersededResult(resolvedResult)
                 onDiscardedResult(result)
                 continue
             }

@@ -13,6 +13,25 @@ struct AXPendingFrameWrite {
     var expectedWindow: AXWindowRef
     var requestId: AXFrameRequestId
     var traceRequestId: UInt64
+    private(set) var hasWrittenSize = false
+
+    func inheritedOptions(for target: AXFrameApplicationTarget) -> (components: AXFrameComponents, verify: Bool) {
+        guard sameAXWindowIdentity(expectedWindow, target.expectedWindow) else { return ([], false) }
+        guard hasWrittenSize,
+              !target.components.contains(.size),
+              axFrameMatches(target.frame, target: frame, components: .size),
+              !frame.approximatelyEqual(to: target.frame, tolerance: FrameTolerance.frameWrite)
+        else { return (components, verify) }
+        return (components.subtracting(.size), false)
+    }
+
+    mutating func noteSupersededResult(_ result: AXFrameApplyResult) {
+        guard sameAXWindowIdentity(expectedWindow, result.expectedWindow),
+              result.attemptedWriteResult?.didWriteSize == true,
+              axFrameMatches(result.targetFrame, target: frame, components: .size)
+        else { return }
+        hasWrittenSize = true
+    }
 
     func matches(
         target: AXFrameApplicationTarget,

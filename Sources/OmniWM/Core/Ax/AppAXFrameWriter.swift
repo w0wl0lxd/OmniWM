@@ -73,7 +73,11 @@ func applyFrameWriteRequest(
     }
     let initialResult = performWrite(expectedWindow, attempt: 1)
     guard generations.isCurrent(request.generation, for: windowId) else {
-        return cancelledFrameApplyResult(for: request, didAttemptWrite: didAttemptWrite)
+        return cancelledFrameApplyResult(
+            for: request,
+            didAttemptWrite: didAttemptWrite,
+            supersededWriteResult: initialResult
+        )
     }
     if initialResult.shouldRetryAfterRefresh,
        generations.isCurrent(request.generation, for: windowId),
@@ -135,7 +139,11 @@ private func retryFrameWriteAfterRefresh(
     }
     let retryResult = performWrite(context.refreshedAXRef, 2)
     guard context.generations.isCurrent(request.generation, for: windowId) else {
-        return cancelledFrameApplyResult(for: request, didAttemptWrite: context.didAttemptWrite)
+        return cancelledFrameApplyResult(
+            for: request,
+            didAttemptWrite: context.didAttemptWrite,
+            supersededWriteResult: retryResult
+        )
     }
     return request.applyResult(
         pid: context.pid,
@@ -146,7 +154,8 @@ private func retryFrameWriteAfterRefresh(
 
 private func cancelledFrameApplyResult(
     for request: AppAXFrameWriteRequest,
-    didAttemptWrite: Bool = false
+    didAttemptWrite: Bool = false,
+    supersededWriteResult: AXFrameWriteResult? = nil
 ) -> AXFrameApplyResult {
     AXFrameApplyResult(
         requestId: request.requestId,
@@ -162,6 +171,7 @@ private func cancelledFrameApplyResult(
             components: request.components
         ),
         didAttemptWrite: didAttemptWrite,
+        supersededWriteResult: supersededWriteResult,
         traceRequestId: request.traceRequestId
     )
 }

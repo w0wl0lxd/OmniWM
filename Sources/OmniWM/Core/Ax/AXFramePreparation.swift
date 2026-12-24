@@ -35,15 +35,9 @@ struct AXFramePreparation {
         traceRequestId = options.traceOrigin.effectId != 0 || options.parentTraceRequestId != 0
             ? FrameEffectTraceContext.makeRequestTraceId(parentTraceId: options.parentTraceRequestId)
             : 0
-        var components = target.components
-        if let pendingWrite, sameAXWindowIdentity(pendingWrite.expectedWindow, target.expectedWindow) {
-            components.formUnion(pendingWrite.components)
-        }
-        self.components = components
-        verify = options.verify
-            ||
-            (pendingWrite
-                .map { sameAXWindowIdentity($0.expectedWindow, target.expectedWindow) && $0.verify } == true)
+        let inherited = pendingWrite?.inheritedOptions(for: target)
+        components = target.components.union(inherited?.components ?? [])
+        verify = options.verify || inherited?.verify == true
     }
 
     var matchesPendingWrite: Bool {
