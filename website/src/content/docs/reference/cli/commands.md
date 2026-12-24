@@ -154,9 +154,9 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |
 | `command move-column-to-index` | `<number>` | niri | Move the focused Niri column to a one-based index |
-| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number |
-| `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
-| `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
+| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number. A focused floating window moves on its own, to a workspace of either layout |
+| `command move-column-to-workspace up` | — | niri | Move the focused column, or the focused floating window, to the adjacent workspace above |
+| `command move-column-to-workspace down` | — | niri | Move the focused column, or the focused floating window, to the adjacent workspace below |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
 | `command toggle-container-full-primary-span` | — | niri | Toggle full-primary-span mode for the focused container |
 | `command expand-container-to-available-primary-span` | — | niri | Expand the focused container into available primary-axis space |

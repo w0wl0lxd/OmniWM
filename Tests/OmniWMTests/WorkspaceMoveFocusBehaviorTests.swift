@@ -286,6 +286,55 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         }
     }
 
+    func testColumnWorkspaceMoveCommandsReportTheirOutcome() throws {
+        let fixture = try makeFixture(layouts: [.niri, .niri, .dwindle], followsFocus: false)
+        let manager = fixture.controller.workspaceManager
+        let commands = fixture.controller.commandHandler
+        let source = fixture.workspaceIds[0]
+        let column = try makeNiriColumnFixture(sourceWorkspaceId: source, fixture: fixture, windowIdOffset: 60)
+
+        try withBlockedLayoutRefreshes(fixture) {
+            XCTAssertEqual(commands.performCommand(.column(.moveToWorkspace(0))), .noChange)
+            XCTAssertEqual(commands.performCommand(.column(.moveToWorkspace(2))), .ignoredLayoutMismatch)
+            XCTAssertEqual(commands.performCommand(.column(.moveToWorkspace(8))), .notFound)
+            XCTAssertEqual(commands.performCommand(.column(.moveToWorkspaceUp)), .noChange)
+            XCTAssertEqual(manager.workspace(for: column.selected.id), source)
+
+            XCTAssertEqual(commands.performCommand(.column(.moveToWorkspace(1))), .executed)
+            XCTAssertEqual(manager.workspace(for: column.selected.id), fixture.workspaceIds[1])
+            XCTAssertEqual(manager.workspace(for: column.stacked.id), fixture.workspaceIds[1])
+        }
+    }
+
+    func testColumnWorkspaceMoveCommandsMoveAFloatingWindow() throws {
+        let cases: [(HotkeyCommand, [LayoutType])] = [
+            (.column(.moveToWorkspace(1)), [.niri, .niri]),
+            (.column(.moveToWorkspace(1)), [.niri, .dwindle]),
+            (.column(.moveToWorkspaceDown), [.niri, .niri])
+        ]
+        for (command, layouts) in cases {
+            let fixture = try makeFixture(layouts: layouts, followsFocus: false)
+            let manager = fixture.controller.workspaceManager
+            let source = fixture.workspaceIds[0]
+            let tiled = try addManagedWindow(pid: 488_061, windowId: 488_161, to: source, fixture: fixture)
+            let floating = manager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(488_062), windowId: 488_162),
+                pid: 488_062,
+                windowId: 488_162,
+                to: source,
+                mode: .floating
+            )
+            XCTAssertTrue(manager.setManagedFocus(floating, in: source, onMonitor: fixture.monitor.id))
+
+            try withBlockedLayoutRefreshes(fixture) {
+                XCTAssertEqual(fixture.controller.commandHandler.performCommand(command), .executed)
+                XCTAssertEqual(manager.workspace(for: floating), fixture.workspaceIds[1])
+                XCTAssertEqual(manager.windowMode(for: floating), .floating)
+                XCTAssertEqual(manager.workspace(for: tiled.id), source)
+            }
+        }
+    }
+
     func testIndexedWindowMoveHonorsFollowSettingAfterLayoutVisibility() throws {
         for layout in [LayoutType.niri, .dwindle] {
             for followsFocus in [false, true] {

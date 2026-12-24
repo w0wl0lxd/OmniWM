@@ -7,42 +7,56 @@ import OmniWMAutomation
 import OmniWMIPC
 
 extension WorkspaceNavigationHandler {
-    func moveColumnToAdjacentWorkspace(direction: Direction) {
-        guard let controller else { return }
-        guard let token = controller.workspaceManager.visibleSelectedManagedToken else { return }
-        guard let sourceWorkspaceId = controller.workspaceManager.workspace(for: token) else { return }
+    @discardableResult
+    func moveColumnToAdjacentWorkspace(direction: Direction) -> ExternalCommandResult {
+        guard let controller,
+              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let entry = controller.workspaceManager.entry(for: token)
+        else { return .notFound }
+        guard entry.target.hostedMetadata?.role.parent == nil else { return .attachedWindow }
+        if entry.mode == .floating { return moveWindowToAdjacentWorkspace(direction: direction) }
 
-        saveNiriViewportState(for: sourceWorkspaceId)
+        saveNiriViewportState(for: entry.workspaceId)
         guard case let .changed(mutation) = moveColumnToAdjacentWorkspace(
             containing: WindowHandle(id: token),
             direction: direction
-        ) else { return }
+        ) else { return .noChange }
 
         finishWorkspaceMove(mutation)
+        return .executed
     }
 
-    func moveColumnToWorkspaceByIndex(index: Int) {
-        guard let rawWorkspaceID = WorkspaceIDPolicy.rawID(from: max(0, index) + 1) else { return }
-        moveColumnToWorkspace(rawWorkspaceID: rawWorkspaceID)
+    @discardableResult
+    func moveColumnToWorkspaceByIndex(index: Int) -> ExternalCommandResult {
+        guard let rawWorkspaceID = WorkspaceIDPolicy.rawID(from: max(0, index) + 1) else { return .invalidArguments }
+        return moveColumnToWorkspace(rawWorkspaceID: rawWorkspaceID)
     }
 
-    func moveColumnToWorkspace(rawWorkspaceID: String) {
-        guard let controller else { return }
-        guard let token = controller.workspaceManager.visibleSelectedManagedToken else { return }
-        guard let sourceWorkspaceId = controller.workspaceManager.workspace(for: token),
+    @discardableResult
+    func moveColumnToWorkspace(rawWorkspaceID: String) -> ExternalCommandResult {
+        guard let controller,
+              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let entry = controller.workspaceManager.entry(for: token),
               let targetWorkspaceId = controller.workspaceManager.workspaceId(
                   for: rawWorkspaceID,
                   createIfMissing: false
               )
-        else { return }
+        else { return .notFound }
+        guard entry.target.hostedMetadata?.role.parent == nil else { return .attachedWindow }
+        guard entry.workspaceId != targetWorkspaceId else { return .noChange }
+        if entry.mode == .floating { return moveFocusedWindow(toRawWorkspaceID: rawWorkspaceID) }
+        guard controller.workspaceManager.activeLayoutKind(for: targetWorkspaceId) == .niri else {
+            return .ignoredLayoutMismatch
+        }
 
-        saveNiriViewportState(for: sourceWorkspaceId)
+        saveNiriViewportState(for: entry.workspaceId)
         guard case let .changed(mutation) = moveColumn(
             containing: WindowHandle(id: token),
             toWorkspaceId: targetWorkspaceId
-        ) else { return }
+        ) else { return .notFound }
 
         finishWorkspaceMove(mutation)
+        return .executed
     }
 
     func moveColumn(
