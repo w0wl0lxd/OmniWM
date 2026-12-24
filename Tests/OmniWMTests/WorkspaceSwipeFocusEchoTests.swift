@@ -65,6 +65,39 @@ final class WorkspaceSwipeFocusEchoTests: XCTestCase {
         }
     }
 
+    func testRepeatedKeyboardEchoOfSettledTargetConfirmsFocusWithoutRelayout() throws {
+        try withFixture { fixture in
+            fixture.place(visibleFrame)
+            _ = try fixture.deliverEcho(origin: .keyboardOrProgrammatic)
+            XCTAssertEqual(fixture.pendingRefreshReason, .layoutCommand)
+            let manager = fixture.controller.workspaceManager
+            let settled = manager.niriViewportState(for: fixture.workspaceId)
+
+            _ = try fixture.deliverEcho(origin: .keyboardOrProgrammatic)
+
+            XCTAssertNotEqual(fixture.pendingRefreshReason, .layoutCommand)
+            XCTAssertEqual(manager.niriViewportState(for: fixture.workspaceId), settled)
+            XCTAssertEqual(manager.nativeManagedFocusToken, fixture.target.token)
+            XCTAssertNil(fixture.controller.intentLedger.activeManagedRequest)
+        }
+    }
+
+    func testKeyboardEchoThatClearsAGestureOffsetStillRelayouts() throws {
+        try withFixture { fixture in
+            fixture.place(visibleFrame)
+            _ = try fixture.deliverEcho(origin: .keyboardOrProgrammatic)
+            let manager = fixture.controller.workspaceManager
+            var state = manager.niriViewportState(for: fixture.workspaceId)
+            state.preservesGestureOffset = true
+            manager.updateNiriViewportState(state, for: fixture.workspaceId)
+
+            _ = try fixture.deliverEcho(origin: .keyboardOrProgrammatic)
+
+            XCTAssertEqual(fixture.pendingRefreshReason, .layoutCommand)
+            XCTAssertFalse(manager.niriViewportState(for: fixture.workspaceId).preservesGestureOffset)
+        }
+    }
+
     func testSwipeHandoffEchoOfOffscreenTargetStillRelayouts() throws {
         try withFixture { fixture in
             fixture.place(offscreenFrame)

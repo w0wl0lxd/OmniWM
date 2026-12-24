@@ -288,15 +288,24 @@ extension AXEventHandler {
         )
         let defersClickScroll = !clickFocusWithoutScrolling
             && controller.mouseEventHandler.deferClickScrollIfPressed(on: entry.token)
-        controller.niriLayoutHandler.activateNode(
-            node, in: wsId, state: &state,
-            options: managedActivationOptions(
-                isWorkspaceActive: observation.isWorkspaceActive,
-                preserveViewport: preserveViewport,
-                preserveReplacementViewport: preserveReplacementViewport || defersClickScroll,
-                clickFocusWithoutScrolling: clickFocusWithoutScrolling
-            )
+        var options = managedActivationOptions(
+            isWorkspaceActive: observation.isWorkspaceActive,
+            preserveViewport: preserveViewport,
+            preserveReplacementViewport: preserveReplacementViewport || defersClickScroll,
+            clickFocusWithoutScrolling: clickFocusWithoutScrolling
         )
+        let previousState = state
+        let previousActiveTileIdx = engine.column(of: node)?.activeTileIdx
+        controller.workspaceManager.withEngineMutationScope {
+            controller.niriLayoutHandler.prepareNodeActivation(node, in: wsId, state: &state, options: options)
+        }
+        let isAlreadyLaidOut = echoOrigin != nil && !preserveReplacementViewport && preferredFrame != nil
+            && state == previousState && !state.hasPendingOffsetAnimation
+            && engine.column(of: node)?.activeTileIdx == previousActiveTileIdx
+        if isAlreadyLaidOut {
+            options.layoutRefresh = false
+        }
+        controller.niriLayoutHandler.completeNodeActivation(node, in: wsId, state: state, options: options)
         _ = controller.workspaceManager.applySessionPatch(
             .init(
                 workspaceId: wsId,
