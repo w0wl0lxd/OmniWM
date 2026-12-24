@@ -38,7 +38,8 @@ struct MotionSnapshot: Equatable, Sendable {
             dampingRatio: config.dampingRatio,
             stiffness: config.stiffness * animationSpeed * animationSpeed,
             epsilon: config.epsilon,
-            velocityEpsilon: config.velocityEpsilon
+            velocityEpsilon: config.velocityEpsilon,
+            settleDistance: config.settleDistance
         )
     }
 

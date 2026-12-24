@@ -197,7 +197,7 @@ extension NiriLayoutEngine {
                 column,
                 context: context,
                 state: &state,
-                animationConfig: windowMovementAnimationConfig,
+                animationConfig: windowMovementAnimationConfig.settlingInPoints(),
                 fromContainerIndex: currentIdx,
                 previousProjectedAnchor: snapshot.projectedAnchor
             )

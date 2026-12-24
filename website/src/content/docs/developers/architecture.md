@@ -939,7 +939,7 @@ Owned surfaces stay outside window management: the AX admission path refuses any
 
 **Directory:** `Sources/OmniWM/Core/Animation/`
 
-- **`SpringAnimation` / `SpringConfig`** — a closed-form damped-spring solver sampled by absolute `CACurrentMediaTime`. `offsetBy(_:)` rebases both endpoints so the world can re-anchor a viewport mid-flight. The named presets (`niriHorizontalViewMovement`, `niriWindowMovement`, `niriWindowResize`, and the `snappy`/`balanced`/`default` aliases) all use the same critically-damped curve (`dampingRatio 1.0`, `stiffness 800`).
+- **`SpringAnimation` / `SpringConfig`** — a closed-form damped-spring solver sampled by absolute `CACurrentMediaTime`. `offsetBy(_:)` rebases both endpoints so the world can re-anchor a viewport mid-flight. The named presets (`niriHorizontalViewMovement`, `niriWindowMovement`, `niriWindowResize`, and the `snappy`/`balanced`/`default` aliases) all use the same critically-damped curve (`dampingRatio 1.0`, `stiffness 800`). They differ in when they settle. `niriHorizontalViewMovement` runs in points and sets `settleDistance`, so it ends once its remaining travel is within 0.25 pt, whatever its distance or starting velocity. The Niri engine applies the same rule to column and window moves and size changes through `settlingInPoints(travel:)`, which converts 0.25 pt to a spring's own scale. A column that moves against the viewport over the same distance therefore ends with it. Other springs, such as the workspace swipe, settle by `epsilon`, a fraction of their range.
 - **`CubicAnimation`** — cubic-bezier easing used by the Dwindle path.
 - **`MoveAnimation`** — a spring plus a starting offset, used by the Niri engine for per-window/column motion.
 - **`DecelerationAnimation`** — exponential-decay inertia (`decelerationRate 0.997`) for thrown viewport gestures.
@@ -1238,7 +1238,7 @@ CLIRenderer displays the result
 | `SpaceTracker` | Stateless transform that rebuilds `SpaceTopology` from read-only SkyLight queries and commits it. |
 | `NativeFullscreenRecord` | Per-window record (`originalToken`, `currentToken`, `workspaceId`, `transition`, `transitionGeneration`) from which lifecycle, exact focus ownership, and deadlines are derived. |
 | `AnimationDriver` | Owns per-workspace viewport scroll motion (gesture, spring, or deceleration). |
-| `SpringConfig` | Spring parameters; presets are all the same critically-damped curve. |
+| `SpringConfig` | Spring parameters; presets are all the same critically-damped curve; viewport, column, and window springs settle by distance in points. |
 | `MotionPolicy` | Gates OmniWM-authored animations on the app setting and macOS Reduce Motion preference. |
 | `HotkeyCommand` | Semantic command enum shared by hotkey invocations and selected IPC routes. Catalogued cases receive binding, visibility, title, and compatibility metadata from `ActionCatalog`; IPC-only cases can be uncatalogued (such as `swapWorkspaceWithMonitor`) or use other request types. |
 | `WindowDecision` | Rule-evaluation result: `disposition`, `source`, `layoutDecisionKind`, `workspaceName`, `ruleEffects`, `admissionHints`, `heuristicReasons`, and `deferredReason`. |

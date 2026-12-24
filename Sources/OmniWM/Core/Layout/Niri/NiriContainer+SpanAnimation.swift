@@ -114,7 +114,7 @@ extension NiriContainer {
             to: Double(span.to),
             initialVelocity: running?.velocity(at: now) ?? 0,
             startTime: now,
-            config: config,
+            config: config.settlingInPoints(),
             displayRefreshRate: displayRefreshRate
         )
     }
