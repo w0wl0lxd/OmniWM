@@ -807,60 +807,52 @@ final class FloatingCreatePlacementTests: XCTestCase {
         XCTAssertEqual(resolved.rung, .interactionWorkspace)
     }
 
-    func testWorkspaceRuleAppliesOnlyWhileAppHasNoTrackedWindows() throws {
+    func testFloatingSiblingBlocksTheWorkspaceRuleOnlyForFloatingWindows() throws {
         let fixture = try makeTwoMonitorFixture()
+        let manager = fixture.controller.workspaceManager
         let pid: pid_t = 6_130
-        let context = placementContext(
-            interactionWorkspaceId: fixture.primaryWorkspace,
-            interactionMonitorId: fixture.primary.id
-        )
-        let first = resolvePlacement(
-            fixture,
-            workspaceName: "6",
-            pid: pid,
-            placementMode: .floating,
-            origin: .liveCreate,
-            createPlacementContext: context,
-            windowFrame: fixture.primary.frame,
-            fallbackWorkspaceId: fixture.primaryWorkspace
-        )
-        _ = fixture.controller.workspaceManager.addWindow(
-            axRef(pid, 576),
-            pid: pid,
-            windowId: 576,
-            to: first.workspaceId,
-            mode: .floating
-        )
-        let second = resolvePlacement(
-            fixture,
-            workspaceName: "6",
-            pid: pid,
-            placementMode: .tiling,
-            origin: .liveCreate,
-            createPlacementContext: context,
-            windowFrame: fixture.primary.frame,
-            fallbackWorkspaceId: fixture.primaryWorkspace
-        )
-
+        let first = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .floating)
         XCTAssertEqual(first.workspaceId, fixture.secondaryWorkspace)
         XCTAssertEqual(first.rung, .workspaceRule)
-        XCTAssertEqual(second.workspaceId, fixture.primaryWorkspace)
-        XCTAssertEqual(second.rung, .interactionWorkspace)
+        _ = manager.addWindow(axRef(pid, 576), pid: pid, windowId: 576, to: first.workspaceId, mode: .floating)
 
-        _ = fixture.controller.workspaceManager.removeWindow(pid: pid, windowId: 576)
-        let afterLastWindowClosed = resolvePlacement(
-            fixture,
-            workspaceName: "6",
-            pid: pid,
-            placementMode: .tiling,
-            origin: .liveCreate,
-            createPlacementContext: context,
-            windowFrame: fixture.primary.frame,
-            fallbackWorkspaceId: fixture.primaryWorkspace
+        let laterFloating = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .floating)
+        XCTAssertEqual(laterFloating.workspaceId, fixture.primaryWorkspace)
+        XCTAssertEqual(laterFloating.rung, .interactionWorkspace)
+        XCTAssertEqual(laterFloating.ruleSkipReason, .appAlreadyHasEntries)
+
+        let firstTiled = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling)
+        XCTAssertEqual(firstTiled.workspaceId, fixture.secondaryWorkspace)
+        XCTAssertEqual(firstTiled.rung, .workspaceRule)
+        XCTAssertNil(firstTiled.ruleSkipReason)
+        _ = manager.addWindow(axRef(pid, 577), pid: pid, windowId: 577, to: firstTiled.workspaceId)
+
+        let laterTiled = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling)
+        XCTAssertEqual(laterTiled.workspaceId, fixture.primaryWorkspace)
+        XCTAssertEqual(laterTiled.rung, .interactionWorkspace)
+        XCTAssertEqual(laterTiled.ruleSkipReason, .appAlreadyHasEntries)
+
+        _ = manager.removeWindow(pid: pid, windowId: 577)
+        let afterLastTiledWindowClosed = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling)
+        XCTAssertEqual(afterLastTiledWindowClosed.workspaceId, fixture.secondaryWorkspace)
+        XCTAssertEqual(afterLastTiledWindowClosed.rung, .workspaceRule)
+    }
+
+    func testFloatingTheOnlyTiledWindowFreesTheWorkspaceRuleForTheNextTiledWindow() throws {
+        let fixture = try makeTwoMonitorFixture()
+        let manager = fixture.controller.workspaceManager
+        let pid: pid_t = 6_131
+        let token = manager.addWindow(axRef(pid, 578), pid: pid, windowId: 578, to: fixture.primaryWorkspace)
+        XCTAssertEqual(
+            resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling).ruleSkipReason,
+            .appAlreadyHasEntries
         )
 
-        XCTAssertEqual(afterLastWindowClosed.workspaceId, fixture.secondaryWorkspace)
-        XCTAssertEqual(afterLastWindowClosed.rung, .workspaceRule)
+        XCTAssertTrue(manager.setWindowMode(.floating, for: token))
+
+        let resolved = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling)
+        XCTAssertEqual(resolved.workspaceId, fixture.secondaryWorkspace)
+        XCTAssertEqual(resolved.rung, .workspaceRule)
     }
 
     func testResolveUnknownWorkspaceRuleFallsThroughToInteraction() throws {
@@ -1334,6 +1326,26 @@ final class FloatingCreatePlacementTests: XCTestCase {
         XCTAssertEqual(placement.rung, WorkspacePlacementRung.workspaceRule)
         XCTAssertEqual(placement.workspaceId, fixture.secondaryWorkspace)
         XCTAssertNil(placement.ruleSkipReason)
+    }
+
+    private func resolveWorkspaceRuleSix(
+        _ fixture: TwoMonitorFixture,
+        pid: pid_t,
+        placementMode: TrackedWindowMode
+    ) -> WorkspacePlacementResolution {
+        resolvePlacement(
+            fixture,
+            workspaceName: "6",
+            pid: pid,
+            placementMode: placementMode,
+            origin: .liveCreate,
+            createPlacementContext: placementContext(
+                interactionWorkspaceId: fixture.primaryWorkspace,
+                interactionMonitorId: fixture.primary.id
+            ),
+            windowFrame: fixture.primary.frame,
+            fallbackWorkspaceId: fixture.primaryWorkspace
+        )
     }
 
     private func resolvePlacement(
