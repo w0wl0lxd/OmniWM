@@ -274,7 +274,7 @@ extension CommandHandler {
             AXWindowService.isFullscreen(axRef)
         }
 
-        if let token = controller.workspaceManager.selectedManagedToken,
+        if let token = controller.workspaceManager.visibleSelectedManagedToken,
            let entry = controller.workspaceManager.entry(for: token),
            !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)
         {
@@ -303,7 +303,11 @@ extension CommandHandler {
         let frontmostPid = frontmostAppPidProvider?() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         let frontmostToken = frontmostFocusedWindowTokenProvider?()
             ?? frontmostPid.flatMap { controller.axEventHandler.focusedWindowToken(for: $0) }
+        let selectionIsHidden = controller.workspaceManager.selectedManagedToken.map {
+            controller.workspaceManager.isOnHiddenWorkspace($0)
+        } ?? false
         guard let token = controller.workspaceManager.nativeFullscreenCommandTarget(frontmostToken: frontmostToken),
+              token == frontmostToken || !selectionIsHidden,
               let entry = controller.workspaceManager.entry(for: token),
               let axRef = entry.axRef,
               !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)

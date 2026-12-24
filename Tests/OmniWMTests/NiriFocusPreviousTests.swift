@@ -138,6 +138,24 @@ final class NiriFocusPreviousTests: XCTestCase {
         XCTAssertEqual(frontedTokens, [fixture.tokenA])
     }
 
+    func testCommandFocusPreviousStillWorksAfterEmptyWorkspaceClearsSelection() throws {
+        let fixture = try makeCommandFixture { _, _, _ in }
+        let manager = fixture.controller.workspaceManager
+        _ = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
+        XCTAssertNotNil(manager.focusWorkspace(named: "3"))
+        fixture.controller.workspaceNavigationHandler.clearManagedFocusAfterEmptyWorkspaceSwitch()
+        XCTAssertNil(manager.selectedManagedToken)
+        let blocker = try blockLayoutRefresh(fixture.controller, workspaceId: fixture.workspaceB)
+        defer { unblockLayoutRefresh(fixture.controller, blocker: blocker) }
+
+        XCTAssertEqual(
+            fixture.controller.commandHandler.performCommand(.focusNavigation(.previous)),
+            .executed
+        )
+
+        XCTAssertEqual(fixture.controller.activeWorkspace()?.id, fixture.workspaceA)
+    }
+
     func testCommandFocusPreviousDoesNotNavigateLocallyWithoutPriorObservedFocus() throws {
         var frontedTokens: [WindowToken] = []
         let fixture = try makeCommandFixture { pid, windowId, _ in

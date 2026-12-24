@@ -129,8 +129,7 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
                 try assertCompletion(
                     fixture,
                     activeWorkspaceId: followsFocus ? destinationWorkspaceId : sourceWorkspaceId,
-                    expectedFocusToken: followsFocus ? moved.id : nil,
-                    preservedSelectionToken: followsFocus ? nil : moved.id
+                    expectedFocusToken: followsFocus ? moved.id : nil
                 )
             }
         }
@@ -221,8 +220,7 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
                 try assertCompletion(
                     fixture,
                     activeWorkspaceId: followsFocus ? destinationWorkspaceId : sourceWorkspaceId,
-                    expectedFocusToken: followsFocus ? moved.id : nil,
-                    preservedSelectionToken: followsFocus ? nil : moved.id
+                    expectedFocusToken: followsFocus ? moved.id : nil
                 )
             }
         }
@@ -1153,8 +1151,7 @@ extension WorkspaceMoveFocusBehaviorTests {
     private func assertCompletion(
         _ fixture: Fixture,
         activeWorkspaceId: WorkspaceDescriptor.ID,
-        expectedFocusToken: WindowToken?,
-        preservedSelectionToken: WindowToken? = nil
+        expectedFocusToken: WindowToken?
     ) throws {
         let controller = fixture.controller
         let manager = controller.workspaceManager
@@ -1177,7 +1174,7 @@ extension WorkspaceMoveFocusBehaviorTests {
         } else {
             XCTAssertTrue(fixture.focusRecorder.focusedTokens.isEmpty)
             XCTAssertNil(manager.pendingFocusedToken)
-            XCTAssertEqual(manager.selectedManagedToken, preservedSelectionToken)
+            XCTAssertNil(manager.selectedManagedToken)
             XCTAssertEqual(manager.nativeFocusOwner, .none)
             XCTAssertNil(manager.renderableFocusToken)
             XCTAssertNil(controller.intentLedger.activeManagedRequest)

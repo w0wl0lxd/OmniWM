@@ -41,7 +41,7 @@ extension WorkspaceNavigationHandler {
 
     @discardableResult
     func moveFocusedWindowFromBar(toWorkspaceId targetWorkspaceId: WorkspaceDescriptor.ID) -> Bool {
-        guard let token = controller?.workspaceManager.selectedManagedToken else { return false }
+        guard let token = controller?.workspaceManager.visibleSelectedManagedToken else { return false }
         return moveWindowsFromBar([token], toWorkspaceId: targetWorkspaceId)
     }
 }

@@ -422,6 +422,7 @@ final class ActiveLayoutRoutingTests: XCTestCase {
         var viewportState = controller.workspaceManager.niriViewportState(for: targetWorkspaceId)
         viewportState.selectedNodeId = dormantTargetNiriNode?.id
         controller.workspaceManager.updateNiriViewportState(viewportState, for: targetWorkspaceId)
+        XCTAssertNotNil(controller.workspaceManager.focusWorkspace(id: sourceWorkspaceId))
         _ = controller.workspaceManager.setManagedFocus(movedToken, in: sourceWorkspaceId)
 
         controller.workspaceNavigationHandler.moveFocusedWindow(toRawWorkspaceID: "77")

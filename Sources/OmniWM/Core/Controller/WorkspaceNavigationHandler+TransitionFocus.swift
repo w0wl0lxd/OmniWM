@@ -40,6 +40,12 @@ extension WorkspaceNavigationHandler {
             controller.scratchpadStacking.abortScratchpadStacking(matching: canceledRequest.requestId)
             controller.intentLedger.discardPendingFocus(canceledRequest.token)
         }
+        if let selected = controller.workspaceManager.selectedManagedToken,
+           controller.workspaceManager.isOnHiddenWorkspace(selected),
+           let hiddenWorkspaceId = controller.workspaceManager.workspace(for: selected)
+        {
+            controller.workspaceManager.clearWorkspaceFocus(in: hiddenWorkspaceId)
+        }
         _ = controller.workspaceManager.clearNativeFocusOwner()
         controller.windowFocusOperations.activateApp(getpid())
     }

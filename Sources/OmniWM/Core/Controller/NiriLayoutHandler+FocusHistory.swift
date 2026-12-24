@@ -167,7 +167,11 @@ extension NiriLayoutHandler {
             )
         }
 
-        if let token = controller.workspaceManager.selectedManagedToken,
+        let manager = controller.workspaceManager
+        let lastFocusedToken = manager.selectedManagedToken
+            ?? (manager.resolveWorkspaceFocusToken(in: fallbackWorkspaceId) == nil
+                ? manager.windowFocusRecencyOrder.first : nil)
+        if let token = lastFocusedToken,
            let entry = controller.workspaceManager.entry(for: token),
            !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)
         {

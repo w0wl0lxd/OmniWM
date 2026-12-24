@@ -44,6 +44,18 @@ extension WorkspaceManager {
         focusSessionSnapshot.selectedManagedToken
     }
 
+    var visibleSelectedManagedToken: WindowToken? {
+        selectedManagedToken.flatMap { isOnHiddenWorkspace($0) ? nil : $0 }
+    }
+
+    func isOnHiddenWorkspace(_ token: WindowToken) -> Bool {
+        guard let workspaceId = entry(for: token)?.workspaceId,
+              let monitorId = monitorId(for: workspaceId),
+              let shownWorkspaceId = visibleWorkspaceId(on: monitorId)
+        else { return false }
+        return shownWorkspaceId != workspaceId
+    }
+
     var nativeFocusOwner: NativeFocusOwner {
         focusSession.nativeFocusOwner
     }

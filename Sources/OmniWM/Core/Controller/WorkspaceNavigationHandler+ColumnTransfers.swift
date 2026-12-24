@@ -9,7 +9,7 @@ import OmniWMIPC
 extension WorkspaceNavigationHandler {
     func moveColumnToAdjacentWorkspace(direction: Direction) {
         guard let controller else { return }
-        guard let token = controller.workspaceManager.selectedManagedToken else { return }
+        guard let token = controller.workspaceManager.visibleSelectedManagedToken else { return }
         guard let sourceWorkspaceId = controller.workspaceManager.workspace(for: token) else { return }
 
         saveNiriViewportState(for: sourceWorkspaceId)
@@ -28,7 +28,7 @@ extension WorkspaceNavigationHandler {
 
     func moveColumnToWorkspace(rawWorkspaceID: String) {
         guard let controller else { return }
-        guard let token = controller.workspaceManager.selectedManagedToken else { return }
+        guard let token = controller.workspaceManager.visibleSelectedManagedToken else { return }
         guard let sourceWorkspaceId = controller.workspaceManager.workspace(for: token),
               let targetWorkspaceId = controller.workspaceManager.workspaceId(
                   for: rawWorkspaceID,

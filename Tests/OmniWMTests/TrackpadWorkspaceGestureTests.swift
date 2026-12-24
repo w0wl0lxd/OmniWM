@@ -1531,6 +1531,40 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         }
     }
 
+    func testWindowCommandsIgnoreHiddenSelectionOnEmptyWorkspace() throws {
+        let fixture = try makeFixture()
+        fixture.controller.layoutRefreshController.resetState()
+        let manager = fixture.controller.workspaceManager
+        let navigation = fixture.controller.workspaceNavigationHandler
+        let token = addManagedWindow(to: fixture.ws1, controller: fixture.controller, pid: 7_011, windowId: 7_111)
+        XCTAssertTrue(manager.confirmManagedFocus(token, in: fixture.ws1, activateWorkspaceOnMonitor: false))
+        fixture.controller.commandHandler.frontmostAppPidProvider = { token.pid }
+        fixture.controller.commandHandler.frontmostFocusedWindowTokenProvider = { token }
+        XCTAssertEqual(fixture.controller.focusedManagedTokenForCommand(), token)
+
+        try withBlockedLayoutRefreshes(fixture) {
+            navigation.switchWorkspaceRelative(isNext: true)
+            XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
+            XCTAssertNil(fixture.controller.focusedManagedTokenForCommand())
+            XCTAssertEqual(navigation.moveFocusedWindow(toRawWorkspaceID: "3"), .notFound)
+
+            let action = try XCTUnwrap(
+                fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions.first
+            )
+            action.runIfCurrent(using: manager)
+
+            XCTAssertNil(manager.selectedManagedToken)
+            XCTAssertNil(fixture.controller.focusedManagedTokenForCommand())
+            XCTAssertEqual(navigation.moveWindowToAdjacentWorkspace(direction: .down), .notFound)
+            XCTAssertEqual(manager.workspace(for: token), fixture.ws1)
+
+            navigation.switchWorkspaceRelative(isNext: false)
+            XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+            XCTAssertEqual(manager.resolveWorkspaceFocusToken(in: fixture.ws1), token)
+            XCTAssertEqual(fixture.controller.focusedManagedTokenForCommand(), token)
+        }
+    }
+
     func testRapidSwipeThroughEmptyWorkspaceRejectsStaleClear() throws {
         var activatedPIDs: [pid_t] = []
         var focusedWindowIds: [UInt32] = []

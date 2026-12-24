@@ -22,7 +22,7 @@ extension WorkspaceNavigationHandler {
     ) -> ExternalCommandResult {
         guard slot >= 1 else { return .invalidArguments }
         guard let controller,
-              let token = controller.workspaceManager.selectedManagedToken,
+              let token = controller.workspaceManager.visibleSelectedManagedToken,
               let targetWorkspace = workspaceSlot(slot, on: originatingMonitor)
         else { return .notFound }
         guard controller.workspaceManager.workspace(for: token) != targetWorkspace.id else { return .noChange }
@@ -115,7 +115,7 @@ extension WorkspaceNavigationHandler {
 
     @discardableResult
     func moveWindowToAdjacentWorkspace(direction: Direction) -> ExternalCommandResult {
-        guard let controller, let token = controller.workspaceManager.selectedManagedToken,
+        guard let controller, let token = controller.workspaceManager.visibleSelectedManagedToken,
               let sourceWorkspaceId = controller.workspaceManager.workspace(for: token)
         else { return .notFound }
 
@@ -138,7 +138,7 @@ extension WorkspaceNavigationHandler {
     @discardableResult
     func moveFocusedWindow(toRawWorkspaceID rawWorkspaceID: String) -> ExternalCommandResult {
         guard let controller,
-              let token = controller.workspaceManager.selectedManagedToken,
+              let token = controller.workspaceManager.visibleSelectedManagedToken,
               let targetWorkspaceId = controller.workspaceManager.workspaceId(named: rawWorkspaceID)
         else { return .notFound }
         guard controller.workspaceManager.workspace(for: token) != targetWorkspaceId else { return .noChange }
