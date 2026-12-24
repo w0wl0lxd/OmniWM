@@ -41,7 +41,8 @@ extension NiriLayoutEngine {
         placement: NiriColumnPlacement? = nil,
         sourceState: inout ViewportState,
         targetState: inout ViewportState,
-        sourceContext: NiriInteractionContext? = nil
+        sourceContext: NiriInteractionContext? = nil,
+        targetContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         assertSanctionedMutation()
         guard sourceWorkspaceId != targetWorkspaceId,
@@ -68,12 +69,19 @@ extension NiriLayoutEngine {
             targetColumn = existingColumn
         } else {
             let newColumn = NiriContainer()
-            insertColumn(newColumn, at: placement ?? .append, in: targetWorkspaceId)
+            if let placement {
+                insertColumn(newColumn, at: placement, in: targetWorkspaceId)
+            } else {
+                insertArrivingColumn(newColumn, in: targetWorkspaceId, state: &targetState)
+            }
             targetColumn = newColumn
         }
         initializeNewContainerSizing(targetColumn, in: targetWorkspaceId, initialState: sizing)
         targetColumn.appendChild(window)
         targetWorkspaceState.index(window)
+        if placement == nil {
+            animateColumnArrival(targetColumn, context: targetContext, state: targetState)
+        }
 
         targetState.selectedNodeId = window.id
 
@@ -90,7 +98,8 @@ extension NiriLayoutEngine {
         to destination: NiriWorkspaceDestination,
         sourceState: inout ViewportState,
         targetState: inout ViewportState,
-        sourceContext: NiriInteractionContext? = nil
+        sourceContext: NiriInteractionContext? = nil,
+        targetContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         let targetWorkspaceId = destination.workspaceId
         assertSanctionedMutation()
@@ -125,8 +134,9 @@ extension NiriLayoutEngine {
         adjustActiveColumnIndexAfterRemoval(
             of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
         )
-        targetRoot.appendChild(column)
+        insertArrivingColumn(column, in: targetWorkspaceId, state: &targetState)
         column.invalidateCachedPrimarySpan(orientation: destination.orientation)
+        animateColumnArrival(column, context: targetContext, state: targetState)
 
         for window in movedWindows {
             sourceWorkspaceState.unindex(window)

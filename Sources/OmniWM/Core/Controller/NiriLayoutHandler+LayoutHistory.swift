@@ -226,7 +226,9 @@ extension NiriLayoutHandler {
     private func transferWindow(_ token: WindowToken, to workspaceId: WorkspaceDescriptor.ID) {
         guard let controller, let handle = controller.workspaceManager.handle(for: token) else { return }
         let navigation = controller.workspaceNavigationHandler
-        guard let mutation = navigation.moveWindow(handle: handle, toWorkspaceId: workspaceId).mutation else { return }
+        guard let mutation = navigation.moveWindow(
+            handle: handle, toWorkspaceId: workspaceId, placement: .append
+        ).mutation else { return }
         navigation.finishWorkspaceMove(mutation, focusPolicy: .retainCurrent)
     }
 

@@ -90,6 +90,39 @@ extension NiriLayoutEngine {
         )
     }
 
+    func insertArrivingColumn(
+        _ column: NiriContainer,
+        in workspaceId: WorkspaceDescriptor.ID,
+        state: inout ViewportState
+    ) {
+        guard let root = root(for: workspaceId) else { return }
+        let columns = root.columns
+        guard !columns.isEmpty else {
+            root.appendChild(column)
+            return
+        }
+        let selected = state.selectedNodeId
+            .flatMap { findNode(by: $0, in: workspaceId) }
+            .flatMap { self.column(of: $0) }
+        let neighbour = selected ?? columns[state.activeColumnIndex.clamped(to: 0 ... columns.count - 1)]
+        root.insertAfter(column, reference: neighbour)
+        if let index = columnIndex(of: column, in: workspaceId), index <= state.activeColumnIndex {
+            state.activeColumnIndex += 1
+        }
+    }
+
+    func animateColumnArrival(
+        _ column: NiriContainer,
+        context: NiriInteractionContext?,
+        state: ViewportState
+    ) {
+        guard let context,
+              projectionExclusions(in: context.workspaceId).isEmpty,
+              let index = columnIndex(of: column, in: context.workspaceId)
+        else { return }
+        animateColumnsForAddition(columnIndex: index, context: context, state: state)
+    }
+
     func detachColumnForTransfer(
         _ column: NiriContainer,
         from workspaceId: WorkspaceDescriptor.ID,

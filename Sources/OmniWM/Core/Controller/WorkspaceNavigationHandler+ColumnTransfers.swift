@@ -196,7 +196,8 @@ extension WorkspaceNavigationHandler {
                     ),
                     sourceState: &sourceState,
                     targetState: &targetState,
-                    sourceContext: transferSourceContext(for: transfer.sourceWorkspaceId, controller: controller)
+                    sourceContext: transferSourceContext(for: transfer.sourceWorkspaceId, controller: controller),
+                    targetContext: transferTargetContext(for: transfer.target.workspaceId, controller: controller)
                 ) else { return nil }
                 engine.activateWindow(transfer.selectedWindow.id, in: transfer.target.workspaceId)
                 targetState.selectedNodeId = transfer.selectedWindow.id

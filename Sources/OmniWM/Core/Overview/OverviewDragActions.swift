@@ -123,12 +123,14 @@ extension OverviewStructuralActions {
         }
         var transferMutation: StructuralMutation?
         if targetWsId != session.workspaceId {
+            let sourceIsNiri = windowFacts.isNiriLayout(workspaceId: session.workspaceId)
             guard case let .changed(mutation) = wmController.workspaceNavigationHandler.moveWindow(
                 handle: session.handle,
-                toWorkspaceId: targetWsId
+                toWorkspaceId: targetWsId,
+                placement: sourceIsNiri ? .append : nil
             ) else { return .unchanged }
             transferMutation = mutation
-            if !windowFacts.isNiriLayout(workspaceId: session.workspaceId) {
+            if !sourceIsNiri {
                 return .awaitingAdmission(mutation, target)
             }
         }
@@ -162,10 +164,11 @@ extension OverviewStructuralActions {
         if targetWsId != session.workspaceId {
             guard case let .changed(mutation) = wmController.workspaceNavigationHandler.moveWindow(
                 handle: session.handle,
-                toWorkspaceId: targetWsId
+                toWorkspaceId: targetWsId,
+                placement: shouldInheritSizing ? .append : nil
             ) else { return .unchanged }
             transferMutation = mutation
-            if !windowFacts.isNiriLayout(workspaceId: session.workspaceId) {
+            if !shouldInheritSizing {
                 return .awaitingAdmission(mutation, target)
             }
         }
