@@ -180,6 +180,12 @@ extension IPCJSONWriter {
             self.key("pid", &first)
             try self.value(pid)
             end(125)
+        case .all:
+            begin(123)
+            var first = true
+            self.key("kind", &first)
+            try self.value("all")
+            end(125)
         }
     }
 

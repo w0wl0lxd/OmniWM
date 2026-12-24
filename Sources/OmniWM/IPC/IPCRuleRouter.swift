@@ -108,9 +108,9 @@ final class IPCRuleRouter {
         return .success(currentRulesResult())
     }
 
-    private func apply(_ target: IPCRuleApplyTarget) async -> Result<IPCRulesQueryResult, IPCErrorCode> {
-        let reevaluationTargets: Set<WindowRuleReevaluationTarget>
-
+    private func reevaluationTargets(
+        for target: IPCRuleApplyTarget
+    ) -> Result<Set<WindowRuleReevaluationTarget>, IPCErrorCode> {
         switch target {
         case .focused:
             guard let token = controller.focusedOrFrontmostWindowTokenForAutomation(
@@ -118,7 +118,7 @@ final class IPCRuleRouter {
             ) else {
                 return .failure(.notFound)
             }
-            reevaluationTargets = [.window(token)]
+            return .success([.window(token)])
         case let .window(windowId):
             switch IPCWindowOpaqueID.validate(windowId, expectingSessionToken: sessionToken) {
             case .invalid:
@@ -126,7 +126,7 @@ final class IPCRuleRouter {
             case .stale:
                 return .failure(.staleWindowId)
             case let .valid(pid, windowId):
-                reevaluationTargets = [.window(WindowToken(pid: pid, windowId: windowId))]
+                return .success([.window(WindowToken(pid: pid, windowId: windowId))])
             }
         case let .pid(pid):
             guard pid > 0 else {
@@ -135,12 +135,40 @@ final class IPCRuleRouter {
             guard !controller.workspaceManager.entries(forPid: pid_t(pid)).isEmpty else {
                 return .failure(.notFound)
             }
-            reevaluationTargets = [.pid(pid_t(pid))]
+            return .success([.pid(pid_t(pid))])
+        case .all:
+            return .success(Set(controller.workspaceManager.allEntries().map { .window($0.token) }))
+        }
+    }
+
+    private func apply(_ target: IPCRuleApplyTarget) async -> Result<IPCRulesQueryResult, IPCErrorCode> {
+        let targets: Set<WindowRuleReevaluationTarget>
+        switch reevaluationTargets(for: target) {
+        case let .success(resolved): targets = resolved
+        case let .failure(code): return .failure(code)
         }
 
         var suppressions: [IPCRuleLayoutSuppression] = []
-        let outcome = await controller.reevaluateWindowRules(
-            for: reevaluationTargets,
+        var outcome = await reevaluate(targets, suppressions: &suppressions)
+        if target == .all, outcome.stale {
+            outcome = await reevaluate(targets, suppressions: &suppressions)
+            guard !outcome.stale else { return .failure(.busy) }
+        }
+        guard outcome.resolvedAnyTarget, outcome.evaluatedAnyWindow else {
+            return .failure(.notFound)
+        }
+
+        let result = currentRulesResult()
+        guard !suppressions.isEmpty else { return .success(result) }
+        return .success(IPCRulesQueryResult(rules: result.rules, suppressedLayouts: suppressions))
+    }
+
+    private func reevaluate(
+        _ targets: Set<WindowRuleReevaluationTarget>,
+        suppressions: inout [IPCRuleLayoutSuppression]
+    ) async -> WindowRuleReevaluationOutcome {
+        await controller.reevaluateWindowRules(
+            for: targets,
             context: .explicitRuleApply,
             didApply: { evaluation in
                 guard let override = controller.suppressedRuleLayout(for: evaluation) else { return }
@@ -150,13 +178,6 @@ final class IPCRuleRouter {
                 ))
             }
         )
-        guard outcome.resolvedAnyTarget, outcome.evaluatedAnyWindow else {
-            return .failure(.notFound)
-        }
-
-        let result = currentRulesResult()
-        guard !suppressions.isEmpty else { return .success(result) }
-        return .success(IPCRulesQueryResult(rules: result.rules, suppressedLayouts: suppressions))
     }
 
     private func currentRulesResult() -> IPCRulesQueryResult {

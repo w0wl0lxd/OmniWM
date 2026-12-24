@@ -126,7 +126,7 @@ Moves a rule to a new one-based position in the rule list. For each setting, the
 **Apply rules:**
 
 ```bash
-omniwmctl rule apply [--focused | --window <opaque-id> | --pid <pid>]
+omniwmctl rule apply [--focused | --window <opaque-id> | --pid <pid> | --all]
 ```
 
 Re-evaluates the current rule set against the target. Defaults to `--focused` if no target is specified. This is
@@ -149,6 +149,11 @@ re-evaluated.
 | `--focused` | Apply to the currently focused window (default) |
 | `--window <id>` | Apply to a specific window by opaque ID |
 | `--pid <pid>` | Apply to all managed windows for a process |
+| `--all` | Apply to every managed window. Use it after changing rules to bring open windows in line with them |
+
+`--all` also moves windows that you placed on another workspace by hand when a rule assigns their app to a workspace.
+Use `--pid` or `--window` to leave the others alone. If the layout keeps changing while the rules are applied, no
+window moves and the command fails with `busy`; run it again.
 
 **Examples:**
 
@@ -182,4 +187,7 @@ omniwmctl rule remove 550e8400-e29b-41d4-a716-446655440000
 
 # Explicitly reapply rules to all windows of a specific app
 omniwmctl rule apply --pid 12345
+
+# Move every open window to the workspace its rule assigns
+omniwmctl rule apply --all
 ```

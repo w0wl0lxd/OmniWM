@@ -97,6 +97,52 @@ final class ConfigScriptRuleApplyTests: XCTestCase {
         XCTAssertEqual(scene.savedRules, savedRules)
     }
 
+    func testIPCApplyToAllMovesEveryAppWithoutAnInventoryAndRetriesOnceWhenTheWorldChanges() async throws {
+        for staleAttempts in 0 ... 2 {
+            let scene = try makeScene()
+            let controller = scene.controller
+            let manager = controller.workspaceManager
+            controller.layoutRefreshController.layoutState.isRefreshSuspendedForLockScreen = true
+            let tokens = [
+                WindowToken(pid: pid_t.max, windowId: focusedWindow),
+                WindowToken(pid: pid_t.max - 1, windowId: otherWindow)
+            ]
+            for token in tokens { scene.track(token, mode: .floating) }
+            scene.install([scene.rule(layout: .float, workspace: destinationName)])
+            controller.axEventHandler.ruleReevaluation.pidInventoryForTests = { _ in
+                XCTFail("Applying to all windows must not wait for each app")
+                return []
+            }
+            let later = scene.fixture.base.workspace(laterWorkspace)
+            var attempts = 0
+            controller.axEventHandler.windowInfoBatchProvider = { _ in
+                attempts += 1
+                if attempts <= staleAttempts {
+                    _ = manager.setActiveWorkspace(attempts == 1 ? later : scene.origin, on: self.display.id)
+                }
+                return [:]
+            }
+
+            let router = IPCRuleRouter(controller: controller, sessionToken: "rule-apply")
+            let reply = await router.handle(.apply(target: .all))
+
+            let applied = staleAttempts < 2
+            XCTAssertEqual(reply, applied ? .success(scene.savedRules) : .failure(.busy))
+            XCTAssertEqual(attempts, applied ? staleAttempts + 1 : 2)
+            XCTAssertEqual(Set(scene.evidence.evaluated), applied ? Set(tokens) : [])
+            for token in tokens {
+                XCTAssertEqual(manager.workspace(for: token), applied ? scene.destination : scene.origin)
+            }
+        }
+    }
+
+    func testIPCApplyToAllReportsWhenNothingIsManaged() async throws {
+        let scene = try makeScene()
+        let router = IPCRuleRouter(controller: scene.controller, sessionToken: "rule-apply")
+        let reply = await router.handle(.apply(target: .all))
+        XCTAssertEqual(reply, .failure(.notFound))
+    }
+
     func testIPCApplyReportsEachSuppressedLayoutAndStillMovesTheWindows() async throws {
         let scene = try makeScene()
         let base = scene.fixture.base

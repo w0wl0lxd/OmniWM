@@ -45,8 +45,8 @@ def read_models(models, automation):
     schemas['IPCNoPayload'] = {'empty': True}
     schemas['WorkspaceTargetKind'] = {'enum': ['raw-id', 'display-name']}
     schemas['WorkspaceTarget'] = object_schema({'kind': 'WorkspaceTargetKind', 'value': 'String'})
-    schemas['IPCRuleApplyTargetKind'] = {'enum': ['focused', 'window', 'pid']}
-    variants('IPCRuleApplyTarget', 'kind', {'focused': object_schema({'kind': 'IPCRuleApplyTargetKind'}), 'window': object_schema({'kind': 'IPCRuleApplyTargetKind', 'windowId': 'String'}), 'pid': object_schema({'kind': 'IPCRuleApplyTargetKind', 'pid': 'Int32'})})
+    schemas['IPCRuleApplyTargetKind'] = {'enum': ['focused', 'window', 'pid', 'all']}
+    variants('IPCRuleApplyTarget', 'kind', {'focused': object_schema({'kind': 'IPCRuleApplyTargetKind'}), 'window': object_schema({'kind': 'IPCRuleApplyTargetKind', 'windowId': 'String'}), 'pid': object_schema({'kind': 'IPCRuleApplyTargetKind', 'pid': 'Int32'}), 'all': object_schema({'kind': 'IPCRuleApplyTargetKind'})})
     variants('IPCCaptureRequest', 'name', {name: object_schema({'name': 'IPCCaptureActionName', **({'profile': 'IPCCaptureProfile'} if name == 'start' else {})}) for name in ['start', 'stop', 'status']})
     variants('IPCWorkspaceRequest', 'name', {'focus-name': object_schema({'name': 'IPCWorkspaceActionName', 'workspaceTarget': 'WorkspaceTarget'}), 'move-to-monitor': object_schema({'name': 'IPCWorkspaceActionName', 'workspaceTarget': 'WorkspaceTarget', 'direction': 'IPCDirection', 'force': 'Bool'}, {'force': False}), 'rename': object_schema({'name': 'IPCWorkspaceActionName', 'workspaceTarget': 'WorkspaceTarget', 'displayName': 'String'})})
     variants('IPCWindowRequest', 'name', {name: object_schema({'name': 'IPCWindowActionName', 'windowId': 'String', 'workspaceTarget': 'WorkspaceTarget' if name == 'move-to-workspace' else 'WorkspaceTarget?'}, absent=None if name == 'move-to-workspace' else ['workspaceTarget']) for name in ['focus', 'navigate', 'summon-right', 'move-to-workspace', 'close']})

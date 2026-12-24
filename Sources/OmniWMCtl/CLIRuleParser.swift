@@ -102,6 +102,11 @@ enum CLIRuleParser {
                 throw CLIParseError.usage(CLIParser.usageText)
             }
             return .pid(try CLIArgumentParser.parsePID(arguments[1]))
+        case "--all":
+            guard arguments.count == 1 else {
+                throw CLIParseError.usage(CLIParser.usageText)
+            }
+            return .all
         default:
             throw CLIParseError.usage(CLIParser.usageText)
         }
