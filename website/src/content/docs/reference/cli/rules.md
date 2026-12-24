@@ -44,7 +44,7 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--ax-role` | `<role>` | Match accessibility role |
 | `--ax-subrole` | `<subrole>` | Match accessibility subrole |
 | `--layout` | `<auto\|tile\|float>` | Layout action (`auto` = default behavior) |
-| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a floating window whenever it has no tracked windows other than ones that are closing |
+| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a floating window whenever it has no tracked windows. The name must be a workspace number. `query rules` marks the rule invalid while that workspace does not exist other than ones that are closing |
 | `--assign-to-workspace-for-all-windows` | — | Apply the workspace assignment to every new matching window. Requires `--assign-to-workspace` |
 | `--initial-container-primary-span` | `<proportion>` | Initial Niri container primary span for a resizable window, from `0.05` through `1.0` inclusive |
 | `--min-width` | `<points>` | Minimum window width in points |

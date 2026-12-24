@@ -105,6 +105,15 @@ final class SettingsStore {
         ruleSet.setScriptRules(rules, configured: appRules)
     }
 
+    func savedRuleScriptRows() -> ConfigScriptSnapshotWriter.CachedRows {
+        if let rows = ruleSet.savedScriptRows { return rows }
+        return ruleSet.cacheScriptRows(configured: appRules, workspaceNames: Set(knownWorkspaceNames))
+    }
+
+    func refreshRuleWorkspaceNames() {
+        ruleSet.workspaceNamesChanged()
+    }
+
     var preventSleepEnabled = SettingsStore.defaultExport.preventSleepEnabled {
         didSet { scheduleSave() }
     }

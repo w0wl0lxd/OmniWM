@@ -10,11 +10,13 @@ enum IPCRuleProjection {
         settings: SettingsStore,
         windowRuleEngine: WindowRuleEngine
     ) -> IPCRulesQueryResult {
+        let workspaceNames = Set(settings.knownWorkspaceNames)
         let rules = settings.appRules.enumerated().map { index, rule in
             snapshot(
                 from: rule,
                 position: index + 1,
-                invalidRegexMessagesByRuleId: windowRuleEngine.invalidRegexMessagesByRuleId
+                invalidRegexMessagesByRuleId: windowRuleEngine.invalidRegexMessagesByRuleId,
+                workspaceNames: workspaceNames
             )
         }
         return IPCRulesQueryResult(rules: rules)
@@ -23,9 +25,13 @@ enum IPCRuleProjection {
     static func snapshot(
         from rule: AppRule,
         position: Int,
-        invalidRegexMessagesByRuleId: [UUID: String]
+        invalidRegexMessagesByRuleId: [UUID: String],
+        workspaceNames: Set<String>? = nil
     ) -> IPCRuleSnapshot {
-        let report = rule.savedReport(runtimeRegexError: invalidRegexMessagesByRuleId[rule.id])
+        let report = rule.savedReport(
+            runtimeRegexError: invalidRegexMessagesByRuleId[rule.id],
+            workspaceNames: workspaceNames
+        )
         let values = report.rule
 
         return IPCRuleSnapshot(

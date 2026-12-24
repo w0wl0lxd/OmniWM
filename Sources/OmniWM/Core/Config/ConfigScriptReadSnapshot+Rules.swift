@@ -6,19 +6,21 @@ import OmniWMScriptHost
 
 extension WMController {
     func appendScriptRules(to output: inout ConfigScriptSnapshotWriter) {
-        output.appendRows(settings.ruleSet.savedScriptRows)
+        output.appendRows(settings.savedRuleScriptRows())
     }
 }
 
 extension ConfigScriptSnapshotWriter.CachedRows {
-    static func savedRules(_ rules: borrowing [AppRule]) -> Self {
+    static func savedRules(_ rules: borrowing [AppRule], workspaceNames: Set<String>) -> Self {
         guard !rules.isEmpty else { return .empty }
         var writer = ConfigScriptSnapshotWriter()
         writer.start(tag: UInt8(OMNI_CONFIG_SECTION_RULES))
         let regexErrors = runtimeRegexErrors(in: rules)
         for (index, rule) in rules.enumerated() {
             let stored = writer.row { row in
-                let report = rule.savedReport(runtimeRegexError: regexErrors[rule.id])
+                let report = rule.savedReport(
+                    runtimeRegexError: regexErrors[rule.id], workspaceNames: workspaceNames
+                )
                 return row.writeSavedRule(report, position: UInt16(index + 1))
             }
             if !stored { break }

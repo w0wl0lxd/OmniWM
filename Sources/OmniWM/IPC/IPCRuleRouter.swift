@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import OmniWMAutomation
 import OmniWMIPC
 
 @MainActor
@@ -31,7 +32,7 @@ final class IPCRuleRouter {
     }
 
     private func add(_ definition: IPCRuleDefinition) -> Result<IPCRulesQueryResult, IPCErrorCode> {
-        guard IPCRuleValidator.validate(definition).isValid else {
+        guard IPCRuleValidator.validate(definition).isValid, namesPossibleWorkspace(definition) else {
             return .failure(.invalidArguments)
         }
 
@@ -44,6 +45,7 @@ final class IPCRuleRouter {
 
     private func replace(id: String, with definition: IPCRuleDefinition) -> Result<IPCRulesQueryResult, IPCErrorCode> {
         guard IPCRuleValidator.validate(definition, hasShortcutPassThrough: true).isValid,
+              namesPossibleWorkspace(definition),
               let ruleId = UUID(uuidString: id)
         else {
             return .failure(.invalidArguments)
@@ -62,6 +64,11 @@ final class IPCRuleRouter {
         controller.settings.appRules = rules
         controller.updateAppRules()
         return .success(currentRulesResult())
+    }
+
+    private func namesPossibleWorkspace(_ definition: IPCRuleDefinition) -> Bool {
+        guard let name = definition.normalized.assignToWorkspace else { return true }
+        return WorkspaceIDPolicy.normalizeRawID(name) != nil
     }
 
     private func remove(id: String) -> Result<IPCRulesQueryResult, IPCErrorCode> {

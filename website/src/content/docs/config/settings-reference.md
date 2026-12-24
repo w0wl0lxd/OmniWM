@@ -718,7 +718,7 @@ Array of per-app window rules, editable in the **App Rules** window. Matchers se
 | `axRole` *(optional)* | string | Matches the accessibility role. |
 | `axSubrole` *(optional)* | string | Matches the accessibility subrole. |
 | `layout` *(optional)* | string | `auto` (default), `tile`, or `float`. |
-| `assignToWorkspace` *(optional)* | string | Workspace name the window is routed to. |
+| `assignToWorkspace` *(optional)* | string | Workspace number the window is routed to, such as `"3"`. A rule that names a workspace that does not exist still loads, but the assignment is skipped. The App Rules window and `omniwmctl query rules --format json` report it. |
 | `assignToWorkspaceForAllWindows` *(optional)* | boolean | Apply the rule's workspace assignment to every new matching window. Defaults to `false` and requires `assignToWorkspace`. |
 | `initialContainerPrimarySpan` *(optional)* | float | Initial Niri span for the window's container (`0.05`–`1.0`). |
 | `minWidth` *(optional)* | float | Minimum layout width in points. |

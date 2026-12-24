@@ -13,4 +13,8 @@ extension SettingsStore {
     var effectiveAppRules: [AppRule] {
         ruleSet.effective
     }
+
+    var knownWorkspaceNames: [String] {
+        workspaces.configuredNames() + (liveWorkspaceNamesForHotkeys?() ?? [])
+    }
 }

@@ -7,17 +7,29 @@ struct EffectiveAppRules {
     private var scriptRules: [AppRule] = []
     private(set) var effective: [AppRule]
     private(set) var snapshot: WindowClassificationRulesSnapshot
-    private(set) var savedScriptRows: ConfigScriptSnapshotWriter.CachedRows
+    private(set) var savedScriptRows: ConfigScriptSnapshotWriter.CachedRows?
 
     init(configured: [AppRule]) {
         effective = configured
         snapshot = WindowClassificationRulesSnapshot(revision: 0, rules: configured)
-        savedScriptRows = .savedRules(configured)
     }
 
     mutating func setConfiguredRules(_ configured: [AppRule]) {
-        savedScriptRows = .savedRules(configured)
+        savedScriptRows = nil
         refresh(configured: configured)
+    }
+
+    mutating func cacheScriptRows(
+        configured: [AppRule],
+        workspaceNames: Set<String>
+    ) -> ConfigScriptSnapshotWriter.CachedRows {
+        let rows = ConfigScriptSnapshotWriter.CachedRows.savedRules(configured, workspaceNames: workspaceNames)
+        savedScriptRows = rows
+        return rows
+    }
+
+    mutating func workspaceNamesChanged() {
+        savedScriptRows = nil
     }
 
     mutating func setScriptRules(_ rules: [AppRule], configured: [AppRule]) -> Bool {
