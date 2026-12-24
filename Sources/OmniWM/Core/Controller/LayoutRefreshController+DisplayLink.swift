@@ -488,7 +488,8 @@ extension LayoutRefreshController {
         }
 
         SkyLight.shared.withTransactionScope {
-            workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)
+            let target = displayLink.targetTimestamp
+            workspaceSwipe.tick(displayId: displayId, timestamp: target, frameInterval: target - displayLink.timestamp)
             niriHandler.tickScrollAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
             dwindleHandler.tickDwindleAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)

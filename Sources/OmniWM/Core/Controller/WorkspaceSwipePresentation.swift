@@ -77,7 +77,8 @@ final class WorkspaceSwipePresentation {
         chainMonitorId = nil
         if let existing, !existing.committing,
            existing.motion.target != nil, existing.motion.catchMotion(
-               cumulativeUnits: 0, timestamp: timestamp, animationTime: max(mediaTime, existing.lastPresentTime)
+               cumulativeUnits: 0, timestamp: timestamp,
+               animationTime: existing.motionTime(max(mediaTime, existing.lastPresentTime))
            )
         {
             present(existing, at: mediaTime)
@@ -182,6 +183,7 @@ final class WorkspaceSwipePresentation {
             return true
         }
         flight.phase = .settling
+        flight.lastPresentTime = start
         if !activateDisplayLink(for: flight) {
             cancel(flight, reason: "display-link-unavailable")
             return true
@@ -236,7 +238,7 @@ final class WorkspaceSwipePresentation {
         latestGestureMonitorId = monitorId
     }
 
-    func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval) {
+    func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval, frameInterval: TimeInterval? = nil) {
         guard let flight = flights[Monitor.ID(displayId: displayId)],
               hasDisplayWork(flight, displayId)
         else { return }
@@ -244,14 +246,18 @@ final class WorkspaceSwipePresentation {
             cancel(flight, reason: "invalidated")
             return
         }
+        let stall = flight.absorbStall(until: timestamp, frameInterval: frameInterval)
         present(flight, at: timestamp)
+        if let frameInterval, stall > frameInterval {
+            trace("stall-absorbed", progress: flight.progress, flightSerial: flight.serial)
+        }
         if !flight.committing, flight.motion.target == 1,
            previews[flight.preparation.monitor.id]?.isVisible == true
         {
             commit(flight)
             guard isCurrent(flight), flight.committing else { return }
         }
-        if flight.carry == nil, flight.motion.isComplete(at: timestamp) {
+        if flight.carry == nil, flight.motion.isComplete(at: flight.motionTime(timestamp)) {
             if flight.committing {
                 finishSettlingMotion(flight)
             } else if flight.motion.target == 1 {
@@ -427,6 +433,7 @@ extension WorkspaceSwipePresentation {
         }
         let takesFocus = flight.serial == latestSerial || latestGestureMonitorId == monitor.id
         flight.phase = .committing
+        flight.absorbsStalls = true
         previews[monitor.id]?.freezeSource()
         previews[monitor.id]?.markDirty(handles: flight.preparation.source.items.map(\.handle))
         let settlement =

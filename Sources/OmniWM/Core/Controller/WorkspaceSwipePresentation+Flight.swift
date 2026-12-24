@@ -46,6 +46,8 @@ extension WorkspaceSwipePresentation {
         var focusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
         var motionFinished = false
         var lastPresentTime = -TimeInterval.infinity
+        private(set) var clockLag: TimeInterval = 0
+        var absorbsStalls = false
         var deferredHandoffConfirmation: Bool?
 
         init(
@@ -79,8 +81,23 @@ extension WorkspaceSwipePresentation {
             return CGVector(dx: own.dx + carried.dx, dy: own.dy + carried.dy)
         }
 
+        func motionTime(_ timestamp: TimeInterval) -> TimeInterval {
+            timestamp - clockLag
+        }
+
+        @MainActor
+        func absorbStall(until timestamp: TimeInterval, frameInterval: TimeInterval?) -> TimeInterval {
+            guard absorbsStalls else { return 0 }
+            absorbsStalls = settlement?.sealed != true
+            guard let frameInterval, frameInterval > 0, lastPresentTime.isFinite else { return 0 }
+            let stall = timestamp - lastPresentTime - frameInterval
+            guard stall.isFinite, stall > 0 else { return 0 }
+            clockLag += stall
+            return stall
+        }
+
         func residual(at timestamp: TimeInterval) -> CGVector? {
-            let timestamp = max(timestamp, lastPresentTime)
+            let timestamp = motionTime(max(timestamp, lastPresentTime))
             let inherited = carry?(timestamp)
             if inherited == nil { carry = nil }
             guard inherited != nil || !motion.isComplete(at: timestamp) else { return nil }
