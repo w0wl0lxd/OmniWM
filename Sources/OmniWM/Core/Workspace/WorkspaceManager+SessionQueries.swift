@@ -74,6 +74,7 @@ extension WorkspaceManager {
     func mostRecentlyFocusedTiledToken(excluding token: WindowToken) -> WindowToken? {
         focusSessionSnapshot.tiledFocusHistory.first { candidate in
             candidate != token && (windowMode(for: candidate) ?? .tiling) == .tiling && entry(for: candidate) != nil
+                && !isWindowSuppressedByMacOS(candidate)
         }
     }
 

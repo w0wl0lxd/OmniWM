@@ -240,6 +240,56 @@ final class NiriFocusPreviousTests: XCTestCase {
         XCTAssertEqual(frontedTokens, [tokenB])
     }
 
+    func testCommandFocusPreviousSkipsMinimizedAndHiddenWindows() throws {
+        for hidesApp in [false, true] {
+            var frontedTokens: [WindowToken] = []
+            let controller = makeController { pid, windowId, _ in
+                frontedTokens.append(WindowToken(pid: pid, windowId: Int(windowId)))
+            }
+            let manager = controller.workspaceManager
+            let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            _ = manager.focusWorkspace(named: "1")
+            controller.niriLayoutHandler.enableNiriLayout()
+            controller.layoutRefreshController.resetState()
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let tokenA = addWindow(pid: 447_031, windowId: 447_131, to: workspace, controller: controller)
+            let tokenB = addWindow(pid: 447_032, windowId: 447_132, to: workspace, controller: controller)
+            let tokenC = addWindow(pid: 447_033, windowId: 447_133, to: workspace, controller: controller)
+            let nodeA = engine.addWindow(token: tokenA, to: workspace, afterSelection: nil)
+            let nodeB = engine.addWindow(token: tokenB, to: workspace, afterSelection: nodeA.id)
+            let nodeC = engine.addWindow(token: tokenC, to: workspace, afterSelection: nodeB.id)
+            for (order, node) in [nodeA, nodeB, nodeC].enumerated() {
+                node.lastFocusedTime = timestamp(TimeInterval(order))
+                manager.setManagedFocus(node.token, in: workspace)
+            }
+            manager.commitWorkspaceSelection(nodeId: nodeC.id, focusedToken: tokenC, in: workspace)
+            if hidesApp {
+                manager.setAppHidden(true, pid: tokenB.pid, source: .ax)
+            } else {
+                manager.setWindowMinimized(true, token: tokenB)
+            }
+            controller.commandHandler.frontmostAppPidProvider = { tokenC.pid }
+            controller.commandHandler.frontmostFocusedWindowTokenProvider = { tokenC }
+            let blocker = try blockLayoutRefresh(controller, workspaceId: workspace)
+            defer { unblockLayoutRefresh(controller, blocker: blocker) }
+
+            XCTAssertEqual(controller.commandHandler.performCommand(.focusNavigation(.previous)), .executed)
+            XCTAssertEqual(manager.niriViewportState(for: workspace).selectedNodeId, nodeA.id)
+            let postLayoutActions = try XCTUnwrap(
+                controller.layoutRefreshController.layoutState.pendingRefresh?.postLayoutActions
+            )
+            postLayoutActions.forEach { $0.runIfCurrent(using: manager) }
+            XCTAssertEqual(frontedTokens, [tokenA])
+
+            if hidesApp {
+                manager.setAppHidden(false, pid: tokenB.pid, source: .ax)
+            } else {
+                manager.setWindowMinimized(false, token: tokenB)
+            }
+            XCTAssertEqual(manager.mostRecentlyFocusedTiledToken(excluding: tokenC), tokenB)
+        }
+    }
+
     func testFocusHistoryAdvancesOnlyAfterManagedFocusConfirmation() throws {
         let controller = makeController()
         let workspaceA = try XCTUnwrap(
