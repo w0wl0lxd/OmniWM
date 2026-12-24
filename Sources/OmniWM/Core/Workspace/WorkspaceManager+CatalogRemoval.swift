@@ -6,6 +6,41 @@ import Foundation
 import QuartzCore
 
 extension WorkspaceManager {
+    func renameRenumberedWorkspaces() -> Bool {
+        let previousNames = appliedWorkspaceNamesByRowID
+        let rows = Dictionary(grouping: settings.workspaces.configurations, by: \.id)
+        appliedWorkspaceNamesByRowID = rows.compactMapValues { $0.count == 1 ? $0[0].name : nil }
+
+        var renames: [WorkspaceDescriptor.ID: String] = [:]
+        for (rowID, name) in appliedWorkspaceNamesByRowID {
+            guard let previousName = previousNames[rowID], previousName != name,
+                  let workspaceId = workspaceCatalog.workspaceId(named: previousName)
+            else { continue }
+            renames[workspaceId] = name
+        }
+        while let (blockedId, _) = renames.first(where: { _, name in
+            guard let owner = workspaceCatalog.workspaceId(named: name), renames[owner] == nil else { return false }
+            return windowQueries.windowCount(in: owner) != 0
+        }) {
+            renames[blockedId] = nil
+        }
+        guard !renames.isEmpty else { return false }
+
+        let replacedIds = renames.values.compactMap { workspaceCatalog.workspaceId(named: $0) }
+            .filter { renames[$0] == nil }
+        for (workspaceId, name) in renames {
+            guard var workspace = workspaceCatalog.descriptor(for: workspaceId) else { continue }
+            workspace.name = name
+            workspaceCatalog.storeDescriptor(workspace)
+        }
+        invalidateWorkspaceProjectionCaches()
+        noteInvalidation(workspaceIds: Set(renames.keys), domains: [.workspace, .layout])
+        removeWorkspaces(replacedIds)
+        settings.reconcileDynamicHotkeys()
+        schedulePersistedWindowRestoreCatalogSave()
+        return true
+    }
+
     func synchronizeConfiguredWorkspaces() {
         let configuredNames = configuredWorkspaceNames()
         let configuredSet = Set(configuredNames)

@@ -678,7 +678,7 @@ Array of workspace definitions.
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `id` | string (UUID) | Stable identity; keep it unchanged when editing. |
+| `id` | string (UUID) | Stable identity; keep it unchanged when editing. When you change `name` and keep `id`, the workspace's open windows move to the new number with it, unless windows still occupy that number in a workspace you removed. |
 | `name` | string | Workspace name; numeric names define the ordering and number-key targets. |
 | `displayName` *(optional)* | string | Label shown in the bar instead of `name` (emoji welcome). |
 | `monitorAssignment` | table | `type` = `main`, `secondary`, `tertiary`, or `specificDisplay`. For `specificDisplay`, the `output` sub-table contains a required `name` (string), optional `displayUUID` (string), and optional `displayId` (integer). The role types resolve through the [`monitors`](#monitors) ranking. |

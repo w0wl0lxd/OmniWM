@@ -7,6 +7,7 @@ extension WorkspaceManager {
     func applySettings() {
         let previousPlacements = scriptWorkspaceMoveObserver?.catalogPlacements(in: self)
         invalidateSettingsProjectionCaches()
+        let renamed = renameRenumberedWorkspaces()
         let visibleWorkspacesBeforeClear = activeVisibleWorkspaceMap()
         let overriddenWorkspaceIds = Set(
             sortedWorkspaces().compactMap { workspace in
@@ -43,7 +44,13 @@ extension WorkspaceManager {
             visibleWorkspacesBeforeClear: visibleWorkspacesBeforeClear
         )
         if let previousPlacements {
-            withCatalogObserver(.move) { $0.catalogCommitted(previous: previousPlacements, in: self) }
+            withCatalogObserver(.move) {
+                if renamed {
+                    $0.catalogCommitted(previous: previousPlacements.reordered(by: sortedWorkspaces()), in: self)
+                } else {
+                    $0.catalogCommitted(previous: previousPlacements, in: self)
+                }
+            }
         }
     }
 
