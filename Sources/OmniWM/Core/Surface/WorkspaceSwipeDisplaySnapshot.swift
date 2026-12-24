@@ -36,6 +36,7 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
     }
 
+    static let captureTimeout: Duration = .seconds(2)
     static let sharpSetBudget = PreviewCaptureCoordinator.workspaceSwipeBudget / 2
 
     nonisolated static func captureScale(_ backingScale: CGFloat) -> CGFloat {
@@ -86,27 +87,44 @@ enum WorkspaceSwipeDisplaySnapshot {
     }
 
     static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            guard let display = content.displays.first(where: { $0.displayID == monitor.displayId }) else {
-                return nil
+        let deadline = ContinuousClock.now.advanced(by: captureTimeout)
+        let contentOutcome = await WorkspaceSwipeSnapshotReply<SCShareableContent>.outcome(until: deadline) { reply in
+            SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { @Sendable content, error in
+                reply(content, error)
             }
-            let included = content.windows.filter {
-                shouldIncludeWindow(layer: $0.windowLayer, windowNumber: Int($0.windowID), registry: registry)
-            }
-            guard !included.isEmpty,
-                  let config = makeConfiguration(
-                      frame: frame, displayFrame: display.frame, backingScale: monitor.backingScale
-                  )
-            else { return nil }
-            return try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: display, including: included),
-                configuration: config
-            )
-        } catch {
-            ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotException")
-            return nil
         }
+        guard let content = value(of: contentOutcome), !Task.isCancelled,
+              let display = content.displays.first(where: { $0.displayID == monitor.displayId })
+        else { return nil }
+        let included = content.windows.filter {
+            shouldIncludeWindow(layer: $0.windowLayer, windowNumber: Int($0.windowID), registry: registry)
+        }
+        guard !included.isEmpty,
+              let config = makeConfiguration(
+                  frame: frame, displayFrame: display.frame, backingScale: monitor.backingScale
+              )
+        else { return nil }
+        let filter = SCContentFilter(display: display, including: included)
+        let imageOutcome = await WorkspaceSwipeSnapshotReply<CGImage>.outcome(until: deadline) { reply in
+            SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { @Sendable image, error in
+                reply(image, error)
+            }
+        }
+        return value(of: imageOutcome)
+    }
+
+    static func value<Value>(of outcome: WorkspaceSwipeSnapshotOutcome<Value>) -> Value? {
+        switch outcome {
+        case let .value(value):
+            return value
+        case let .failed(error):
+            if let error { ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error) }
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotException")
+        case .timedOut:
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotTimeout")
+        case .cancelled:
+            break
+        }
+        return nil
     }
 }

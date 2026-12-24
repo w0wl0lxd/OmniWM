@@ -2723,7 +2723,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: captureDisplay
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: captureDisplay,
+            snapshotSleep: { _ in throw CancellationError() }
         )
         let (controller, swipe, monitor, source) = try fixture(
             previewSurface: preview,
