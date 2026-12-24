@@ -9,8 +9,10 @@ Manage persisted window rules that control layout behavior, default workspace pl
 container primary span for matching windows. Primary span is width in horizontal orientation and height in
 vertical orientation.
 Rule add, replace, remove, move, and config reload trigger automatic reevaluation. A valid workspace assignment applies as
-the initial default for a tiled window whenever the matching app currently has no tiled windows, and for a floating
-window whenever it has no tracked windows. Additional windows use the workspace active when creation began. Automatic reevaluation preserves existing managed windows' workspaces, while
+the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a
+floating window whenever it has no tracked windows. Floating, scratchpad and minimized windows, and windows the app
+closed but kept in memory, don't count as open tiled windows. Additional windows use the workspace active when
+creation began. Automatic reevaluation preserves existing managed windows' workspaces, while
 readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
 With **Restore Windows of Reopened Apps** on, that includes
 windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
@@ -39,7 +41,7 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--ax-role` | `<role>` | Match accessibility role |
 | `--ax-subrole` | `<subrole>` | Match accessibility subrole |
 | `--layout` | `<auto\|tile\|float>` | Layout action (`auto` = default behavior) |
-| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default for a tiled window whenever the matching app currently has no tiled windows, and for a floating window whenever it has no tracked windows |
+| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a floating window whenever it has no tracked windows |
 | `--assign-to-workspace-for-all-windows` | — | Apply the workspace assignment to every new matching window. Requires `--assign-to-workspace` |
 | `--initial-container-primary-span` | `<proportion>` | Initial Niri container primary span for a resizable window, from `0.05` through `1.0` inclusive |
 | `--min-width` | `<points>` | Minimum window width in points |
@@ -151,7 +153,7 @@ re-evaluated.
 # Float all Finder windows
 omniwmctl rule add --bundle-id com.apple.finder --layout float
 
-# Tile Safari's first newly admitted window on workspace 2 when Safari has no tiled windows
+# Tile Safari's first newly admitted window on workspace 2 when Safari has no open tiled windows
 omniwmctl rule add --bundle-id com.apple.Safari --layout tile --assign-to-workspace 2
 
 # Route every new VS Code window to workspace 32

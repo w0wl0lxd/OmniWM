@@ -99,7 +99,9 @@ final class PlacementResolver {
         }
         guard let pid = window.pid else { return true }
         guard window.placementMode == .tiling else { return !workspaceManager.hasEntries(forPid: pid) }
-        return !workspaceManager.entries(forPid: pid).contains { $0.mode == .tiling }
+        return !workspaceManager.entries(forPid: pid).contains {
+            $0.mode == .tiling && !$0.observedState.isNativeSuppressed && !workspaceManager.isScratchpadToken($0.token)
+        }
     }
 
     func floatingSpawnMonitorId(pid: pid_t) -> Monitor.ID? {

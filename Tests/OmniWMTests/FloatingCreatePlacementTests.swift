@@ -855,6 +855,34 @@ final class FloatingCreatePlacementTests: XCTestCase {
         XCTAssertEqual(resolved.rung, .workspaceRule)
     }
 
+    func testOnlyAnOpenTiledSiblingUsesUpTheWorkspaceRule() throws {
+        let cases: [(
+            name: String, usesUpRule: Bool, change: @MainActor (WorkspaceManager, WindowToken) -> Bool
+        )] = [
+            ("open", true, { _, _ in true }),
+            ("minimized", false, { $0.setWindowMinimized(true, token: $1) }),
+            ("withdrawn", false, { $0.setWindowNativeWithdrawn(true, token: $1) }),
+            ("scratchpad", false, { $0.setScratchpadMembership($1, to: 1) })
+        ]
+        for row in cases {
+            let fixture = try makeTwoMonitorFixture()
+            let manager = fixture.controller.workspaceManager
+            let pid: pid_t = 6_132
+            let token = manager.addWindow(axRef(pid, 579), pid: pid, windowId: 579, to: fixture.primaryWorkspace)
+            XCTAssertTrue(row.change(manager, token), row.name)
+
+            let tiled = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .tiling)
+            XCTAssertEqual(
+                tiled.workspaceId, row.usesUpRule ? fixture.primaryWorkspace : fixture.secondaryWorkspace, row.name
+            )
+            XCTAssertEqual(tiled.rung, row.usesUpRule ? .interactionWorkspace : .workspaceRule, row.name)
+            XCTAssertEqual(tiled.ruleSkipReason, row.usesUpRule ? .appAlreadyHasEntries : nil, row.name)
+
+            let floating = resolveWorkspaceRuleSix(fixture, pid: pid, placementMode: .floating)
+            XCTAssertEqual(floating.ruleSkipReason, .appAlreadyHasEntries, row.name)
+        }
+    }
+
     func testResolveUnknownWorkspaceRuleFallsThroughToInteraction() throws {
         let fixture = try makeTwoMonitorFixture()
         let resolved = resolvePlacement(
