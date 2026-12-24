@@ -32,7 +32,64 @@ struct NiriTransferredColumn {
     }
 }
 
+struct NiriColumnDeparture {
+    let index: Int
+    let leavesActiveSlot: Bool
+    let activeColumnPosition: CGFloat
+    let projectedAnchor: NiriProjectedViewportAnchor?
+    let context: NiriInteractionContext
+}
+
 extension NiriLayoutEngine {
+    func beginColumnDeparture(
+        at index: Int,
+        context: NiriInteractionContext?,
+        state: ViewportState
+    ) -> NiriColumnDeparture? {
+        guard let context else { return nil }
+        let snapshot = prepareColumnMutation(context: context)
+        let columns = columns(in: context.workspaceId)
+        guard columns.indices.contains(index) else { return nil }
+        let spanKeyPath = context.orientation.renderedSpanKeyPath
+        animateColumnsAroundRemoval(
+            columns: columns,
+            removedIdx: index,
+            activeIdx: state.activeColumnIndex,
+            offset: columns[index][keyPath: spanKeyPath] + context.gaps,
+            context: context
+        )
+        return NiriColumnDeparture(
+            index: index,
+            leavesActiveSlot: index == state.activeColumnIndex,
+            activeColumnPosition: state.containerPosition(
+                at: state.activeColumnIndex, containers: columns, gap: context.gaps, sizeKeyPath: spanKeyPath
+            ),
+            projectedAnchor: projectedViewportAnchor(
+                state: state, geometry: snapshot.geometry, in: context.workspaceId
+            ),
+            context: context
+        )
+    }
+
+    func finishColumnDeparture(_ departure: NiriColumnDeparture?, state: inout ViewportState) {
+        guard let departure, departure.leavesActiveSlot else { return }
+        let context = departure.context
+        state.activatePrevColumnOnRemoval = nil
+        state.fullscreenViewportRestore = nil
+        guard singleWindowLayoutContext(in: context.workspaceId) == nil,
+              let selectedNodeId = state.selectedNodeId,
+              let selection = findNode(by: selectedNodeId, in: context.workspaceId)
+        else { return }
+        ensureSelectionVisible(
+            node: selection,
+            context: context,
+            state: &state,
+            fromContainerIndex: departure.index,
+            previousActiveContainerPosition: departure.activeColumnPosition,
+            previousProjectedAnchor: departure.projectedAnchor
+        )
+    }
+
     func detachColumnForTransfer(
         _ column: NiriContainer,
         from workspaceId: WorkspaceDescriptor.ID,
@@ -61,7 +118,8 @@ extension NiriLayoutEngine {
     func detachWindowForTransfer(
         _ window: NiriWindow,
         from sourceWorkspaceId: WorkspaceDescriptor.ID,
-        sourceState: inout ViewportState
+        sourceState: inout ViewportState,
+        sourceContext: NiriInteractionContext? = nil
     ) -> NiriContainerSizingState? {
         assertSanctionedMutation()
         guard let sourceWorkspaceState = states[sourceWorkspaceId],
@@ -79,12 +137,15 @@ extension NiriLayoutEngine {
 
         cancelInteractions(for: Set([window.id]), in: sourceWorkspaceId)
         let sizing = containerSizingState(for: sourceColumn)
+        let sourceColumnIndex = columnIndex(of: sourceColumn, in: sourceWorkspaceId)
+        let departure = sourceColumn.windowNodes.count == 1
+            ? sourceColumnIndex.flatMap { beginColumnDeparture(at: $0, context: sourceContext, state: sourceState) }
+            : nil
 
         sourceColumn.adjustActiveTileIdxForRemoval(of: window)
         window.detach()
         sourceWorkspaceState.unindex(window)
 
-        let sourceColumnIndex = columnIndex(of: sourceColumn, in: sourceWorkspaceId)
         cleanupEmptyColumn(sourceColumn, in: sourceWorkspaceId, state: &sourceState)
         if let sourceColumnIndex, sourceColumn.parent == nil {
             adjustActiveColumnIndexAfterRemoval(
@@ -96,6 +157,7 @@ extension NiriLayoutEngine {
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
         sourceState.selectedNodeId = fallbackSelection
+        finishColumnDeparture(departure, state: &sourceState)
         return sizing
     }
 

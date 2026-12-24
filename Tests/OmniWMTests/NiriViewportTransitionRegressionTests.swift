@@ -59,6 +59,74 @@ final class NiriViewportTransitionRegressionTests: XCTestCase {
         XCTAssertEqual(frame0 ?? .nan, 510, accuracy: 0.5)
     }
 
+    func testTransferringTheActiveColumnRebasesTheSourceStrip() throws {
+        for wholeColumn in [false, true] {
+            for (activeIndex, delta) in [(1, CGFloat(410)), (2, CGFloat(610))] {
+                var fixture = makeNiriStripFixture(spans: [400, 600, 600], activeIndex: activeIndex)
+                fixture.state.viewOffset = -200
+                let columns = fixture.engine.columns(in: fixture.workspaceId)
+
+                try transferColumn(at: activeIndex, wholeColumn: wholeColumn, in: &fixture)
+
+                let state = fixture.state
+                XCTAssertEqual(state.activeColumnIndex, activeIndex - 1)
+                XCTAssertEqual(state.selectedNodeId, columns[activeIndex - 1].windowNodes.first?.id)
+                XCTAssertEqual(state.offsetTransition.rebaseDelta, delta, accuracy: 0.5)
+                XCTAssertTrue(state.hasPendingOffsetAnimation)
+                let planned = AnimationDriver().plannedRenderOffset(
+                    in: fixture.workspaceId, localState: state, storeOffset: -200, at: 200
+                )
+                XCTAssertEqual(planned, delta - 200, accuracy: 0.5)
+                XCTAssertFalse(columns[0].hasMoveAnimationRunning)
+                XCTAssertEqual(columns[2].hasMoveAnimationRunning, activeIndex == 1)
+            }
+        }
+    }
+
+    func testTransferringAColumnBeforeTheActiveOneKeepsTheViewOffset() throws {
+        for wholeColumn in [false, true] {
+            var fixture = makeNiriStripFixture(spans: [400, 600, 600], activeIndex: 2)
+            fixture.state.viewOffset = -200
+            let selection = fixture.state.selectedNodeId
+
+            try transferColumn(at: 0, wholeColumn: wholeColumn, in: &fixture)
+
+            XCTAssertEqual(fixture.state.activeColumnIndex, 1)
+            XCTAssertEqual(fixture.state.selectedNodeId, selection)
+            XCTAssertEqual(fixture.state.viewOffset, -200)
+            XCTAssertEqual(fixture.state.offsetTransition.rebaseDelta, 0)
+            XCTAssertFalse(fixture.state.hasPendingOffsetAnimation)
+        }
+    }
+
+    private func transferColumn(at index: Int, wholeColumn: Bool, in fixture: inout NiriStripFixture) throws {
+        let column = fixture.engine.columns(in: fixture.workspaceId)[index]
+        let window = try XCTUnwrap(column.windowNodes.first)
+        let target = WorkspaceDescriptor.ID()
+        let context = makeNiriStripContext(fixture)
+        var targetState = ViewportState()
+        let result = if wholeColumn {
+            fixture.engine.moveColumnToWorkspace(
+                column,
+                from: fixture.workspaceId,
+                to: NiriWorkspaceDestination(workspaceId: target, orientation: .horizontal),
+                sourceState: &fixture.state,
+                targetState: &targetState,
+                sourceContext: context
+            )
+        } else {
+            fixture.engine.moveWindowToWorkspace(
+                window,
+                from: fixture.workspaceId,
+                to: target,
+                sourceState: &fixture.state,
+                targetState: &targetState,
+                sourceContext: context
+            )
+        }
+        XCTAssertEqual(result?.movedToken, window.token)
+    }
+
     func testJumpOffsetDoesNotAccumulateIntoRebaseDelta() {
         var state = ViewportState()
         state.viewOffset = 100

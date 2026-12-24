@@ -267,6 +267,21 @@ extension WorkspaceNavigationHandler {
         }
     }
 
+    func transferSourceContext(
+        for workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> NiriInteractionContext? {
+        guard let monitor = controller.workspaceManager.monitor(for: workspaceId) else { return nil }
+        let geometry = controller.niriSizingGeometry(for: monitor)
+        return NiriInteractionContext(
+            workspaceId: workspaceId,
+            motion: controller.motionPolicy.snapshot(),
+            workingFrame: geometry.workingFrame,
+            gaps: geometry.gaps,
+            orientation: geometry.orientation
+        )
+    }
+
     private func transferNiriWindow(
         _ transfer: WindowEngineTransfer,
         controller: WMController,
@@ -294,7 +309,8 @@ extension WorkspaceNavigationHandler {
                     to: targetWsId,
                     placement: transfer.placement,
                     sourceState: &sourceState,
-                    targetState: &targetState
+                    targetState: &targetState,
+                    sourceContext: transferSourceContext(for: sourceWsId, controller: controller)
                 ) else { return nil }
                 return (moveResult, [token])
             }

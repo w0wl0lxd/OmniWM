@@ -40,7 +40,8 @@ extension NiriLayoutEngine {
         to targetWorkspaceId: WorkspaceDescriptor.ID,
         placement: NiriColumnPlacement? = nil,
         sourceState: inout ViewportState,
-        targetState: inout ViewportState
+        targetState: inout ViewportState,
+        sourceContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         assertSanctionedMutation()
         guard sourceWorkspaceId != targetWorkspaceId,
@@ -56,7 +57,9 @@ extension NiriLayoutEngine {
         }
         precondition(targetWorkspaceState.nodesByToken[window.token] == nil)
 
-        guard let sizing = detachWindowForTransfer(window, from: sourceWorkspaceId, sourceState: &sourceState) else {
+        guard let sizing = detachWindowForTransfer(
+            window, from: sourceWorkspaceId, sourceState: &sourceState, sourceContext: sourceContext
+        ) else {
             return nil
         }
 
@@ -86,7 +89,8 @@ extension NiriLayoutEngine {
         from sourceWorkspaceId: WorkspaceDescriptor.ID,
         to destination: NiriWorkspaceDestination,
         sourceState: inout ViewportState,
-        targetState: inout ViewportState
+        targetState: inout ViewportState,
+        sourceContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         let targetWorkspaceId = destination.workspaceId
         assertSanctionedMutation()
@@ -116,6 +120,7 @@ extension NiriLayoutEngine {
 
         cancelInteractions(for: Set(movedWindows.map(\.id)), in: sourceWorkspaceId)
 
+        let departure = beginColumnDeparture(at: sourceColumnIndex, context: sourceContext, state: sourceState)
         column.detach()
         adjustActiveColumnIndexAfterRemoval(
             of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
@@ -130,6 +135,7 @@ extension NiriLayoutEngine {
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
         sourceState.selectedNodeId = sourceSelection
+        finishColumnDeparture(departure, state: &sourceState)
 
         targetState.selectedNodeId = column.firstChild()?.id
 

@@ -195,7 +195,8 @@ extension WorkspaceNavigationHandler {
                         orientation: transfer.target.orientation
                     ),
                     sourceState: &sourceState,
-                    targetState: &targetState
+                    targetState: &targetState,
+                    sourceContext: transferSourceContext(for: transfer.sourceWorkspaceId, controller: controller)
                 ) else { return nil }
                 engine.activateWindow(transfer.selectedWindow.id, in: transfer.target.workspaceId)
                 targetState.selectedNodeId = transfer.selectedWindow.id
