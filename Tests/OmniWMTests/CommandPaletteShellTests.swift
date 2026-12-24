@@ -366,6 +366,60 @@ final class CommandPaletteShellTests: XCTestCase {
         XCTAssertNotNil(shell.surface.layout.handle(forKey: CommandPaletteShellPresenter.queryKey))
     }
 
+    func testPlacementDisplayPrefersTheInteractionDisplayOverThePointer() {
+        let display = { (interaction: CGDirectDisplayID?, pointer: CGDirectDisplayID?, main: CGDirectDisplayID?) in
+            CommandPalettePanel.placementDisplay(
+                interaction: interaction, pointer: pointer, main: main, connected: [1, 2, 3]
+            )
+        }
+        XCTAssertEqual(display(2, 3, 1), 2)
+        XCTAssertEqual(display(9, 3, 1), 3)
+        XCTAssertEqual(display(nil, 3, 2), 3)
+        XCTAssertEqual(display(nil, nil, 2), 2)
+        XCTAssertEqual(display(nil, nil, nil), 1)
+        XCTAssertNil(CommandPalettePanel.placementDisplay(interaction: 2, pointer: 3, main: 1, connected: []))
+    }
+
+    func testBarCommandsOpenThePaletteOnTheirOwnDisplay() throws {
+        var displays: [CGDirectDisplayID?] = []
+        let fixture = CommandPaletteFocusFixture { environment in
+            environment.placePanel = { presentation, panel, display in
+                displays.append(display)
+                presentation.position(panel, interactionDisplay: display)
+            }
+        }
+        defer { fixture.cleanup() }
+        let controller = fixture.controller
+        controller.commandPaletteController = fixture.palette
+        let bars = controller.workspaceBarManager
+        bars.setup(controller: controller, settings: controller.settings)
+        let monitors = (0 ..< 2).map { index in
+            let frame = CGRect(x: CGFloat(index) * 1200, y: 0, width: 1200, height: 800)
+            let displayId = CGDirectDisplayID(83_000 + index)
+            return Monitor(
+                id: .init(displayId: displayId), displayId: displayId,
+                frame: frame, visibleFrame: frame, hasNotch: false, name: "Palette Tests \(index)"
+            )
+        }
+        let focused = monitors[0]
+        let clicked = monitors[1]
+        controller.workspaceManager.applyMonitorConfigurationChange(monitors)
+        _ = controller.workspaceManager.setInteractionMonitor(focused.id)
+        XCTAssertEqual(controller.monitorForInteraction()?.id, focused.id)
+
+        _ = try fixture.show()
+        fixture.palette.dismiss(reason: .cancel)
+        for command in ["open-command-palette", "open-command-palette windows"] {
+            bars.performShellRequest(try XCTUnwrap(ShellRequest(command)), origin: .init(monitor: clicked.id))
+            XCTAssertTrue(fixture.palette.isVisible, command)
+            fixture.palette.dismiss(reason: .cancel)
+        }
+        XCTAssertEqual(controller.commandHandler.performCommand(.openCommandPalette), .executed)
+
+        XCTAssertEqual(displays, [focused.displayId, clicked.displayId, clicked.displayId, focused.displayId])
+        XCTAssertEqual(controller.monitorForInteraction()?.id, focused.id)
+    }
+
     func testPlacementFrameRejectsNonFiniteBoundsAndClampsCompactDisplays() {
         let nonFiniteVisible = CommandPalettePanel.placementFrame(
             visibleFrame: NSRect(x: CGFloat.nan, y: 0, width: 1200, height: 800),

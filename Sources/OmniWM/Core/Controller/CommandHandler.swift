@@ -120,8 +120,9 @@ final class CommandHandler {
         case let .dwindle(action): return handler.perform(action, controller: controller)
         case .paletteShortcut,
              .overviewShortcut: return .notFound
-        case .openCommandPalette: controller.openCommandPalette()
-        case let .openCommandPaletteMode(mode): controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode))
+        case .openCommandPalette: controller.openCommandPalette(on: source.originatingMonitor)
+        case let .openCommandPaletteMode(mode):
+            controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode), on: source.originatingMonitor)
         case let .windowSwitcher(direction, scope): return advanceWindowSwitcher(direction, scope, controller)
         case .raiseAllFloatingWindows: return controller.raiseAllFloatingWindows()
         case .toggleFloatingFocus: return controller.toggleFloatingFocus()

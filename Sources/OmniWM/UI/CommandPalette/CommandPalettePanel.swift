@@ -203,16 +203,31 @@ final class CommandPalettePanel {
         )
     }
 
-    func position(_ panel: NSPanel) {
-        guard let screen = NSScreen.screen(containing: NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens
-            .first,
-            let placement = Self.placementFrame(
-                visibleFrame: screen.visibleFrame,
-                screenFrame: screen.frame,
-                savedExpandedSize: savedExpandedSize,
-                displayedExpandedSize: displayedExpandedSize,
-                savedOrigin: savedOrigin
-            )
+    static func placementDisplay(
+        interaction: CGDirectDisplayID?,
+        pointer: CGDirectDisplayID?,
+        main: CGDirectDisplayID?,
+        connected: [CGDirectDisplayID]
+    ) -> CGDirectDisplayID? {
+        [interaction, pointer, main].compactMap(\.self).first(where: connected.contains) ?? connected.first
+    }
+
+    func position(_ panel: NSPanel, interactionDisplay: CGDirectDisplayID?) {
+        let screens = NSScreen.screens
+        let display = Self.placementDisplay(
+            interaction: interactionDisplay,
+            pointer: NSScreen.screen(containing: NSEvent.mouseLocation)?.displayId,
+            main: NSScreen.main?.displayId,
+            connected: screens.compactMap(\.displayId)
+        )
+        guard let screen = screens.first(where: { $0.displayId == display }),
+              let placement = Self.placementFrame(
+                  visibleFrame: screen.visibleFrame,
+                  screenFrame: screen.frame,
+                  savedExpandedSize: savedExpandedSize,
+                  displayedExpandedSize: displayedExpandedSize,
+                  savedOrigin: savedOrigin
+              )
         else { return }
 
         transitionID += 1

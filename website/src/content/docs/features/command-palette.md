@@ -39,7 +39,7 @@ The palette reserves its configured chords while open. If a global shortcut shar
 
 ## Navigating results
 
-The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
+The palette opens on the display you are working on, the one OmniWM's commands target, even when the pointer is on another display. When you open it from a bar, an island, or another OmniShell surface, it opens on that surface's display. It opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
 
 - `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.

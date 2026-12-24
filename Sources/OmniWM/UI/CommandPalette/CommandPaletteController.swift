@@ -186,9 +186,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         presentation.close()
     }
 
-    func toggle(wmController: WMController, mode: CommandPaletteMode? = nil) {
+    func toggle(wmController: WMController, mode: CommandPaletteMode? = nil, on monitorId: Monitor.ID? = nil) {
         guard isVisible else {
-            show(wmController: wmController, mode: mode)
+            show(wmController: wmController, mode: mode, on: monitorId)
             return
         }
         if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
@@ -201,7 +201,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         }
     }
 
-    func show(wmController: WMController, mode: CommandPaletteMode? = nil) {
+    func show(wmController: WMController, mode: CommandPaletteMode? = nil, on monitorId: Monitor.ID? = nil) {
         if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         actionExecutor.cancelPendingCommand()
         presentation.cancelPendingDismissal()
@@ -227,7 +227,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         guard let panel = preparePresentation(wmController) else { return }
         presentation.shell?.beginSession()
 
-        presentation.position(panel)
+        environment.placePanel(presentation, panel, (monitorId ?? wmController.monitorForInteraction()?.id)?.displayId)
         isExpanded = false
 
         if !isUnifiedSearch {
