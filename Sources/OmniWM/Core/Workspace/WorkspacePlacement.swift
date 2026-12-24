@@ -45,6 +45,7 @@ struct WorkspacePlacementWindow {
     let placementMode: TrackedWindowMode
     let appKitFrame: CGRect?
     let existingEntry: WindowState?
+    var closingSiblings: Set<WindowToken> = []
 }
 
 struct WorkspacePlacementRules {

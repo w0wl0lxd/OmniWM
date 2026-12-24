@@ -98,8 +98,9 @@ final class PlacementResolver {
             return true
         }
         guard let pid = window.pid else { return true }
-        guard window.placementMode == .tiling else { return !workspaceManager.hasEntries(forPid: pid) }
-        return !workspaceManager.entries(forPid: pid).contains {
+        let siblings = workspaceManager.entries(forPid: pid).filter { !window.closingSiblings.contains($0.token) }
+        guard window.placementMode == .tiling else { return siblings.isEmpty }
+        return !siblings.contains {
             $0.mode == .tiling && !$0.observedState.isNativeSuppressed && !workspaceManager.isScratchpadToken($0.token)
         }
     }

@@ -138,6 +138,88 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertEqual(manager.workspace(for: discovered), ruleWorkspace, "Window discovered by full rescan")
     }
 
+    func testWorkspaceRuleIgnoresATiledSiblingWhoseCloseIsPending() throws {
+        let cases: [(mode: TrackedWindowMode, hasOpenSibling: Bool)] = [
+            (.tiling, false), (.tiling, true), (.floating, false), (.floating, true)
+        ]
+        for (mode, hasOpenSibling) in cases {
+            let label = "mode=\(mode) hasOpenSibling=\(hasOpenSibling)"
+            let controller = WindowAdmissionTestSupport.controller()
+            defer { controller.layoutRefreshController.resetState() }
+            controller.motionPolicy.animationsEnabled = false
+            let manager = controller.workspaceManager
+            let handler = controller.axEventHandler
+            let ruleWorkspace = try XCTUnwrap(
+                WindowAdmissionTestSupport.workspace(named: "32", layoutType: .niri, controller: controller)
+            )
+            let activeWorkspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            let activeMonitor = try XCTUnwrap(manager.monitor(for: activeWorkspace))
+            let pid: pid_t = 467_370
+            let closing = WindowToken(pid: pid, windowId: 467_371)
+            let created = WindowToken(pid: pid, windowId: 467_372)
+            let bundleId = replacementBundleId(pid)
+            controller.windowRuleEngine.rebuild(rules: [
+                AppRule(bundleId: bundleId, layout: mode == .floating ? .float : nil, assignToWorkspace: "32")
+            ])
+            _ = manager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: closing), pid: pid, windowId: closing.windowId,
+                to: activeWorkspace, mode: .tiling,
+                managedReplacementMetadata: replacementMetadata(
+                    bundleId: bundleId, workspaceId: activeWorkspace,
+                    frame: CGRect(x: 40, y: 60, width: 1200, height: 900)
+                )
+            )
+            if hasOpenSibling {
+                let open = WindowToken(pid: pid, windowId: 467_373)
+                _ = WindowAdmissionTestSupport.track(open, in: activeWorkspace, controller: controller)
+            }
+            handler.windowInfoProvider = { _ in nil }
+            handler.visibleWindowInfoProvider = { [] }
+            handler.processWindowFramesProvider = { _ in nil }
+            let key = AXEventHandler.ManagedReplacementKey(pid: pid, workspaceId: activeWorkspace)
+            defer { _ = handler.takeManagedReplacementBurst(for: key) }
+            handler.handleWindowDestroyed(
+                windowId: UInt32(closing.windowId), pidHint: pid, evidence: .windowClosed, windowInfo: nil
+            )
+            XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(closing, workspaceId: activeWorkspace))
+            XCTAssertNotNil(manager.entry(for: closing))
+
+            let createdFrame = CGRect(x: 120, y: 80, width: 640, height: 480)
+            let facts = replacementFacts(token: created, bundleId: bundleId, frame: createdFrame)
+            let evaluation = controller.evaluateWindowDisposition(
+                token: created, evidence: .init(facts: facts.ax, sizeConstraints: .unconstrained),
+                appFullscreen: false, windowInfo: facts.windowServer,
+                admissionGeometry: WindowAdmissionGeometryEvidence(
+                    isSizeSettable: true, frame: ScreenCoordinateSpace.toAppKit(rect: createdFrame)
+                )
+            )
+            controller.windowDispositionEvaluationForTests = { _ in evaluation }
+            guard case let .prepared(prepared) = handler.prepareCreateCandidate(
+                windowId: UInt32(created.windowId), windowInfo: facts.windowServer,
+                fallbackAXRef: WindowAdmissionTestSupport.axRef(for: created),
+                createPlacementContext: WindowCreatePlacementContext(
+                    nativeSpaceMonitorId: nil, pendingFocusedWorkspaceId: nil, pendingFocusedMonitorId: nil,
+                    focusedWorkspaceId: nil, focusedMonitorId: nil,
+                    interactionWorkspaceId: activeWorkspace, interactionMonitorId: activeMonitor.id, createdAt: Date()
+                )
+            ) else {
+                return XCTFail("Expected a prepared create")
+            }
+
+            XCTAssertEqual(prepared.mode, mode, label)
+            XCTAssertNil(prepared.structuralReplacementMatch, label)
+            let expectedWorkspace = hasOpenSibling ? activeWorkspace : ruleWorkspace
+            XCTAssertEqual(prepared.workspaceId, expectedWorkspace, label)
+            XCTAssertEqual(handler.shouldDelayManagedReplacementCreate(prepared), hasOpenSibling, label)
+
+            handler.trackPreparedCreate(prepared)
+            handler.flushManagedReplacementBurst(for: key)
+
+            XCTAssertNil(manager.entry(for: closing), label)
+            XCTAssertEqual(manager.workspace(for: created), expectedWorkspace, label)
+        }
+    }
+
     func testFullRescanStoresFloatingGeometryInAppKitCoordinates() throws {
         let cases: [(layout: WindowRuleLayoutAction, expectedMode: TrackedWindowMode)] = [
             (.float, .floating),
