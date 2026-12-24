@@ -22,6 +22,9 @@ final class WindowModel {
         let cachedAt: Date
     }
 
+    static let constraintsMaxAge: TimeInterval = 5
+    static let constraintsRetryDelay: TimeInterval = 1
+
     var onModeChange: ((WindowToken, TrackedWindowMode) -> Void)?
     var onMembershipChange: ((MembershipChange) -> Void)?
     private(set) var entries: [WindowToken: WindowState] = [:]
@@ -467,7 +470,10 @@ extension WindowModel {
         return entry
     }
 
-    func cachedConstraints(for token: WindowToken, maxAge: TimeInterval = 5.0) -> WindowSizeConstraints? {
+    func cachedConstraints(
+        for token: WindowToken,
+        maxAge: TimeInterval = WindowModel.constraintsMaxAge
+    ) -> WindowSizeConstraints? {
         guard let record = constraintsCacheByToken[token],
               Date().timeIntervalSince(record.cachedAt) < maxAge
         else {
@@ -476,11 +482,21 @@ extension WindowModel {
         return record.constraints
     }
 
-    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken) {
+    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken, now: Date = Date()) {
         guard entries.index(forKey: token) != nil else { return }
         constraintsCacheByToken[token] = ConstraintsCacheRecord(
             constraints: constraints.normalized(),
-            cachedAt: Date()
+            cachedAt: now
+        )
+    }
+
+    func deferConstraintsRefresh(for token: WindowToken, now: Date = Date()) {
+        guard entries.index(forKey: token) != nil else { return }
+        let known = constraintsCacheByToken[token]
+        let retryAt = now.addingTimeInterval(Self.constraintsRetryDelay)
+        constraintsCacheByToken[token] = ConstraintsCacheRecord(
+            constraints: known?.constraints ?? .unconstrained,
+            cachedAt: max(known?.cachedAt ?? .distantPast, retryAt.addingTimeInterval(-Self.constraintsMaxAge))
         )
     }
 

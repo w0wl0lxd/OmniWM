@@ -490,8 +490,12 @@ extension WorldStore {
         }
     }
 
-    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken) {
-        model.setCachedConstraints(constraints, for: token)
+    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken, now: Date = Date()) {
+        model.setCachedConstraints(constraints, for: token, now: now)
+    }
+
+    func deferConstraintsRefresh(for token: WindowToken) {
+        model.deferConstraintsRefresh(for: token)
     }
 
     @discardableResult

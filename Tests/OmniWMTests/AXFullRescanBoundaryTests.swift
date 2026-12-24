@@ -1597,11 +1597,11 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         XCTAssertNil(decision.deferredReason)
     }
 
-    func testCapturedConstraintParserPreservesExplicitBounds() {
+    func testCapturedConstraintParserPreservesExplicitBounds() throws {
         let minSize = CGSize(width: 320, height: 240)
         let maxSize = CGSize(width: 1_600, height: 1_200)
 
-        let constraints = AXWindowService.resolvedSizeConstraints(
+        let constraints = try XCTUnwrap(AXWindowService.resolvedSizeConstraints(
             AXWindowConstraintInputs(
                 hasGrowArea: true,
                 hasZoomButton: false,
@@ -1610,14 +1610,14 @@ final class AXFullRescanBoundaryTests: XCTestCase {
                 maxSize: maxSize,
                 currentSize: CGSize(width: 800, height: 600)
             )
-        )
+        ))
 
         XCTAssertEqual(constraints.minSize, minSize)
         XCTAssertEqual(constraints.maxSize, maxSize)
         XCTAssertFalse(constraints.isFixed)
     }
 
-    func testBatchedSizeConstraintsReturnUnconstrainedOnAXFailureWithoutEvaluatingFrame() {
+    func testBatchedSizeConstraintsReturnNothingOnAXFailureWithoutEvaluatingFrame() {
         var evaluatedCurrentSize = false
         let constraints = AXWindowService.resolvedBatchedSizeConstraints(
             result: .cannotComplete,
@@ -1628,7 +1628,7 @@ final class AXFullRescanBoundaryTests: XCTestCase {
             }
         )
 
-        XCTAssertEqual(constraints, .unconstrained)
+        XCTAssertNil(constraints)
         XCTAssertFalse(evaluatedCurrentSize)
 
         let missingValues = AXWindowService.resolvedBatchedSizeConstraints(
@@ -1640,8 +1640,87 @@ final class AXFullRescanBoundaryTests: XCTestCase {
             }
         )
 
-        XCTAssertEqual(missingValues, .unconstrained)
+        XCTAssertNil(missingValues)
         XCTAssertFalse(evaluatedCurrentSize)
+    }
+
+    func testBatchedSizeConstraintsRejectUnansweredAttributesButAcceptMissingOnes() throws {
+        for unanswered in [AXError.cannotComplete, .invalidUIElement] {
+            let errorValue = try XCTUnwrap(axBoundaryErrorValue(unanswered))
+            for index in 0 ..< 5 {
+                var values: [CFTypeRef] = [
+                    kCFNull, kCFNull, kAXStandardWindowSubrole as CFTypeRef, kCFNull, kCFNull
+                ]
+                values[index] = errorValue
+                var evaluatedCurrentSize = false
+                let constraints = AXWindowService.resolvedBatchedSizeConstraints(
+                    result: .success,
+                    values: values as CFArray,
+                    currentSize: {
+                        evaluatedCurrentSize = true
+                        return CGSize(width: 800, height: 600)
+                    }
+                )
+                XCTAssertNil(constraints, "\(unanswered.rawValue) at \(index)")
+                XCTAssertFalse(evaluatedCurrentSize, "\(unanswered.rawValue) at \(index)")
+            }
+        }
+
+        let unsupported = try XCTUnwrap(axBoundaryErrorValue(.attributeUnsupported))
+        let missing: [CFTypeRef] = [
+            unsupported, kCFNull, kAXStandardWindowSubrole as CFTypeRef, unsupported, unsupported
+        ]
+        XCTAssertEqual(
+            AXWindowService.resolvedBatchedSizeConstraints(
+                result: .success, values: missing as CFArray, currentSize: { nil }
+            ),
+            WindowSizeConstraints(minSize: CGSize(width: 100, height: 100), maxSize: .zero, isFixed: false)
+        )
+    }
+
+    func testBatchedSizeConstraintsReturnNothingWhenFixedWindowSizeIsUnreadable() {
+        let values: [CFTypeRef] = [kCFNull, kCFNull, kAXDialogSubrole as CFTypeRef, kCFNull, kCFNull]
+
+        XCTAssertNil(AXWindowService.resolvedBatchedSizeConstraints(
+            result: .success, values: values as CFArray, currentSize: { nil }
+        ))
+    }
+
+    func testDecisionSizeConstraintsRejectOnlyTheirOwnUnansweredAttributes() throws {
+        let names = AXWindowEnumerationInspector.decisionAttributeNames
+        let constraintNames: Set<String> = [
+            kAXSubroleAttribute as String, kAXZoomButtonAttribute as String, "AXGrowArea", "AXMinSize", "AXMaxSize"
+        ]
+        XCTAssertTrue(constraintNames.isSubset(of: names))
+        var minSize = CGSize(width: 320, height: 240)
+        var maxSize = CGSize(width: 1_600, height: 1_200)
+        let answered: [String: Any] = try [
+            kAXSubroleAttribute as String: kAXStandardWindowSubrole as String,
+            "AXMinSize": XCTUnwrap(AXValueCreate(.cgSize, &minSize)),
+            "AXMaxSize": XCTUnwrap(AXValueCreate(.cgSize, &maxSize))
+        ]
+        let expected = WindowSizeConstraints(minSize: minSize, maxSize: maxSize, isFixed: false)
+
+        for unanswered in [AXError.cannotComplete, .invalidUIElement] {
+            let errorValue = try XCTUnwrap(axBoundaryErrorValue(unanswered))
+            for (index, name) in names.enumerated() {
+                var values: [Any?] = names.map { answered[$0] ?? NSNull() }
+                values[index] = errorValue
+                let constraints = AXWindowEnumerationInspector.sizeConstraints(
+                    fromDecisionValues: values,
+                    currentSize: CGSize(width: 800, height: 600)
+                )
+                XCTAssertEqual(
+                    constraints,
+                    constraintNames.contains(name) ? nil : expected,
+                    "\(unanswered.rawValue) at \(name)"
+                )
+            }
+        }
+    }
+
+    func testUnavailableDecisionEvidenceCarriesNoSizeConstraints() {
+        XCTAssertNil(AXWindowDecisionEvidence.unavailable().sizeConstraints)
     }
 
     func testFullRescanInspectionRequestsTitlesOnlyForMatchingAppRules() {

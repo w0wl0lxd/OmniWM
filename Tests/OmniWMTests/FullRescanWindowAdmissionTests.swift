@@ -67,6 +67,38 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertNil(controller.axEventHandler.admissionRetryStateByWindowId[UInt32(token.windowId)])
     }
 
+    func testFullRescanKeepsKnownConstraintsWhenTheirReadFailed() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let focusedWorkspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let token = WindowToken(pid: 467_354, windowId: 467_355)
+        let frame = CGRect(x: 120, y: 80, width: 720, height: 520)
+        let facts = replacementFacts(token: token, bundleId: "org.example.busy-rescan", frame: frame)
+        let known = WindowSizeConstraints(
+            minSize: CGSize(width: 500, height: 400),
+            maxSize: .zero,
+            isFixed: false
+        )
+
+        for observed in [known, nil] {
+            let captured = candidate(
+                pid: token.pid,
+                windowId: token.windowId,
+                decisionEvidence: AXWindowDecisionEvidence(facts: facts.ax, sizeConstraints: observed),
+                admissionGeometry: WindowAdmissionGeometryEvidence(isSizeSettable: true, frame: frame),
+                fullscreenAttribute: false,
+                windowServerInfo: facts.windowServer
+            )
+            let progress = reconcileCapturedWindow(
+                captured, focusedWorkspace: focusedWorkspace, controller: controller
+            )
+
+            XCTAssertTrue(progress.seenKeys.contains(token))
+            XCTAssertEqual(manager.cachedConstraints(for: token, maxAge: .greatestFiniteMagnitude), known)
+        }
+    }
+
     func testWorkspaceRuleRoutesLaterLiveAndDiscoveredWindowsWhenEnabled() throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer { controller.layoutRefreshController.resetState() }

@@ -69,7 +69,7 @@ struct AXWindowFacts: Equatable, Sendable {
 
 struct AXWindowDecisionEvidence: Equatable, Sendable {
     let facts: AXWindowFacts
-    let sizeConstraints: WindowSizeConstraints
+    let sizeConstraints: WindowSizeConstraints?
 
     static func unavailable(
         role: String? = nil,
@@ -91,7 +91,7 @@ struct AXWindowDecisionEvidence: Equatable, Sendable {
                 bundleId: bundleId,
                 attributeFetchSucceeded: false
             ),
-            sizeConstraints: .unconstrained
+            sizeConstraints: nil
         )
     }
 }

@@ -424,8 +424,12 @@ extension WorkspaceManager {
         onGapsChanged?()
     }
 
-    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken) {
-        world.setCachedConstraints(constraints.normalized(), for: token)
+    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken, now: Date = Date()) {
+        world.setCachedConstraints(constraints.normalized(), for: token, now: now)
+    }
+
+    func deferConstraintsRefresh(for token: WindowToken) {
+        world.deferConstraintsRefresh(for: token)
     }
 
     @discardableResult

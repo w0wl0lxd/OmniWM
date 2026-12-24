@@ -161,6 +161,39 @@ final class AXLifecycleIntakeRegressionTests: XCTestCase {
         XCTAssertEqual(constraintTimeouts, [AXWindowService.synchronousReadMessagingTimeout, 0])
     }
 
+    func testFailedConstraintReadKeepsKnownConstraintsWithoutRelayout() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "FailedConstraintRead")
+        defer { controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let token = WindowToken(pid: 998_115, windowId: 998_215)
+        let axRef = WindowAdmissionTestSupport.track(token, in: workspace, controller: controller)
+        let known = WindowSizeConstraints(
+            minSize: CGSize(width: 500, height: 400),
+            maxSize: .zero,
+            isFixed: false
+        )
+        manager.setCachedConstraints(known, for: token)
+        let refreshWasQueued = controller.layoutRefreshController.isRefreshQueued
+        let sequence = manager.worldSeq
+
+        for answer in [nil, known] {
+            let constraints = FactResolver.readWindowConstraints(
+                axRef,
+                setTimeout: { _, _ in .success },
+                readConstraints: { _ in answer }
+            )
+            XCTAssertEqual(constraints, answer)
+            controller.layoutRefreshController.applyResolvedConstraints(
+                WindowConstraintsFact(token: token, constraints: constraints)
+            )
+
+            XCTAssertEqual(manager.cachedConstraints(for: token), known)
+            XCTAssertTrue(manager.isSeqEpochCurrent(sequence, domains: .layout))
+            XCTAssertEqual(controller.layoutRefreshController.isRefreshQueued, refreshWasQueued)
+        }
+    }
+
     func testFactResolverImmediateStopExitsSharedThreadWithoutLeaking() async throws {
         for _ in 0 ..< 10 {
             let resolver = FactResolver()

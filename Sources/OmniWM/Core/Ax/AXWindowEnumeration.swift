@@ -175,7 +175,7 @@ enum AXWindowEnumerationInspector {
         let deadline: TimeInterval
     }
 
-    private static let decisionAttributeNames = [
+    static let decisionAttributeNames = [
         kAXRoleAttribute as String,
         kAXSubroleAttribute as String,
         kAXPositionAttribute as String,
@@ -405,17 +405,27 @@ enum AXWindowEnumerationInspector {
             bundleId: context.inspection.bundleId,
             attributeFetchSucceeded: fullscreenButtonState.succeeded
         )
-        let constraints = AXWindowService.resolvedSizeConstraints(
+        return AXWindowDecisionEvidence(
+            facts: facts,
+            sizeConstraints: sizeConstraints(fromDecisionValues: values, currentSize: context.geometry.frame?.size)
+        )
+    }
+
+    static func sizeConstraints(fromDecisionValues values: [Any?], currentSize: CGSize?) -> WindowSizeConstraints? {
+        let wentUnanswered = [1, 7, 9, 10, 11].contains {
+            AXWindowService.attributeReadWentUnanswered(value(at: $0, in: values).map { $0 as CFTypeRef })
+        }
+        guard !wentUnanswered else { return nil }
+        return AXWindowService.resolvedSizeConstraints(
             AXWindowConstraintInputs(
                 hasGrowArea: AXWindowService.resolvedAttribute(value(at: 9, in: values)),
                 hasZoomButton: AXWindowService.resolvedAttribute(value(at: 7, in: values)),
                 subrole: value(at: 1, in: values) as? String,
                 minSize: AXWindowService.sizeValue(value(at: 10, in: values)),
                 maxSize: AXWindowService.sizeValue(value(at: 11, in: values)),
-                currentSize: context.geometry.frame?.size
+                currentSize: currentSize
             )
         )
-        return AXWindowDecisionEvidence(facts: facts, sizeConstraints: constraints)
     }
 
     private static func fullscreenButtonEnabled(

@@ -223,6 +223,39 @@ final class WindowModelTests: XCTestCase {
         }
     }
 
+    func testDeferredConstraintsRefreshKeepsKnownValueForOneRetryDelay() {
+        let model = WindowModel()
+        let workspaceId = WorkspaceDescriptor(name: "deferred").id
+        let token = model.upsert(
+            window: AXWindowRef(element: AXUIElementCreateApplication(467_250), windowId: 467_251),
+            pid: 467_250,
+            windowId: 467_251,
+            workspace: workspaceId
+        )
+        let known = WindowSizeConstraints(
+            minSize: CGSize(width: 500, height: 400),
+            maxSize: .zero,
+            isFixed: false
+        )
+        let retryAge = WindowModel.constraintsMaxAge - WindowModel.constraintsRetryDelay
+
+        model.deferConstraintsRefresh(for: token)
+        XCTAssertEqual(model.cachedConstraints(for: token), .unconstrained)
+        XCTAssertNil(model.cachedConstraints(for: token, maxAge: retryAge))
+
+        model.setCachedConstraints(known, for: token)
+        model.deferConstraintsRefresh(for: token)
+        XCTAssertEqual(model.cachedConstraints(for: token, maxAge: retryAge), known)
+
+        XCTAssertNil(model.cachedConstraints(for: token, maxAge: 0))
+        model.deferConstraintsRefresh(for: token, now: Date().addingTimeInterval(60))
+        XCTAssertEqual(model.cachedConstraints(for: token, maxAge: 0), known)
+
+        let untracked = WindowToken(pid: 467_250, windowId: 467_252)
+        model.deferConstraintsRefresh(for: untracked)
+        XCTAssertNil(model.cachedConstraints(for: untracked, maxAge: .greatestFiniteMagnitude))
+    }
+
     func testRekeyRejectsWindowIdOwnedByAnotherToken() throws {
         let model = WindowModel()
         let workspaceId = WorkspaceDescriptor(name: "workspace").id
