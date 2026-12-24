@@ -39,22 +39,22 @@ struct SkyLightSurfaceFunctions {
         Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int
     ) -> CGError
 
-    let newWindow: NewWindowFunc
-    let releaseWindow: ReleaseWindowFunc
-    let setWindowShape: SetWindowShapeFunc
-    let setWindowResolution: SetWindowResolutionFunc
-    let setWindowOpacity: SetWindowOpacityFunc
-    let setWindowBackgroundBlurRadius: SetWindowBackgroundBlurRadiusFunc?
-    let setWindowTags: SetWindowTagsFunc
-    let setWindowProperty: SetWindowPropertyFunc?
-    let copyWindowProperty: CopyWindowPropertyFunc?
-    let flushWindowContentRegion: FlushWindowContentRegionFunc
-    let newRegionWithRect: NewRegionWithRectFunc
-    let transactionSetWindowLevel: TransactionSetWindowLevelFunc
-    let transactionSetWindowShape: TransactionSetWindowShapeFunc?
-    let setWindowLayerContext: SetWindowLayerContextFunc?
-    let captureWindowList: CaptureWindowListFunc?
-    let setWindowListBrightness: SetWindowListBrightnessFunc?
+    var newWindow: NewWindowFunc
+    var releaseWindow: ReleaseWindowFunc
+    var setWindowShape: SetWindowShapeFunc
+    var setWindowResolution: SetWindowResolutionFunc
+    var setWindowOpacity: SetWindowOpacityFunc
+    var setWindowBackgroundBlurRadius: SetWindowBackgroundBlurRadiusFunc?
+    var setWindowTags: SetWindowTagsFunc
+    var setWindowProperty: SetWindowPropertyFunc?
+    var copyWindowProperty: CopyWindowPropertyFunc?
+    var flushWindowContentRegion: FlushWindowContentRegionFunc
+    var newRegionWithRect: NewRegionWithRectFunc
+    var transactionSetWindowLevel: TransactionSetWindowLevelFunc
+    var transactionSetWindowShape: TransactionSetWindowShapeFunc?
+    var setWindowLayerContext: SetWindowLayerContextFunc?
+    var captureWindowList: CaptureWindowListFunc?
+    var setWindowListBrightness: SetWindowListBrightnessFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
         newWindow = resolver.resolve("SLSNewWindow", as: NewWindowFunc.self)

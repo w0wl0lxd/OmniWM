@@ -227,6 +227,7 @@ final class BorderWindow {
                     operations.orderWindow(wid, targetWid, appliedOrdersAboveTarget ? .above : .below)
                     isOrderedOutInWindowServer = false
                 }
+                SkyLight.shared.flushScopedTransaction()
                 operations.orderPanel(layerPanel, appliedOrdersAboveTarget ? .above : .below, targetWid)
                 orderedAboveWindowId = appliedOrdersAboveTarget ? targetWid : nil
             }

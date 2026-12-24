@@ -68,11 +68,10 @@ extension SkyLight {
     }
 
     func spacesForWindow(_ windowId: UInt32) -> [UInt64] {
+        guard windowId != 0 else { return [] }
         let cid = getMainConnectionID()
         guard cid != 0 else { return [] }
-        var widValue = Int32(bitPattern: windowId)
-        guard let widNumber = CFNumberCreate(nil, .sInt32Type, &widValue) else { return [] }
-        let windowArray = [widNumber] as CFArray
+        let windowArray = [NSNumber(value: windowId)] as CFArray
         guard let result = spaces.copySpacesForWindows(cid, Self.allSpacesMask, windowArray)?.takeRetainedValue()
         else { return [] }
         guard let spaceValues = result as? [Any] else { return [] }

@@ -42,6 +42,7 @@ extension SkyLight {
         return windows.lazy.compactMap { window in
             guard let level = window[kCGWindowLayer as String] as? Int32,
                   levels.contains(level),
+                  hasPositiveAlphaIfPresent(window),
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let windowFrame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   windowFrame.contains(frame),
@@ -70,6 +71,12 @@ extension SkyLight {
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return alpha.contains { $0 > transparentAlphaLimit }
         }
+    }
+
+    private static func hasPositiveAlphaIfPresent(_ window: [String: Any]) -> Bool {
+        guard let alphaValue = window[kCGWindowAlpha as String] else { return true }
+        guard let alpha = (alphaValue as? NSNumber)?.doubleValue else { return false }
+        return alpha.isFinite && alpha > 0
     }
 
     static func crop(_ image: CGImage, from windowFrame: CGRect, to frame: CGRect) -> CGImage? {

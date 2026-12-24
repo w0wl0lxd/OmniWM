@@ -15,15 +15,19 @@ extension SkyLight {
         let windowIteratorGetBounds: SkyLightQueryFunctions.WindowIteratorGetBoundsFunc
 
         nonisolated func read(connectionId cid: Int32) -> [UInt32: CGRect]? {
+            let validWindowIds = Set(windowIds.filter { $0 != 0 })
+            guard !validWindowIds.isEmpty else { return [:] }
             guard cid != 0 else { return nil }
-            let windowNumbers = windowIds.map { NSNumber(value: $0) } as CFArray
+            let windowNumbers = validWindowIds.map { NSNumber(value: $0) } as CFArray
             guard let query = windowQueryWindows(cid, windowNumbers, 0)?.takeRetainedValue(),
                   let iterator = windowQueryResultCopyWindows(query)?.takeRetainedValue()
             else { return nil }
             var bounds: [UInt32: CGRect] = [:]
-            bounds.reserveCapacity(windowIds.count)
+            bounds.reserveCapacity(validWindowIds.count)
             while windowIteratorAdvance(iterator) {
-                bounds[windowIteratorGetWindowID(iterator)] = windowIteratorGetBounds(iterator)
+                let windowId = windowIteratorGetWindowID(iterator)
+                guard validWindowIds.contains(windowId) else { continue }
+                bounds[windowId] = windowIteratorGetBounds(iterator)
             }
             return bounds
         }
@@ -62,19 +66,20 @@ extension SkyLight {
         let includeOrderedIn: Bool
 
         nonisolated func read(connectionId cid: Int32) -> [UInt32: WindowServerInfo]? {
-            guard !windowIds.isEmpty else { return [:] }
+            let validWindowIds = windowIds.filter { $0 != 0 }
+            guard !validWindowIds.isEmpty else { return [:] }
             guard cid != 0 else { return nil }
 
-            let windowNumbers = windowIds.map { NSNumber(value: $0) } as CFArray
+            let windowNumbers = validWindowIds.map { NSNumber(value: $0) } as CFArray
             guard let query = windowQueryWindows(cid, windowNumbers, 0)?.takeRetainedValue()
             else { return nil }
             guard let iterator = windowQueryResultCopyWindows(query)?.takeRetainedValue() else { return nil }
 
             var windowInfoById: [UInt32: WindowServerInfo] = [:]
-            windowInfoById.reserveCapacity(windowIds.count)
+            windowInfoById.reserveCapacity(validWindowIds.count)
             while windowIteratorAdvance(iterator) {
                 let windowId = windowIteratorGetWindowID(iterator)
-                guard windowIds.contains(windowId) else { continue }
+                guard validWindowIds.contains(windowId) else { continue }
                 let attributes = windowIteratorGetAttributes(iterator)
                 windowInfoById[windowId] = WindowServerInfo(
                     id: windowId,
@@ -243,33 +248,9 @@ extension SkyLight {
     }
 
     func queryWindowInfo(_ windowId: UInt32) -> WindowServerInfo? {
-        MainThreadAXSpanTrace.measure(.windowServerQuery, windowId: Int(windowId), count: 1) {
-            let cid = getMainConnectionID()
-            guard cid != 0 else { return nil }
-
-            let windowArray = [NSNumber(value: windowId)] as CFArray
-
-            guard let query = queries.windowQueryWindows(cid, windowArray, 0)?.takeRetainedValue() else { return nil }
-            guard let iterator = queries.windowQueryResultCopyWindows(query)?.takeRetainedValue() else { return nil }
-            guard queries.windowIteratorAdvance(iterator) else { return nil }
-
-            let wid = queries.windowIteratorGetWindowID(iterator)
-            let pid = queries.windowIteratorGetPID(iterator)
-            let level = queries.windowIteratorGetLevel(iterator)
-            let bounds = queries.windowIteratorGetBounds(iterator)
-            let tags = queries.windowIteratorGetTags(iterator)
-            let attributes = queries.windowIteratorGetAttributes(iterator)
-            let parentId = queries.windowIteratorGetParentID(iterator)
-
-            return WindowServerInfo(
-                id: wid,
-                pid: pid,
-                level: level,
-                frame: bounds,
-                tags: tags,
-                attributes: attributes,
-                parentId: parentId
-            )
+        guard windowId != 0 else { return nil }
+        return MainThreadAXSpanTrace.measure(.windowServerQuery, windowId: Int(windowId), count: 1) {
+            windowInfoQuery([windowId]).read(connectionId: getMainConnectionID())?[windowId]
         } succeeded: { $0 != nil }
     }
 }
