@@ -180,6 +180,94 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
         }
     }
 
+    func testClosingTheLastWorkspaceWindowHandsFocusOffWhenTheAppKeepsAnotherWindow() async throws {
+        let closing = WindowToken(pid: 952_021, windowId: 952_121)
+        let remote = WindowToken(pid: closing.pid, windowId: 952_122)
+        let minimized = WindowToken(pid: closing.pid, windowId: 952_123)
+        let monitors = [952_201, 952_202].enumerated().map { index, displayId in
+            let frame = CGRect(x: index * 1440, y: 0, width: 1440, height: 900)
+            return Monitor(
+                id: .init(displayId: CGDirectDisplayID(displayId)), displayId: CGDirectDisplayID(displayId),
+                frame: frame, visibleFrame: frame, hasNotch: false, name: "Last Window Close \(index)"
+            )
+        }
+        // Workspace 2 is hidden behind workspace 1, and workspace 3 is visible on the other display.
+        let cases: [(other: WindowToken?, workspace: String)] = [
+            (remote, "2"), (remote, "3"), (minimized, "2"), (nil, "2")
+        ]
+        for (other, otherWorkspace) in cases {
+            let handsOff = other == remote && otherWorkspace == "2"
+            var frontmostPID = closing.pid
+            var activatedPIDs: [pid_t] = []
+            let controller = WindowAdmissionTestSupport.controller(windowFocusOperations: WindowFocusOperations(
+                activateApp: { pid in
+                    activatedPIDs.append(pid)
+                    frontmostPID = pid
+                },
+                focusSpecificWindow: { _, _, _ in }, raiseWindow: { _ in }
+            ))
+            controller.motionPolicy.animationsEnabled = false
+            controller.deadlineWheel.sleepUntil = { _ in throw CancellationError() }
+            let manager = controller.workspaceManager
+            let handler = controller.axEventHandler
+            controller.settings.workspaces.configurations = [("1", 0), ("2", 0), ("3", 1)].map { name, index in
+                WorkspaceConfiguration(
+                    name: name, monitorAssignment: .specificDisplay(OutputId(from: monitors[index])), layoutType: .niri
+                )
+            }
+            manager.applyMonitorConfigurationChange(monitors)
+            manager.applySettings()
+            let local = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            let elsewhere = try XCTUnwrap(manager.workspaceId(for: otherWorkspace, createIfMissing: true))
+            let secondDisplayWorkspace = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
+            _ = manager.setActiveWorkspace(secondDisplayWorkspace, on: monitors[1].id)
+            _ = manager.focusWorkspace(named: "1")
+            XCTAssertEqual(manager.visibleWorkspaceIds(), [local, secondDisplayWorkspace])
+            controller.niriLayoutHandler.enableNiriLayout()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let closingRef = Self.addWindow(closing, workspaceId: local, controller: controller)
+            let closingNode = engine.addWindow(token: closing, to: local, afterSelection: nil)
+            let focusedRef = other.map {
+                Self.addWindow($0, workspaceId: elsewhere, controller: controller)
+            } ?? closingRef
+            if let other { _ = engine.addWindow(token: other, to: elsewhere, afterSelection: nil) }
+            if other == minimized { manager.setWindowMinimized(true, token: minimized) }
+            manager.commitWorkspaceSelection(nodeId: closingNode.id, focusedToken: closing, in: local)
+            XCTAssertTrue(manager.setManagedFocus(closing, in: local))
+            handler.windowInfoProvider = { _ in nil }
+            handler.frontmostApplicationPIDProvider = { frontmostPID }
+            controller.factResolver.factProvider = { _ in
+                FocusedWindowFact(axRef: focusedRef, isFullscreen: false, isSystemModalSurface: false)
+            }
+            controller.hasStartedServices = true
+            controller.eventIntake.open(sink: controller.eventInterpreter)
+            defer {
+                handler.resetManagedReplacementState()
+                controller.eventIntake.close()
+                controller.deadlineWheel.stop()
+            }
+
+            handler.handleWindowDestroyed(
+                windowId: UInt32(closing.windowId), pidHint: closing.pid, evidence: .windowClosed, windowInfo: nil
+            )
+            await handler.awaitPendingManagedReplacementBursts(for: [closing.pid])
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertNil(manager.entry(for: closing))
+            XCTAssertNil(manager.nativeManagedFocusToken)
+            XCTAssertEqual(activatedPIDs, handsOff ? [getpid()] : [])
+            XCTAssertEqual(controller.activeWorkspace()?.id, local)
+
+            guard handsOff else { continue }
+            handler.endWindowCloseFocusRecovery()
+            _ = handler.handleAppActivation(pid: closing.pid, source: .focusedWindowChanged)
+            controller.eventIntake.drainNow()
+            XCTAssertEqual(controller.activeWorkspace()?.id, local)
+            XCTAssertNil(manager.nativeManagedFocusToken)
+        }
+    }
+
     func testLastFloatingWindowCloseClearsNativeFocusOwnerAndHidesBorder() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMLastFloatingWindowCloseTests")
         let workspaceId = try XCTUnwrap(

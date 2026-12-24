@@ -33,7 +33,7 @@ final class AXEventHandler {
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
     var focusLossRescans = FocusLossRescans()
-    private var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?
+    var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?
     private var recentMouseFocusIntent: RecentMouseFocusIntent?
     var recentUnmanagedPointerClickExpiresAt: Date?
     private var diagnostics = AXEventDiagnostics()

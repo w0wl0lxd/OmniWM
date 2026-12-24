@@ -420,6 +420,7 @@ extension AXEventHandler {
         let workspaceId: WorkspaceDescriptor.ID
         let closedToken: WindowToken
         let expiresAt: Date
+        var handedOffFocus = false
     }
 
     struct RecentMouseFocusIntent {

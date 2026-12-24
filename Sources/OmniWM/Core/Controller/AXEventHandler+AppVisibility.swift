@@ -115,10 +115,36 @@ extension AXEventHandler {
         guard controller.workspaceManager.resolveWorkspaceFocusToken(in: entry.workspaceId) == nil else { return false }
         invalidateActivationObservations()
         _ = controller.resolveAndSetWorkspaceFocusToken(for: entry.workspaceId)
+        activateOwnAppForEmptyWorkspace(controller: controller)
+        return true
+    }
+
+    // After an app's window closes, macOS makes another window of that app key, even one that OmniWM
+    // holds offscreen on another workspace. Without a successor here, keys would go to that window.
+    // A window that is visible on another display can take the keys instead.
+    func handOffFocusAfterClosingLastWindow(in workspaceId: WorkspaceDescriptor.ID) {
+        guard let controller,
+              activeWindowCloseFocusRecoveryWorkspaceId() == workspaceId,
+              let context = windowCloseFocusRecoveryContext, !context.handedOffFocus,
+              context.closedToken.pid != getpid(),
+              frontmostApplicationPIDProvider() == context.closedToken.pid,
+              controller.intentLedger.activeManagedRequest == nil
+        else { return }
+        let manager = controller.workspaceManager
+        let visibleWorkspaceIds = manager.visibleWorkspaceIds()
+        let remaining = manager.entries(forPid: context.closedToken.pid)
+            .filter { !manager.isWindowSuppressedByMacOS($0.token) }
+        guard !remaining.isEmpty, !remaining.contains(where: {
+            visibleWorkspaceIds.contains($0.workspaceId) && controller.isManagedWindowDisplayable($0)
+        }) else { return }
+        windowCloseFocusRecoveryContext?.handedOffFocus = true
+        activateOwnAppForEmptyWorkspace(controller: controller)
+    }
+
+    private func activateOwnAppForEmptyWorkspace(controller: WMController) {
         let intent = controller.intentLedger.registerActivateApp(pid: getpid())
         controller.deadlineWheel.schedule(intentId: intent.id, after: IntentLedger.activationSettleDeadline)
         controller.workspaceNavigationHandler.clearManagedFocusAfterEmptyWorkspaceSwitch()
-        return true
     }
 
     func suppressesActivationDuringAppHideHandoff(
