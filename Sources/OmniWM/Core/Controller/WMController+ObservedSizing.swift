@@ -124,7 +124,7 @@ extension WMController {
         in workspaceId: WorkspaceDescriptor.ID
     ) {
         guard workspaceManager.setObservedSizeEvidence(evidence, for: token) else { return }
-        workspaceManager.invalidateLayout(for: [workspaceId])
+        workspaceManager.invalidateLayout(for: [workspaceId], preservesInventory: true)
         layoutRefreshController.requestRelayout(
             reason: .observedConstraintsChanged,
             affectedWorkspaceIds: [workspaceId]

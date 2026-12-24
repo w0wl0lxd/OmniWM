@@ -22,12 +22,14 @@ struct InvalidationMarks: Equatable {
     var layout: UInt64 = 0
     var focus: UInt64 = 0
     var fullscreen: UInt64 = 0
+    var inventory: UInt64 = 0
 
-    mutating func record(_ seq: UInt64, domains: InvalidationDomain) {
+    mutating func record(_ seq: UInt64, domains: InvalidationDomain, preservesInventory: Bool = false) {
         if domains.contains(.workspace) { workspace = seq }
         if domains.contains(.layout) { layout = seq }
         if domains.contains(.focus) { focus = seq }
         if domains.contains(.fullscreen) { fullscreen = seq }
+        if !preservesInventory, !domains.isDisjoint(with: .layoutCommit) { inventory = seq }
     }
 
     func isCurrent(_ plannedSeq: UInt64, domains: InvalidationDomain) -> Bool {
@@ -43,7 +45,8 @@ struct InvalidationMarks: Equatable {
             workspace: max(workspace, other.workspace),
             layout: max(layout, other.layout),
             focus: max(focus, other.focus),
-            fullscreen: max(fullscreen, other.fullscreen)
+            fullscreen: max(fullscreen, other.fullscreen),
+            inventory: max(inventory, other.inventory)
         )
     }
 }

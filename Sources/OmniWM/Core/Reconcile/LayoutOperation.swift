@@ -28,6 +28,16 @@ enum LayoutOperation: Equatable {
     case windowsSwapped
     case treeReplaced
 
+    var reassignsWorkspace: Bool {
+        switch self {
+        case .columnMovedToWorkspace,
+             .windowMovedToWorkspace:
+            true
+        default:
+            false
+        }
+    }
+
     var summary: String {
         switch self {
         case .columnMoved:

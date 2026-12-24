@@ -41,6 +41,10 @@ extension WorldStore {
         epochMarks.isCurrent(plannedSeq, domains: domains)
     }
 
+    func isInventoryCurrent(since plannedSeq: UInt64) -> Bool {
+        epochMarks.inventory <= plannedSeq
+    }
+
     func pushEngineSanction() {
         let sanctioned = isEngineMutationSanctioned
         niriEngine?.isMutationSanctioned = sanctioned

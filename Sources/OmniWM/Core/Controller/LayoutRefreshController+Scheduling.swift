@@ -99,6 +99,7 @@ extension LayoutRefreshController {
         }
         let completedRefresh = layoutState.activeRefresh ?? refresh
         let didExecuteEffectPlan = layoutState.didExecuteEffectPlan
+        let retriesAfterPendingCommand = !didComplete && canRunPendingCommand(beforeRetrying: completedRefresh)
 
         if !didComplete {
             if var counters = performanceCounters {
@@ -110,7 +111,9 @@ extension LayoutRefreshController {
                 )
                 performanceCounters = counters
             }
-            preserveCancelledRefreshState(completedRefresh)
+            if !retriesAfterPendingCommand {
+                preserveCancelledRefreshState(completedRefresh)
+            }
         } else {
             performanceCounters?.refreshesCompleted &+= 1
             performanceCounters?.consecutiveRequeues = 0
@@ -132,6 +135,24 @@ extension LayoutRefreshController {
 
         controller?.niriLayoutHandler.scheduleOverflowCheck()
         startNextRefreshIfNeeded()
+        if retriesAfterPendingCommand {
+            preserveCancelledRefreshState(completedRefresh)
+        }
+    }
+
+    private func canRunPendingCommand(beforeRetrying rescan: ScheduledRefresh) -> Bool {
+        guard rescan.kind == .fullRescan,
+              let command = layoutState.pendingRefresh,
+              command.kind == .immediateRelayout
+        else {
+            return false
+        }
+        return rescan.postLayoutActions.isEmpty
+            && rescan.followUpRefresh == nil
+            && rescan.windowRemovalPayloads.isEmpty
+            && rescan.workspaceMonitorRelocations.isEmpty
+            && !rescan.reconcilesWorkspaceMonitorState
+            && rescan.suppressesWindowActivation == command.suppressesWindowActivation
     }
 
     func collectUnusedWorkspacesIfIdle() {

@@ -193,6 +193,10 @@ final class WorkspaceManager {
         world.isSeqEpochCurrent(plannedSeq, domains: domains)
     }
 
+    func isInventoryCurrent(since plannedSeq: UInt64) -> Bool {
+        world.isInventoryCurrent(since: plannedSeq)
+    }
+
     func isSeqCurrent(_ plannedSeq: UInt64, for id: WorkspaceDescriptor.ID, domains: InvalidationDomain) -> Bool {
         workspaceCatalog.descriptor(for: id) != nil && world.isSeqCurrent(plannedSeq, for: id, domains: domains)
     }
@@ -550,18 +554,28 @@ extension WorkspaceManager {
     func noteInvalidation(
         workspaceId: WorkspaceDescriptor.ID?,
         domains: InvalidationDomain,
-        surfaceScope: SessionSurfaceInvalidationScope = .full
+        surfaceScope: SessionSurfaceInvalidationScope = .full,
+        preservesInventory: Bool = false
     ) {
-        world.noteInvalidation(workspaceId: workspaceId, domains: domains)
+        world.noteInvalidation(
+            workspaceId: workspaceId,
+            domains: domains,
+            preservesInventory: preservesInventory
+        )
         onRuntimeInvalidation?(workspaceId, domains, surfaceScope)
     }
 
     func noteInvalidation(
         workspaceIds: Set<WorkspaceDescriptor.ID>,
         domains: InvalidationDomain,
-        surfaceScope: SessionSurfaceInvalidationScope = .full
+        surfaceScope: SessionSurfaceInvalidationScope = .full,
+        preservesInventory: Bool = false
     ) {
-        world.noteInvalidation(workspaceIds: workspaceIds, domains: domains)
+        world.noteInvalidation(
+            workspaceIds: workspaceIds,
+            domains: domains,
+            preservesInventory: preservesInventory
+        )
         for workspaceId in workspaceIds {
             onRuntimeInvalidation?(workspaceId, domains, surfaceScope)
         }

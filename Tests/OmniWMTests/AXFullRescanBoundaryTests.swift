@@ -2615,6 +2615,96 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         }
     }
 
+    func testLayoutCommandDuringDeferredFullRescanKeepsItsInventory() async throws {
+        try await runLayoutCommandDuringDeferredFullRescan(restartsRescan: false)
+    }
+
+    func testLayoutCommandRunsBeforeARestartedFullRescanRetries() async throws {
+        try await runLayoutCommandDuringDeferredFullRescan(restartsRescan: true)
+    }
+
+    private func runLayoutCommandDuringDeferredFullRescan(restartsRescan: Bool) async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let manager = controller.workspaceManager
+        let monitor = Monitor(
+            id: .init(displayId: 72_397),
+            displayId: 72_397,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
+            hasNotch: false,
+            name: "Deferred Rescan"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(
+            WindowAdmissionTestSupport.workspace(named: "1", layoutType: .niri, controller: controller)
+        )
+        XCTAssertTrue(manager.setActiveWorkspace(workspaceId, on: monitor.id))
+        controller.niriLayoutHandler.enableNiriLayout()
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        let token = WindowToken(pid: 2_147_483_495, windowId: 72_397)
+        _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+        let refresh = controller.layoutRefreshController
+        defer {
+            refresh.resetState()
+            controller.axManager.cleanup()
+        }
+        let entered = expectation(description: "Inventory read awaiting result")
+        entered.assertForOverFulfill = false
+        let gate = AXBoundaryAsyncGate()
+        addTeardownBlock {
+            await gate.releaseAll()
+        }
+        var inventoryReads = 0
+        controller.axManager.fullRescanWindowInfoProvider = { ids in
+            inventoryReads += 1
+            entered.fulfill()
+            await gate.wait()
+            return Dictionary(uniqueKeysWithValues: ids.map {
+                ($0, WindowServerInfo(id: $0, pid: token.pid, level: 0, frame: .zero))
+            })
+        }
+        refresh.beginPerformanceCapture()
+        refresh.layoutState.pendingRefresh = .init(
+            kind: .fullRescan, reason: .appLaunched,
+            rescanScope: .targeted(appPIDs: [token.pid], nativeSpaceIds: [])
+        )
+        refresh.startNextRefreshIfNeeded()
+        await fulfillment(of: [entered], timeout: failureBound)
+        let rescan = try XCTUnwrap(refresh.layoutState.activeRefreshTask)
+        if restartsRescan {
+            manager.invalidateLayout(for: [workspaceId])
+        }
+        let seqAtCommand = manager.worldSeq
+        var commandRefreshKind: LayoutRefreshController.ScheduledRefreshKind?
+        var inventoryReadsAtCommand = 0
+        var incompleteRefreshesAtCommand: UInt64?
+        refresh.requestLayoutCommandRelayout(
+            affectedWorkspaceIds: [workspaceId],
+            postLayout: {
+                commandRefreshKind = refresh.layoutState.activeRefresh?.kind
+                inventoryReadsAtCommand = inventoryReads
+                incompleteRefreshesAtCommand = refresh.performanceSnapshot()?.refreshesIncomplete
+            },
+            postLayoutDomains: .layoutCommit
+        )
+        XCTAssertFalse(manager.isSeqEpochCurrent(seqAtCommand, domains: .layoutCommit))
+        XCTAssertTrue(manager.isInventoryCurrent(since: seqAtCommand))
+        await gate.releaseAll()
+        await rescan.value
+
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(commandRefreshKind, .immediateRelayout)
+        XCTAssertEqual(inventoryReadsAtCommand, 1)
+        XCTAssertEqual(incompleteRefreshesAtCommand, restartsRescan ? 1 : 0)
+        guard !restartsRescan else {
+            XCTAssertGreaterThan(inventoryReads, 1)
+            return
+        }
+        XCTAssertEqual(inventoryReads, 1)
+        XCTAssertEqual(refresh.performanceSnapshot()?.refreshesIncomplete, 0)
+        XCTAssertEqual(refresh.performanceSnapshot()?.maximumConsecutiveRequeues, 0)
+    }
+
     func testDeferredFullRescanRejectsStaleWorkspaceAndMinimizedState() async throws {
         let cases: [(minimize: Bool, pid: pid_t, windowId: Int)] = [
             (false, 2_147_483_497, 72_399),

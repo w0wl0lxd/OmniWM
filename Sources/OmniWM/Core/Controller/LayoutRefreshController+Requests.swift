@@ -90,7 +90,7 @@ extension LayoutRefreshController {
         postLayoutDomains: InvalidationDomain = [.workspace, .layout, .focus, .fullscreen]
     ) {
         assert(!affectedWorkspaceIds.isEmpty, "Layout command relayout must name affected workspaces")
-        controller?.workspaceManager.invalidateLayout(for: affectedWorkspaceIds)
+        controller?.workspaceManager.invalidateLayout(for: affectedWorkspaceIds, preservesInventory: true)
         requestImmediateRelayout(
             reason: .layoutCommand,
             affectedWorkspaceIds: affectedWorkspaceIds,

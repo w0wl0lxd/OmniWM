@@ -55,6 +55,6 @@ extension WorkspaceManager {
         else {
             return
         }
-        noteInvalidation(workspaceId: workspaceId, domains: [.workspace, .layout])
+        noteInvalidation(workspaceId: workspaceId, domains: [.workspace, .layout], preservesInventory: true)
     }
 }
