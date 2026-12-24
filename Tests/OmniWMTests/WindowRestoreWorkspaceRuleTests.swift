@@ -222,6 +222,64 @@ final class WindowRestoreWorkspaceRuleTests: XCTestCase {
         XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
     }
 
+    func testLateTitleMatchMovesAWindowOnlyWhileItsProcessIsStarting() throws {
+        let session = try savedSession(title: "Thread A")
+        let limit = PersistedRestoreCatalogStore.relaunchClaimPeriod
+        for (delay, isMoved) in [(limit, true), (limit + .milliseconds(1), false)] {
+            let fixture = try restarted(session)
+            let relaunched = fixture.admit(pid: 911, windowId: 511, title: "Launch", to: fixture.first)
+            fixture.clock.now += delay
+
+            XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Thread A", for: relaunched))
+
+            XCTAssertEqual(
+                fixture.manager.workspace(for: relaunched), isMoved ? fixture.second : fixture.first, "\(delay)"
+            )
+        }
+    }
+
+    func testLateTitleMatchLeavesAWindowThatWasMovedToAnotherWorkspace() throws {
+        let fixture = try restarted(savedSession(title: "Thread A"))
+        let relaunched = fixture.admit(pid: 911, windowId: 511, title: "Launch", to: fixture.first)
+        fixture.manager.setWorkspace(for: relaunched, to: fixture.third)
+
+        XCTAssertTrue(fixture.manager.updateManagedReplacementTitle("Thread A", for: relaunched))
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+    }
+
+    func testNewWindowOfALongRunningProcessStaysWhereItOpens() throws {
+        for restoresReopenedApps in [false, true] {
+            let fixture = try restarted(savedSession(title: "New Tab"), restoresReopenedApps: restoresReopenedApps)
+            _ = fixture.admit(pid: 911, windowId: 511, title: "Launch", to: fixture.first)
+            fixture.clock.now += PersistedRestoreCatalogStore.relaunchClaimPeriod + .milliseconds(1)
+            let opened = fixture.admit(pid: 911, windowId: 512, title: "New Tab", to: fixture.third)
+            XCTAssertEqual(fixture.manager.workspace(for: opened), fixture.third, "\(restoresReopenedApps)")
+
+            fixture.controller.axEventHandler.handleAppTerminated(pid: 911)
+            let relaunched = fixture.admit(pid: 911, windowId: 513, title: "New Tab", to: fixture.first)
+
+            XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second, "\(restoresReopenedApps)")
+        }
+    }
+
+    func testBootEntryIsClaimedUnderAnotherTitleOnlyWhileTheProcessIsStarting() throws {
+        let session = try savedSession(title: "Thread A")
+        let limit = PersistedRestoreCatalogStore.relaunchClaimPeriod
+        for (delay, isRestored) in [(limit, true), (limit + .milliseconds(1), false)] {
+            let fixture = try restarted(session, restoresReopenedApps: true)
+            XCTAssertTrue(fixture.manager.persistedRestoreCatalogStore.noteSighted(
+                WindowToken(pid: 911, windowId: 510)
+            ))
+            fixture.clock.now += delay
+            let opened = fixture.admit(pid: 911, windowId: 511, title: "Renamed", to: fixture.first)
+
+            XCTAssertEqual(
+                fixture.manager.workspace(for: opened), isRestored ? fixture.second : fixture.first, "\(delay)"
+            )
+        }
+    }
+
     private func savedSession(title: String) throws -> RelaunchFixture {
         let session = try RelaunchFixture(restoresReopenedApps: false)
         _ = session.admit(pid: 901, windowId: 501, title: title, to: session.second)

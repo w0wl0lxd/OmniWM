@@ -84,6 +84,7 @@ extension WorkspaceManager {
         }
         let previousWorkspace = windowQueries.workspace(for: token)
         guard previousWorkspace != workspace else { return }
+        persistedRestoreCatalogStore.noteMoved(token)
         quietArrivalTokens.remove(token)
         if let originalToken = nativeFullscreenOriginalToken(forCurrentToken: token),
            var record = nativeFullscreenRecordsByOriginalToken[originalToken],

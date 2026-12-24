@@ -58,6 +58,7 @@ extension WorkspaceManager {
                 supersededEntries: store.supersededBootEntries,
                 workspaceRule: store.workspaceRule(for: token),
                 restoresReopenedWindows: restoresReopenedWindows,
+                allowsSemanticClaim: store.allowsSemanticClaim(by: token),
                 monitorForWorkspace: { [weak self] in self?.effectiveMonitor(for: $0) },
                 workspaceIdForConfiguration: { [weak self] in self?.workspaceId(forConfiguration: $0) }
             ),

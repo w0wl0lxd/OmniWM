@@ -16,6 +16,7 @@ enum PersistedRestorePlanner {
         var supersededEntries: Set<PersistedWindowRestoreConsumptionKey> = []
         var workspaceRule: WorkspaceRuleAssignment?
         var restoresReopenedWindows = true
+        var allowsSemanticClaim = true
         var monitorForWorkspace: (WorkspaceDescriptor.ID) -> Monitor? = { _ in nil }
         var workspaceIdForConfiguration: (UUID) -> WorkspaceDescriptor.ID? = { _ in nil }
 
@@ -138,7 +139,7 @@ enum PersistedRestorePlanner {
             match = index
             matchCount += 1
         }
-        if !hasHardMatch {
+        if !hasHardMatch, input.allowsSemanticClaim {
             let untitledEntryMatchesAnyTitle = input.restoresReopenedWindows
             for index in span.indices
                 where span[index].key.baseKey == baseKey
@@ -173,6 +174,7 @@ enum PersistedRestorePlanner {
             guard entry.key.baseKey == baseKey, entry.identity?.pid != input.token.pid else { return }
             let key = PersistedWindowRestoreConsumptionKey(entry: entry)
             if index < bootCount {
+                guard input.allowsSemanticClaim else { return }
                 guard !input.consumedEntries.contains(key), !input.supersededEntries.contains(key) else { return }
             }
             if entry.key.title != nil, entry.key.title == title {
