@@ -119,6 +119,109 @@ final class WindowRestoreWorkspaceRuleTests: XCTestCase {
         }
     }
 
+    func testChangedRuleOutranksTheSavedWorkspaceOfARebootedWindowWhileTheSwitchIsOn() throws {
+        for title in ["Thread A", "Renamed"] {
+            let session = try RelaunchFixture()
+            _ = session.admitByRule(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+
+            let fixture = try restarted(session, restoresReopenedApps: true)
+            let relaunched = fixture.admitByRule(pid: 911, windowId: 511, title: title, to: fixture.third)
+
+            XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third, title)
+        }
+    }
+
+    func testUnchangedRuleStillYieldsToTheWorkspaceTheWindowWasMovedTo() throws {
+        let session = try RelaunchFixture()
+        let old = session.admitByRule(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        session.manager.setWorkspace(for: old, to: session.third)
+
+        let fixture = try restarted(session, restoresReopenedApps: true)
+        let relaunched = fixture.admitByRule(pid: 911, windowId: 511, title: "Thread A", to: fixture.second)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+    }
+
+    func testChangedRuleKeepsASkippedWindowOffTheOldRuleWorkspace() throws {
+        let session = try RelaunchFixture(restoresReopenedApps: false)
+        _ = session.admitByRule(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+
+        for (rule, isKept) in [("3", true), ("2", false)] {
+            let fixture = try restarted(session)
+            let ruleWorkspace = rule == "3" ? fixture.third : fixture.second
+            let relaunched = fixture.admit(
+                pid: 911, windowId: 511, title: "Thread A", to: fixture.first,
+                workspaceRule: WorkspaceRuleAssignment(workspaceId: ruleWorkspace, placedWindow: false)
+            )
+
+            XCTAssertEqual(
+                fixture.manager.workspace(for: relaunched), isKept ? fixture.first : fixture.second, rule
+            )
+        }
+    }
+
+    func testChangedRuleOutranksADepartedWindowOfARelaunchedApp() throws {
+        for changesRule in [false, true] {
+            let fixture = try RelaunchFixture()
+            let old = fixture.admitByRule(pid: 901, windowId: 501, title: "Thread A", to: fixture.second)
+            fixture.manager.setWorkspace(for: old, to: fixture.first)
+            fixture.controller.axEventHandler.handleAppTerminated(pid: 901)
+            let ruleWorkspace = changesRule ? fixture.third : fixture.second
+            let relaunched = fixture.admitByRule(pid: 902, windowId: 502, title: "Thread A", to: ruleWorkspace)
+
+            XCTAssertEqual(
+                fixture.manager.workspace(for: relaunched), changesRule ? fixture.third : fixture.first,
+                "\(changesRule)"
+            )
+        }
+    }
+
+    func testWindowRestoredByAnOmniWMRestartRemembersTheRuleThatPlacedIt() throws {
+        let session = try RelaunchFixture()
+        _ = session.admitByRule(pid: 901, windowId: 501, title: "Thread A", to: session.second)
+        let restartedOmniWM = try restarted(session, restoresReopenedApps: true)
+        let same = restartedOmniWM.admitByRule(
+            pid: 901, windowId: 501, title: "Thread A", to: restartedOmniWM.third
+        )
+        XCTAssertEqual(restartedOmniWM.manager.workspace(for: same), restartedOmniWM.second)
+
+        let rebooted = try restarted(restartedOmniWM, restoresReopenedApps: true)
+        let relaunched = rebooted.admitByRule(pid: 911, windowId: 511, title: "Thread A", to: rebooted.third)
+
+        XCTAssertEqual(rebooted.manager.workspace(for: relaunched), rebooted.third)
+    }
+
+    func testRenumberedWorkspaceRowIsFoundByItsConfigurationIdentity() throws {
+        let session = try savedSession(title: "Thread A")
+        let fixture = try restarted(session)
+        let settings = fixture.controller.settings
+        settings.workspaces.configurations = settings.workspaces.configurations.map {
+            let name = ["2": "3", "3": "2"][$0.name] ?? $0.name
+            return WorkspaceConfiguration(
+                id: $0.id, name: name, displayName: $0.displayName,
+                monitorAssignment: $0.monitorAssignment, layoutType: $0.layoutType
+            )
+        }
+        fixture.manager.applySettings()
+        let relaunched = fixture.admit(pid: 911, windowId: 511, title: "Thread A", to: fixture.first)
+
+        XCTAssertEqual(try fixture.name(of: fixture.third), "3")
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+    }
+
+    func testRemovedWorkspaceRowFallsBackToTheSavedName() throws {
+        let session = try savedSession(title: "Thread A")
+        let fixture = try restarted(session)
+        let settings = fixture.controller.settings
+        settings.workspaces.configurations = settings.workspaces.configurations.map {
+            WorkspaceConfiguration(name: $0.name, monitorAssignment: $0.monitorAssignment, layoutType: $0.layoutType)
+        }
+        fixture.manager.applySettings()
+        let relaunched = fixture.admit(pid: 911, windowId: 511, title: "Thread A", to: fixture.first)
+
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
+    }
+
     private func savedSession(title: String) throws -> RelaunchFixture {
         let session = try RelaunchFixture(restoresReopenedApps: false)
         _ = session.admit(pid: 901, windowId: 501, title: title, to: session.second)

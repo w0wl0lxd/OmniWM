@@ -20,7 +20,8 @@ extension WorkspaceManager {
             consumedEntry: hydrationPlan.consumedEntry,
             claimSource: hydrationPlan.claimSource,
             reservesEntryForItsTitle: hydrationPlan.reservesEntryForItsTitle,
-            isTitleClaim: hydrationPlan.isTitleClaim
+            isTitleClaim: hydrationPlan.isTitleClaim,
+            savedRuleWorkspaceId: hydrationPlan.savedRuleWorkspaceId
         )
     }
 

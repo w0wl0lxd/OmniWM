@@ -136,6 +136,11 @@ struct PersistedDwindlePlacement: Codable, Equatable, Sendable {
     }
 }
 
+struct PersistedWorkspaceReference: Codable, Equatable, Sendable {
+    let name: String
+    let configurationId: UUID?
+}
+
 struct PersistedRestoreIntent: Codable, Equatable, Sendable {
     let workspaceName: String
     let topologyProfile: TopologyProfile
@@ -147,6 +152,12 @@ struct PersistedRestoreIntent: Codable, Equatable, Sendable {
     let niriPlacement: PersistedNiriPlacement?
     let detachedNiriContainerSizingState: NiriContainerSizingState?
     let dwindlePlacement: PersistedDwindlePlacement?
+    let workspaceConfigurationId: UUID?
+    let ruleWorkspace: PersistedWorkspaceReference?
+
+    var workspace: PersistedWorkspaceReference {
+        PersistedWorkspaceReference(name: workspaceName, configurationId: workspaceConfigurationId)
+    }
 
     init(
         workspaceName: String,
@@ -158,7 +169,9 @@ struct PersistedRestoreIntent: Codable, Equatable, Sendable {
         rescueEligible: Bool,
         niriPlacement: PersistedNiriPlacement? = nil,
         detachedNiriContainerSizingState: NiriContainerSizingState? = nil,
-        dwindlePlacement: PersistedDwindlePlacement? = nil
+        dwindlePlacement: PersistedDwindlePlacement? = nil,
+        workspaceConfigurationId: UUID? = nil,
+        ruleWorkspace: PersistedWorkspaceReference? = nil
     ) {
         self.workspaceName = workspaceName
         self.topologyProfile = topologyProfile
@@ -170,6 +183,8 @@ struct PersistedRestoreIntent: Codable, Equatable, Sendable {
         self.niriPlacement = niriPlacement
         self.detachedNiriContainerSizingState = detachedNiriContainerSizingState
         self.dwindlePlacement = dwindlePlacement
+        self.workspaceConfigurationId = workspaceConfigurationId
+        self.ruleWorkspace = ruleWorkspace
     }
 }
 

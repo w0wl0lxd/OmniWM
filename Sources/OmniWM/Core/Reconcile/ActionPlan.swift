@@ -32,6 +32,7 @@ struct PersistedHydrationMutation: Equatable {
     let claimSource: PersistedRestoreClaimSource
     var reservesEntryForItsTitle = false
     var isTitleClaim = false
+    var savedRuleWorkspaceId: WorkspaceDescriptor.ID?
 }
 
 struct RestoreRefreshPlan: Equatable {

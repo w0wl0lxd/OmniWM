@@ -16,6 +16,7 @@ Additional windows use the workspace active when creation began. Automatic reeva
 windows' workspaces, while
 readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
 When a window of a restarted app is recognized only by its title, the workspace that a rule assigned wins.
+A window that is still open keeps its workspace when you change a rule and restart OmniWM; apply the rule to move it.
 With **Restore Windows of Reopened Apps** on, that includes
 windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
 the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a

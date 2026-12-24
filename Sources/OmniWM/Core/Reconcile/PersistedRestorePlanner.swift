@@ -17,6 +17,12 @@ enum PersistedRestorePlanner {
         var workspaceRule: WorkspaceRuleAssignment?
         var restoresReopenedWindows = true
         var monitorForWorkspace: (WorkspaceDescriptor.ID) -> Monitor? = { _ in nil }
+        var workspaceIdForConfiguration: (UUID) -> WorkspaceDescriptor.ID? = { _ in nil }
+
+        func workspaceId(for reference: PersistedWorkspaceReference?) -> WorkspaceDescriptor.ID? {
+            guard let reference else { return nil }
+            return reference.configurationId.flatMap(workspaceIdForConfiguration) ?? workspaceIdForName(reference.name)
+        }
     }
 
     struct Plan: Equatable {
@@ -33,6 +39,7 @@ enum PersistedRestorePlanner {
         let claimSource: PersistedRestoreClaimSource
         let reservesEntryForItsTitle: Bool
         let isTitleClaim: Bool
+        var savedRuleWorkspaceId: WorkspaceDescriptor.ID?
     }
 
     static func plan(
@@ -56,7 +63,7 @@ enum PersistedRestorePlanner {
             )
         }
         guard let (persistedEntry, claimSource) = match,
-              let savedWorkspaceId = input.workspaceIdForName(persistedEntry.restoreIntent.workspaceName)
+              let savedWorkspaceId = input.workspaceId(for: persistedEntry.restoreIntent.workspace)
         else { return nil }
 
         let intent = persistedEntry.restoreIntent
@@ -64,7 +71,7 @@ enum PersistedRestorePlanner {
         let currentWorkspaceId = input.metadata.workspaceId
         let keepsRuleWorkspace = isIdentityMatch || savedWorkspaceId == currentWorkspaceId
             ? false
-            : workspaceRuleOutranksSavedWorkspace(input)
+            : workspaceRuleOutranks(savedWorkspaceId, savedRule: intent.ruleWorkspace, input)
         let workspaceId = keepsRuleWorkspace ? currentWorkspaceId : savedWorkspaceId
         let preferredMonitor = keepsRuleWorkspace
             ? input.monitorForWorkspace(workspaceId)
@@ -95,13 +102,18 @@ enum PersistedRestorePlanner {
             claimSource: claimSource,
             reservesEntryForItsTitle: titledMatch == nil && persistedEntry.key.title != nil
                 && persistedEntry.key.title != title,
-            isTitleClaim: titledMatch != nil && !isIdentityMatch
+            isTitleClaim: titledMatch != nil && !isIdentityMatch,
+            savedRuleWorkspaceId: isIdentityMatch ? input.workspaceId(for: intent.ruleWorkspace) : nil
         )
     }
 
-    private static func workspaceRuleOutranksSavedWorkspace(_ input: borrowing Input) -> Bool {
-        guard let rule = input.workspaceRule, rule.placedWindow else { return false }
-        return !input.restoresReopenedWindows
+    private static func workspaceRuleOutranks(
+        _ savedWorkspaceId: WorkspaceDescriptor.ID, savedRule: PersistedWorkspaceReference?, _ input: borrowing Input
+    ) -> Bool {
+        guard let rule = input.workspaceRule else { return false }
+        if rule.placedWindow, !input.restoresReopenedWindows { return true }
+        guard let savedRule, savedWorkspaceId != rule.workspaceId else { return false }
+        return input.workspaceId(for: savedRule) != rule.workspaceId
     }
 
     private static func soleHydrationMatch(

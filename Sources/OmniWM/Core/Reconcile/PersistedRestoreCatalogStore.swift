@@ -39,6 +39,8 @@ struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
     let niriPlacement: PersistedNiriPlacement?
     let detachedNiriContainerSizingState: NiriContainerSizingState?
     let dwindlePlacement: PersistedDwindlePlacement?
+    var workspaceConfigurationId: UUID?
+    var ruleWorkspace: PersistedWorkspaceReference?
 
     func persistedEntry() -> PersistedWindowRestoreEntry? {
         guard let key = PersistedWindowRestoreKey(metadata: metadata) else { return nil }
@@ -59,7 +61,9 @@ struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
                 rescueEligible: rescueEligible,
                 niriPlacement: niriPlacement,
                 detachedNiriContainerSizingState: detachedNiriContainerSizingState,
-                dwindlePlacement: dwindlePlacement
+                dwindlePlacement: dwindlePlacement,
+                workspaceConfigurationId: workspaceConfigurationId,
+                ruleWorkspace: ruleWorkspace
             )
         )
     }
@@ -222,6 +226,9 @@ final class PersistedRestoreCatalogStore {
             reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
             byTitle: hydration.isTitleClaim
         )
+        if let workspaceId = hydration.savedRuleWorkspaceId {
+            noteWorkspaceRule(WorkspaceRuleAssignment(workspaceId: workspaceId, placedWindow: false), for: token)
+        }
     }
 
     func noteSighted(_ token: WindowToken) -> Bool {

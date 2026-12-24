@@ -58,7 +58,8 @@ extension WorkspaceManager {
                 supersededEntries: store.supersededBootEntries,
                 workspaceRule: store.workspaceRule(for: token),
                 restoresReopenedWindows: restoresReopenedWindows,
-                monitorForWorkspace: { [weak self] in self?.effectiveMonitor(for: $0) }
+                monitorForWorkspace: { [weak self] in self?.effectiveMonitor(for: $0) },
+                workspaceIdForConfiguration: { [weak self] in self?.workspaceId(forConfiguration: $0) }
             ),
             isFirstSighting: isFirstSighting && restoresReopenedWindows,
             claimableDepartures: { store.claimableDepartedEntries },
@@ -69,6 +70,15 @@ extension WorkspaceManager {
                 niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store)
             }
         )
+    }
+
+    private func workspaceId(forConfiguration id: UUID) -> WorkspaceDescriptor.ID? {
+        settings.workspaces.configurations.first { $0.id == id }
+            .flatMap { workspaceId(for: $0.name, createIfMissing: false) }
+    }
+
+    private func workspaceConfigurationId(named name: String) -> UUID? {
+        settings.workspaces.configurations.first { $0.name == name }?.id
     }
 
     private func niriColumn(
@@ -193,6 +203,8 @@ extension WorkspaceManager {
                 ?? restoreIntent.preferredMonitor
         }
 
+        let ruleWorkspaceName = persistedRestoreCatalogStore.workspaceRule(for: entry.token)
+            .flatMap { descriptor(for: $0.workspaceId)?.name }
         let detachedNiriPlacement = detachedNiriPlacement()
         return PersistedWindowRestoreCatalogBuildEntry(
             token: entry.token,
@@ -207,7 +219,11 @@ extension WorkspaceManager {
             niriPlacement: detachedNiriPlacement?.withoutColumnPosition ?? restoreIntent.niriPlacement,
             detachedNiriContainerSizingState: detachedNiriPlacement?.column.containerSizingState
                 ?? restoreIntent.detachedNiriContainerSizingState,
-            dwindlePlacement: keepsDwindlePlacement ? restoreIntent.dwindlePlacement : nil
+            dwindlePlacement: keepsDwindlePlacement ? restoreIntent.dwindlePlacement : nil,
+            workspaceConfigurationId: workspaceConfigurationId(named: workspaceName),
+            ruleWorkspace: ruleWorkspaceName.map {
+                PersistedWorkspaceReference(name: $0, configurationId: workspaceConfigurationId(named: $0))
+            }
         )
     }
 }
