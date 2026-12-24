@@ -44,6 +44,7 @@ final class SettingsFilePersistence {
         appliedExport = export
     }
 
+    var lastWorkingCopyURL: URL?
     private var writeBlockNotice: SettingsConfigNotice?
     var applyFormulaValues: (@MainActor (SettingsExport, _ committed: Bool) -> Void)?
     private var onExternalChange: (@MainActor (SettingsFileLoadOutcome) -> Void)?
@@ -407,7 +408,10 @@ extension SettingsFilePersistence {
         case let .success(candidate):
             let changed = initial || document?.export != candidate.export
             document = candidate
-            if changed { appliedExport = candidate.export }
+            if changed {
+                appliedExport = candidate.export
+                keepLastWorkingCopy(of: candidate.export)
+            }
             writeBlockNotice = nil
             return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: nil)
         case let .failure(error):
@@ -492,6 +496,7 @@ extension SettingsFilePersistence {
         files = candidate.modules
         files[fileURL] = ConfigScriptFileVersion(at: fileURL)
         appliedExport = export
+        keepLastWorkingCopy(of: candidate.export)
         observation.refresh(files: files.mapValues(\.targetFingerprint))
         if !candidate.modules.isCurrent { observeChange() }
     }

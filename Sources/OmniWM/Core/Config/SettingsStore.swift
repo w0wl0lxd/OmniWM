@@ -262,9 +262,13 @@ final class SettingsStore {
         scheduleSaveOnPlainTableChanges()
         lastEffectiveTrackpadAvailability = effectiveTrackpadGesturesEnabled
 
+        persistence.lastWorkingCopyURL = runtimeState.directoryURL
+            .appendingPathComponent(SettingsFilePersistence.lastWorkingFileName, isDirectory: false)
         let outcome = persistence.loadOutcome()
-        transitionConfigNotice(to: outcome.notice)
-        applyExport(outcome.export ?? SettingsExport.defaults())
+        let loaded = outcome.export != nil && !persistence.settingsWritesBlocked
+        let lastWorking = loaded || outcome.notice?.tomlImportFailure != nil ? nil : persistence.loadLastWorkingCopy()
+        transitionConfigNotice(to: lastWorking == nil ? outcome.notice : outcome.notice?.usingLastWorkingSettings)
+        applyExport(lastWorking ?? outcome.export ?? SettingsExport.defaults())
         shellPermissions.loadLocalApprovals(in: runtimeState.directoryURL, matching: outcome.export?.shellPermissions)
         persistence.recordAppliedExport(toExport())
         connectFormulaEdits(to: persistence)
