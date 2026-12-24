@@ -147,7 +147,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         populate(menu, with: result, showsStatus: content != .all)
-        if content == .application, usesNativeSubmenus(app) {
+        if content != .apple, usesNativeSubmenus(app) {
             routeNativeSubmenus(in: menu)
         }
         currentApp = app
@@ -162,7 +162,8 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     }
 
     private func routeNativeSubmenus(in menu: NSMenu) {
-        for item in menu.items where item.submenu != nil {
+        for item in menu.items {
+            guard let submenu = item.submenu, submenu.identifier != NSMenu.appleSubmenuIdentifier else { continue }
             item.submenu = nil
             if item.isEnabled {
                 item.target = self

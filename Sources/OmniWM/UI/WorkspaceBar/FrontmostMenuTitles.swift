@@ -60,6 +60,10 @@ final class FrontmostMenuTitleWatcher {
         if let token { NSWorkspace.shared.notificationCenter.removeObserver(token) }
     }
 
+    var isActive: Bool {
+        token != nil
+    }
+
     func setActive(_ active: Bool) {
         guard active else { return stop() }
         guard token == nil else { return }

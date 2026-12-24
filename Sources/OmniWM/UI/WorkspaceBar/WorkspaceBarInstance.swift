@@ -17,6 +17,8 @@ final class WorkspaceBarInstance {
 
     var primary: WorkspaceBarIslandPanel
     var secondary: WorkspaceBarIslandPanel?
+    var compactAppleMenu: CompactAppleMenuPanel?
+    var compactAppleMenuActive = false
     var monitor: Monitor
     private var measuredLengths: [WorkspaceBarIslandSlice: MeasuredLength] = [:]
     var screenDisplayId: CGDirectDisplayID?
@@ -81,6 +83,19 @@ final class WorkspaceBarInstance {
         )
     }
 
+    func islandFrames(
+        geometry: WorkspaceBarGeometry,
+        monitor: Monitor,
+        resolved: ResolvedBarSettings
+    ) -> [CGRect] {
+        let snapshot = model.snapshot
+        if let split = splitLayout(geometry: geometry, snapshot: snapshot, monitor: monitor, resolved: resolved) {
+            return [split.activeFrame, split.secondaryFrame].compactMap { $0 }
+        }
+        let length = resolved.fullWidth ? 0 : measuredLength(for: snapshot, slice: .all)
+        return [geometry.frame(fittingLength: length, monitor: monitor, resolved: resolved)]
+    }
+
     func measuredLength(for snapshot: WorkspaceBarSnapshot, slice: WorkspaceBarIslandSlice) -> CGFloat {
         let key = WorkspaceBarMeasurementKey(snapshot: snapshot, slice: slice)
         if let cached = measuredLengths[slice], cached.key == key {
@@ -100,6 +115,7 @@ final class WorkspaceBarInstance {
         primary.hostingView.appearance = appearance
         secondary?.panel.appearance = appearance
         secondary?.hostingView.appearance = appearance
+        compactAppleMenu?.applyAppearance(appearance)
         measurementView.appearance = appearance
     }
 
@@ -124,6 +140,7 @@ final class WorkspaceBarInstance {
         screenDisplayId = nextScreenDisplayId
         primary.panel.targetScreen = screen
         secondary?.panel.targetScreen = screen
+        compactAppleMenu?.panel.targetScreen = screen
 
         return true
     }

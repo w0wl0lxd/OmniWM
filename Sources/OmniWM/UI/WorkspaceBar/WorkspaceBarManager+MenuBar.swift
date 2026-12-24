@@ -35,7 +35,9 @@ extension WorkspaceBarManager {
             monitor: monitor,
             resolved: resolved,
             isVisible: true,
-            menuTitleExtent: menuTitles?.extent
+            menuTitleExtent: barsByMonitor[monitor.id]?.compactAppleMenuActive == true
+                ? CompactAppleMenuPanel.extent
+                : menuTitles?.extent
         )
     }
 
