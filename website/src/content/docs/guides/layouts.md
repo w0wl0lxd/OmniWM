@@ -15,6 +15,8 @@ On monitors using horizontal orientation, windows form vertical columns that scr
 
 **Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows **Single Window Fit**.
 
+A new window takes focus and scrolls into view when it belongs to the app you are using or when OmniWM was asked to focus it. The first window on the empty workspace you are on also takes focus. **Unreleased** (available when building from `main`): while you work in another window, a window that a background app opens joins the strip quietly. Your window keeps the keyboard, your selection stays, and the new window gets focus when its app becomes active. This includes a window from a program that you start with `omniwm.launch`, and the first window on an empty workspace of another display.
+
 Mouse and command resizing use the usual Niri behavior and keep your chosen size, even if that leaves empty space. Automatic filling resumes when the number of containers changes.
 
 Move, stack and resize Niri windows with the mouse in either orientation. Windows make room live as you drag. See [macOS Fusion](/features/macos-fusion/).

@@ -321,6 +321,11 @@ final class NiriInitialPlacementFixture {
 }
 
 extension WorkspaceLayoutPlan {
+    var activatedWindow: WindowToken? {
+        for case let .activateWindow(token) in animationDirectives { return token }
+        return nil
+    }
+
     func frame(for token: WindowToken) throws -> CGRect {
         try XCTUnwrap(diff.frameChanges.first(where: { $0.token == token })?.frame)
     }

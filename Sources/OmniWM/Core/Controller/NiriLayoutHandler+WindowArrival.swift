@@ -13,15 +13,14 @@ extension NiriLayoutHandler {
         snapshot: NiriWorkspaceSnapshot
     ) -> ArrivalContext {
         let wasEmpty = existingHandleIds.subtracting(snapshot.excludedTokens).isEmpty
-        let newTokens = insertion.newTokens.filter { !snapshot.quietArrivalTokens.contains($0) }
-        let nativeArrival = nativeArrivalToken(in: newTokens)
+        let newTokens = loudArrivals(insertion, pass: pass, state: state, snapshot: snapshot, wasEmpty: wasEmpty)
 
         var arrival = ArrivalContext(
             activateWindowToken: nil, rememberedFocusToken: nil,
             hasNewWindowArrival: false, shouldStartScrollForNewWindow: false
         )
         if snapshot.hasCompletedInitialRefresh,
-           let newToken = nativeArrival ?? newTokens.last,
+           let newToken = nativeArrivalToken(in: newTokens) ?? preferredArrivalToken(in: newTokens),
            let newNode = pass.engine.findNode(for: newToken, in: pass.wsId),
            snapshot.isActiveWorkspace
         {
@@ -61,7 +60,7 @@ extension NiriLayoutHandler {
             }
             arrival.rememberedFocusToken = newToken
             pass.engine.updateFocusTimestamp(for: newNode.id, in: pass.wsId)
-            arrival.activateWindowToken = newToken
+            arrival.activateWindowToken = wasEmpty && isTypingElsewhere(whenArriving: newToken) ? nil : newToken
             arrival.hasNewWindowArrival = true
             arrival.shouldStartScrollForNewWindow = !isTabLocalArrival
         }
@@ -69,6 +68,35 @@ extension NiriLayoutHandler {
         animateNewWindowArrivals(pass: pass, state: state, insertion: insertion, snapshot: snapshot)
 
         return arrival
+    }
+
+    private func loudArrivals(
+        _ insertion: InsertionContext,
+        pass: NiriLayoutPass,
+        state: ViewportState,
+        snapshot: NiriWorkspaceSnapshot,
+        wasEmpty: Bool
+    ) -> [WindowToken] {
+        let tokens = insertion.newTokens.filter { !snapshot.quietArrivalTokens.contains($0) }
+        guard !wasEmpty else { return tokens }
+        let foreground = tokens.filter { !isBackgroundArrival($0) }
+        if foreground.count < tokens.count, snapshot.hasCompletedInitialRefresh, snapshot.isActiveWorkspace {
+            keepSelectedTabShown(pass: pass, state: state, insertion: insertion)
+        }
+        return foreground
+    }
+
+    private func keepSelectedTabShown(
+        pass: NiriLayoutPass,
+        state: ViewportState,
+        insertion: InsertionContext
+    ) {
+        guard let selectedNodeId = state.selectedNodeId,
+              let selectedNode = pass.engine.findNode(by: selectedNodeId, in: pass.wsId),
+              let column = pass.engine.column(of: selectedNode),
+              column.windowNodes.contains(where: { insertion.tabLocalTokens.contains($0.token) })
+        else { return }
+        pass.engine.activateWindow(selectedNodeId, in: pass.wsId)
     }
 
     private func activateTabLocalWindow(
@@ -179,5 +207,46 @@ extension NiriLayoutHandler {
               newTokens.contains(token)
         else { return nil }
         return token
+    }
+
+    private func preferredArrivalToken(in newTokens: [WindowToken]) -> WindowToken? {
+        guard newTokens.count > 1, let controller else { return newTokens.last }
+        if let requested = newTokens.last(where: isRequestedArrival) { return requested }
+        let handler = controller.axEventHandler
+        guard let frontmostPID = handler.frontmostApplicationPIDProvider() else { return newTokens.last }
+        return newTokens.last {
+            handler.managedWindowTokenUsingCachedIdentity($0, matchesObservedPid: frontmostPID)
+        } ?? newTokens.last
+    }
+
+    private func isBackgroundArrival(_ token: WindowToken) -> Bool {
+        guard let controller,
+              token.pid != getpid(),
+              !isRequestedArrival(token),
+              let frontmostPID = controller.axEventHandler.frontmostApplicationPIDProvider()
+        else { return false }
+        let handler = controller.axEventHandler
+        let manager = controller.workspaceManager
+        let frontmostAppHasFocus = if let focusedToken = manager.nativeManagedFocusToken {
+            handler.managedWindowTokenUsingCachedIdentity(focusedToken, matchesObservedPid: frontmostPID)
+        } else {
+            frontmostPID != getpid() && manager.externalFocusIdentity?.pid == frontmostPID
+        }
+        return frontmostAppHasFocus
+            && !handler.managedWindowTokenUsingCachedIdentity(token, matchesObservedPid: frontmostPID)
+    }
+
+    private func isTypingElsewhere(whenArriving token: WindowToken) -> Bool {
+        guard let controller,
+              let focusedToken = controller.workspaceManager.nativeManagedFocusToken,
+              let focusedWorkspaceId = controller.workspaceManager.workspace(for: focusedToken),
+              controller.activeWorkspace()?.id == focusedWorkspaceId
+        else { return false }
+        return isBackgroundArrival(token)
+    }
+
+    private func isRequestedArrival(_ token: WindowToken) -> Bool {
+        controller?.workspaceManager.pendingFocusedToken == token
+            || controller?.intentLedger.activeManagedRequest?.token == token
     }
 }
