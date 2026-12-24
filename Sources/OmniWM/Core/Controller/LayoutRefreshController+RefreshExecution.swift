@@ -49,6 +49,7 @@ extension LayoutRefreshController {
                 $0 + controller.workspaceManager.entries(in: $1.workspaceId).count
             }
         )
+        plan.effects.validatesFocusAfterPostLayoutActions = refresh.kind == .immediateRelayout
         applyRefreshMetadata(refresh, includePostLayoutActions: false, to: &plan)
         if !refresh.postLayoutActions.isEmpty || !pendingBeforeBuild.isEmpty {
             let builtSeqs = Dictionary(uniqueKeysWithValues: plan.workspacePlans.map {
@@ -88,8 +89,8 @@ extension LayoutRefreshController {
         defer { layoutState.isImmediateLayoutInProgress = false }
         return executeRelayout(
             refresh: refresh,
-            useScrollAnimationPath: !niriHandler.scrollAnimationByDisplay.isEmpty,
-            recoverFocus: false,
+            useScrollAnimationPath: !refresh.absorbsRelayout && !niriHandler.scrollAnimationByDisplay.isEmpty,
+            recoverFocus: refresh.absorbsRelayout,
             generation: generation
         )
     }

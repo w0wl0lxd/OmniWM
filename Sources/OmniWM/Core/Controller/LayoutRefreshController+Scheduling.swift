@@ -183,7 +183,7 @@ extension LayoutRefreshController {
             let affectedWorkspaceIds = resolvedFollowUpWorkspaceIds(
                 followUpRefresh
             )
-            let refresh = ScheduledRefresh(
+            var refresh = ScheduledRefresh(
                 kind: followUpRefresh.kind,
                 reason: followUpRefresh.reason,
                 affectedWorkspaceIds: affectedWorkspaceIds,
@@ -194,6 +194,7 @@ extension LayoutRefreshController {
                 suppressesWindowActivation: completedRefresh.suppressesWindowActivation
                     || followUpRefresh.suppressesWindowActivation
             )
+            refresh.absorbsRelayout = followUpRefresh.absorbsRelayout
             let newerPendingRefresh = layoutState.pendingRefresh
             layoutState.pendingRefresh = refresh
             if let newerPendingRefresh {

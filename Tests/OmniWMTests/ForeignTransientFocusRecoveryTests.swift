@@ -218,6 +218,28 @@ final class ForeignTransientFocusRecoveryTests: XCTestCase {
         XCTAssertTrue(plan.effects.focusValidationPreferredTokens.isEmpty)
     }
 
+    func testAbsorbedRelayoutRecoversFocusAfterThePostLayoutAction() throws {
+        let fixture = try makeFixture(prefix: "OmniWMAbsorbedRelayoutFocusOrderTests")
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let recoveryToken = WindowToken(pid: 559_020, windowId: 559_220)
+        _ = WindowAdmissionTestSupport.track(recoveryToken, in: fixture.workspaceId, controller: controller)
+        XCTAssertNil(manager.pendingFocusedToken)
+        var pendingDuringAction: [WindowToken?] = []
+        var plan = EffectPlan()
+        plan.effects.focusValidationWorkspaceIds = [fixture.workspaceId]
+        plan.effects.focusValidationPreferredTokens[fixture.workspaceId] = recoveryToken
+        plan.effects.validatesFocusAfterPostLayoutActions = true
+        plan.postLayoutActions = [RefreshPostLayoutAction(action: {
+            pendingDuringAction.append(manager.pendingFocusedToken)
+        })]
+
+        controller.layoutRefreshController.applyEffectPlan(plan, controller: controller)
+
+        XCTAssertEqual(pendingDuringAction, [nil])
+        XCTAssertEqual(manager.pendingFocusedToken, recoveryToken)
+    }
+
     func testNativeFullscreenOwnerSuppressesAutomaticRecovery() throws {
         let fixture = try makeFixture(prefix: "OmniWMFullscreenOwnerRecoveryScopeTests")
         let ownerWorkspaceId = try XCTUnwrap(

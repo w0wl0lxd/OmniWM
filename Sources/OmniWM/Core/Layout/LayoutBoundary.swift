@@ -302,6 +302,7 @@ struct EffectPlanEffects {
     var visibility: RefreshVisibilityEffect?
     var focusValidationWorkspaceIds: [WorkspaceDescriptor.ID] = []
     var focusValidationPreferredTokens: [WorkspaceDescriptor.ID: WindowToken] = [:]
+    var validatesFocusAfterPostLayoutActions: Bool = false
     var suppressWindowActivation: Bool = false
     var markInitialRefreshComplete: Bool = false
     var drainDeferredCreatedWindows: Bool = false

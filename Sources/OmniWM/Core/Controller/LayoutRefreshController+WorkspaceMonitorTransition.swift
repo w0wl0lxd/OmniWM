@@ -231,7 +231,8 @@ extension LayoutRefreshController {
         additionalAffectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = [],
         workspaceMonitorRelocations: [WindowToken: ScheduledWorkspaceMonitorRelocation] = [:],
         reconcilesWorkspaceMonitorState: Bool = false,
-        suppressesWindowActivation: Bool = false
+        suppressesWindowActivation: Bool = false,
+        absorbsRelayout: Bool = false
     ) {
         refresh.followUpRefresh = mergeFollowUpRefresh(
             refresh.followUpRefresh,
@@ -242,7 +243,8 @@ extension LayoutRefreshController {
                 additionalAffectedWorkspaceIds: additionalAffectedWorkspaceIds,
                 workspaceMonitorRelocations: workspaceMonitorRelocations,
                 reconcilesWorkspaceMonitorState: reconcilesWorkspaceMonitorState,
-                suppressesWindowActivation: suppressesWindowActivation || reason == .overviewMutation
+                suppressesWindowActivation: suppressesWindowActivation || reason == .overviewMutation,
+                absorbsRelayout: absorbsRelayout
             )
         )
     }
@@ -261,7 +263,8 @@ extension LayoutRefreshController {
             additionalAffectedWorkspaceIds: layout.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: layout.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: layout.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: layout.suppressesWindowActivation
+            suppressesWindowActivation: layout.suppressesWindowActivation,
+            absorbsRelayout: layout.absorbsRelayout
         )
         windowRemoval.followUpRefresh = mergeFollowUpRefresh(
             windowRemoval.followUpRefresh,
@@ -282,6 +285,8 @@ extension LayoutRefreshController {
         case let (existing?, incoming?):
             let suppressesWindowActivation = existing.suppressesWindowActivation
                 || incoming.suppressesWindowActivation
+            let absorbsRelayout = existing.absorbsRelayout || incoming.absorbsRelayout
+                || existing.kind == .relayout || incoming.kind == .relayout
             let mergedScope = mergedWorkspaceRefreshScope(
                 WorkspaceRefreshScope(
                     affectedWorkspaceIds: existing.affectedWorkspaceIds,
@@ -294,6 +299,7 @@ extension LayoutRefreshController {
             )
             var merged = incoming
             merged.suppressesWindowActivation = suppressesWindowActivation
+            merged.absorbsRelayout = absorbsRelayout
             merged.affectedWorkspaceIds = mergedScope.affectedWorkspaceIds
             merged.additionalAffectedWorkspaceIds =
                 mergedScope.additionalAffectedWorkspaceIds
@@ -309,6 +315,7 @@ extension LayoutRefreshController {
                 }
                 var kept = existing
                 kept.suppressesWindowActivation = suppressesWindowActivation
+                kept.absorbsRelayout = absorbsRelayout
                 kept.affectedWorkspaceIds = merged.affectedWorkspaceIds
                 kept.additionalAffectedWorkspaceIds =
                     merged.additionalAffectedWorkspaceIds

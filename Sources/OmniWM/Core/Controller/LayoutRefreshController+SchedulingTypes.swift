@@ -32,6 +32,7 @@ extension LayoutRefreshController {
         var workspaceMonitorRelocations: [WindowToken: ScheduledWorkspaceMonitorRelocation] = [:]
         var reconcilesWorkspaceMonitorState = false
         var suppressesWindowActivation = false
+        var absorbsRelayout = false
     }
 
     struct WorkspaceRefreshScope {
@@ -50,6 +51,7 @@ extension LayoutRefreshController {
         var workspaceMonitorRelocations: [WindowToken: ScheduledWorkspaceMonitorRelocation] = [:]
         var followUpRefresh: FollowUpRefresh?
         var subsumesRelayout = false
+        var absorbsRelayout = false
         var reconcilesWorkspaceMonitorState: Bool
         var suppressesWindowActivation: Bool
         var needsVisibilityReconciliation: Bool = false

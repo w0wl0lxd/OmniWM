@@ -102,7 +102,8 @@ extension LayoutRefreshController {
                     : [:],
                 reconcilesWorkspaceMonitorState: routesMetadataToFollowUp
                     && relayout.reconcilesWorkspaceMonitorState,
-                suppressesWindowActivation: relayout.suppressesWindowActivation
+                suppressesWindowActivation: relayout.suppressesWindowActivation,
+                absorbsRelayout: relayout.absorbsRelayout
             )
         )
         fullRescan.followUpRefresh = mergeFollowUpRefresh(

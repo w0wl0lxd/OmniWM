@@ -459,7 +459,7 @@ Some apps (Ghostty, browsers) destroy and recreate windows during internal opera
 
 `LayoutRefreshController` (`Core/Controller/LayoutRefreshController.swift`) is the effector: it turns world state into actual window frames.
 
-**Scheduling.** It owns a single-slot scheduler (`activeRefresh` + `pendingRefresh`): if a refresh is in flight, incoming requests merge into the pending slot and fire when the active one completes. Each `RefreshReason` (`Core/Controller/RefreshReason.swift`) maps to a `RefreshRequestRoute` and a per-reason debounce policy.
+**Scheduling.** It owns a single-slot scheduler (`activeRefresh` + `pendingRefresh`): if a refresh is in flight, incoming requests merge into the pending slot and fire when the active one completes. Each `RefreshReason` (`Core/Controller/RefreshReason.swift`) maps to a `RefreshRequestRoute` and a per-reason debounce policy. When a `relayout` and an `immediateRelayout` merge, one immediate cycle covers both.
 
 | Route | When | What it does |
 |-------|------|--------------|
