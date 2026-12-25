@@ -6,7 +6,25 @@ import Foundation
 
 extension WorkspaceSwipePreview {
     nonisolated static let defaultFreshnessTTL: TimeInterval = 5
+    nonisolated static let destinationAgeLimit: TimeInterval = 30
     static let slowSnapshotDelay: Duration = .milliseconds(200)
+    static let outdatedDestinationDelay: Duration = .milliseconds(100)
+
+    enum PictureAge: Int, Comparable {
+        case fresh, older, outdated
+
+        init(capturedAt: TimeInterval?, now: TimeInterval, isDirty: Bool, freshFor ttl: TimeInterval) {
+            guard let capturedAt, now - capturedAt < WorkspaceSwipePreview.destinationAgeLimit else {
+                self = .outdated
+                return
+            }
+            self = !isDirty && now - capturedAt < ttl ? .fresh : .older
+        }
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+    }
 
     struct Freshness {
         let token: WindowToken
@@ -80,6 +98,31 @@ extension WorkspaceSwipePreview {
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
         if snapshotKey != key || !hasFreshSnapshot { dropSourceSnapshot() }
         return hasFreshSource(for: items, key: key)
+    }
+
+    func pictureAge(of items: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> PictureAge {
+        let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: nil)
+        let scale = sessionScale?.windows ?? key.scale
+        return items.reduce(.fresh) { oldest, item in
+            guard item.frame.intersects(key.frame) else { return oldest }
+            return max(oldest, pictureAge(of: item, scale: scale))
+        }
+    }
+
+    func pictureAge(of item: Item, scale: CGFloat) -> PictureAge {
+        guard let state = freshness[item.handle], state.token == item.token,
+              let frame = state.frame, capture.previewCache[item.handle]?.frame === frame,
+              frame.covers(item.captureRequest(backingScale: scale))
+        else { return .outdated }
+        return PictureAge(capturedAt: state.capturedAt, now: now(), isDirty: state.isDirty, freshFor: freshnessTTL)
+    }
+
+    func fadesNextPicture(of handle: WindowHandle) -> Bool {
+        guard isVisible, contents[handle] != nil else { return false }
+        let state = freshness[handle]
+        return PictureAge(
+            capturedAt: state?.capturedAt, now: now(), isDirty: state?.isDirty != false, freshFor: freshnessTTL
+        ) != .fresh
     }
 
     func needsRefresh(_ request: OverviewPreviewRequest) -> Bool {

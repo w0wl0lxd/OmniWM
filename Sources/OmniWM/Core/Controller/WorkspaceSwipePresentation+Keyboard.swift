@@ -90,7 +90,9 @@ extension WorkspaceSwipePresentation {
         if preview.claimFreshSource(
             for: preparation.source.items, monitor: preparation.monitor,
             workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-        ), show(preview, for: flight) { return true }
+        ), preview.pictureAge(
+            of: flight.destination.items, monitor: preparation.monitor, workingFrame: preparation.frame
+        ) < .outdated, show(preview, for: flight) { return true }
         preview.warm(
             source: preparation.source.items, destination: flight.destination.items,
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id

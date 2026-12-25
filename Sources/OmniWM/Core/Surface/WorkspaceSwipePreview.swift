@@ -24,6 +24,7 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var slowSnapshotTask: Task<Void, Never>?
+    private(set) var destinationWaitTask: Task<Void, Never>?
     private var scene: Scene?
     private(set) var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
@@ -95,7 +96,7 @@ final class WorkspaceSwipePreview {
 
     func begin(
         source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil,
-        sourceWorkspace: WorkspaceDescriptor.ID? = nil
+        sourceWorkspace: WorkspaceDescriptor.ID? = nil, awaitsOutdatedDestination: Bool = false
     ) -> Bool {
         guard panel == nil, hasCaptureAccess() else { return false }
         guard let wallpaper = backdrop.image(for: monitor) else {
@@ -118,7 +119,11 @@ final class WorkspaceSwipePreview {
         else { return false }
 
         let frame = scene.key.frame
-        let panel = WorkspaceSwipePreviewPanel(frame: frame, waitingFor: snapshotKey == nil ? [] : sourceWindows)
+        let outdated = awaitsOutdatedDestination
+            ? scene.destination.filter { pictureAge(of: $0, scale: scene.windowScale) == .outdated } : []
+        let panel = WorkspaceSwipePreviewPanel(
+            frame: frame, waitingFor: snapshotKey == nil ? [] : sourceWindows, destination: outdated
+        )
         let root = CALayer()
         root.frame = CGRect(origin: .zero, size: frame.size)
         root.masksToBounds = true
@@ -151,7 +156,17 @@ final class WorkspaceSwipePreview {
             )
         )
         panel.showIfReady()
+        if !outdated.isEmpty { limitDestinationWait(of: panel) }
         return true
+    }
+
+    private func limitDestinationWait(of panel: WorkspaceSwipePreviewPanel) {
+        destinationWaitTask = Task { [weak self, weak panel, snapshotSleep] in
+            do { try await snapshotSleep(Self.outdatedDestinationDelay) } catch { return }
+            guard let self, let panel, self.panel === panel, panel.awaitsDestination else { return }
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeOutdatedDestination")
+            if panel.showWithoutRefreshingDestination() { freezeSource() }
+        }
     }
 
     func replace(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
@@ -289,6 +304,8 @@ final class WorkspaceSwipePreview {
 
     func stop() {
         isWarming = false
+        destinationWaitTask?.cancel()
+        destinationWaitTask = nil
         let previous = presentation
         let outgoing = trailing
         trailing = nil
@@ -555,6 +572,7 @@ extension WorkspaceSwipePreview {
     }
 
     private func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
+        let fades = fadesNextPicture(of: handle)
         noteArrival(frame, for: handle)
         guard let frame, let presentation, let layers = contents[handle] else { return }
         for content in layers where content.request.token == handle.token && frame.covers(content.request) {
@@ -562,9 +580,9 @@ extension WorkspaceSwipePreview {
             presentation.retainAdmitted(frame)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            content.update(frame, presentation: presentation)
+            content.update(frame, presentation: presentation, fades: fades)
             CATransaction.commit()
-            if content.isSource, panel?.showAfterRefreshing(handle) == true { freezeSource() }
+            if panel?.showAfterRefreshing(handle, isSource: content.isSource) == true { freezeSource() }
         }
     }
 }

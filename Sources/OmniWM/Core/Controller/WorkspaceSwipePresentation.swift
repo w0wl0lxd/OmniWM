@@ -308,7 +308,8 @@ extension WorkspaceSwipePresentation {
             destination: flight.destination.items,
             monitor: preparation.monitor,
             workingFrame: preparation.frame,
-            sourceWorkspace: preparation.source.id
+            sourceWorkspace: preparation.source.id,
+            awaitsOutdatedDestination: !flight.isKeyboard
         ) else { return false }
         preview.startPresentationCaptures()
         return true

@@ -131,6 +131,9 @@ extension WorkspaceSwipePreview {
 
     @MainActor
     final class Content {
+        static let refreshFadeKey = "workspace-slide-refresh"
+        private static let refreshFadeDuration: TimeInterval = 0.12
+
         let layer = CALayer()
         let shadow: CALayer
         let request: OverviewPreviewRequest
@@ -154,12 +157,19 @@ extension WorkspaceSwipePreview {
             layer.contentsRect = preview.layerContentsRect
         }
 
-        func update(_ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation) {
+        func update(
+            _ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation, fades: Bool = false
+        ) {
             let retirement = RetiredFrames(self.preview, presentation: presentation)
             self.preview = preview
             CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
             layer.contents = preview.surface
             layer.contentsRect = preview.layerContentsRect
+            if fades {
+                let fade = CATransition()
+                fade.duration = Self.refreshFadeDuration
+                layer.add(fade, forKey: Self.refreshFadeKey)
+            }
         }
     }
 
@@ -308,9 +318,18 @@ extension WorkspaceSwipePreview {
 @MainActor
 final class WorkspaceSwipePreviewPanel: NSPanel {
     private var waitingForSourceFrames: Set<ObjectIdentifier>
+    private var waitingForDestinationFrames: Set<ObjectIdentifier>
+
+    var awaitsDestination: Bool {
+        !waitingForDestinationFrames.isEmpty
+    }
+
+    private var isWaiting: Bool {
+        !waitingForSourceFrames.isEmpty || awaitsDestination
+    }
 
     func showIfReady() {
-        if waitingForSourceFrames.isEmpty { reveal() }
+        if !isWaiting { reveal() }
     }
 
     private func reveal() {
@@ -318,26 +337,39 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         orderFrontRegardless()
     }
 
-    func showAfterRefreshing(_ handle: WindowHandle) -> Bool {
-        guard !waitingForSourceFrames.isEmpty, waitingForSourceFrames.remove(ObjectIdentifier(handle)) != nil,
-              waitingForSourceFrames.isEmpty
-        else { return false }
+    func showAfterRefreshing(_ handle: WindowHandle, isSource: Bool) -> Bool {
+        guard isWaiting else { return false }
+        let id = ObjectIdentifier(handle)
+        let refreshed = isSource ? waitingForSourceFrames.remove(id) : waitingForDestinationFrames.remove(id)
+        guard refreshed != nil, !isWaiting else { return false }
         reveal()
         return true
     }
 
     func showWithSourceSnapshot() {
         guard !waitingForSourceFrames.isEmpty else { return }
-        cancelPendingReveal()
+        waitingForSourceFrames.removeAll()
+        showIfReady()
+    }
+
+    func showWithoutRefreshingDestination() -> Bool {
+        waitingForDestinationFrames.removeAll()
+        guard !isWaiting else { return false }
         reveal()
+        return true
     }
 
     func cancelPendingReveal() {
         waitingForSourceFrames.removeAll()
+        waitingForDestinationFrames.removeAll()
     }
 
-    init(frame: CGRect, waitingFor source: [WorkspaceSwipePreview.Item]) {
+    init(
+        frame: CGRect, waitingFor source: [WorkspaceSwipePreview.Item],
+        destination: [WorkspaceSwipePreview.Item] = []
+    ) {
         waitingForSourceFrames = Set(source.map { ObjectIdentifier($0.handle) })
+        waitingForDestinationFrames = Set(destination.map { ObjectIdentifier($0.handle) })
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],

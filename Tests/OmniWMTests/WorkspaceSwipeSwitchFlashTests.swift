@@ -235,6 +235,87 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertNil(preview.presentedSourceSnapshot)
     }
 
+    func testSwipeWaitsForAnOutdatedDestinationPictureAndFadesAnOlderOne() async throws {
+        var now: TimeInterval = 10
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try makePreview(capture, snapshotSleep: { _ in throw CancellationError() }, now: { now })
+        defer {
+            preview.stop()
+            capture.clear()
+            driver.finish()
+        }
+        let destination = item(WindowHandle(id: WindowToken(pid: 551_045, windowId: 551_046)))
+        preview.warm(source: [], destination: [destination], monitor: monitor)
+        try await finishWarmup(driver, capture, stream: 1)
+
+        now = 50
+        XCTAssertTrue(preview.begin(
+            source: [], destination: [destination], monitor: monitor, awaitsOutdatedDestination: true
+        ))
+        XCTAssertFalse(preview.isVisible)
+        preview.startPresentationCaptures()
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
+        XCTAssertTrue(preview.isVisible)
+        let content = try XCTUnwrap(preview.contents[destination.handle]?.first)
+        let fadeKey = WorkspaceSwipePreview.Content.refreshFadeKey
+        XCTAssertNil(content.layer.animation(forKey: fadeKey))
+
+        now = 60
+        let renewed = try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
+        XCTAssertTrue(content.preview === renewed)
+        XCTAssertNotNil(content.layer.animation(forKey: fadeKey))
+    }
+
+    func testSwipeShowsAnOutdatedDestinationPictureAfterTheWaitLimit() async throws {
+        var now: TimeInterval = 10
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try makePreview(capture, snapshotSleep: { _ in }, now: { now })
+        defer {
+            preview.stop()
+            capture.clear()
+            driver.finish()
+        }
+        let destination = item(WindowHandle(id: WindowToken(pid: 551_047, windowId: 551_048)))
+        preview.warm(source: [], destination: [destination], monitor: monitor)
+        try await finishWarmup(driver, capture, stream: 1)
+
+        now = 50
+        XCTAssertTrue(preview.begin(
+            source: [], destination: [destination], monitor: monitor, awaitsOutdatedDestination: true
+        ))
+        XCTAssertFalse(preview.isVisible)
+        await preview.destinationWaitTask?.value
+        XCTAssertTrue(preview.isVisible)
+    }
+
+    func testKeyboardSwitchRefusesAnOutdatedDestinationPicture() async throws {
+        var mediaTime: TimeInterval = 10
+        let fixture = try switchFixture(image: makeImage()) { mediaTime }
+        try addDestinationWindow(to: fixture)
+        let preparation = try XCTUnwrap(fixture.swipe.makePreparation(monitorId: monitor.id))
+        let destination = try XCTUnwrap(preparation.next?.items)
+        XCTAssertEqual(destination.count, 1)
+        fixture.preview.warm(
+            source: preparation.source.items, destination: destination, monitor: monitor,
+            workingFrame: preparation.frame, sourceWorkspace: fixture.source
+        )
+        try await finishWarmups(fixture.driver, fixture.capture, streams: 0 ..< 2)
+
+        mediaTime = 50
+        fixture.preview.captureSource(
+            monitor: monitor, workingFrame: preparation.frame, sourceWorkspace: fixture.source
+        )
+        await fixture.preview.sourceSnapshotTask?.value
+        XCTAssertNotNil(fixture.preview.sourceSnapshot)
+        XCTAssertFalse(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+        XCTAssertTrue(fixture.preview.isWarming)
+    }
+
     func testKeyboardSwitchRefusesFramesAdoptedFromAnotherConsumer() async throws {
         let fixture = try switchFixture(image: nil) { 10 }
         let overview = fixture.driver.makeCapture()
@@ -437,6 +518,20 @@ extension WorkspaceSwipeSwitchFlashTests {
         )
     }
 
+    private func addDestinationWindow(to fixture: SwitchFixture) throws {
+        let manager = fixture.controller.workspaceManager
+        let pid: pid_t = 551_033
+        let windowId = 551_034
+        let token = manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+            pid: pid, windowId: windowId, to: fixture.destination
+        )
+        manager.setCachedConstraints(.unconstrained, for: token)
+        let engine = try XCTUnwrap(fixture.controller.niriEngine)
+        let node = engine.addWindow(token: token, to: fixture.destination, afterSelection: nil)
+        manager.withNiriViewportState(for: fixture.destination) { $0.selectedNodeId = node.id }
+    }
+
     private func requireIdleSnapshot(_ fixture: SwitchFixture) async throws {
         let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: fixture.token))
         fixture.preview.captureIdleSourceIfStale(
@@ -456,6 +551,17 @@ extension WorkspaceSwipeSwitchFlashTests {
         let frame = try await publishWorkspaceSwipeTestFrame(through: driver.streams[stream - 1], into: capture)
         try await driver.waitForStops(stream)
         return frame
+    }
+
+    private func finishWarmups(
+        _ driver: OverviewPreviewTestDriver, _ capture: OverviewThumbnailCapture, streams: Range<Int>
+    ) async throws {
+        for index in streams {
+            try await driver.waitForStarts(index + 1)
+            driver.streams[index].completeStart()
+            try await publishWorkspaceSwipeTestFrame(through: driver.streams[index], into: capture)
+            try await driver.waitForStops(index + 1)
+        }
     }
 
     private func seedOverview(
@@ -491,6 +597,7 @@ extension WorkspaceSwipeSwitchFlashTests {
 
     private func makePreview(
         _ capture: OverviewThumbnailCapture, image: CGImage? = nil, laterImages: [CGImage] = [],
+        snapshotSleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = { 10 }
     ) throws -> WorkspaceSwipePreview {
         let wallpaper = try makeImage()
@@ -501,7 +608,7 @@ extension WorkspaceSwipeSwitchFlashTests {
         return WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
             backdrop: WorkspaceSwipeBackdrop(wallpaperCache: cache), hasCaptureAccess: { true },
-            captureDisplay: { _, _ in display.next() }, now: now
+            captureDisplay: { _, _ in display.next() }, snapshotSleep: snapshotSleep, now: now
         )
     }
 
