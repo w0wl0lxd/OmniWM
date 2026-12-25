@@ -45,6 +45,21 @@ final class OverviewWallpaperCache {
         self.captureWallpaper = captureWallpaper
     }
 
+    static func desktop() -> OverviewWallpaperCache {
+        OverviewWallpaperCache(captureWallpaper: { frame in
+            guard ScreenCapturePermissionMonitor.shared.isGranted else { return nil }
+            return SkyLight.shared.captureDesktop(in: frame)
+        })
+    }
+
+    func captureUncached(in frame: CGRect) -> CGImage? {
+        guard !frame.isEmpty, frame.size.hasFinitePositiveDimensions(),
+              let image = captureWallpaper(frame),
+              image.width >= Int(ceil(frame.width)), image.height >= Int(ceil(frame.height))
+        else { return nil }
+        return image
+    }
+
     func image(for displayId: CGDirectDisplayID, maxPixelSize: Int, frame: CGRect? = nil) -> CGImage? {
         guard maxPixelSize > 0 else { return nil }
         let frame = frame ?? CGDisplayBounds(displayId)
@@ -73,8 +88,7 @@ final class OverviewWallpaperCache {
             return thumbnail
         }
         guard !capture.unavailable else { return nil }
-        guard let image = captureWallpaper(frame),
-              image.width >= Int(ceil(frame.width)), image.height >= Int(ceil(frame.height)),
+        guard let image = captureUncached(in: frame),
               let thumbnail = Self.thumbnail(image, maxPixelSize: maxPixelSize)
         else {
             capture.unavailable = true
