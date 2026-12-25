@@ -9,6 +9,7 @@ extension IPCMetricsQueryResult {
         displayTicks ticks: DisplayTickMetrics,
         layoutBuilds: LayoutBuildMetrics.Counts,
         process: ProcessResourceSnapshot?,
+        mainThread: ThreadScheduling? = nil,
         traceCaptureActive: Bool,
         timebase: MachTimebase = .current
     ) {
@@ -22,7 +23,9 @@ extension IPCMetricsQueryResult {
                 onDemandBuilds: layoutBuilds.onDemandBuilds,
                 completedRelayoutCycles: layoutBuilds.completedRelayoutCycles
             ),
-            process: process.map { IPCProcessResourceMetrics(snapshot: $0, timebase: timebase) }
+            process: process.map {
+                IPCProcessResourceMetrics(snapshot: $0, mainThread: mainThread, timebase: timebase)
+            }
         )
     }
 }
@@ -90,7 +93,7 @@ extension IPCDisplayTickMetrics {
 }
 
 extension IPCProcessResourceMetrics {
-    init(snapshot resource: ProcessResourceSnapshot, timebase: MachTimebase) {
+    init(snapshot resource: ProcessResourceSnapshot, mainThread: ThreadScheduling?, timebase: MachTimebase) {
         self.init(
             energyNanojoules: resource.energyNanojoules,
             userTimeNanoseconds: timebase.nanoseconds(fromMachTicks: resource.userTime),
@@ -98,7 +101,9 @@ extension IPCProcessResourceMetrics {
             packageIdleWakeups: resource.packageIdleWakeups,
             interruptWakeups: resource.interruptWakeups,
             residentSizeBytes: resource.residentSize,
-            physicalFootprintBytes: resource.physicalFootprint
+            physicalFootprintBytes: resource.physicalFootprint,
+            mainThreadBasePriority: mainThread?.basePriority,
+            mainThreadRequestedQoS: mainThread?.requestedQoS
         )
     }
 }

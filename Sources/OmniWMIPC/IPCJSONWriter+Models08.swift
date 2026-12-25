@@ -127,6 +127,14 @@ extension IPCJSONWriter {
         try self.value(value.energyNanojoules)
         self.key("interruptWakeups", &first)
         try self.value(value.interruptWakeups)
+        if let fieldValue = value.mainThreadBasePriority {
+            self.key("mainThreadBasePriority", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.mainThreadRequestedQoS {
+            self.key("mainThreadRequestedQoS", &first)
+            try self.value(fieldValue)
+        }
         self.key("packageIdleWakeups", &first)
         try self.value(value.packageIdleWakeups)
         self.key("physicalFootprintBytes", &first)

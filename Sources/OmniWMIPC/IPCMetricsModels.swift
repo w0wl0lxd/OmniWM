@@ -107,6 +107,8 @@ public struct IPCProcessResourceMetrics: Codable, Equatable, Sendable {
     public let interruptWakeups: UInt64
     public let residentSizeBytes: UInt64
     public let physicalFootprintBytes: UInt64
+    public let mainThreadBasePriority: Int?
+    public let mainThreadRequestedQoS: String?
 
     public init(
         energyNanojoules: UInt64,
@@ -115,7 +117,9 @@ public struct IPCProcessResourceMetrics: Codable, Equatable, Sendable {
         packageIdleWakeups: UInt64,
         interruptWakeups: UInt64,
         residentSizeBytes: UInt64,
-        physicalFootprintBytes: UInt64
+        physicalFootprintBytes: UInt64,
+        mainThreadBasePriority: Int? = nil,
+        mainThreadRequestedQoS: String? = nil
     ) {
         self.energyNanojoules = energyNanojoules
         self.userTimeNanoseconds = userTimeNanoseconds
@@ -124,6 +128,8 @@ public struct IPCProcessResourceMetrics: Codable, Equatable, Sendable {
         self.interruptWakeups = interruptWakeups
         self.residentSizeBytes = residentSizeBytes
         self.physicalFootprintBytes = physicalFootprintBytes
+        self.mainThreadBasePriority = mainThreadBasePriority
+        self.mainThreadRequestedQoS = mainThreadRequestedQoS
     }
 }
 
