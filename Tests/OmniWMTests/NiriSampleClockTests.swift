@@ -65,6 +65,26 @@ final class NiriSampleClockTests: XCTestCase {
         XCTAssertTrue(handler.hasScrollAnimation(for: fixture.workspaceId))
     }
 
+    func testAStalledScrollStartDrawsTwoFramesOfTheSpring() throws {
+        let fixture = try XCTUnwrap(makeFixtures(displayCount: 1).first)
+        let handler = fixture.controller.niriLayoutHandler
+        let clock = MediaClock()
+        let interval: TimeInterval = 1 / 120
+        let start = try startScroll(fixture, clock: clock)
+
+        handler.tickScrollAnimation(
+            targetTime: clock.time + 0.1, displayId: fixture.monitor.displayId, frameInterval: interval
+        )
+
+        let spring = SpringAnimation(from: 0, to: 400, startTime: 0, config: .niriHorizontalViewMovement)
+        XCTAssertGreaterThan(spring.value(at: 0.1), 250)
+        XCTAssertEqual(
+            try start - XCTUnwrap(fixture.window.renderedFrame).minX,
+            spring.value(at: 2 * interval),
+            accuracy: 1
+        )
+    }
+
     func testRelayoutPlansSampleRunningSpringsAtTheTickedTime() throws {
         let fixture = try XCTUnwrap(makeFixtures(displayCount: 1).first)
         let controller = fixture.controller
@@ -141,6 +161,24 @@ final class NiriSampleClockTests: XCTestCase {
 
         XCTAssertEqual(offsets, offsets.sorted(by: >))
         XCTAssertLessThan(column.renderOffset(at: start + 9 * interval).x, 150)
+    }
+
+    // Commits a scroll from 0 to 400 at the clock's time and returns where the window starts.
+    private func startScroll(_ fixture: Fixture, clock: MediaClock) throws -> CGFloat {
+        let manager = fixture.controller.workspaceManager
+        manager.animationDriver.mediaTime = { clock.time }
+        manager.withNiriViewportState(for: fixture.workspaceId) { $0.jumpOffset(to: 0) }
+        manager.withNiriViewportState(for: fixture.workspaceId) { $0.springOffset(to: 400) }
+        XCTAssertTrue(fixture.controller.niriLayoutHandler.registerScrollAnimation(
+            fixture.workspaceId, on: fixture.monitor.displayId
+        ))
+        XCTAssertTrue(fixture.controller.niriLayoutHandler.applyFramesOnDemand(
+            wsId: fixture.workspaceId,
+            state: manager.niriViewportState(for: fixture.workspaceId),
+            engine: fixture.engine,
+            monitor: fixture.monitor
+        ))
+        return try XCTUnwrap(fixture.window.renderedFrame).minX
     }
 
     private func makeFixtures(displayCount: Int) throws -> [Fixture] {
