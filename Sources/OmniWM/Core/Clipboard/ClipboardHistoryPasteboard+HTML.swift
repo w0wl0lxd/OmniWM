@@ -177,7 +177,7 @@ extension ClipboardHistoryPasteboard {
                 index += 1
             } else if state.ignoreNextPreLeadingNewline {
                 state.ignoreNextPreLeadingNewline = false
-                index = skipPreLeadingNewline(scalars, at: index, output: &output, state: &state)
+                index = skipPreLeadingNewline(scalars, at: index)
             } else if scalar == "&", let decoded = decodeHTMLEntity(scalars, startingAt: index) {
                 output.append(decoded.text, preserveWhitespace: state.preformattedDepth > 0)
                 index = decoded.nextIndex
@@ -188,20 +188,12 @@ extension ClipboardHistoryPasteboard {
         return output.finalized()
     }
 
-    private static func skipPreLeadingNewline(
-        _ scalars: [UnicodeScalar],
-        at index: Int,
-        output: inout HTMLTextBuffer,
-        state: inout HTMLScanState
-    ) -> Int {
+    private static func skipPreLeadingNewline(_ scalars: [UnicodeScalar], at index: Int) -> Int {
         if scalars[index] == "\r" {
             let next = index + 1
             return next < scalars.count && scalars[next] == "\n" ? next + 1 : next
         }
-        if scalars[index] == "\n" {
-            return index + 1
-        }
-        return appendRegularScalar(scalars, at: index, state: &state, output: &output)
+        return scalars[index] == "\n" ? index + 1 : index
     }
 
     private static func appendRegularScalar(

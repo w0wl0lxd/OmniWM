@@ -326,6 +326,18 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         )
     }
 
+    func testPlainTextFromHTMLDecodesEntityAtStartOfPreformattedContent() {
+        let cases = [
+            "<pre>&lt;div&gt;</pre>": "<div>",
+            "<textarea>&amp;&amp; done</textarea>": "&& done",
+            "<pre>\n&lt;b&gt;</pre>": "<b>",
+            "<pre>plain</pre>": "plain"
+        ]
+        for (html, expected) in cases {
+            XCTAssertEqual(ClipboardHistoryPasteboard.plainTextFromHTML(Data(html.utf8)), expected, html)
+        }
+    }
+
     func testPlainTextFromHTMLDecodesStandardNamedEntities() {
         let html = "<p>caf&eacute; &times; 2 &rarr; &Eacute;t&eacute;</p>"
         XCTAssertEqual(
