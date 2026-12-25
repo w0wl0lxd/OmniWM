@@ -335,7 +335,7 @@ final class AppAXFrameMailbox {
 
     private func startDrainIfIdle() -> Drain? {
         guard !isStopped, activeDrain == nil, !pendingByWindowId.isEmpty else { return nil }
-        let drain = Drain(id: nextDrainId, items: drainOrder.longestWaitingFirst(Array(pendingByWindowId.values)))
+        let drain = Drain(id: nextDrainId, items: drainOrder.ordered(Array(pendingByWindowId.values)))
         nextDrainId &+= 1
         pendingByWindowId.removeAll(keepingCapacity: true)
         drainOrder.noteStarted(drain.items)

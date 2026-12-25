@@ -106,7 +106,7 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
             order.noteFinished(windowId: request.windowId, drainId: 1, result: result)
         }
 
-        let next = order.longestWaitingFirst(items(requests))
+        let next = order.ordered(items(requests))
         XCTAssertEqual(next.map(\.request.windowId), [requests[1], requests[2], requests[0]].map(\.windowId))
     }
 
