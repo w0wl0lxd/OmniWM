@@ -8,6 +8,10 @@ extension WorkspaceSwipePresentation {
         Array(previews.values) + (unclaimedPreview.map { [$0] } ?? [])
     }
 
+    private var hasPreviews: Bool {
+        !previews.isEmpty || unclaimedPreview != nil
+    }
+
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
         if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
         if preparation?.monitor.displayId == displayId { preparation = nil }
@@ -44,7 +48,7 @@ extension WorkspaceSwipePresentation {
     }
 
     func markWindowPreviewsDirty(_ windowId: Int) {
-        guard !allPreviews.isEmpty, let manager = controller?.workspaceManager else { return }
+        guard hasPreviews, let manager = controller?.workspaceManager else { return }
         for preview in allPreviews {
             preview.markDirty(windowId: windowId)
         }
