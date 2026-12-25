@@ -170,6 +170,28 @@ final class WorkspaceSlideTimingTests: XCTestCase {
         XCTAssertFalse(timing.line.contains("Safari"))
     }
 
+    func testASwitchEmitsItsLineOnce() {
+        var lines: [String] = []
+        var timing = fullSlide()
+        timing.emit { lines.append($0) }
+        timing.ending = .invalidated
+        timing.emit { lines.append($0) }
+
+        XCTAssertEqual(lines, [fullSlide().line])
+    }
+
+    func testTheSystemLogTakesTheOnlyLineOfASwitch() {
+        var lines: [String] = []
+        var timing = fullSlide()
+        XCTAssertFalse(timing.emitted)
+        timing.emit()
+        XCTAssertTrue(timing.emitted)
+        timing.emit { lines.append($0) }
+
+        XCTAssertEqual(lines, [])
+        XCTAssertEqual(WorkspaceSlideTiming.category, "workspace-slide")
+    }
+
     private let intervalNames = [
         "pressToPanelMs", "pressToFlushMs", "flushToBeginMs", "pressToCommitMs", "commitMs",
         "pressToPlacementMs", "motionMs", "longestGapMs", "overlayTailMs", "pressToRemovalMs"

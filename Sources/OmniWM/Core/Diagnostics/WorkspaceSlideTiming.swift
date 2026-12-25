@@ -6,6 +6,9 @@ import Foundation
 
 // Every timestamp uses the CACurrentMediaTime clock. A timestamp that is not finite and positive counts as missing.
 struct WorkspaceSlideTiming: Sendable {
+    static let category = "workspace-slide"
+    private static let channel = LogChannel(category: category)
+
     let route: Route
     let requestedAt: TimeInterval
     var outcome: Outcome?
@@ -31,6 +34,7 @@ struct WorkspaceSlideTiming: Sendable {
 
     private var ticks = TickGaps()
     private var captureStarts: [TimeInterval] = []
+    private(set) var emitted = false
 
     init(route: Route, requestedAt: TimeInterval) {
         self.route = route
@@ -45,6 +49,12 @@ struct WorkspaceSlideTiming: Sendable {
     mutating func noteCaptureStarted(at timestamp: TimeInterval) {
         guard let start = Self.known(timestamp) else { return }
         captureStarts.append(start)
+    }
+
+    mutating func emit(through sink: (String) -> Void = { channel.notice($0) }) {
+        guard !emitted else { return }
+        emitted = true
+        sink(line)
     }
 }
 
