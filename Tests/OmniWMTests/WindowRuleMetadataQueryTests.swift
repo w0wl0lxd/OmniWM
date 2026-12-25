@@ -135,6 +135,26 @@ final class WindowRuleMetadataQueryTests: XCTestCase {
         XCTAssertEqual(manager.entry(for: tokens[0])?.ruleEffects.minWidth, 920)
     }
 
+    func testScrollStartedDuringTheQueryPostponesOnlyAYieldingEvaluation() async throws {
+        for motion in [WindowRuleMotionYield.anyAnimation, .columnScrolls, .never] {
+            let controller = try controller()
+            defer { cleanup(controller) }
+            let workspaceId = try XCTUnwrap(controller.workspaceManager.workspace(for: tokens[0]))
+            controller.axEventHandler.windowInfoBatchProvider = { _ in
+                controller.niriLayoutHandler.scrollAnimationByDisplay[491_013] = workspaceId
+                return [:]
+            }
+
+            let outcome = await controller.reevaluateWindowRules(
+                for: [.window(tokens[0])], yieldingTo: motion
+            )
+
+            XCTAssertEqual(outcome.stale, motion != .never)
+            XCTAssertEqual(outcome.evaluatedAnyWindow, motion == .never)
+            controller.niriLayoutHandler.scrollAnimationByDisplay.removeAll()
+        }
+    }
+
     func testFailedBatchPreservesManagedMetadataWithoutSynchronousFallback() async throws {
         for throwsError in [false, true] {
             let controller = try controller()

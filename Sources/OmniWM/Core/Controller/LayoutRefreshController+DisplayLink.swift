@@ -415,6 +415,12 @@ extension LayoutRefreshController {
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
     }
 
+    var hasAnimationInMotion: Bool {
+        workspaceSwipe.hasFlightInMotion
+            || !niriHandler.scrollAnimationByDisplay.isEmpty
+            || !dwindleHandler.dwindleAnimationByDisplay.isEmpty
+    }
+
     func startModifierResizeDisplayLink(on displayId: CGDirectDisplayID) -> Bool {
         if displayLinkActivationForTests?(displayId) == true || layoutState.displayLinksByDisplay[displayId] != nil {
             layoutState.modifierResizeDisplayId = displayId
