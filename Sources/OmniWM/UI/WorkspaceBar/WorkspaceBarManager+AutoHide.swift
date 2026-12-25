@@ -123,6 +123,9 @@ extension WorkspaceBarManager {
             primary: Self.order(instance.primary.panel, visible: visible),
             secondary: instance.secondary.flatMap { Self.order($0.panel, visible: visible) }
         )
+        if let compact = instance.compactAppleMenu {
+            _ = Self.order(compact.panel, visible: visible && instance.compactAppleMenuActive)
+        }
         if !visible { closeShellSystemStats(on: monitorId) }
     }
 

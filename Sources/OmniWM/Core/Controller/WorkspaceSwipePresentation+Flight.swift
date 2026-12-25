@@ -16,6 +16,7 @@ extension WorkspaceSwipePresentation {
         let source: Workspace
         let previous: Workspace?
         let next: Workspace?
+        var sourceIsStale = false
     }
 
     enum Phase {

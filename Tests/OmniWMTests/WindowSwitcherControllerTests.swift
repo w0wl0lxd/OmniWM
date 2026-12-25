@@ -575,6 +575,32 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
     }
 
+    func testReopeningShowsCachedFrameUntilFreshPreviewReplacesIt() async throws {
+        let fixture = try makePresentationFixture(windowCount: 1, hasCaptureAccess: true)
+        defer { fixture.close() }
+        let cachedFrame = try makeOverviewPreviewFrame(width: 440, height: 360)
+        let freshFrame = try makeOverviewPreviewFrame(width: 440, height: 360)
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        fixture.driver.streams[0].output.offer(cachedFrame)
+        try await fixture.driver.waitForStops(1)
+        XCTAssertTrue(try displayedSurface(in: fixture) === cachedFrame.surface)
+
+        fixture.switcher.handle(.cancel)
+        XCTAssertFalse(fixture.switcher.isVisible)
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertTrue(try displayedSurface(in: fixture) === cachedFrame.surface)
+        try await fixture.driver.waitForStarts(2)
+        fixture.driver.completeAllStarts()
+        fixture.driver.streams[1].output.offer(freshFrame)
+        try await fixture.driver.waitForStops(2)
+        XCTAssertTrue(try displayedSurface(in: fixture) === freshFrame.surface)
+    }
+
     private final class ModifierState {
         var flags: CGEventFlags = []
         var tapAvailable = true
@@ -626,7 +652,11 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
     }
 
-    private func makePresentationFixture(windowCount: Int, monitorCount: Int = 1) throws -> PresentationFixture {
+    private func makePresentationFixture(
+        windowCount: Int,
+        monitorCount: Int = 1,
+        hasCaptureAccess: Bool = false
+    ) throws -> PresentationFixture {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMWindowSwitcherPresentationTests", ownedWindowRegistry: registry
@@ -654,11 +684,16 @@ final class WindowSwitcherControllerTests: XCTestCase {
         controller.commandHandler.frontmostAppPidProvider = { tokens[0].pid }
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { tokens[0] }
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
+        let capture = driver.makeCapture(
+            consumer: .windowSwitcher,
+            hasCaptureAccess: { hasCaptureAccess },
+            adoptsProvisionalPreviews: false
+        )
         let modifiers = ModifierState()
         let switcher = WindowSwitcherController(
             controller: controller,
             previewCapture: capture,
+            hasCaptureAccess: { hasCaptureAccess },
             modifierFlags: { modifiers.flags },
             armExternalSession: { hotkeys, flags in
                 guard modifiers.tapAvailable else { return nil }
@@ -686,6 +721,13 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(manager.monitorId(for: workspaceId), secondMonitor.id)
         XCTAssertTrue(manager.setActiveWorkspace(workspaceId, on: secondMonitor.id, updateInteractionMonitor: false))
         return workspaceId
+    }
+
+    private func displayedSurface(in fixture: PresentationFixture) throws -> AnyObject? {
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        let tile = try XCTUnwrap(tiles(in: try XCTUnwrap(panel.contentView)).first)
+        let thumbnail = try XCTUnwrap(tile.layer?.sublayers?.first?.sublayers?.first)
+        return thumbnail.contents as AnyObject?
     }
 
     private func tiles(in view: NSView) -> [WindowSwitcherTile] {

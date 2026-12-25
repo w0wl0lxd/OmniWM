@@ -316,8 +316,9 @@ enum MenuBarItemLocator {
         items.reserveCapacity(children.count)
         for child in children {
             guard job?.isCancelled != true,
-                  let frame = frame(of: job == nil ? child : bounded(child)), !frame.isEmpty
+                  let frame = frame(of: job == nil ? child : bounded(child))
             else { return nil }
+            guard !frame.isEmpty else { continue }
             items.append(MenuBarItemElement(
                 element: child,
                 frame: frame

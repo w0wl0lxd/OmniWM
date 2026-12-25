@@ -45,7 +45,7 @@ actor IPCConnection {
     let handle: FileHandle
     let fileDescriptor: Int32
     let limits: Limits
-    private let bridge: IPCApplicationBridge
+    let bridge: IPCApplicationBridge
     private let onClose: @Sendable (UUID) -> Void
 
     var readSource: DispatchSourceRead?
@@ -62,6 +62,7 @@ actor IPCConnection {
     var backlogStartedAt: DispatchTime?
     var stallWatchdogScheduled = false
 
+    var eventRegistrations: [IPCSubscriptionChannel: IPCEventStreamRegistration] = [:]
     var eventTasks: [IPCSubscriptionChannel: Task<Void, Never>] = [:]
     var isProcessing = false
     var inputFinished = false
@@ -225,11 +226,13 @@ actor IPCConnection {
                     }
                 }
                 guard !self.isClosed else { return }
+                self.eventRegistrations.removeValue(forKey: registration.channel)
                 self.eventTasks.removeValue(forKey: registration.channel)
                 if self.inputFinished, !self.isProcessing, self.readBuffer.isEmpty, self.eventTasks.isEmpty {
                     self.beginGracefulClose()
                 }
             }
+            eventRegistrations[registration.channel] = registration
             eventTasks[registration.channel] = task
         }
     }

@@ -155,6 +155,7 @@ struct WorkspaceBarSnapshot: Equatable {
     let barBorder: ShellThemeColor?
     var barShader: ShellBarShader?
     let shellWidgets: [WorkspaceBarShellWidget]
+    var backingScale: CGFloat
 
     init(
         projection: WorkspaceBarProjection,
@@ -169,7 +170,8 @@ struct WorkspaceBarSnapshot: Equatable {
         barFill: ShellThemeColor? = nil,
         barBorder: ShellThemeColor? = nil,
         barShader: ShellBarShader? = nil,
-        shellWidgets: [WorkspaceBarShellWidget] = []
+        shellWidgets: [WorkspaceBarShellWidget] = [],
+        backingScale: CGFloat = 1
     ) {
         self.projection = projection
         self.showLabels = showLabels
@@ -184,6 +186,7 @@ struct WorkspaceBarSnapshot: Equatable {
         self.barBorder = barBorder
         self.barShader = barShader
         self.shellWidgets = shellWidgets
+        self.backingScale = backingScale
     }
 
     var items: [WorkspaceBarItem] {
@@ -222,7 +225,8 @@ struct WorkspaceBarSnapshot: Equatable {
             barFill: barFill,
             barBorder: barBorder,
             barShader: barShader,
-            shellWidgets: shellWidgets
+            shellWidgets: shellWidgets,
+            backingScale: backingScale
         )
     }
 }
@@ -248,6 +252,7 @@ final class WorkspaceBarModel {
 
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
+    var clampsOverflowSlices: Set<WorkspaceBarIslandSlice> = []
 
     init(snapshot: WorkspaceBarSnapshot) {
         currentSnapshot = snapshot

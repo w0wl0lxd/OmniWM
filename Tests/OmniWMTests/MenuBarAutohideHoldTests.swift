@@ -116,6 +116,27 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         XCTAssertEqual(menuBar.calls, [false, true, true])
     }
 
+    func testFailedMenuAccessRestoreIsRetriedByTheNextRelease() {
+        let menuBar = FakeMenuBarAutohide()
+        menuBar.preference = true
+        let state = store()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+
+        XCTAssertTrue(hold.setMenuAccess(true))
+        menuBar.succeeds = false
+        XCTAssertFalse(hold.setMenuAccess(false))
+        XCTAssertFalse(hold.setMenuAccess(false))
+        XCTAssertEqual(menuBar.preference, false)
+
+        menuBar.succeeds = true
+        XCTAssertTrue(hold.setMenuAccess(false))
+        XCTAssertTrue(hold.setMenuAccess(false))
+
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(menuBar.calls, [false, true, true, true])
+        XCTAssertNil(state.menuBarHideHold)
+    }
+
     func testMenuAccessPreservesOriginalPreferenceAcrossPersistentHideAndTemporaryVisibility() {
         let menuBar = FakeMenuBarAutohide()
         let state = store()
@@ -675,5 +696,26 @@ final class MenuBarAutohideHoldTests: XCTestCase {
         XCTAssertEqual(island.panel.level, .statusBar)
         island.applySettings(resolved: settings.resolved(for: monitor), monitor: monitor)
         XCTAssertEqual(island.panel.level.rawValue, NSWindow.Level.statusBar.rawValue + 1)
+    }
+
+    func testFailedRestoreRetriesOnNextFalseUpdate() {
+        let menuBar = FakeMenuBarAutohide()
+        let state = store()
+        let hold = MenuBarAutohideHold(system: menuBar.system, runtimeState: state)
+
+        hold.update(hiding: true)
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(state.menuBarHideHold, MenuBarHideHold(previous: false))
+
+        menuBar.succeeds = false
+        hold.update(hiding: false)
+        XCTAssertEqual(menuBar.preference, true)
+        XCTAssertEqual(state.menuBarHideHold, MenuBarHideHold(previous: false))
+
+        menuBar.succeeds = true
+        hold.update(hiding: false)
+        XCTAssertEqual(menuBar.preference, false)
+        XCTAssertNil(state.menuBarHideHold)
+        XCTAssertEqual(menuBar.calls, [true, false, false])
     }
 }

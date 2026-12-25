@@ -118,6 +118,172 @@ final class WorkspaceBarManagerTests: XCTestCase {
         XCTAssertEqual(appearance(on: external), .aqua)
     }
 
+    func testMenusTheIslandCannotClearCollapseIntoTheCompactAppleMenu() async throws {
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        try await manager.shellConfiguration.set(false, key: "fullWidth")
+        try await manager.shellConfiguration.set(WorkspaceBarNotchMode.splitActiveLeft, key: "notchMode")
+        try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
+        let state = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: state) }
+        let runtimeState = RuntimeStateStore(directory: state, deferSaves: false)
+        let hold = MenuBarAutohideHold(system: FakeMenuBarAutohide().system, runtimeState: runtimeState)
+        manager.menuBarHold = hold
+        let notched = notchedMonitor
+        let bar = DesiredBarSurface(monitor: notched, visible: true, snapshot: snapshot(itemCount: 1))
+        manager.apply([bar])
+        let instance = try XCTUnwrap(manager.barsByMonitor[notched.id])
+        let unobstructed = try XCTUnwrap(instance.primary.lastAppliedFrame)
+
+        let menus = AppMenuReads(width: 640)
+        let titles = FrontmostMenuTitleWatcher(
+            read: { _ in [CGRect(x: 8, y: 0, width: menus.width, height: 24)] },
+            displays: { [notched.frame] }
+        )
+        let watcher = NativeAppMenuBarWatcher { _ in [.init(x: 8, width: menus.width, title: "Chrome")] }
+        manager.menuTitles = titles
+        manager.nativeAppMenuWatcher = watcher
+        func readMenus() async {
+            let titlesRead = expectation(description: "title extent read")
+            let menusRead = expectation(description: "app menus read")
+            titles.onChange = { titlesRead.fulfill() }
+            watcher.onChange = { menusRead.fulfill() }
+            titles.refresh(pid: 1)
+            watcher.refresh(pid: 1)
+            await fulfillment(of: [titlesRead, menusRead], timeout: failureBound)
+            titles.onChange = nil
+            watcher.onChange = nil
+        }
+
+        await readMenus()
+        manager.apply([bar])
+        let pill = try XCTUnwrap(instance.compactAppleMenu?.panel)
+        XCTAssertTrue(instance.compactAppleMenuActive)
+        XCTAssertTrue(manager.isWorkspaceBarWindow(pill))
+        XCTAssertEqual(pill.level, instance.primary.panel.level)
+        XCTAssertTrue(hold.hidesMenuBar)
+        XCTAssertFalse(manager.menuBarHiddenByShellBars)
+        XCTAssertEqual(instance.primary.lastAppliedFrame, unobstructed)
+
+        menus.width = 292
+        await readMenus()
+        manager.apply([bar])
+        XCTAssertFalse(instance.compactAppleMenuActive)
+        XCTAssertNil(instance.compactAppleMenu)
+        XCTAssertFalse(hold.hidesMenuBar)
+    }
+
+    func testMenusThatCollapseOnOneDisplayCollapseOnEveryDisplayWithANativeMenuBar() async throws {
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        try await manager.shellConfiguration.set(false, key: "fullWidth")
+        try await manager.shellConfiguration.set(WorkspaceBarNotchMode.splitActiveLeft, key: "notchMode")
+        try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
+        let notched = notchedMonitor
+        let wide = Monitor(
+            id: .init(displayId: 92_301), displayId: 92_301,
+            frame: CGRect(x: 1512, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 1512, y: 0, width: 2560, height: 1415),
+            hasNotch: false, name: "Wide"
+        )
+        let bars = [wide, notched].map {
+            DesiredBarSurface(monitor: $0, visible: true, snapshot: snapshot(itemCount: 1))
+        }
+        let menus = AppMenuReads(width: 640)
+        let watcher = NativeAppMenuBarWatcher { _ in [.init(x: 8, width: menus.width, title: "Chrome")] }
+        manager.nativeAppMenuWatcher = watcher
+        func readMenus() async {
+            let menusRead = expectation(description: "app menus read")
+            watcher.onChange = { menusRead.fulfill() }
+            watcher.refresh(pid: 1)
+            await fulfillment(of: [menusRead], timeout: failureBound)
+            watcher.onChange = nil
+        }
+
+        await readMenus()
+        manager.monitorHasNativeMenuBar = { $0.id == notched.id }
+        manager.apply(bars)
+        let notchedInstance = try XCTUnwrap(manager.barsByMonitor[notched.id])
+        let wideInstance = try XCTUnwrap(manager.barsByMonitor[wide.id])
+        XCTAssertNotNil(notchedInstance.compactAppleMenu)
+        XCTAssertNil(wideInstance.compactAppleMenu)
+        XCTAssertFalse(wideInstance.compactAppleMenuActive)
+
+        manager.monitorHasNativeMenuBar = { _ in true }
+        manager.apply(bars)
+        XCTAssertNotNil(notchedInstance.compactAppleMenu)
+        XCTAssertNotNil(wideInstance.compactAppleMenu)
+        XCTAssertTrue(wideInstance.compactAppleMenuActive)
+
+        menus.width = 292
+        await readMenus()
+        manager.apply(bars)
+        XCTAssertNil(notchedInstance.compactAppleMenu)
+        XCTAssertNil(wideInstance.compactAppleMenu)
+    }
+
+    func testMenusThatContinuePastTheNotchCollapseBesideALeftIsland() async throws {
+        try await assertMenusPastTheNotchCollapse(notchMode: .splitActiveLeft)
+    }
+
+    func testMenusThatContinuePastTheNotchCollapseOverALoneRightIsland() async throws {
+        try await assertMenusPastTheNotchCollapse(notchMode: .splitActiveRight)
+    }
+
+    private func assertMenusPastTheNotchCollapse(notchMode: WorkspaceBarNotchMode) async throws {
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        try await manager.shellConfiguration.set(false, key: "fullWidth")
+        try await manager.shellConfiguration.set(notchMode, key: "notchMode")
+        try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
+        let notched = notchedMonitor
+        let titles = FrontmostMenuTitleWatcher(
+            read: { _ in
+                [CGRect(x: 8, y: 0, width: 582, height: 24), CGRect(x: 849, y: 0, width: 160, height: 24)]
+            },
+            displays: { [notched.frame] }
+        )
+        let watcher = NativeAppMenuBarWatcher { _ in
+            [.init(x: 8, width: 582, title: "A"), .init(x: 849, width: 160, title: "B")]
+        }
+        manager.menuTitles = titles
+        manager.nativeAppMenuWatcher = watcher
+        let titlesRead = expectation(description: "title extent read")
+        let menusRead = expectation(description: "app menus read")
+        titles.onChange = { titlesRead.fulfill() }
+        watcher.onChange = { menusRead.fulfill() }
+        titles.refresh(pid: 1)
+        watcher.refresh(pid: 1)
+        await fulfillment(of: [titlesRead, menusRead], timeout: failureBound)
+        titles.onChange = nil
+        watcher.onChange = nil
+
+        manager.apply([DesiredBarSurface(monitor: notched, visible: true, snapshot: snapshot(itemCount: 1))])
+
+        let instance = try XCTUnwrap(manager.barsByMonitor[notched.id])
+        XCTAssertTrue(instance.compactAppleMenuActive)
+        XCTAssertNotNil(instance.compactAppleMenu)
+    }
+
+    func testCompactAppleMenuStaysOnScreenWhileTheSystemMenuBarIsHidden() async throws {
+        let manager = makeManager()
+        defer { manager.cleanup() }
+        try await manager.shellConfiguration.set(false, key: "fullWidth")
+        try await manager.shellConfiguration.set(WorkspaceBarPosition.overlappingMenuBar, key: "position")
+        manager.apply([barSurface(itemCount: 1)])
+        let resolved = controller.settings.workspaceBar.resolved(for: monitor)
+        XCTAssertEqual(monitor.visibleFrame.maxY, monitor.frame.maxY, "The fixture's menu bar is hidden")
+
+        let frame = CompactAppleMenuPanel.frame(
+            for: monitor,
+            geometry: manager.barGeometry(for: monitor, resolved: resolved),
+            resolved: resolved
+        )
+
+        XCTAssertTrue(monitor.frame.contains(frame))
+        XCTAssertEqual(frame.maxX, monitor.frame.minX + CompactAppleMenuPanel.extent)
+    }
+
     func testFillBarWithACustomWidthStepsAsideOnlyForItemsOverThatWidth() {
         controller.settings.workspaceBar.notchMode = .fillLeftOfNotch
         let watcher = NativeMenuBarOverflowWatcher()
@@ -1347,6 +1513,7 @@ final class WorkspaceBarManagerTests: XCTestCase {
         manager.setup(controller: controller, settings: controller.settings)
         manager.panelFactory = { WorkspaceBarPanel.defaultPanel() }
         manager.frameApplier = { _, _ in }
+        manager.monitorHasNativeMenuBar = { _ in true }
         return manager
     }
 
@@ -1411,6 +1578,20 @@ final class WorkspaceBarManagerTests: XCTestCase {
             barHeight: barHeight,
             orientation: orientation
         )
+    }
+}
+
+private final class AppMenuReads: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: CGFloat
+
+    init(width: CGFloat) {
+        stored = width
+    }
+
+    var width: CGFloat {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
     }
 }
 

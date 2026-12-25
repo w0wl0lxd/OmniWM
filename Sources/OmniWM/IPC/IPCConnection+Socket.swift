@@ -215,6 +215,11 @@ extension IPCConnection {
         guard !isClosed else { return }
         isClosed = true
 
+        for registration in eventRegistrations.values {
+            bridge.releaseStreamDemand(registration)
+        }
+        eventRegistrations.removeAll()
+
         let tasks = Array(eventTasks.values)
         eventTasks.removeAll()
         for task in tasks { task.cancel() }

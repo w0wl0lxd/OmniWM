@@ -256,5 +256,8 @@ extension WorkspaceBarManager {
         let titles = FrontmostMenuTitleWatcher()
         titles.onChange = { [weak self] in self?.controller?.requestWorkspaceBarRefresh() }
         menuTitles = titles
+        let appMenu = NativeAppMenuBarWatcher()
+        appMenu.onChange = { [weak self] in self?.controller?.requestWorkspaceBarRefresh() }
+        nativeAppMenuWatcher = appMenu
     }
 }

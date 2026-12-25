@@ -117,6 +117,37 @@ final class HiddenBarIconCaptureTests: XCTestCase {
         XCTAssertEqual(CFDataGetLength(bytes), original.image.width * original.image.height * 4)
     }
 
+    func testPartitionsItemsByIntersectingDisplayForMultiMonitorCapture() {
+        let displays: [(id: UInt32, frame: CGRect)] = [
+            (1, CGRect(x: 0, y: 0, width: 1512, height: 982)),
+            (2, CGRect(x: 1512, y: 0, width: 2560, height: 1440))
+        ]
+        let primaryItem = ResolvedMenuBarItem(
+            key: MenuBarItemKey(bundleID: "com.example.primary", ordinal: 0),
+            pid: 100,
+            bounds: CGRect(x: 1200, y: 0, width: 24, height: 24)
+        )
+        let secondaryItem = ResolvedMenuBarItem(
+            key: MenuBarItemKey(bundleID: "com.example.secondary", ordinal: 0),
+            pid: 200,
+            bounds: CGRect(x: 3800, y: 0, width: 24, height: 24)
+        )
+        let emptyItem = ResolvedMenuBarItem(
+            key: MenuBarItemKey(bundleID: "com.example.empty", ordinal: 0),
+            pid: 300,
+            bounds: .zero
+        )
+
+        let partitioned = HiddenBarIconCaptureService.partitionItemsByDisplay(
+            [primaryItem, secondaryItem, emptyItem],
+            displays: displays
+        )
+
+        XCTAssertEqual(partitioned[1]?.map(\.key), [primaryItem.key])
+        XCTAssertEqual(partitioned[2]?.map(\.key), [secondaryItem.key])
+        XCTAssertEqual(partitioned.count, 2)
+    }
+
     private func capturedIcon(iconRed: CGFloat, neighborGreen: CGFloat) throws -> CapturedIcon {
         let context = try XCTUnwrap(CGContext(
             data: nil,

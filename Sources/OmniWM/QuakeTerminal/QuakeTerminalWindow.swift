@@ -17,6 +17,8 @@ final class QuakeTerminalWindow: NSPanel {
     }
 
     var isAnimating: Bool = false
+    private(set) var allowsUnconstrainedFrame: Bool = false
+    var safeFrameProvider: (@MainActor (NSScreen) -> CGRect)?
 
     convenience init() {
         self.init(
@@ -40,12 +42,28 @@ final class QuakeTerminalWindow: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
+        animationBehavior = .none
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
     }
 
+    func withUnconstrainedFrame(_ body: () -> Void) {
+        let previous = allowsUnconstrainedFrame
+        allowsUnconstrainedFrame = true
+        defer { allowsUnconstrainedFrame = previous }
+        body()
+    }
+
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        frameRect
+        guard !isAnimating, !allowsUnconstrainedFrame, alphaValue > 0 else {
+            return frameRect
+        }
+        guard let resolvedScreen = screen ?? self.screen else {
+            return frameRect
+        }
+        let safeFrame = safeFrameProvider?(resolvedScreen)
+            ?? QuakeTerminalPlacement.safePlacementFrame(on: resolvedScreen)
+        return QuakeTerminalGeometryPolicy.clampedInteractiveFrame(frameRect, in: safeFrame)
     }
 }

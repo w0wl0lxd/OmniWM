@@ -59,6 +59,104 @@ final class HiddenBarLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(accesses, [true])
     }
 
+    @MainActor
+    func testFailedMenuAccessReleaseRetainsHoldAndRetriesOnNextConcealment() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
+            autosaveEnabled: false
+        )
+        var failRelease = true
+        var accesses: [Bool] = []
+        let hiddenBar = HiddenBarController(settings: settings, setMenuAccess: { enabled in
+            accesses.append(enabled)
+            return enabled || !failRelease
+        })
+
+        hiddenBar.startReconcealForTests(revealedBundleIDs: ["first"])
+        XCTAssertTrue(hiddenBar.holdsMenuAccess)
+
+        hiddenBar.concealRevealed(["first"])
+        XCTAssertTrue(hiddenBar.holdsMenuAccess)
+        XCTAssertEqual(accesses, [true, false, false])
+
+        failRelease = false
+        hiddenBar.applyConcealment()
+        XCTAssertFalse(hiddenBar.holdsMenuAccess)
+        XCTAssertEqual(accesses, [true, false, false, false])
+        hiddenBar.cleanup()
+    }
+
+    @MainActor
+    func testRevealAfterFailedMenuAccessReleaseRequestsAccessAgain() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
+            autosaveEnabled: false
+        )
+        var failRelease = true
+        var accesses: [Bool] = []
+        let hiddenBar = HiddenBarController(settings: settings, setMenuAccess: { enabled in
+            accesses.append(enabled)
+            return enabled || !failRelease
+        })
+
+        hiddenBar.startReconcealForTests(revealedBundleIDs: ["first"])
+        hiddenBar.concealRevealed(["first"])
+        XCTAssertTrue(hiddenBar.holdsMenuAccess)
+
+        hiddenBar.startReconcealForTests(revealedBundleIDs: ["first"])
+        XCTAssertEqual(accesses, [true, false, false, true])
+
+        failRelease = false
+        hiddenBar.concealRevealed(["first"])
+        XCTAssertFalse(hiddenBar.holdsMenuAccess)
+        XCTAssertEqual(accesses, [true, false, false, true, false])
+        hiddenBar.cleanup()
+    }
+
+    @MainActor
+    func testInterruptedPostActionRefreshConcealsPendingRevealAndResumesReconcealment() {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false),
+            autosaveEnabled: false
+        )
+        var accesses: [Bool] = []
+        let hiddenBar = HiddenBarController(settings: settings, setMenuAccess: { enabled in
+            accesses.append(enabled)
+            return true
+        })
+
+        hiddenBar.startReconcealForTests(revealedBundleIDs: ["first"])
+        hiddenBar.reconcealment.cancel(reason: .cancelled)
+        hiddenBar.schedulePostActionRefresh(for: "first", shouldConceal: true)
+        hiddenBar.activate(MenuBarItemKey(bundleID: "second", ordinal: 0))
+
+        XCTAssertTrue(hiddenBar.revealedBundleIDs.isEmpty)
+        XCTAssertFalse(hiddenBar.holdsMenuAccess)
+        XCTAssertEqual(accesses, [true, false])
+
+        hiddenBar.startReconcealForTests(revealedBundleIDs: ["first", "other"])
+        hiddenBar.reconcealment.cancel(reason: .cancelled)
+        XCTAssertNil(hiddenBar.reconcealment.task)
+        hiddenBar.schedulePostActionRefresh(for: "first", shouldConceal: true)
+        var openResult: HiddenBarMenuSession.OpenResult?
+        hiddenBar.openMenu(MenuBarItemKey(bundleID: "first", ordinal: 0)) { openResult = $0 }
+
+        XCTAssertEqual(openResult, .unavailable)
+        XCTAssertEqual(hiddenBar.revealedBundleIDs, ["other"])
+        XCTAssertTrue(hiddenBar.holdsMenuAccess)
+        XCTAssertNotNil(hiddenBar.reconcealment.task)
+        hiddenBar.cleanup()
+    }
+
     func testRefreshRequiresEnabledAvailableAndConfiguredHiddenApp() {
         XCTAssertFalse(HiddenBarConcealmentPolicy.wantsRefresh(
             enabled: false,

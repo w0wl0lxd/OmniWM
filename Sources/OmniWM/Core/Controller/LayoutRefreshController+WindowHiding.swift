@@ -121,14 +121,16 @@ extension LayoutRefreshController {
         let proportionalPosition: CGPoint
         let referenceMonitorId: Monitor.ID?
 
-        if let existingState {
-            proportionalPosition = existingState.proportionalPosition
-            referenceMonitorId = existingState.referenceMonitorId
-        } else {
-            let center = frame.center
-            let referenceMonitor = center.monitorApproximation(in: controller.workspaceManager.monitors) ?? monitor
-            proportionalPosition = self.proportionalPosition(topLeft: frame.topLeftCorner, in: referenceMonitor.frame)
+        if let source = hiddenPlacementFrame(
+            for: entry, frame: frame, monitor: monitor, reason: policy.reason, existingState: existingState
+        ) {
+            let referenceMonitor = source.center.monitorApproximation(in: controller.workspaceManager.monitors)
+                ?? monitor
+            proportionalPosition = self.proportionalPosition(topLeft: source.topLeftCorner, in: referenceMonitor.frame)
             referenceMonitorId = referenceMonitor.id
+        } else {
+            proportionalPosition = existingState?.proportionalPosition ?? .zero
+            referenceMonitorId = existingState?.referenceMonitorId
         }
 
         return HiddenState(

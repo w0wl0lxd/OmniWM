@@ -241,7 +241,7 @@ extension NiriLayoutHandler {
         state.preservesGestureOffset = false
         state.explicitlyAlignedNodeId = nil
         state.activeColumnIndex = 0
-        state.jumpOffset(to: 0)
+        state.offsetViewport(by: -state.viewOffset)
         state.activatePrevColumnOnRemoval = nil
         state.fullscreenViewportRestore = nil
     }

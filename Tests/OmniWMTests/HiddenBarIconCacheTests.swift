@@ -183,6 +183,61 @@ final class HiddenBarIconCacheTests: XCTestCase {
     }
 
     @MainActor
+    func testAuthoritativeIconReplacementRetainsVisuallyEqualImageWithoutFiringOnChange() {
+        let cache = HiddenBarIconCache()
+        let initial = makeImage(red: 1)
+        cache.replaceResolvedItems(
+            ["a": [item("a")]],
+            capturedIcons: [key("a"): CapturedIcon(image: initial, scale: 2)]
+        )
+        var fired = 0
+        cache.onChange = { fired += 1 }
+
+        cache.replaceResolvedItems(
+            ["a": [item("a")]],
+            capturedIcons: [key("a"): CapturedIcon(image: makeImage(red: 1), scale: 2)],
+            replacingCapturedIcons: true
+        )
+
+        XCTAssertEqual(fired, 0)
+        XCTAssertTrue(cache.icons[key("a")]?.image === initial)
+    }
+
+    @MainActor
+    func testNeedsIconCaptureFlagsUnresolvedAndMissingIconsWhenScreenCaptureAllowed() {
+        let cache = HiddenBarIconCache()
+        XCTAssertTrue(cache.needsIconCapture(for: "a", screenCaptureAllowed: false))
+        XCTAssertTrue(cache.needsIconCapture(for: "a", screenCaptureAllowed: true))
+
+        cache.replaceResolvedItems(["a": [item("a")]])
+        XCTAssertFalse(cache.needsIconCapture(for: "a", screenCaptureAllowed: false))
+        XCTAssertTrue(cache.needsIconCapture(for: "a", screenCaptureAllowed: true))
+
+        cache.replaceResolvedItems(
+            ["a": [item("a")]],
+            capturedIcons: [:],
+            replacingCapturedIcons: true
+        )
+        XCTAssertFalse(cache.needsIconCapture(for: "a", screenCaptureAllowed: true))
+
+        cache.replaceResolvedItems(["a": [item("a", 0), item("a", 1)]])
+        XCTAssertTrue(cache.needsIconCapture(for: "a", screenCaptureAllowed: true))
+
+        cache.replaceResolvedItems(
+            ["a": [item("a", 0), item("a", 1)]],
+            capturedIcons: [
+                key("a", 0): CapturedIcon(image: makeImage(), scale: 2),
+                key("a", 1): CapturedIcon(image: makeImage(), scale: 2)
+            ],
+            replacingCapturedIcons: true
+        )
+        XCTAssertFalse(cache.needsIconCapture(for: "a", screenCaptureAllowed: true))
+
+        cache.replaceResolvedItems(["empty": []])
+        XCTAssertFalse(cache.needsIconCapture(for: "empty", screenCaptureAllowed: true))
+    }
+
+    @MainActor
     func testReorderedCapturedImagesCommitOnce() {
         let cache = HiddenBarIconCache()
         let first = makeImage(red: 1)

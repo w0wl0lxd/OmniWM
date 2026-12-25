@@ -29,7 +29,7 @@ final class WindowSwitcherController {
     private var scale: CGFloat = 2
     private let dismissalMonitor = PanelDismissalMonitor()
     private var generation: UInt64 = 0
-    private let hasCaptureAccess: () -> Bool
+    private let hasCaptureAccess: @MainActor () -> Bool
     private let modifierFlags: () -> CGEventFlags
     private let armExternalSession: @MainActor (HotkeyCenter, CGEventFlags) -> UInt64?
     private(set) var isVisible = false
@@ -37,7 +37,7 @@ final class WindowSwitcherController {
     init(
         controller: WMController,
         previewCapture: OverviewThumbnailCapture? = nil,
-        hasCaptureAccess: @escaping () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
+        hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
         modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) },
         armExternalSession: @escaping @MainActor (HotkeyCenter, CGEventFlags) -> UInt64? = {
             $0.beginExternalWindowSwitcherSession(holding: $1)
@@ -48,10 +48,14 @@ final class WindowSwitcherController {
         self.modifierFlags = modifierFlags
         self.armExternalSession = armExternalSession
         panel = WindowSwitcherPanel(ownedWindowRegistry: controller.ownedWindowRegistry)
-        capture = previewCapture ?? OverviewThumbnailCapture(consumer: .windowSwitcher)
+        capture = previewCapture ?? OverviewThumbnailCapture(
+            consumer: .windowSwitcher,
+            hasCaptureAccess: hasCaptureAccess,
+            adoptsProvisionalPreviews: false
+        )
         capture.onPreview = { [weak self] handle, frame in
             guard let self, isVisible else { return }
-            panel.updatePreview(previews.preview(for: handle, candidate: frame), for: handle)
+            panel.updatePreview(previews.preview(for: handle, candidate: frame, isFresh: true), for: handle)
         }
         capture.onReadinessChange = { [weak self] in
             self?.updateCapturePendingState()
@@ -310,7 +314,7 @@ extension WindowSwitcherController {
         }
         for item in displayed {
             panel.updatePreview(
-                previews.preview(for: item.handle, candidate: capture.preview(for: item.handle)),
+                previews.preview(for: item.handle, candidate: capture.preview(for: item.handle), isFresh: false),
                 for: item.handle
             )
         }

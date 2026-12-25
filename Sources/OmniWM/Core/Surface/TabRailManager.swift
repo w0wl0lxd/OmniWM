@@ -53,29 +53,19 @@ final class TabRailManager {
             if let workspaceId, command.key.workspaceId != workspaceId {
                 continue
             }
+            let updatedInfo = railInfos[command.key]?.applying(command)
+            if let updatedInfo {
+                railInfos[command.key] = updatedInfo
+            }
             if let window = railWindows[command.key] {
                 window.updateAnimationGeometry(command)
                 continue
             }
             guard Self.isRenderable(visibleTileFrame: command.visibleTileFrame),
-                  let info = railInfos[command.key]
+                  let presentedInfo = updatedInfo
             else {
                 continue
             }
-            let presentedInfo = TabRailInfo(
-                workspaceId: info.workspaceId,
-                owner: info.owner,
-                plannedSeq: info.plannedSeq,
-                tileFrame: command.tileFrame,
-                visibleTileFrame: command.visibleTileFrame,
-                tabCount: info.tabCount,
-                activeVisualIndex: info.activeVisualIndex,
-                activeWindowId: info.activeWindowId,
-                tabs: info.tabs,
-                orderingWindowId: command.orderingWindowId,
-                displayFrame: command.displayFrame
-            )
-            railInfos[command.key] = presentedInfo
             updateRail(presentedInfo, forceOrdering: false)
         }
     }

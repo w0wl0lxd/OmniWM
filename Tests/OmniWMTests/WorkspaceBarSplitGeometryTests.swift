@@ -331,4 +331,141 @@ final class WorkspaceBarSplitGeometryTests: XCTestCase {
             .overlappingMenuBar
         )
     }
+
+    func testOverlappingIslandOriginYStaysWithinScreenWhenMenuBarIsAutohidden() {
+        let hiddenMenuBarMonitor = makeMonitor(
+            frame: CGRect(x: 0, y: 0, width: 1920, height: 1080),
+            visibleTop: 1080,
+            hasNotch: false,
+            notchRange: nil
+        )
+        let resolved = makeResolved(notchMode: .off, position: .overlappingMenuBar)
+        let geometry = WorkspaceBarGeometry.resolve(monitor: hiddenMenuBarMonitor, resolved: resolved, isVisible: true)
+        let frame = geometry.frame(fittingLength: 200, monitor: hiddenMenuBarMonitor, resolved: resolved)
+
+        XCTAssertEqual(frame.minY, 1080 - WorkspaceBarGeometry.hiddenMenuBarHeight)
+        XCTAssertLessThanOrEqual(frame.maxY, hiddenMenuBarMonitor.frame.maxY)
+
+        let splitResolved = makeResolved(notchMode: .splitActiveLeft, position: .overlappingMenuBar)
+        let splitGeometry = WorkspaceBarGeometry.resolve(
+            monitor: hiddenMenuBarMonitor,
+            resolved: splitResolved,
+            isVisible: true
+        )
+        let split = splitGeometry.splitFrame(
+            activeWidth: 120,
+            secondaryWidth: 200,
+            monitor: hiddenMenuBarMonitor,
+            resolved: splitResolved
+        )
+        XCTAssertEqual(split?.activeFrame.minY, 1080 - WorkspaceBarGeometry.hiddenMenuBarHeight)
+        XCTAssertEqual(split?.secondaryFrame?.minY, 1080 - WorkspaceBarGeometry.hiddenMenuBarHeight)
+    }
+
+    func testOffsetsCannotPushSplitOrRightOfNotchIslandsIntoNotch() throws {
+        let monitor = makeMonitor(notchRange: 656 ... 856)
+        let notchGap = WorkspaceBarGeometry.notchGap
+
+        let rightOfNotchNegOffset = makeResolved(notchMode: .rightOfNotch, xOffset: -40)
+        let rightGeom = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: rightOfNotchNegOffset, isVisible: true)
+        let rightFrame = rightGeom.frame(fittingLength: 300, monitor: monitor, resolved: rightOfNotchNegOffset)
+        XCTAssertGreaterThanOrEqual(rightFrame.minX, 856 + notchGap)
+        XCTAssertEqual(
+            rightGeom.availableWidth(monitor: monitor, resolved: rightOfNotchNegOffset),
+            1512 - (856 + notchGap)
+        )
+
+        let splitLeftPosOffset = try XCTUnwrap(splitLayout(
+            activeWidth: 180,
+            secondaryWidth: 200,
+            monitor: monitor,
+            resolved: makeResolved(notchMode: .splitActiveLeft, xOffset: 100)
+        ))
+        XCTAssertLessThanOrEqual(splitLeftPosOffset.activeFrame.maxX, 656 - notchGap)
+
+        let splitLeftNegOffset = try XCTUnwrap(splitLayout(
+            activeWidth: 180,
+            secondaryWidth: 200,
+            monitor: monitor,
+            resolved: makeResolved(notchMode: .splitActiveLeft, xOffset: -100)
+        ))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(splitLeftNegOffset.secondaryFrame).minX, 856 + notchGap)
+
+        let splitRightNegOffset = try XCTUnwrap(splitLayout(
+            activeWidth: 180,
+            secondaryWidth: 200,
+            monitor: monitor,
+            resolved: makeResolved(notchMode: .splitActiveRight, xOffset: -100)
+        ))
+        XCTAssertGreaterThanOrEqual(splitRightNegOffset.activeFrame.minX, 856 + notchGap)
+
+        let splitRightPosOffset = try XCTUnwrap(splitLayout(
+            activeWidth: 180,
+            secondaryWidth: 200,
+            monitor: monitor,
+            resolved: makeResolved(notchMode: .splitActiveRight, xOffset: 100)
+        ))
+        XCTAssertLessThanOrEqual(try XCTUnwrap(splitRightPosOffset.secondaryFrame).maxX, 656 - notchGap)
+    }
+
+    @MainActor
+    func testWorkspacesRoomAndActiveScratchpadWidthForSplitAndRightOfNotch() throws {
+        let monitor = makeMonitor(notchRange: 656 ... 856)
+        let slots = [
+            WorkspaceBarShellWidget(
+                id: "workspaces",
+                size: CGSize(width: 500, height: 24),
+                lane: .leading,
+                island: .active
+            ),
+            WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 60, height: 24), lane: .leading, island: .active)
+        ]
+
+        let splitResolved = makeResolved(notchMode: .splitActiveLeft)
+        let splitGeometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: splitResolved, isVisible: true)
+        XCTAssertEqual(
+            WorkspaceBarInstance.scratchpadWidth(
+                on: .active,
+                geometry: splitGeometry,
+                monitor: monitor,
+                resolved: splitResolved
+            ),
+            656 - WorkspaceBarGeometry.notchGap
+        )
+        let activeRoom = try XCTUnwrap(WorkspaceBarManager.workspacesRoom(
+            for: .active,
+            beside: slots,
+            geometry: splitGeometry,
+            monitor: monitor,
+            resolved: splitResolved
+        ))
+        XCTAssertEqual(
+            activeRoom,
+            Double((656 - WorkspaceBarGeometry.notchGap) - 8 - 60 - WorkspaceBarZoneLayout.tightSpacing)
+        )
+
+        let rightResolved = makeResolved(notchMode: .rightOfNotch)
+        let rightGeometry = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: rightResolved, isVisible: true)
+        let rightSlots = [
+            WorkspaceBarShellWidget(
+                id: "workspaces",
+                size: CGSize(width: 500, height: 24),
+                lane: .leading,
+                island: .all
+            ),
+            WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 60, height: 24), lane: .trailing, island: .all)
+        ]
+        let rightRoom = try XCTUnwrap(WorkspaceBarManager.workspacesRoom(
+            for: .all,
+            beside: rightSlots,
+            geometry: rightGeometry,
+            monitor: monitor,
+            resolved: rightResolved
+        ))
+        let rightAvailable = rightGeometry.availableWidth(monitor: monitor, resolved: rightResolved)
+        XCTAssertEqual(
+            rightRoom,
+            Double(rightAvailable - 8 - 60 - WorkspaceBarZoneLayout.tightSpacing)
+        )
+    }
 }

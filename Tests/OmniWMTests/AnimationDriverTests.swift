@@ -297,15 +297,17 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertTrue(driver.tick(in: workspaceId, at: CACurrentMediaTime()))
     }
 
-    func testJumpThenSpringCommitStartsAtJumpedOffset() {
+    func testJumpThenSpringCommitStartsAtPreviousOffsetWithoutJumpRebasePollution() {
         let driver = AnimationDriver()
         let time: TimeInterval = 100
-        _ = commit(driver, previous: 0, at: time) { state in
+        let next = commit(driver, previous: 0, at: time) { state in
             state.jumpOffset(to: 80)
+            XCTAssertEqual(state.offsetTransition.rebaseDelta, 0)
             state.springOffset(to: 200)
         }
+        XCTAssertEqual(next.offsetTransition.rebaseDelta, 0)
         let live = driver.liveViewOffset(in: workspaceId, semanticOffset: 200, at: time)!
-        XCTAssertEqual(live, 80)
+        XCTAssertEqual(live, 0)
     }
 
     func testJumpCommitClearsActiveGesture() {

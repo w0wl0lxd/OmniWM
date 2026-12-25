@@ -294,7 +294,7 @@ extension WorkspaceSwipePresentation {
         return (currentPreparation() ?? makePreparation(monitorId: chainMonitorId), nil)
     }
 
-    private func show(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
+    func show(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
         guard preview.begin(
             source: preparation.source.items,
@@ -375,6 +375,9 @@ extension WorkspaceSwipePresentation {
         }
         if ["completed", "placement-failed", "placement-timeout", "handoff-unconfirmed", "cancelled"].contains(reason) {
             refreshController?.collectUnusedWorkspacesIfIdle()
+            if flight.committing {
+                previews[monitorId]?.markDirty(handles: flight.preparation.source.items.map(\.handle))
+            }
             warmPreviews()
         }
     }
@@ -425,6 +428,7 @@ extension WorkspaceSwipePresentation {
         let takesFocus = flight.serial == latestSerial || latestGestureMonitorId == monitor.id
         flight.phase = .committing
         previews[monitor.id]?.freezeSource()
+        previews[monitor.id]?.markDirty(handles: flight.preparation.source.items.map(\.handle))
         let settlement =
             AXFrameSettlement(tokens: Set(controller.workspaceManager.entries(in: flight.destination.id).map(\.token)))
         flight.settlement = settlement

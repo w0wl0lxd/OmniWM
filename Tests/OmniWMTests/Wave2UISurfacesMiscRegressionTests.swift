@@ -285,7 +285,7 @@ final class Wave2UISurfacesMiscRegressionTests: XCTestCase {
             }
         )
 
-        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(result?.isEmpty, true)
         await sleepFinished.wait()
         XCTAssertTrue(sleepCancelled.withLock { $0 })
     }
@@ -316,7 +316,7 @@ final class Wave2UISurfacesMiscRegressionTests: XCTestCase {
             }
         )
 
-        XCTAssertTrue(result.isEmpty)
+        XCTAssertNil(result)
         await cancelledGate.wait()
         XCTAssertTrue(operationCancelled.withLock { $0 })
     }

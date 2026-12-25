@@ -1050,6 +1050,194 @@ final class WorkspaceMonitorMoveStateTests: XCTestCase {
         XCTAssertEqual(manager.externalFocusToken, token)
     }
 
+    func testDestroyedFullscreenSpaceRestoresSuspendedWindowWhenWindowSpacesTransientlyEmpty() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(
+            pid: 971_014,
+            windowId: 971_114,
+            workspaceId: workspaceId,
+            manager: manager
+        )
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        let previousTopology = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: "left", spaceIds: [1, 99], currentSpaceId: 99)
+            ],
+            activeSpaceId: 99,
+            fullscreenSpaceIds: [99],
+            windowSpace: [token.windowId: 99]
+        )
+        manager.commitSpaceTopology(previousTopology)
+
+        let nextTopology = SpaceTopology(
+            displays: [
+                .init(displayIdentifier: "left", spaceIds: [1], currentSpaceId: 1)
+            ],
+            activeSpaceId: 1,
+            fullscreenSpaceIds: [],
+            windowSpace: [:]
+        )
+        manager.commitSpaceTopology(nextTopology)
+
+        XCTAssertTrue(
+            manager.reconcileNativeFullscreenWithTopology(
+                for: token,
+                previousTopologies: [previousTopology]
+            )
+        )
+        XCTAssertNil(manager.nativeFullscreenRecord(for: token))
+        XCTAssertEqual(manager.layoutReason(for: token), .standard)
+    }
+
+    func testExitRequestedTimeoutRestoresWhenWindowIsNoLongerNativeFullscreen() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(
+            pid: 971_015,
+            windowId: 971_115,
+            workspaceId: workspaceId,
+            manager: manager
+        )
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        let generation = try XCTUnwrap(manager.nativeFullscreenRecord(for: token)?.transitionGeneration)
+
+        manager.commitSpaceTopology(
+            SpaceTopology(
+                displays: [
+                    .init(displayIdentifier: "left", spaceIds: [1], currentSpaceId: 1)
+                ],
+                activeSpaceId: 1,
+                fullscreenSpaceIds: [],
+                windowSpace: [token.windowId: 1]
+            )
+        )
+
+        XCTAssertTrue(
+            manager.expireNativeFullscreenTransition(
+                originalToken: token,
+                generation: generation,
+                isWindowStillFullscreen: { _ in false }
+            )
+        )
+        XCTAssertNil(manager.nativeFullscreenRecord(for: token))
+        XCTAssertEqual(manager.layoutReason(for: token), .standard)
+    }
+
+    func testExitRequestedTimeoutRevertsToSuspendedWhenWindowRemainsOnFullscreenSpace() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(
+            pid: 971_016,
+            windowId: 971_116,
+            workspaceId: workspaceId,
+            manager: manager
+        )
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        let generation = try XCTUnwrap(manager.nativeFullscreenRecord(for: token)?.transitionGeneration)
+
+        manager.commitSpaceTopology(
+            SpaceTopology(
+                displays: [
+                    .init(displayIdentifier: "left", spaceIds: [1, 99], currentSpaceId: 99)
+                ],
+                activeSpaceId: 99,
+                fullscreenSpaceIds: [99],
+                windowSpace: [token.windowId: 99]
+            )
+        )
+
+        XCTAssertTrue(
+            manager.expireNativeFullscreenTransition(
+                originalToken: token,
+                generation: generation,
+                isWindowStillFullscreen: { _ in true }
+            )
+        )
+        XCTAssertEqual(manager.nativeFullscreenRecord(for: token)?.transition, .suspended)
+        XCTAssertEqual(manager.layoutReason(for: token), .nativeFullscreen)
+    }
+
+    func testSuspendAndResumeNativeFullscreenTransitionTimeoutsAcrossSleepAndLock() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(
+            pid: 971_017,
+            windowId: 971_117,
+            workspaceId: workspaceId,
+            manager: manager
+        )
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 1)
+
+        manager.suspendNativeFullscreenTransitionTimeouts()
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        // Upserting/re-requesting while suspended must not re-arm the deadline until resumed.
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        manager.resumeNativeFullscreenTransitionTimeouts()
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 1)
+
+        XCTAssertTrue(manager.restoreNativeFullscreenRecord(for: token))
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        // Suspending while idle must preserve suspension for transitions started before resume.
+        manager.suspendNativeFullscreenTransitionTimeouts()
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 0)
+
+        manager.resumeNativeFullscreenTransitionTimeouts()
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 1)
+
+        XCTAssertTrue(manager.restoreNativeFullscreenRecord(for: token))
+        XCTAssertEqual(manager.nativeFullscreenTransitionTimeoutCount, 0)
+    }
+
+    func testExitRequestedTimeoutWithoutClosureDoesNotFalseRestoreWhenWindowSpaceUnknownAndFullscreenExists() throws {
+        let fixture = makeFixture(assignments: [("1", 0)])
+        let manager = fixture.manager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(named: "1"))
+        let token = addWindow(
+            pid: 971_018,
+            windowId: 971_118,
+            workspaceId: workspaceId,
+            manager: manager
+        )
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(token, ownsNativeFocus: false))
+        XCTAssertTrue(manager.requestNativeFullscreenExit(token))
+        let generation = try XCTUnwrap(manager.nativeFullscreenRecord(for: token)?.transitionGeneration)
+
+        manager.commitSpaceTopology(
+            SpaceTopology(
+                displays: [
+                    .init(displayIdentifier: "left", spaceIds: [1, 99], currentSpaceId: 1)
+                ],
+                activeSpaceId: 1,
+                fullscreenSpaceIds: [99],
+                windowSpace: [:]
+            )
+        )
+
+        XCTAssertTrue(
+            manager.expireNativeFullscreenTransition(
+                originalToken: token,
+                generation: generation
+            )
+        )
+        XCTAssertEqual(manager.nativeFullscreenRecord(for: token)?.transition, .suspended)
+        XCTAssertEqual(manager.layoutReason(for: token), .nativeFullscreen)
+    }
+
     func testNativeFullscreenOwnerRekeysAndDefinitiveRemovalClearsMode() throws {
         let fixture = makeFixture(assignments: [("1", 0)])
         let manager = fixture.manager

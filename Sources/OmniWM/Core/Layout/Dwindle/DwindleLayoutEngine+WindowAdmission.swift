@@ -99,6 +99,7 @@ extension DwindleLayoutEngine {
             orientation: orientation,
             ratio: settings.clampedRatio(splitRatio ?? settings.defaultSplitRatio)
         )
+        leaf.edgeExpansion = nil
         leaf.cachedContentFrame = nil
         leaf.clearAnimations()
         state.tileCount += 1

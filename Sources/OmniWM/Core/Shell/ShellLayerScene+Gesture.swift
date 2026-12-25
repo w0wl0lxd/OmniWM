@@ -23,15 +23,15 @@ extension ShellLayerScene {
     }
 
     func gestureWrapper(_ slot: Int32) -> ShellGestureLayer? {
-        guard let content = layers[slot], masks[slot] == nil else { return nil }
+        guard layers[slot] != nil, masks[slot] == nil else { return nil }
         if let existing = gestureLayers[slot] { return existing }
-        guard let host = content.superlayer else { return nil }
+        guard let target = presentedContent(slot), let host = target.superlayer else { return nil }
         let layer = CALayer()
         layer.anchorPoint = .zero
         layer.contentsScale = scale
-        host.insertSublayer(layer, above: content)
-        content.removeFromSuperlayer()
-        layer.addSublayer(content)
+        host.insertSublayer(layer, above: target)
+        target.removeFromSuperlayer()
+        layer.addSublayer(target)
         let state = ShellGestureLayer(layer: layer, token: 0)
         gestureLayers[slot] = state
         updateGestureCenter(slot)

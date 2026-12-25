@@ -179,9 +179,9 @@ ROUTES.update((WIDGET_PALETTE_CONTROL, "widget/flex-click", *WIDGET_SHELL_ROUTES
 ROUTES.update(route for route, _ in WIDGET_EXACT_COSTS)
 LAYOUT_CHANGES = ("layout/renumber", "layout/viewport", "layout/layout-only")
 LAYOUT_DORMANT_COSTS = {
-    "layout/dormant-full": (68, 93, 5, 7, 12, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 51, 0),
-    "layout/interactive-dormant": (3, 4, 0, 2, 4, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-    "layout/interactive-tabbed-dormant": (102, 141, 9, 11, 12, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 91, 0),
+    "layout/dormant-full": (69, 95, 5, 7, 13, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 51, 0),
+    "layout/interactive-dormant": (5, 6, 0, 2, 5, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
+    "layout/interactive-tabbed-dormant": (103, 143, 9, 11, 13, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 91, 0),
     "layout/dormant-tick": (3, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 ROUTES.update((
@@ -361,7 +361,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('tab', 'event'): (55, 72, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
     ('tab', 'admit'): (333, 443, 60, 69, 14, 0, 0, 47, 52, 9, 0, 0, 0, 3, 4, 453, 467, 0),
     ('tab', 'plan'): (483, 619, 43, 43, 37, 0, 0, 5, 10, 0, 0, 0, 0, 1, 0, 217, 246, 0),
-    ('tab', 'submit'): (788, 1029, 118, 124, 12, 0, 1, 52, 55, 1, 0, 0, 0, 0, 0, 846, 925, 0),
+    ('tab', 'submit'): (787, 1031, 118, 124, 12, 0, 1, 52, 55, 1, 0, 0, 0, 0, 0, 846, 928, 0),
     ('redirect', 'event'): (55, 72, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
     ('redirect', 'admit'): (335, 444, 60, 69, 14, 0, 0, 47, 52, 9, 0, 0, 0, 3, 4, 459, 475, 0),
     ('redirect', 'plan'): (556, 719, 55, 56, 42, 0, 0, 4, 8, 0, 0, 0, 0, 1, 0, 236, 272, 0),
@@ -369,7 +369,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('native-tab', 'event'): (55, 72, 12, 15, 6, 0, 0, 7, 9, 4, 0, 0, 0, 1, 1, 51, 48, 0),
     ('native-tab', 'admit'): (328, 437, 59, 68, 14, 0, 0, 47, 52, 9, 0, 0, 0, 3, 4, 451, 465, 0),
     ('native-tab', 'plan'): (561, 842, 77, 79, 65, 0, 0, 4, 14, 0, 0, 0, 0, 5, 0, 240, 354, 0),
-    ('native-tab', 'submit'): (580, 780, 94, 100, 12, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 598, 669, 0),
+    ('native-tab', 'submit'): (579, 782, 94, 100, 12, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 598, 672, 0),
 }
 PLACEMENT_ADMISSION_WORK = {
     ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),

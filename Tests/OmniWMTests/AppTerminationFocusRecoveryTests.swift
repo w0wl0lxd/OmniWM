@@ -459,6 +459,97 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
     }
 
+    func testResumingRecoveryAfterVerificationWithNilFallbackPreservesCandidateFallbackPID() throws {
+        let fixture = try makeFixture(suffix: 10)
+        defer { stop(fixture) }
+        fixture.controller.axEventHandler.applicationIsTerminatedProvider = {
+            $0 == fixture.departingToken.pid
+        }
+        fixture.controller.axEventHandler.frontmostApplicationPIDProvider = {
+            fixture.finderToken.pid
+        }
+
+        XCTAssertFalse(
+            fixture.controller.axEventHandler.handleAppActivation(
+                pid: fixture.finderToken.pid,
+                source: .workspaceDidActivateApplication
+            )
+        )
+        let verifying = try XCTUnwrap(
+            fixture.controller.intentLedger.openAppTerminationFocusRecovery()
+        )
+        fixture.controller.deadlineWheel.cancel(intentId: verifying.intent.id)
+        fixture.controller.axEventHandler.handleIntentExpired(verifying.intent.id)
+
+        // Simulate a concurrent/earlier NSWorkspace termination callback with nil frontmostPID
+        // arriving before the posted EventIntake `.terminated` event drains.
+        fixture.controller.axEventHandler.handleAppTerminated(
+            pid: fixture.departingToken.pid,
+            frontmostPID: nil
+        )
+        let recovery = try XCTUnwrap(
+            fixture.controller.intentLedger.openAppTerminationFocusRecovery()
+        )
+        XCTAssertEqual(recovery.payload.terminationHandled, true)
+
+        fixture.controller.deadlineWheel.cancel(intentId: recovery.intent.id)
+        fixture.controller.axEventHandler.handleIntentExpired(recovery.intent.id)
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertNil(fixture.controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+    }
+
+    func testTerminatingPreferredRecoveryAppCancelsOpenTerminationFocusRecovery() throws {
+        let fixture = try makeFixture(suffix: 11)
+        defer { stop(fixture) }
+        let unmanagedPID = pid_t(780_999)
+        fixture.controller.axEventHandler.frontmostApplicationPIDProvider = { unmanagedPID }
+
+        fixture.controller.axEventHandler.handleAppTerminated(
+            pid: fixture.finderToken.pid,
+            frontmostPID: fixture.departingToken.pid
+        )
+        fixture.controller.axEventHandler.handleAppTerminated(
+            pid: fixture.departingToken.pid,
+            frontmostPID: unmanagedPID
+        )
+        XCTAssertNotNil(fixture.controller.intentLedger.openAppTerminationFocusRecovery())
+
+        fixture.controller.axEventHandler.handleAppTerminated(
+            pid: fixture.fallbackToken.pid,
+            frontmostPID: unmanagedPID
+        )
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertNil(fixture.controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertEqual(fixture.controller.workspaceManager.externalFocusIdentity?.pid, unmanagedPID)
+    }
+
+    func testTerminatingPreferredRecoveryAppDuringVerificationReplaysSwallowedActivation() throws {
+        let fixture = try makeFixture(suffix: 12)
+        defer { stop(fixture) }
+        fixture.controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
+        fixture.controller.axEventHandler.frontmostApplicationPIDProvider = { fixture.finderToken.pid }
+
+        XCTAssertFalse(
+            fixture.controller.axEventHandler.handleAppActivation(
+                pid: fixture.finderToken.pid,
+                source: .workspaceDidActivateApplication
+            )
+        )
+        XCTAssertNotNil(fixture.controller.intentLedger.openAppTerminationFocusRecovery())
+
+        fixture.controller.axEventHandler.handleAppTerminated(
+            pid: fixture.fallbackToken.pid,
+            frontmostPID: fixture.finderToken.pid
+        )
+        fixture.controller.eventIntake.drainNow()
+
+        XCTAssertNil(fixture.controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertEqual(fixture.controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+    }
+
     private func makeFixture(suffix: Int) throws -> Fixture {
         let recorder = OperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(

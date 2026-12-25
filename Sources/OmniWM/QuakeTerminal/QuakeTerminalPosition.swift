@@ -75,8 +75,21 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     }
 
     @MainActor
-    func centeredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
-        let visibleFrame = screen.visibleFrame
+    func recenteredOrigin(for window: NSWindow, on screen: NSScreen, topBarBottom: CGFloat?) -> CGPoint {
+        switch self {
+        case .top,
+             .bottom,
+             .center:
+            centeredOrigin(for: window, on: screen, topBarBottom: topBarBottom)
+        case .left,
+             .right:
+            verticallyCenteredOrigin(for: window, on: screen, topBarBottom: topBarBottom)
+        }
+    }
+
+    @MainActor
+    func centeredOrigin(for window: NSWindow, on screen: NSScreen, topBarBottom: CGFloat? = nil) -> CGPoint {
+        let visibleFrame = QuakeTerminalPlacement.safePlacementFrame(on: screen, topBarBottom: topBarBottom)
         guard visibleFrame.origin.x.isFinite,
               visibleFrame.origin.y.isFinite,
               visibleFrame.width.isFinite,
@@ -103,8 +116,8 @@ enum QuakeTerminalPosition: String, Codable, CaseIterable, Sendable {
     }
 
     @MainActor
-    func verticallyCenteredOrigin(for window: NSWindow, on screen: NSScreen) -> CGPoint {
-        let visibleFrame = screen.visibleFrame
+    func verticallyCenteredOrigin(for window: NSWindow, on screen: NSScreen, topBarBottom: CGFloat? = nil) -> CGPoint {
+        let visibleFrame = QuakeTerminalPlacement.safePlacementFrame(on: screen, topBarBottom: topBarBottom)
         guard visibleFrame.origin.y.isFinite, visibleFrame.height.isFinite else {
             return window.frame.origin
         }

@@ -111,7 +111,7 @@ extension NiriLayoutHandler {
             gap: pass.gap,
             sizeKeyPath: pass.primarySpanKeyPath
         )
-        state.jumpOffset(to: viewOrigin - activeContainerPosition)
+        state.offsetViewport(by: viewOrigin - activeContainerPosition - state.viewOffset)
     }
 
     private func activateFirstArrival(

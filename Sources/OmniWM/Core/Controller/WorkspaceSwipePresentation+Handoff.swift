@@ -102,6 +102,7 @@ extension WorkspaceSwipePresentation {
     }
 
     func windowFrameChanged(_ windowId: UInt32) {
+        markWindowPreviewsDirty(Int(windowId))
         for flight in flights.values where flight.handoff?.windowIds.contains(windowId) == true {
             flight.deferredHandoffConfirmation = flight.handoff?.expired == true ? false : nil
             readHandoffGeometry(flight)

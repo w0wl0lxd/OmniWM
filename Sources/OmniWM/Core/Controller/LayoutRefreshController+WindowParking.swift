@@ -8,6 +8,7 @@ extension LayoutRefreshController {
     struct WindowPositionPlan {
         let entry: WindowState
         let frame: CGRect
+        var forcesVisibleAXWrite: Bool = false
     }
 
     func repairWorkspaceInactivePark(for entry: WindowState, observedFrame: CGRect) {
@@ -117,6 +118,11 @@ extension LayoutRefreshController {
             plans.map { (pid: $0.entry.pid, windowId: $0.entry.windowId) },
             reason: "revealed"
         )
+        for plan in plans where plan.forcesVisibleAXWrite
+            || controller.axManager.inactiveWorkspaceWindowIds.contains(plan.entry.windowId)
+        {
+            requiresVisibleAXTokens.insert(plan.entry.token)
+        }
         controller.axManager.applyPositionsViaSkyLight(
             plans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
             allowInactive: true
@@ -182,9 +188,12 @@ extension LayoutRefreshController {
         }
 
         let waitsForSizeChange = awaitedWindowIds.contains { awaitedFrameWriteChangesSize(for: $0) }
-        if !movablePlans.isEmpty, !waitsForSizeChange {
+        let movableSkyLightTargets = movablePlans.map {
+            SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame)
+        }
+        if !movableSkyLightTargets.isEmpty, !waitsForSizeChange {
             controller.axManager.applyPositionsViaSkyLight(
-                movablePlans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
+                movableSkyLightTargets,
                 allowInactive: true, tracingPark: true
             )
         }
@@ -205,7 +214,8 @@ extension LayoutRefreshController {
 
         controller.axManager.applyParkFramesParallel(
             plans.compactMap { externalFrameTarget(for: $0) },
-            afterFrameWritesOf: awaitedWindowIds
+            afterFrameWritesOf: awaitedWindowIds,
+            deferredSkyLightPositions: waitsForSizeChange ? movableSkyLightTargets : []
         )
     }
 }

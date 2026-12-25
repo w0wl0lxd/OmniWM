@@ -19,6 +19,56 @@ private final class MenuTrackingProbe: NSMenu {
     }
 }
 
+private final class MockRunningApplication: NSRunningApplication, @unchecked Sendable {
+    private struct State {
+        var isActive: Bool
+        var isTerminated = false
+        var activateCount = 0
+    }
+
+    private let pid: pid_t
+    private let state: Mutex<State>
+
+    init(pid: pid_t, isActive: Bool) {
+        self.pid = pid
+        state = Mutex(State(isActive: isActive))
+        super.init()
+    }
+
+    override var processIdentifier: pid_t {
+        pid
+    }
+
+    override var isActive: Bool {
+        state.withLock { $0.isActive }
+    }
+
+    override var isTerminated: Bool {
+        state.withLock { $0.isTerminated }
+    }
+
+    override var bundleIdentifier: String? {
+        "test.mock-app"
+    }
+
+    override var bundleURL: URL? {
+        nil
+    }
+
+    var activateCount: Int {
+        state.withLock { $0.activateCount }
+    }
+
+    func markTerminated() {
+        state.withLock { $0.isTerminated = true }
+    }
+
+    override func activate(options _: NSApplication.ActivationOptions) -> Bool {
+        state.withLock { $0.activateCount += 1 }
+        return true
+    }
+}
+
 @MainActor
 final class MenuAnywhereControllerTests: XCTestCase {
     func testLoadedItemsCommitOnceAndPreserveDisabledState() {
@@ -129,6 +179,8 @@ final class MenuAnywhereControllerTests: XCTestCase {
         let app = NSRunningApplication.current
         let element = AXUIElementCreateApplication(91_640)
         let item = NSMenuItem(title: "Action", action: nil, keyEquivalent: "")
+        let submenu = rootedMenu()
+        let nested = NSMenuItem(title: "Nested", action: nil, keyEquivalent: "")
         var tracking: [Bool] = []
         var rootLoads = 0
         var presented: NSMenu?
@@ -140,17 +192,23 @@ final class MenuAnywhereControllerTests: XCTestCase {
                 item.representedObject = element
                 item.target = target
                 item.action = action
-                return .loaded([item])
+                submenu.delegate = target as? NSMenuDelegate
+                nested.representedObject = element
+                nested.submenu = submenu
+                return .loaded([item, nested])
             },
             menuPresenter: { menu, _ in
                 presented = menu
                 XCTAssertEqual(tracking, [true])
-                XCTAssertEqual(menu.items.map(\.title), ["Action"])
+                XCTAssertEqual(menu.items.map(\.title), ["Action", "Nested"])
                 XCTAssertFalse(menu.autoenablesItems)
                 XCTAssertNotNil(item.representedObject)
                 XCTAssertNotNil(item.target)
                 XCTAssertNotNil(item.action)
+                XCTAssertNotNil(submenu.axRootElement)
+                XCTAssertNotNil(submenu.delegate)
             },
+            usesNativeSubmenus: { _ in false },
             submenuLoader: { _, _, _, _ in
                 XCTFail("Root contents must load before native tracking")
                 return .unavailable
@@ -174,6 +232,10 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertNil(item.representedObject)
         XCTAssertNil(item.target)
         XCTAssertNil(item.action)
+        XCTAssertNil(nested.representedObject)
+        XCTAssertNil(nested.submenu)
+        XCTAssertNil(submenu.axRootElement)
+        XCTAssertNil(submenu.delegate)
     }
 
     func testApplicationMenuOpensNativeSubmenuAfterTrackingEnds() {
@@ -220,6 +282,172 @@ final class MenuAnywhereControllerTests: XCTestCase {
         )
 
         XCTAssertEqual(opened, 1)
+    }
+
+    func testAllMenuRoutesAppHeadingsNativelyWhileKeepingAppleSubmenu() {
+        let app = NSRunningApplication.current
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        let appleSubmenu = rootedMenu()
+        appleSubmenu.identifier = NSMenu.appleSubmenuIdentifier
+        let apple = NSMenuItem(title: "Apple", action: nil, keyEquivalent: "")
+        apple.submenu = appleSubmenu
+        let file = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+        file.submenu = rootedMenu()
+        file.representedObject = element
+        var opened = 0
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in .loaded([file, .separator(), apple]) },
+            menuPresenter: { _, _ in
+                XCTAssertTrue(apple.submenu === appleSubmenu)
+                XCTAssertNil(file.submenu)
+                guard let action = file.action else { return XCTFail("Missing File menu action") }
+                XCTAssertTrue(NSApplication.shared.sendAction(action, to: file.target, from: file))
+            },
+            usesNativeSubmenus: { _ in true },
+            openNativeSubmenu: { _, item in
+                XCTAssertTrue(CFEqual(item, element))
+                opened += 1
+                return nil
+            },
+            submenuLoader: { _, _, _, _ in
+                XCTFail("The application owns this submenu")
+                return .unavailable
+            }
+        )
+
+        controller.showNativeMenu(
+            for: app, content: .all, anchor: .zero, edge: .below,
+            visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1000)
+        )
+
+        XCTAssertEqual(opened, 1)
+    }
+
+    func testAllMenuBuiltByExtractorRoutesLeadingAppHeadingAndKeepsTrailingAppleSubmenu() {
+        let menuBar = AXUIElementCreateApplication(91_700)
+        let apple = AXUIElementCreateApplication(91_701)
+        let appleRoot = AXUIElementCreateApplication(91_702)
+        let heading = AXUIElementCreateApplication(91_703)
+        let headingRoot = AXUIElementCreateApplication(91_704)
+        let file = AXUIElementCreateApplication(91_705)
+        let fileRoot = AXUIElementCreateApplication(91_706)
+        let extractor = MenuExtractor(
+            environment: MenuExtractorEnvironment(
+                now: { 0 },
+                readAttribute: { element, attribute, _ in
+                    if attribute == kAXMenuBarAttribute as CFString { return menuBar }
+                    if attribute == kAXRoleAttribute as CFString { return kAXMenuRole as String }
+                    if CFEqual(element, menuBar) { return [apple, heading, file] }
+                    throw MenuExtractionError.ax(.cannotComplete)
+                },
+                readAttributes: { element, attributes, _ in
+                    let menu: (title: String, root: AXUIElement) = if CFEqual(element, apple) {
+                        ("Apple", appleRoot)
+                    } else if CFEqual(element, heading) {
+                        ("IntelliJ IDEA", headingRoot)
+                    } else {
+                        ("File", fileRoot)
+                    }
+                    let values: [String: Any] = [
+                        "AXTitle": menu.title, "AXRole": "AXMenuBarItem", "AXEnabled": true,
+                        "AXChildren": [menu.root]
+                    ]
+                    let names = attributes as! [String]
+                    return names.map { values[$0] ?? (kCFNull as Any) }
+                }
+            )
+        )
+        var opened: AXUIElement?
+        let controller = MenuAnywhereController(
+            menuLoader: MenuAnywhereController.makeMenuLoader(using: extractor),
+            menuPresenter: { menu, _ in
+                XCTAssertEqual(menu.items.map(\.title), ["IntelliJ IDEA", "File", "", "Apple"])
+                guard let leading = menu.items.first, let trailing = menu.items.last,
+                      let action = leading.action
+                else { return XCTFail("Missing the application heading action") }
+                XCTAssertNil(leading.submenu)
+                XCTAssertTrue(trailing.submenu?.axRootElement.map { CFEqual($0, appleRoot) } == true)
+                XCTAssertNotEqual(trailing.action, action)
+                XCTAssertTrue(NSApplication.shared.sendAction(action, to: leading.target, from: leading))
+            },
+            usesNativeSubmenus: { _ in true },
+            openNativeSubmenu: { _, element in
+                opened = element
+                return nil
+            },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+
+        show(.all, for: .current, with: controller)
+
+        XCTAssertTrue(opened.map { CFEqual($0, heading) } == true)
+    }
+
+    func testAllMenuAXFailureDoesNotPresentEmptyPopup() {
+        let menuBar = AXUIElementCreateApplication(91_710)
+        let file = AXUIElementCreateApplication(91_711)
+        for childrenAreReadable in [false, true] {
+            let extractor = MenuExtractor(
+                environment: MenuExtractorEnvironment(
+                    now: { 0 },
+                    readAttribute: { _, attribute, _ in
+                        if attribute == kAXMenuBarAttribute as CFString { return menuBar }
+                        guard childrenAreReadable else { throw MenuExtractionError.ax(.cannotComplete) }
+                        return [file]
+                    },
+                    readAttributes: { _, _, _ in throw MenuExtractionError.ax(.cannotComplete) }
+                )
+            )
+            var presented = false
+            let controller = MenuAnywhereController(
+                menuLoader: MenuAnywhereController.makeMenuLoader(using: extractor),
+                menuPresenter: { _, _ in presented = true },
+                submenuLoader: { _, _, _, _ in .unavailable }
+            )
+
+            show(.all, for: .current, with: controller)
+
+            XCTAssertFalse(presented)
+        }
+    }
+
+    func testAllMenuWithoutTitledHeadingsDoesNotPresentEmptyPopup() {
+        let menuBar = AXUIElementCreateApplication(91_712)
+        let untitled = AXUIElementCreateApplication(91_713)
+        for headings in [[], [untitled]] {
+            let extractor = MenuExtractor(
+                environment: MenuExtractorEnvironment(
+                    now: { 0 },
+                    readAttribute: { _, attribute, _ in
+                        if attribute == kAXMenuBarAttribute as CFString { return menuBar }
+                        return headings
+                    },
+                    readAttributes: { _, attributes, _ in
+                        let values: [String: Any] = ["AXRole": "AXMenuBarItem", "AXEnabled": true]
+                        let names = attributes as! [String]
+                        return names.map { values[$0] ?? (kCFNull as Any) }
+                    }
+                )
+            )
+            var presented = false
+            let controller = MenuAnywhereController(
+                menuLoader: { pid, content, target, action in
+                    let result = MenuAnywhereController.makeMenuLoader(using: extractor)(pid, content, target, action)
+                    guard case let .loaded(items) = result else {
+                        XCTFail("The menu bar must load")
+                        return result
+                    }
+                    XCTAssertTrue(items.isEmpty)
+                    return result
+                },
+                menuPresenter: { _, _ in presented = true },
+                submenuLoader: { _, _, _, _ in .unavailable }
+            )
+
+            show(.all, for: .current, with: controller)
+
+            XCTAssertFalse(presented)
+        }
     }
 
     func testOtherMenusKeepTheirMirroredSubmenus() {
@@ -353,6 +581,153 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertEqual(rootLoads, 1)
         XCTAssertEqual(submenuLoads, 0)
         XCTAssertEqual(menu.cancellationCount, 1)
+    }
+
+    func testDeferredMenuActionStopsForCancelledTrackingAndTerminatedApp() async throws {
+        let element = AXUIElementCreateApplication(91_721)
+        let pressed = expectation(description: "live app pressed")
+        var presses: [String] = []
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, target, action in
+                let item = NSMenuItem(title: "Save", action: action, keyEquivalent: "")
+                item.target = target
+                item.representedObject = element
+                return .loaded([item])
+            },
+            menuPresenter: { menu, _ in
+                guard let item = menu.items.first, let action = item.action else {
+                    return XCTFail("Missing menu item action")
+                }
+                XCTAssertTrue(NSApplication.shared.sendAction(action, to: item.target, from: item))
+            },
+            performPress: { target, noteKey in
+                XCTAssertTrue(CFEqual(target, element))
+                presses.append(noteKey)
+                pressed.fulfill()
+            },
+            activationDelay: 0.02,
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+
+        let cancelledApp = MockRunningApplication(pid: 91_720, isActive: false)
+        show(.application, for: cancelledApp, with: controller)
+        XCTAssertEqual(cancelledApp.activateCount, 1)
+        controller.cancelTracking()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(presses, [])
+
+        let terminatedApp = MockRunningApplication(pid: 91_722, isActive: false)
+        show(.application, for: terminatedApp, with: controller)
+        XCTAssertEqual(terminatedApp.activateCount, 1)
+        terminatedApp.markTerminated()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(presses, [])
+
+        let liveApp = MockRunningApplication(pid: 91_723, isActive: false)
+        show(.application, for: liveApp, with: controller)
+        XCTAssertEqual(presses, [])
+        await fulfillment(of: [pressed], timeout: failureBound)
+        XCTAssertEqual(presses, ["performPressFailed"])
+    }
+
+    func testTerminatedAppDoesNotLoadOrPresentMenu() {
+        let app = MockRunningApplication(pid: 91_724, isActive: false)
+        app.markTerminated()
+        var rootLoads = 0
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in
+                rootLoads += 1
+                return .unavailable
+            },
+            menuPresenter: { _, _ in XCTFail("A terminated app has no menu") },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+
+        show(.application, for: app, with: controller)
+
+        XCTAssertEqual(rootLoads, 0)
+    }
+
+    func testTrackedAppTerminationAndOtherAppActivationCancelTracking() {
+        let app = MockRunningApplication(pid: 91_730, isActive: true)
+        let otherApp = MockRunningApplication(pid: 91_731, isActive: false)
+        let center = NotificationCenter()
+        let menu = MenuTrackingProbe()
+        let submenu = rootedMenu()
+        var submenuLoads = 0
+        let post: @MainActor (Notification.Name, NSRunningApplication) -> Void = { name, application in
+            center.post(name: name, object: nil, userInfo: [NSWorkspace.applicationUserInfoKey: application])
+        }
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in
+                .loaded([NSMenuItem(title: "File", action: nil, keyEquivalent: "")])
+            },
+            menuPresenter: { active, _ in
+                XCTAssertTrue(active === menu)
+                post(NSWorkspace.didTerminateApplicationNotification, otherApp)
+                post(NSWorkspace.didActivateApplicationNotification, app)
+                post(NSWorkspace.didActivateApplicationNotification, .current)
+                XCTAssertEqual(menu.cancellationCount, 0)
+
+                post(NSWorkspace.didActivateApplicationNotification, otherApp)
+                XCTAssertEqual(menu.cancellationCount, 1)
+
+                app.markTerminated()
+                post(NSWorkspace.didTerminateApplicationNotification, app)
+                XCTAssertEqual(menu.cancellationCount, 2)
+
+                active.delegate?.menuNeedsUpdate?(submenu)
+                XCTAssertTrue(submenu.items.isEmpty)
+            },
+            makeMenu: { menu },
+            workspaceNotificationCenter: center,
+            submenuLoader: { _, _, _, _ in
+                submenuLoads += 1
+                return .loaded([NSMenuItem(title: "Open", action: nil, keyEquivalent: "")])
+            }
+        )
+
+        show(.application, for: app, with: controller)
+
+        XCTAssertEqual(submenuLoads, 0)
+        post(NSWorkspace.didTerminateApplicationNotification, app)
+        post(NSWorkspace.didActivateApplicationNotification, otherApp)
+        XCTAssertEqual(menu.cancellationCount, 2)
+    }
+
+    func testTimedPressAppliesAndResetsMessagingTimeout() {
+        let element = AXUIElementCreateApplication(91_740)
+        let pressBudget: Float = 0.5
+        var timeouts: [Float] = []
+        var presses: [String] = []
+
+        MenuAnywhereController.performTimedPress(
+            element,
+            noteKey: "performPressFailed",
+            timeout: pressBudget,
+            setter: { target, timeout in
+                XCTAssertTrue(CFEqual(target, element))
+                timeouts.append(timeout)
+                return .success
+            },
+            action: { target, action, noteKey in
+                XCTAssertTrue(CFEqual(target, element))
+                XCTAssertEqual(action as String, kAXPressAction as String)
+                XCTAssertEqual(timeouts, [pressBudget])
+                presses.append(noteKey)
+                return .success
+            }
+        )
+
+        XCTAssertEqual(timeouts, [pressBudget, 0])
+        XCTAssertEqual(presses, ["performPressFailed"])
+    }
+
+    private func show(_ content: MenuContent, for app: NSRunningApplication, with controller: MenuAnywhereController) {
+        controller.showNativeMenu(
+            for: app, content: content, anchor: .zero, edge: .below,
+            visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 1000)
+        )
     }
 
     private func rootedMenu() -> NSMenu {

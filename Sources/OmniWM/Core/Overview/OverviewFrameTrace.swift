@@ -25,7 +25,7 @@ enum OverviewFrameTrace {
     }
 
     enum PreviewReason: String, Sendable {
-        case cacheMiss, cachedRefresh, unrepresented, tokenChanged, removed, budget
+        case cacheMiss, cachedRefresh, unrepresented, tokenChanged, removed, budget, expired
         case memoryPressure, shutdown, explicitRelease, retained, insufficientPixels
     }
 

@@ -8,6 +8,10 @@ extension WorkspaceSwipePresentation {
         Array(previews.values) + (unclaimedPreview.map { [$0] } ?? [])
     }
 
+    private var hasPreviews: Bool {
+        !previews.isEmpty || unclaimedPreview != nil
+    }
+
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
         if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
         if preparation?.monitor.displayId == displayId { preparation = nil }
@@ -23,6 +27,41 @@ extension WorkspaceSwipePresentation {
     func windowRemoved(_ token: WindowToken) {
         for preview in allPreviews {
             preview.remove(token: token)
+        }
+    }
+
+    func markWorkspacePreviewsDirty(workspaceId: WorkspaceDescriptor.ID?) {
+        guard !allPreviews.isEmpty, let manager = controller?.workspaceManager else { return }
+        guard let workspaceId else {
+            preparation?.sourceIsStale = true
+            for preview in allPreviews {
+                preview.markAllDirty()
+                preview.invalidateSourceSnapshot()
+            }
+            return
+        }
+        let handles = manager.entries(in: workspaceId).compactMap { manager.handle(for: $0.token) }
+        for preview in allPreviews {
+            preview.markDirty(handles: handles)
+        }
+        invalidateSourceSnapshots(showing: workspaceId, manager: manager)
+    }
+
+    func markWindowPreviewsDirty(_ windowId: Int) {
+        guard hasPreviews, let manager = controller?.workspaceManager else { return }
+        for preview in allPreviews {
+            preview.markDirty(windowId: windowId)
+        }
+        guard let workspaceId = manager.entry(forWindowId: windowId)?.workspaceId else { return }
+        invalidateSourceSnapshots(showing: workspaceId, manager: manager)
+    }
+
+    private func invalidateSourceSnapshots(showing workspaceId: WorkspaceDescriptor.ID, manager: WorkspaceManager) {
+        if preparation?.source.id == workspaceId { preparation?.sourceIsStale = true }
+        for (monitorId, preview) in previews
+            where manager.activeWorkspaceOrFirst(on: monitorId)?.id == workspaceId
+        {
+            preview.invalidateSourceSnapshot()
         }
     }
 
@@ -55,7 +94,10 @@ extension WorkspaceSwipePresentation {
     func previewSurface(_ controller: WMController, for monitorId: Monitor.ID) -> WorkspaceSwipePreview {
         if let preview = previews[monitorId] { return preview }
         let preview = unclaimedPreview ?? previewFactory?(controller)
-            ?? WorkspaceSwipePreview(ownedWindowRegistry: controller.ownedWindowRegistry)
+            ?? WorkspaceSwipePreview(
+                ownedWindowRegistry: controller.ownedWindowRegistry,
+                now: mediaTimeProvider
+            )
         unclaimedPreview = nil
         previews[monitorId] = preview
         return preview

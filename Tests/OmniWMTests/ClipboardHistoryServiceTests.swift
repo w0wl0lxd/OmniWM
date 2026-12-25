@@ -187,6 +187,55 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         await fulfillment(of: [disabledStoreSettled], timeout: failureBound)
     }
 
+    func testDefaultSnapshotHookRunsOnMainActorAndFinalizesOffMainThread() async throws {
+        var legacyEnvironment = ClipboardHistoryServiceEnvironment()
+        XCTAssertNotNil(legacyEnvironment.snapshotPasteboard)
+        legacyEnvironment.capturePasteboard = { _ in nil }
+        XCTAssertNil(
+            legacyEnvironment.snapshotPasteboard,
+            "Overriding capturePasteboard must clear snapshotPasteboard so custom capture hooks run"
+        )
+
+        let configuration = try makeConfiguration()
+        let timer = ManualClipboardHistoryTimer()
+        let changeCount = ClipboardChangeCount()
+        let captured = expectation(description: "Snapshot finalized and published")
+        var snapshotOnMainThread = false
+
+        var environment = ClipboardHistoryServiceEnvironment()
+        XCTAssertNotNil(environment.snapshotPasteboard)
+        environment.pasteboardChangeCount = { changeCount.value }
+        environment.snapshotPasteboard = { captureConfiguration in
+            snapshotOnMainThread = Thread.isMainThread
+            return ClipboardHistoryPasteboard.RawSnapshot(
+                contents: [ClipboardHistoryContent(
+                    itemIndex: 0,
+                    type: NSPasteboard.PasteboardType.html.rawValue,
+                    kind: .html,
+                    data: Data("<html><body><p>Main-thread &amp; safe</p></body></html>".utf8)
+                )],
+                configuration: captureConfiguration
+            )
+        }
+        environment.makeTimer = { _, action in
+            timer.action = action
+            return timer
+        }
+        let service = ClipboardHistoryService(configuration: configuration, environment: environment)
+        service.onPaletteItemsChanged = { items in
+            if items.first?.kind == .html {
+                captured.fulfill()
+            }
+        }
+
+        service.start()
+        changeCount.value = 1
+        timer.fire()
+        await fulfillment(of: [captured], timeout: failureBound)
+        XCTAssertTrue(snapshotOnMainThread, "Pasteboard snapshot must run on the main thread")
+        XCTAssertEqual(service.paletteItems.first?.title, "Main-thread & safe")
+    }
+
     private func assertFullPlainTextCopy(data: Data, kind: ClipboardContentKind, tail: String) async throws {
         let configuration = try makeConfiguration(maxItemBytes: data.count)
         let timer = ManualClipboardHistoryTimer()

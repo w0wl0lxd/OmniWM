@@ -148,11 +148,14 @@ final class EventInterpreter: EventIntakeSink {
 
         case .systemSleep:
             _ = controller.workspaceManager.recordReconcileEvent(.systemSleep(source: .service))
+            controller.workspaceManager.suspendNativeFullscreenTransitionTimeouts()
+            controller.hotkeys.setEventTapBlock(.systemSleep, active: true)
             controller.mouseEventHandler.suspendMultitouchForSleep()
             controller.settings.flushNow()
             ConfigScriptEventObservers.systemSlept(controller: controller)
 
         case .systemWake:
+            controller.hotkeys.setEventTapBlock(.systemSleep, active: false)
             controller.serviceLifecycleManager.handleSystemWake()
             ConfigScriptEventObservers.systemWoke(controller: controller)
 

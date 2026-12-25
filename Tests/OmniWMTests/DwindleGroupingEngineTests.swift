@@ -30,6 +30,29 @@ final class DwindleGroupingEngineTests: XCTestCase {
         XCTAssertEqual(engine.contentFrame(for: first, in: workspace), frames[second])
     }
 
+    func testCollapseKeepsGroupedTileGeometryUntilTheNextLayout() throws {
+        let (engine, workspace, first, second) = makeGroupedEngine()
+        let third = WindowToken(pid: 3, windowId: 3)
+        _ = engine.calculateLayout(for: workspace, screen: screen)
+        XCTAssertTrue(engine.setPreselection(.right, in: workspace))
+        _ = engine.addWindow(token: third, to: workspace, activeWindowFrame: nil)
+        _ = engine.calculateLayout(for: workspace, screen: screen)
+        let before = try XCTUnwrap(engine.groupedTileSnapshots(in: workspace).first)
+        let tileFrame = try XCTUnwrap(before.tileFrame)
+        XCTAssertLessThan(tileFrame.width, screen.width)
+
+        engine.removeWindow(token: third, from: workspace)
+
+        let collapsed = try XCTUnwrap(engine.groupedTileSnapshots(in: workspace).first)
+        XCTAssertEqual(collapsed.members.map(\.token), [first, second])
+        XCTAssertEqual(collapsed.tileFrame, tileFrame)
+        XCTAssertEqual(collapsed.contentFrame, before.contentFrame)
+        XCTAssertEqual(engine.root(for: workspace)?.cachedFrame, screen)
+
+        _ = engine.calculateLayout(for: workspace, screen: screen)
+        XCTAssertEqual(engine.groupedTileSnapshots(in: workspace).first?.tileFrame, screen)
+    }
+
     func testExactActivationPreservesTileIdentity() throws {
         let (engine, workspace, first, second) = makeGroupedEngine()
         let tileId = try XCTUnwrap(engine.tileSnapshot(for: second, in: workspace)?.id)

@@ -59,6 +59,7 @@ extension DwindleLayoutEngine {
 
         let root = state.root
         let remainder = DwindleNode(kind: root.kind)
+        root.moveLayoutState(to: remainder)
         for child in root.children {
             remainder.appendChild(child)
         }

@@ -20,7 +20,7 @@ extension ViewportState {
             return
         }
 
-        let pixel: CGFloat = 1.0 / scale
+        let pixel: CGFloat = 1.0 / max(scale, 1.0)
         let toDiff = offset - viewOffset
         if abs(toDiff) < pixel {
             rebaseOffset(by: toDiff)
@@ -43,7 +43,8 @@ extension ViewportState {
     }
 
     mutating func offsetViewport(by delta: CGFloat) {
-        jumpOffset(to: viewOffset + delta)
+        rebaseOffset(by: delta)
+        offsetTransition.kind = .jump
     }
 
     mutating func animateViewOffsetRestore(_ offset: CGFloat, motion: MotionSnapshot) {

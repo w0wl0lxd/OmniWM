@@ -70,15 +70,26 @@ extension WorkspaceSwipePresentation {
               let controller, !controller.isOverviewOpen(),
               let preparation = makePreparation(monitorId: monitorId, liveFrames: false)
         else { return }
-        previewSurface(controller, for: monitorId).warm(
+        let surface = previewSurface(controller, for: monitorId)
+        if controller.settings.slideWorkspaceSwitchesUntracked, !preparation.source.items.isEmpty {
+            surface.captureIdleSourceIfStale(
+                for: preparation.source.items, monitor: preparation.monitor,
+                workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
+            )
+        }
+        surface.warm(
             source: preparation.source.items,
             destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
             monitor: preparation.monitor,
-            workingFrame: preparation.frame
+            workingFrame: preparation.frame,
+            sourceWorkspace: preparation.source.id
         )
     }
 
     func handleInvalidation(workspaceId: WorkspaceDescriptor.ID?, domains: InvalidationDomain) {
+        if !domains.isDisjoint(with: .layoutCommit) {
+            markWorkspacePreviewsDirty(workspaceId: workspaceId)
+        }
         for flight in Array(flights.values) {
             if flight.committing {
                 if !participantsAreCurrent(flight) { cancel(flight, reason: "commit-superseded") }
@@ -127,8 +138,10 @@ extension WorkspaceSwipePresentation {
               controller.workspaceSwipeFrame(for: monitor, scale: refreshController.backingScale(for: monitor))
               == preparation.frame
         else { return nil }
+        let refreshedSource = preparation.sourceIsStale
+            ? makeWorkspace(preparation.source.id, monitor: monitor, active: true) : nil
         return Preparation(
-            monitor: monitor, frame: preparation.frame, source: preparation.source,
+            monitor: monitor, frame: preparation.frame, source: refreshedSource ?? preparation.source,
             previous: preparation.previous, next: preparation.next
         )
     }

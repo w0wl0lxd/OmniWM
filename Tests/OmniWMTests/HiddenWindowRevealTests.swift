@@ -35,7 +35,7 @@ final class HiddenWindowRevealTests: XCTestCase {
             orientation: .horizontal
         ).origin
 
-        let onScreenWidth = (origin.x + size.width) - monitor.visibleFrame.minX
+        let onScreenWidth = (origin.x + size.width) - monitor.frame.minX
         XCTAssertGreaterThanOrEqual(onScreenWidth, 1.0)
         XCTAssertEqual(origin.x.rounded(), origin.x)
     }
@@ -53,7 +53,7 @@ final class HiddenWindowRevealTests: XCTestCase {
             orientation: .horizontal
         )
 
-        let onScreenWidth = (placement.origin.x + size.width) - monitor.visibleFrame.minX
+        let onScreenWidth = (placement.origin.x + size.width) - monitor.frame.minX
         XCTAssertGreaterThanOrEqual(onScreenWidth, 1.0)
     }
 
@@ -70,7 +70,7 @@ final class HiddenWindowRevealTests: XCTestCase {
             orientation: .horizontal
         )
 
-        let onScreenWidth = monitor.visibleFrame.maxX - placement.origin.x
+        let onScreenWidth = monitor.frame.maxX - placement.origin.x
         XCTAssertGreaterThanOrEqual(onScreenWidth, 1.0)
     }
 
@@ -82,7 +82,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = parkedFrame(size: size, from: below.frame.minY + 58, on: laptop, among: [laptop, below])
 
         XCTAssertTrue(frame.intersection(below.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - reveal)
+        XCTAssertEqual(frame.minX, laptop.frame.maxX - reveal)
     }
 
     func testWindowTallerThanItsDisplayIsNotParkedOnTheDisplayAbove() {
@@ -96,7 +96,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = parkedFrame(size: size, from: above.frame.minY + 58, on: laptop, among: [above, laptop])
 
         XCTAssertTrue(frame.intersection(above.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.minX, laptop.visibleFrame.maxX - reveal)
+        XCTAssertEqual(frame.minX, laptop.frame.maxX - reveal)
     }
 
     func testWindowFromAnotherDisplayIsParkedWithinItsOwnDisplaysBand() {
@@ -133,7 +133,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         XCTAssertTrue(frame.intersection(beside.frame).isEmpty, "\(frame)")
         XCTAssertGreaterThanOrEqual(frame.minX, laptop.frame.minX)
         XCTAssertEqual(frame.maxX, laptop.frame.maxX)
-        XCTAssertEqual(frame.minY, laptop.visibleFrame.maxY - reveal)
+        XCTAssertEqual(frame.minY, laptop.frame.maxY - reveal)
     }
 
     func testWindowCarryingAnotherDisplaysPositionStillTouchesItsOwnDisplay() {
@@ -151,7 +151,7 @@ final class HiddenWindowRevealTests: XCTestCase {
 
         XCTAssertFalse(frame.intersection(below.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(laptop.frame).isEmpty, "\(frame)")
-        XCTAssertEqual(frame.maxX, below.visibleFrame.minX + reveal)
+        XCTAssertEqual(frame.maxX, below.frame.minX + reveal)
     }
 
     func testFittingWindowTriesItsOwnDisplaysTopWhenTheClampedPositionOverlaps() {
@@ -182,7 +182,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = placement.frame(for: size)
 
         XCTAssertEqual(placement.resolvedEdge, .maximum)
-        XCTAssertEqual(placement.origin.x, row.right.visibleFrame.maxX - reveal)
+        XCTAssertEqual(placement.origin.x, row.right.frame.maxX - reveal)
         XCTAssertEqual(placement.origin.y, 5)
         XCTAssertTrue(frame.intersection(row.left.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(row.middle.frame).isEmpty, "\(frame)")
@@ -203,7 +203,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = placement.frame(for: size)
 
         XCTAssertEqual(placement.resolvedEdge, .minimum)
-        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+        XCTAssertEqual(placement.origin.x, row.left.frame.minX - size.width + reveal)
         XCTAssertTrue(frame.intersection(row.middle.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(row.right.frame).isEmpty, "\(frame)")
     }
@@ -225,7 +225,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         )
 
         XCTAssertEqual(placement.resolvedEdge, .minimum)
-        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+        XCTAssertEqual(placement.origin.x, row.left.frame.minX - size.width + reveal)
     }
 
     func testEdgeMonitorKeepsParkingAgainstItsOwnFreeEdge() {
@@ -241,7 +241,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         )
 
         XCTAssertEqual(placement.resolvedEdge, .minimum)
-        XCTAssertEqual(placement.origin.x, row.left.visibleFrame.minX - size.width + reveal)
+        XCTAssertEqual(placement.origin.x, row.left.frame.minX - size.width + reveal)
     }
 
     func testVerticalMiddleMonitorParksAgainstNearestOuterEdge() {
@@ -261,7 +261,7 @@ final class HiddenWindowRevealTests: XCTestCase {
         let frame = placement.frame(for: size)
 
         XCTAssertEqual(placement.resolvedEdge, .maximum)
-        XCTAssertEqual(placement.origin.y, top.visibleFrame.maxY - reveal)
+        XCTAssertEqual(placement.origin.y, top.frame.maxY - reveal)
         XCTAssertTrue(frame.intersection(bottom.frame).isEmpty, "\(frame)")
         XCTAssertTrue(frame.intersection(middle.frame).isEmpty, "\(frame)")
     }
@@ -273,7 +273,7 @@ final class HiddenWindowRevealTests: XCTestCase {
 
         let frame = parkedFrame(size: size, from: above.frame.minY + 40, on: row.middle, among: row.all + [above])
 
-        XCTAssertEqual(frame.minX, row.right.visibleFrame.maxX - reveal)
+        XCTAssertEqual(frame.minX, row.right.frame.maxX - reveal)
         XCTAssertGreaterThanOrEqual(frame.minY, row.middle.frame.minY)
         XCTAssertLessThanOrEqual(frame.maxY, row.middle.frame.maxY)
         XCTAssertTrue(frame.intersection(row.left.frame).isEmpty, "\(frame)")

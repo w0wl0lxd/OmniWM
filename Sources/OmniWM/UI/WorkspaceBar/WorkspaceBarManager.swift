@@ -28,6 +28,11 @@ final class WorkspaceBarManager {
         panel.setFrame(frame, display: true)
     }
 
+    // Without separate Spaces, macOS draws the menu bar on the main display only.
+    var monitorHasNativeMenuBar: @MainActor (Monitor) -> Bool = { monitor in
+        monitor.isMain || NSScreen.screensHaveSeparateSpaces
+    }
+
     var menuBarIsDark = false
     private(set) var menuBarHiddenByShellBars = false
 
@@ -49,7 +54,7 @@ final class WorkspaceBarManager {
     var shellBadgeDemand = false
     var shellBadgeTargets: Set<String> = []
     let motionPolicy: MotionPolicy
-    private let surfaceCoordinator = SurfaceCoordinator.shared
+    let surfaceCoordinator = SurfaceCoordinator.shared
     private var hiddenBarJoin: HiddenBarPanelPlacement.Join?
     var shellHost: ShellWidgetHost?
     var wallpaperPalette: ShellWallpaperPaletteWriter?
@@ -89,6 +94,8 @@ final class WorkspaceBarManager {
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
     var menuTitles: FrontmostMenuTitleWatcher?
+    var nativeAppMenuWatcher: NativeAppMenuBarWatcher?
+    var menuBarReturnRecheck: Task<Void, Never>?
 
     var menuBarOverflow: NativeMenuBarOverflowWatcher? {
         didSet {
@@ -140,8 +147,10 @@ final class WorkspaceBarManager {
                 shellHost?.updateBars()
             }
         }
+        let hadCompactAppleMenu = hasCompactAppleMenu
         var staleMonitorIds = Set(barsByMonitor.keys)
         var retainedMonitorIds = Set<Monitor.ID>()
+        var laidOut: [LaidOutWorkspaceBar] = []
         for bar in bars where bar.isRetained {
             staleMonitorIds.remove(bar.monitor.id)
             retainedMonitorIds.insert(bar.monitor.id)
@@ -156,7 +165,14 @@ final class WorkspaceBarManager {
             } else {
                 createBarForMonitor(bar.monitor, snapshot: snapshot, resolved: resolved)
             }
-            applyVisibility(bar.visible, on: bar.monitor.id)
+            guard let instance = barsByMonitor[bar.monitor.id] else { continue }
+            laidOut.append(LaidOutWorkspaceBar(
+                surface: bar, instance: instance, resolved: resolved, snapshot: snapshot
+            ))
+        }
+        settleCompactAppleMenus(on: laidOut)
+        for bar in laidOut {
+            applyVisibility(bar.surface.visible, on: bar.surface.monitor.id)
         }
 
         for monitorId in staleMonitorIds {
@@ -171,14 +187,11 @@ final class WorkspaceBarManager {
         }
         updateShellHiddenBarPlacement()
         rebuildAutoHideTargets()
+        updateAppMenuWatchers(for: bars, settings: settings)
         menuBarOverflow?.setActive(bars.contains {
             settings.workspaceBar.resolved(for: $0.monitor).notchMode == .fillLeftOfNotch
         })
-        menuTitles?.setActive(bars.contains {
-            let mode = settings.workspaceBar.resolved(for: $0.monitor).notchMode
-            return mode.isSplit || mode == .rightOfNotch
-        })
-        menuBarHold?.update(hiding: menuBarHiddenByShellBars)
+        updateMenuBarHold(hadCompactAppleMenu: hadCompactAppleMenu)
         bannerWatcher?.setActive(!barsByMonitor.isEmpty)
     }
 
@@ -238,7 +251,7 @@ final class WorkspaceBarManager {
         return true
     }
 
-    private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
+    func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
         let panel = panelFactory()
         panel.targetScreen = screen
         panel.onPress = { [weak self] in
@@ -273,6 +286,7 @@ final class WorkspaceBarManager {
             dragController.cancel()
             closeShellSystemStats(on: monitorId)
             removeSecondaryPanel(from: instance)
+            removeCompactAppleMenuPanel(from: instance)
             surfaceCoordinator.unregister(id: instance.surfaceId())
             instance.primary.panel.orderOut(nil)
             instance.primary.panel.close()
@@ -297,10 +311,12 @@ final class WorkspaceBarManager {
         menuBarOverflow?.setActive(false)
         bannerWatcher?.setActive(false)
         menuTitles?.setActive(false)
+        nativeAppMenuWatcher?.setActive(false)
+        menuBarReturnRecheck?.cancel()
         menuBarHold?.update(hiding: false)
     }
 
-    private func updateBarFrameAndPosition(
+    func updateBarFrameAndPosition(
         for monitor: Monitor,
         resolved: ResolvedBarSettings,
         snapshot: WorkspaceBarSnapshot,
@@ -316,6 +332,9 @@ final class WorkspaceBarManager {
             if instance.model.zones != nil {
                 instance.model.zones = nil
             }
+            var widths: [WorkspaceBarIslandSlice: CGFloat] = [.active: split.activeFrame.width]
+            widths[.secondary] = split.secondaryFrame?.width
+            instance.updateOverflow(widths: widths, snapshot: snapshot)
             applySplitLayout(split, resolved: resolved, instance: instance)
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
@@ -326,6 +345,7 @@ final class WorkspaceBarManager {
             if instance.model.zones != zones {
                 instance.model.zones = zones
             }
+            instance.updateOverflow(widths: zones == nil ? [.all: frame.width] : [:], snapshot: snapshot)
             instance.primary.applyFrame(frame, using: frameApplier)
         }
         if !resolved.systemStatsButton {
@@ -406,7 +426,9 @@ extension WorkspaceBarManager {
 
     func isWorkspaceBarWindow(_ window: NSWindow) -> Bool {
         barsByMonitor.values.contains {
-            $0.primary.panel === window || $0.secondary?.panel === window
+            $0.primary.panel === window
+                || $0.secondary?.panel === window
+                || $0.compactAppleMenu?.panel === window
         }
     }
 

@@ -16,11 +16,13 @@ struct MonitorConfigurationHandler {
     }
 
     mutating func stopObserving() {
+        displayObserver?.stop()
         displayObserver = nil
     }
 
     mutating func startObserving() {
         guard let controller else { return }
+        displayObserver?.stop()
         let observer = DisplayConfigurationObserver(
             initialMonitors: controller.workspaceManager.monitors,
             monitorSampler: currentMonitorsProvider
@@ -30,6 +32,11 @@ struct MonitorConfigurationHandler {
         }
         displayObserver = observer
         observer.sampleNow()
+    }
+
+    // Displays can change while the machine sleeps or is locked without a screen-parameters notification.
+    func reconcileOnSystemTransition() {
+        displayObserver?.sampleNow()
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
@@ -71,6 +78,7 @@ struct MonitorConfigurationHandler {
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
         guard controller.workspaceManager.monitors != currentMonitors else { return false }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
         return true
     }
 
@@ -83,6 +91,8 @@ struct MonitorConfigurationHandler {
         ScreenCoordinateSpace.refreshCache()
         guard let controller else { return }
         guard Monitor.isUsableConfiguration(currentMonitors) else {
+            displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
+            displayObserver?.scheduleUnusableSampleRetry()
             if performPostUpdateActions {
                 inventory.schedule(reason: .monitorConfigurationChanged)
             }
@@ -104,6 +114,7 @@ struct MonitorConfigurationHandler {
             controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
         }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        displayObserver?.syncBaselineMonitors(controller.workspaceManager.monitors)
         controller.resetMouseWarpTransientState()
         controller.syncMouseWarpPolicy(for: controller.workspaceManager.monitors)
         if topologyChanged {
@@ -112,6 +123,9 @@ struct MonitorConfigurationHandler {
         guard performPostUpdateActions else { return }
 
         controller.syncMonitorsToNiriEngine()
+        if topologyChanged {
+            invalidateDisplayDependentLayout(controller)
+        }
         controller.surfaceReconciler.noteWorldChanged()
 
         let focusedWsId = controller.workspaceManager.selectedManagedToken
@@ -121,5 +135,22 @@ struct MonitorConfigurationHandler {
         inventory.schedule(reason: .monitorConfigurationChanged)
         controller.reapplyQuakeTerminalGeometryForMonitorChange()
         controller.refreshKeyboardModeIndicator()
+    }
+
+    private func invalidateDisplayDependentLayout(_ controller: WMController) {
+        controller.workspaceManager.invalidateNiriCachedPrimarySpans()
+        controller.workspaceManager.invalidateAllLayouts()
+        controller.nativeFullscreenPlaceholderManager.invalidateDisplayGeometry { [weak controller] workspaceId in
+            guard let controller, let monitor = controller.workspaceManager.monitor(for: workspaceId) else {
+                return nil
+            }
+            // Must match the context that the layout projection attaches to placeholder slots.
+            let scale = controller.backingScaleFactor(for: monitor)
+            return NativeFullscreenDisplayContext(
+                workingFrame: controller.layoutFrames(for: monitor, scale: scale).workingFrame,
+                scale: scale
+            )
+        }
+        controller.layoutRefreshController.requestRelayout(reason: .monitorSettingsChanged)
     }
 }

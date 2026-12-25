@@ -237,14 +237,11 @@ extension DwindleLayoutEngine {
             let remainder = DwindleNode(kind: anchor.kind)
             swap(&remainder.children, &anchor.children)
             for child in remainder.children { child.parent = remainder }
-            remainder.edgeExpansion = anchor.edgeExpansion
+            anchor.moveLayoutState(to: remainder)
             if let tile = remainder.tile {
                 for member in tile.members { state.leafByToken[member.token] = remainder }
             }
             anchor.kind = .split(orientation: split.orientation, ratio: split.ratio)
-            anchor.edgeExpansion = nil
-            anchor.cachedContentFrame = nil
-            anchor.clearAnimations()
             anchor.replaceChildren(
                 first: split.returningFirst ? leaf : remainder,
                 second: split.returningFirst ? remainder : leaf

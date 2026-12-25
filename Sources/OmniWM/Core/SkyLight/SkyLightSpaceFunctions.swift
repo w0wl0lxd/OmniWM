@@ -19,12 +19,12 @@ struct SkyLightSpaceFunctions {
     typealias GetSpaceManagementModeFunc = @convention(c) (Int32) -> Int32
     typealias SetMenuBarAutohideEnabledFunc = @convention(c) (Int32, Bool) -> CGError
 
-    let copyManagedDisplaySpaces: CopyManagedDisplaySpacesFunc
-    let getActiveSpace: GetActiveSpaceFunc
-    let copySpacesForWindows: CopySpacesForWindowsFunc
-    let copyWindowsWithOptionsAndTags: CopyWindowsWithOptionsAndTagsFunc?
-    let getSpaceManagementMode: GetSpaceManagementModeFunc
-    let setMenuBarAutohideEnabled: SetMenuBarAutohideEnabledFunc?
+    var copyManagedDisplaySpaces: CopyManagedDisplaySpacesFunc
+    var getActiveSpace: GetActiveSpaceFunc
+    var copySpacesForWindows: CopySpacesForWindowsFunc
+    var copyWindowsWithOptionsAndTags: CopyWindowsWithOptionsAndTagsFunc?
+    var getSpaceManagementMode: GetSpaceManagementModeFunc
+    var setMenuBarAutohideEnabled: SetMenuBarAutohideEnabledFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
         copyManagedDisplaySpaces = resolver.resolve(

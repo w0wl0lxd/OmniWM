@@ -94,12 +94,7 @@ extension DwindleLayoutEngine {
         current.kind = .leaf(tile: neighborTile)
         neighbor.kind = .leaf(tile: currentTile)
 
-        let currentCachedFrame = current.cachedFrame
-        current.cachedFrame = neighbor.cachedFrame
-        neighbor.cachedFrame = currentCachedFrame
-        let currentContentFrame = current.cachedContentFrame
-        current.cachedContentFrame = neighbor.cachedContentFrame
-        neighbor.cachedContentFrame = currentContentFrame
+        current.swapCachedFrames(with: neighbor)
 
         current.clearAnimations()
         neighbor.clearAnimations()

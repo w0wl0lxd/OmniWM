@@ -29,9 +29,9 @@ struct MenuAXDeadline {
     }
 
     func remaining(at time: TimeInterval) throws -> Float {
-        let remaining = expiresAt - time
+        let remaining = Float(expiresAt - time)
         guard remaining > 0 else { throw MenuExtractionError.deadlineExceeded }
-        return Float(remaining)
+        return remaining
     }
 }
 
@@ -83,17 +83,23 @@ struct MenuAXReader {
         return AXUIElement.from(value as CFTypeRef)
     }
 
-    func readAllMenuBarSnapshots(from element: AXUIElement) -> [MenuItemSnapshot] {
+    func readAllMenuBarSnapshots(from element: AXUIElement) throws -> [MenuItemSnapshot] {
         let deadline = MenuAXDeadline(start: environment.now(), timeout: submenuTimeout)
-        guard let children = try? readChildren(from: element, deadline: deadline) else { return [] }
+        let children = try readChildren(from: element, deadline: deadline)
         var results: [MenuItemSnapshot] = []
         results.reserveCapacity(children.count)
+        var failure: (any Error)?
         for child in children {
-            guard !isExpired(deadline) else { break }
-            let attributes = (try? readItemAttributes(from: child, deadline: deadline)) ?? [:]
-            let submenuRoot = readSubmenuRootLenient(from: attributes, deadline: deadline)
-            results.append(MenuItemSnapshot(element: child, attributes: attributes, submenuRoot: submenuRoot))
+            do {
+                let attributes = try readItemAttributes(from: child, deadline: deadline)
+                let submenuRoot = try readSubmenuRootLenient(from: attributes, deadline: deadline)
+                results.append(MenuItemSnapshot(element: child, attributes: attributes, submenuRoot: submenuRoot))
+            } catch {
+                failure = error
+                if isExpired(deadline) { break }
+            }
         }
+        if results.isEmpty, let failure { throw failure }
         return results
     }
 
@@ -128,15 +134,16 @@ struct MenuAXReader {
         return try Self.decodeAttributeValues(names: Self.itemAttributeKeys, values: values)
     }
 
-    func readSubmenuRootLenient(from attributes: [String: Any], deadline: MenuAXDeadline) -> AXUIElement? {
+    func readSubmenuRootLenient(from attributes: [String: Any], deadline: MenuAXDeadline) throws -> AXUIElement? {
         guard let children = attributes[kAXChildrenAttribute as String] as? [AXUIElement],
-              let submenuRoot = children.first,
-              let remaining = try? deadline.remaining(at: environment.now()),
-              let roleValue = try? environment.readAttribute(submenuRoot, kAXRoleAttribute as CFString, remaining),
-              let submenuRole = roleValue as? String,
-              submenuRole == (kAXMenuRole as String)
+              let submenuRoot = children.first
         else { return nil }
-        return submenuRoot
+        let roleValue = try environment.readAttribute(
+            submenuRoot,
+            kAXRoleAttribute as CFString,
+            deadline.remaining(at: environment.now())
+        )
+        return roleValue as? String == (kAXMenuRole as String) ? submenuRoot : nil
     }
 
     func makeDeadline(timeout: TimeInterval) -> MenuAXDeadline {
@@ -360,51 +367,5 @@ extension MenuAXReader {
         guard result == .success else { throw MenuExtractionError.ax(result) }
         defer { _ = setter(element, 0) }
         return try operation()
-    }
-}
-
-@MainActor
-extension AXUIElement {
-    func getAttribute(_ name: String) -> Any? {
-        autoreleasepool {
-            var value: AnyObject?
-            return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success
-                ? value : nil
-        }
-    }
-
-    func getChildren() -> [AXUIElement]? {
-        autoreleasepool {
-            var value: AnyObject?
-            guard AXUIElementCopyAttributeValue(self, "AXChildren" as CFString, &value) == .success,
-                  let children = value as? [AXUIElement], !children.isEmpty
-            else {
-                return nil
-            }
-            return children
-        }
-    }
-
-    func getMultipleAttributes(_ names: [String]) -> [String: Any]? {
-        autoreleasepool {
-            let attrs = names as CFArray
-            var values: CFArray?
-            let options = AXCopyMultipleAttributeOptions(rawValue: 0)
-
-            guard AXUIElementCopyMultipleAttributeValues(self, attrs, options, &values) == .success,
-                  let results = values as? [Any], results.count == names.count
-            else { return nil }
-
-            var dict: [String: Any] = [:]
-            dict.reserveCapacity(names.count)
-
-            for i in 0 ..< names.count {
-                let value = results[i]
-                if !(value is NSNull) {
-                    dict[names[i]] = value
-                }
-            }
-            return dict.isEmpty ? nil : dict
-        }
     }
 }

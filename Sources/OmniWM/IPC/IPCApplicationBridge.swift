@@ -219,6 +219,10 @@ actor IPCApplicationBridge {
         await eventBroker.removeStream(id: registration.id, from: registration.channel)
     }
 
+    nonisolated func releaseStreamDemand(_ registration: IPCEventStreamRegistration) {
+        eventBroker.releaseDemand(for: registration)
+    }
+
     func initialEvents(for request: IPCSubscribeRequest) async -> [IPCEventEnvelope] {
         guard request.sendInitial else { return [] }
         let channels = IPCAutomationManifest.expandedChannels(for: request)
@@ -228,7 +232,7 @@ actor IPCApplicationBridge {
     func initialEvents(for channels: [IPCSubscriptionChannel]) async -> [IPCEventEnvelope] {
         var events: [IPCEventEnvelope] = []
         for channel in channels {
-            if let event = await eventEnvelope(for: channel) {
+            if let event = await publisher.initialEvent(for: channel) {
                 events.append(event)
             }
         }
@@ -309,23 +313,6 @@ actor IPCApplicationBridge {
             return .failure(id: id, kind: kind, code: .windowActionFailed)
         case .invalidArguments:
             return .failure(id: id, kind: kind, code: .invalidArguments)
-        }
-    }
-
-    private func eventEnvelope(for channel: IPCSubscriptionChannel) async -> IPCEventEnvelope? {
-        await MainActor.run {
-            let queryRouter = IPCQueryRouter(
-                controller: controller,
-                appVersion: appVersion,
-                sessionToken: sessionToken
-            )
-            let eventId = UUID()
-            let id = eventId.uuidString
-            return IPCEventEnvelope.success(
-                id: id,
-                channel: channel,
-                result: IPCResult(channel: channel, queryRouter: queryRouter, eventId: eventId)
-            )
         }
     }
 }

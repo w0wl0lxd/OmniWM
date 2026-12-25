@@ -18,7 +18,7 @@ final class LockScreenObserver {
     private enum ObserverEvent: Sendable {
         case locked
         case unlocked
-        case appActivated
+        case appActivated(bundleId: String?)
     }
 
     private(set) var state: LockState = .unlocked
@@ -69,8 +69,9 @@ final class LockScreenObserver {
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
-            self?.enqueueObserverEvent(.appActivated, generation: generation)
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.enqueueObserverEvent(.appActivated(bundleId: app?.bundleIdentifier), generation: generation)
         }
 
         let dnc = DistributedNotificationCenter.default()
@@ -100,9 +101,9 @@ final class LockScreenObserver {
             case .locked:
                 handleLockEvent()
             case .unlocked:
-                handleUnlockEvent()
-            case .appActivated:
-                reconcileMissedUnlock()
+                handleUnlockNotification()
+            case let .appActivated(bundleId):
+                reconcileSessionLock(activatedBundleId: bundleId)
             }
         }
     }
@@ -112,9 +113,25 @@ final class LockScreenObserver {
         enqueueObserverEvent(.locked, generation: observerGeneration)
     }
 
-    private func reconcileMissedUnlock() {
-        guard screenIsLocked, screenLockedProvider() == false else { return }
-        handleUnlockEvent()
+    @discardableResult
+    func enqueueUnlockEventForTests() -> Task<Void, Never> {
+        enqueueObserverEvent(.unlocked, generation: observerGeneration)
+    }
+
+    @discardableResult
+    func enqueueAppActivatedForTests(bundleId: String?) -> Task<Void, Never> {
+        enqueueObserverEvent(.appActivated(bundleId: bundleId), generation: observerGeneration)
+    }
+
+    private func reconcileSessionLock(activatedBundleId: String? = nil) {
+        let sessionLocked = screenLockedProvider()
+            ?? (activatedBundleId == Self.lockScreenAppBundleId ? true : nil)
+        guard let sessionLocked, sessionLocked != screenIsLocked else { return }
+        if sessionLocked {
+            handleLockEvent()
+        } else {
+            handleUnlockEvent()
+        }
     }
 
     private func handleLockEvent() {
@@ -127,9 +144,22 @@ final class LockScreenObserver {
         onLockDetected?()
     }
 
+    private func handleUnlockNotification() {
+        guard state == .unlocked, !screenIsLocked, screenLockedProvider() != true else {
+            handleUnlockEvent()
+            return
+        }
+        // The matching lock notification never arrived, so the post-unlock work is still due.
+        beginUnlockTransition()
+    }
+
     func handleUnlockEvent() {
         screenIsLocked = false
         guard state == .locked else { return }
+        beginUnlockTransition()
+    }
+
+    private func beginUnlockTransition() {
         transitionGeneration &+= 1
         let generation = transitionGeneration
         state = .transitioning
@@ -153,13 +183,7 @@ final class LockScreenObserver {
     @discardableResult
     func reconcileSessionLockIfStarted() -> Bool {
         guard screenLockObserver != nil else { return screenIsLocked }
-        if let isLocked = screenLockedProvider() {
-            if !screenIsLocked, isLocked {
-                handleLockEvent()
-            } else if screenIsLocked, !isLocked {
-                handleUnlockEvent()
-            }
-        }
+        reconcileSessionLock()
         return screenIsLocked
     }
 
@@ -172,6 +196,9 @@ final class LockScreenObserver {
         transitionGeneration &+= 1
         unlockTransitionTask?.cancel()
         unlockTransitionTask = nil
+        if state == .transitioning {
+            state = .unlocked
+        }
         if let observer = activationObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             activationObserver = nil

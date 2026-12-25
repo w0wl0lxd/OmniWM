@@ -8,17 +8,30 @@ extension AXEventHandler {
         expectedToken: WindowToken,
         workspaceId _: WorkspaceDescriptor.ID
     ) {
-        let requestId = controller?.intentLedger.activeManagedRequest(for: expectedToken)?.requestId
+        guard let controller else { return }
+        let requestId = controller.intentLedger.activeManagedRequest(for: expectedToken)?.requestId
+        let issuanceWatermark = controller.intentLedger.issuanceWatermark()
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let requestId,
-               self.controller?.intentLedger.activeManagedRequest(requestId: requestId) == nil
-            {
-                return
+            guard let self, let controller = self.controller else { return }
+            let probeToken: WindowToken
+            if let requestId {
+                guard let liveRequest = controller.intentLedger.activeManagedRequest(requestId: requestId) else {
+                    return
+                }
+                probeToken = liveRequest.token
+            } else {
+                guard controller.intentLedger.activeManagedRequest == nil,
+                      controller.intentLedger.issuanceWatermark() == issuanceWatermark,
+                      controller.workspaceManager.pendingFocusedToken == expectedToken
+                      || controller.workspaceManager.selectedManagedToken == expectedToken
+                else {
+                    return
+                }
+                probeToken = expectedToken
             }
-            MainThreadAXSpanTrace.measure(.focusProbe, pid: expectedToken.pid, windowId: expectedToken.windowId) {
+            MainThreadAXSpanTrace.measure(.focusProbe, pid: probeToken.pid, windowId: probeToken.windowId) {
                 _ = self.handleAppActivation(
-                    pid: expectedToken.pid,
+                    pid: probeToken.pid,
                     source: .focusedWindowChanged,
                     origin: .probe
                 )
@@ -35,14 +48,17 @@ extension AXEventHandler {
         guard !suppressesActivationDuringAppHideHandoff(pid: pid, source: source, origin: origin) else {
             return false
         }
-        if origin == .external, source != .focusedWindowChanged {
-            latestNativeActivationPID = pid
-        }
-        return !suppressBackgroundFocusObservationIfNeeded(
+        guard !suppressBackgroundFocusObservationIfNeeded(
             pid: pid,
             source: source,
             origin: origin
-        ) && !reconcileHiddenAppBeforeActivation(pid: pid, source: source, origin: origin)
+        ), !reconcileHiddenAppBeforeActivation(pid: pid, source: source, origin: origin) else {
+            return false
+        }
+        if origin == .external, source != .focusedWindowChanged {
+            latestNativeActivationPID = pid
+        }
+        return true
     }
 
     func acceptsActivationFacts(_ facts: ActivationFacts, observedToken: WindowToken?) -> Bool {

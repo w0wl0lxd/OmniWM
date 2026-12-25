@@ -23,18 +23,68 @@ extension OverviewThumbnailCapture {
     }
 
     func preview(for handle: WindowHandle) -> OverviewPreviewFrame? {
-        guard let cached = previewCache[handle], cached.token == handle.token else {
-            return adoptsProvisionalPreviews ? adoptSharedPreview(for: handle, satisfying: nil) : nil
+        let currentTime = now()
+        guard let cached = usableCachedPreview(for: handle, at: currentTime) else {
+            return adoptsProvisionalPreviews ? adoptSharedPreview(for: handle, satisfying: nil, at: currentTime) : nil
         }
         return touch(cached, for: handle)
     }
 
     func preview(satisfying request: OverviewPreviewRequest) -> OverviewPreviewFrame? {
         guard request.token == request.handle.token else { return nil }
-        if let cached = previewCache[request.handle], cached.token == request.token, cached.frame.covers(request) {
+        let currentTime = now()
+        if let cached = usableCachedPreview(for: request.handle, at: currentTime), cached.frame.covers(request) {
             return touch(cached, for: request.handle)
         }
-        return adoptSharedPreview(for: request.handle, satisfying: request)
+        return adoptSharedPreview(for: request.handle, satisfying: request, at: currentTime)
+    }
+
+    func discardStalePreviews(
+        represented: Set<WindowHandle>,
+        retainingUnrepresented: Bool,
+        discardingExpired: Bool
+    ) {
+        let currentTime = now()
+        for (handle, cached) in previewCache {
+            let reason: OverviewFrameTrace.PreviewReason
+            if cached.token != handle.token {
+                reason = .tokenChanged
+            } else if !retainingUnrepresented, !represented.contains(handle) {
+                reason = .unrepresented
+            } else if discardingExpired, isExpired(cached, at: currentTime) {
+                reason = .expired
+            } else {
+                continue
+            }
+            removeCachedPreview(for: handle, reason: reason)
+            onPreview(handle, nil)
+        }
+    }
+
+    func evictExpiredRetainedPreviews() {
+        guard !isPresenting, !previewCache.isEmpty else { return }
+        let currentTime = now()
+        for (handle, cached) in previewCache where isExpired(cached, at: currentTime) {
+            removeCachedPreview(for: handle, reason: .expired)
+            onPreview(handle, nil)
+        }
+    }
+
+    private func isExpired(_ cached: CachedPreview, at currentTime: CFTimeInterval) -> Bool {
+        !usesStrictCoverage && currentTime - cached.capturedMediaTime > maximumRetainedPreviewAge
+    }
+
+    private func usableCachedPreview(for handle: WindowHandle, at currentTime: CFTimeInterval) -> CachedPreview? {
+        guard let cached = previewCache[handle] else { return nil }
+        if cached.token != handle.token {
+            removeCachedPreview(for: handle, reason: .tokenChanged)
+            return nil
+        }
+        if !isPresenting, isExpired(cached, at: currentTime) {
+            removeCachedPreview(for: handle, reason: .expired)
+            return nil
+        }
+        return cached
     }
 
     func discardInsufficientPreviews(for requests: some Sequence<OverviewPreviewRequest>) {
@@ -62,8 +112,16 @@ extension OverviewThumbnailCapture {
     }
 
     func retainedPreview(matching token: WindowToken) -> PreviewCaptureCoordinator.SharedPreview? {
-        previewCache.first { $0.key.token == token && $0.value.token == token }.map {
-            PreviewCaptureCoordinator.SharedPreview(frame: $0.value.frame, capturedAt: $0.value.capturedAt)
+        let currentTime = now()
+        return previewCache.first {
+            $0.key.token == token && $0.value.token == token
+                && (isPresenting || !isExpired($0.value, at: currentTime))
+        }.map {
+            PreviewCaptureCoordinator.SharedPreview(
+                frame: $0.value.frame,
+                capturedAt: $0.value.capturedAt,
+                capturedMediaTime: $0.value.capturedMediaTime
+            )
         }
     }
 
@@ -76,6 +134,7 @@ extension OverviewThumbnailCapture {
         for requests: inout [ObjectIdentifier: OverviewPreviewRequest],
         droppingSatisfied: (WindowHandle) -> Bool
     ) {
+        let currentTime = now()
         for (key, request) in requests {
             if let cached = previewCache[request.handle], cached.token == request.token {
                 if usesStrictCoverage, droppingSatisfied(request.handle), cached.frame.covers(request) {
@@ -85,7 +144,8 @@ extension OverviewThumbnailCapture {
             }
             guard let frame = adoptSharedPreview(
                 for: request.handle,
-                satisfying: adoptsProvisionalPreviews && !usesStrictCoverage ? nil : request
+                satisfying: adoptsProvisionalPreviews && !usesStrictCoverage ? nil : request,
+                at: currentTime
             ) else { continue }
             onPreview(request.handle, frame)
             if droppingSatisfied(request.handle), frame.covers(request) { requests.removeValue(forKey: key) }
@@ -94,16 +154,22 @@ extension OverviewThumbnailCapture {
 
     private func adoptSharedPreview(
         for handle: WindowHandle,
-        satisfying request: OverviewPreviewRequest?
+        satisfying request: OverviewPreviewRequest?,
+        at currentTime: CFTimeInterval
     ) -> OverviewPreviewFrame? {
-        guard let shared = coordinator.sharedPreview(for: handle.token, excluding: self, satisfying: request) else {
-            return nil
-        }
+        guard let shared = coordinator.sharedPreview(
+            for: handle.token,
+            excluding: self,
+            satisfying: request,
+            maximumAge: usesStrictCoverage ? nil : maximumRetainedPreviewAge,
+            now: currentTime
+        ) else { return nil }
         previewCache[handle] = CachedPreview(
             frame: shared.frame,
             token: handle.token,
             lastRequestedUse: coordinator.nextUse(),
-            capturedAt: shared.capturedAt
+            capturedAt: shared.capturedAt,
+            capturedMediaTime: shared.capturedMediaTime
         )
         if traceRecorder.isActive {
             traceRecorder.record(record(

@@ -21,19 +21,19 @@ struct SkyLightQueryFunctions {
     typealias WindowIteratorGetAttributesFunc = @convention(c) (CFTypeRef) -> UInt32
     typealias WindowIteratorGetParentIDFunc = @convention(c) (CFTypeRef) -> UInt32
 
-    let windowQueryWindows: WindowQueryWindowsFunc
-    let windowQueryResultCopyWindows: WindowQueryResultCopyWindowsFunc
-    let windowIteratorGetCount: WindowIteratorGetCountFunc
-    let windowIteratorAdvance: WindowIteratorAdvanceFunc
-    let windowIteratorGetCornerRadii: WindowIteratorGetCornerRadiiFunc
-    let windowIteratorGetResolvedCornerRadii: WindowIteratorGetCornerRadiiFunc?
-    let windowIteratorGetBounds: WindowIteratorGetBoundsFunc
-    let windowIteratorGetWindowID: WindowIteratorGetWindowIDFunc
-    let windowIteratorGetPID: WindowIteratorGetPIDFunc
-    let windowIteratorGetLevel: WindowIteratorGetLevelFunc
-    let windowIteratorGetTags: WindowIteratorGetTagsFunc
-    let windowIteratorGetAttributes: WindowIteratorGetAttributesFunc
-    let windowIteratorGetParentID: WindowIteratorGetParentIDFunc
+    var windowQueryWindows: WindowQueryWindowsFunc
+    var windowQueryResultCopyWindows: WindowQueryResultCopyWindowsFunc
+    var windowIteratorGetCount: WindowIteratorGetCountFunc
+    var windowIteratorAdvance: WindowIteratorAdvanceFunc
+    var windowIteratorGetCornerRadii: WindowIteratorGetCornerRadiiFunc
+    var windowIteratorGetResolvedCornerRadii: WindowIteratorGetCornerRadiiFunc?
+    var windowIteratorGetBounds: WindowIteratorGetBoundsFunc
+    var windowIteratorGetWindowID: WindowIteratorGetWindowIDFunc
+    var windowIteratorGetPID: WindowIteratorGetPIDFunc
+    var windowIteratorGetLevel: WindowIteratorGetLevelFunc
+    var windowIteratorGetTags: WindowIteratorGetTagsFunc
+    var windowIteratorGetAttributes: WindowIteratorGetAttributesFunc
+    var windowIteratorGetParentID: WindowIteratorGetParentIDFunc
 
     init(resolver: inout SkyLightSymbolResolver) {
         windowQueryWindows = resolver.resolve("SLSWindowQueryWindows", as: WindowQueryWindowsFunc.self)

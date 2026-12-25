@@ -4,12 +4,27 @@
 @MainActor
 struct WindowSwitcherPreviews {
     private var frames: [WindowHandle: OverviewPreviewFrame] = [:]
+    private var freshHandles: Set<WindowHandle> = []
 
     func isReady(for handles: [WindowHandle]) -> Bool {
-        handles.allSatisfy { frames[$0] != nil }
+        handles.allSatisfy { freshHandles.contains($0) }
     }
 
-    mutating func preview(for handle: WindowHandle, candidate: OverviewPreviewFrame?) -> OverviewPreviewFrame? {
+    mutating func preview(
+        for handle: WindowHandle,
+        candidate: OverviewPreviewFrame?,
+        isFresh: Bool = true
+    ) -> OverviewPreviewFrame? {
+        if isFresh {
+            guard let candidate else {
+                frames.removeValue(forKey: handle)
+                freshHandles.remove(handle)
+                return nil
+            }
+            frames[handle] = candidate
+            freshHandles.insert(handle)
+            return candidate
+        }
         if let frame = frames[handle] { return frame }
         frames[handle] = candidate
         return candidate
@@ -17,5 +32,6 @@ struct WindowSwitcherPreviews {
 
     mutating func removeAll() {
         frames.removeAll()
+        freshHandles.removeAll()
     }
 }

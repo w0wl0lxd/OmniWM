@@ -5,6 +5,19 @@
 import Foundation
 
 enum ClipboardHistoryPasteboard {
+    struct RawSnapshot: Sendable {
+        let contents: [ClipboardHistoryContent]
+        let configuration: ClipboardPasteboardCaptureConfiguration
+    }
+
+    private struct SnapshotCandidate {
+        let order: Int
+        let itemIndex: Int
+        let item: NSPasteboardItem
+        let type: NSPasteboard.PasteboardType
+        let kind: ClipboardContentKind
+    }
+
     static let markerType = NSPasteboard.PasteboardType("org.omniwm.clipboard-history")
     static let sourceType = NSPasteboard.PasteboardType("org.omniwm.clipboard-source")
 
@@ -32,7 +45,14 @@ enum ClipboardHistoryPasteboard {
         "com.microsoft.Link-Source"
     ]
 
-    static func capture(configuration: ClipboardPasteboardCaptureConfiguration) -> ClipboardPasteboardCapture? {
+    private static let preferredImageTypes: Set<NSPasteboard.PasteboardType> = [
+        .png,
+        NSPasteboard.PasteboardType("public.jpeg"),
+        NSPasteboard.PasteboardType("public.heic")
+    ]
+
+    @MainActor
+    static func snapshot(configuration: ClipboardPasteboardCaptureConfiguration) -> RawSnapshot? {
         let pasteboard = NSPasteboard.general
         let exclusionKey = "_shouldExcludeFromHistory"
         if pasteboard.responds(to: Selector(exclusionKey)),
@@ -49,69 +69,193 @@ enum ClipboardHistoryPasteboard {
         else {
             return nil
         }
+        return snapshot(pasteboardItems: pasteboardItems, configuration: configuration)
+    }
 
-        return capture(pasteboardItems: pasteboardItems, configuration: configuration)
+    static func snapshot(
+        pasteboardItems: [NSPasteboardItem],
+        configuration: ClipboardPasteboardCaptureConfiguration
+    ) -> RawSnapshot? {
+        guard !pasteboardItems.isEmpty,
+              hasNoRejectedTypes(in: pasteboardItems, ignoredTypes: configuration.ignoredTypes)
+        else {
+            return nil
+        }
+
+        let partitioned = partitionCandidates(in: pasteboardItems)
+        guard let textSelection = readTextCandidates(
+            partitioned.text,
+            maxItemBytes: configuration.maxItemBytes
+        ) else {
+            return nil
+        }
+        let contents = resolveSnapshotContents(
+            textSelection: textSelection,
+            nonTextCandidates: partitioned.nonText,
+            maxItemBytes: configuration.maxItemBytes
+        )
+        guard let contents, contents.contains(where: { $0.kind != .other }) else {
+            return nil
+        }
+        return RawSnapshot(contents: contents, configuration: configuration)
+    }
+
+    private struct OrderedTextSelection {
+        let ordered: [(order: Int, content: ClipboardHistoryContent)]
+        let textContents: [ClipboardHistoryContent]
+        let totalBytes: Int
+    }
+
+    private static func hasNoRejectedTypes(
+        in pasteboardItems: [NSPasteboardItem],
+        ignoredTypes: Set<String>
+    ) -> Bool {
+        let rejectedTypes = rejectedTypeValues.union(ignoredTypes)
+        for pasteboardItem in pasteboardItems {
+            let typeValues = Set(pasteboardItem.types.map(\.rawValue))
+            if !typeValues.isDisjoint(with: rejectedTypes) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func partitionCandidates(
+        in pasteboardItems: [NSPasteboardItem]
+    ) -> (text: [SnapshotCandidate], nonText: [SnapshotCandidate]) {
+        var textCandidates: [SnapshotCandidate] = []
+        var nonTextCandidates: [SnapshotCandidate] = []
+        var fallbackTIFFCandidates: [SnapshotCandidate] = []
+        var order = 0
+
+        for (itemIndex, pasteboardItem) in pasteboardItems.enumerated() {
+            let types = pasteboardItem.types
+            let hasCompactImage = types.contains { preferredImageTypes.contains($0) }
+            for type in types where shouldCaptureType(type) {
+                let contentKind = kind(for: type)
+                let candidate = SnapshotCandidate(
+                    order: order,
+                    itemIndex: itemIndex,
+                    item: pasteboardItem,
+                    type: type,
+                    kind: contentKind
+                )
+                order += 1
+                if isTextKind(contentKind) {
+                    textCandidates.append(candidate)
+                } else if type == .tiff, hasCompactImage {
+                    fallbackTIFFCandidates.append(candidate)
+                } else {
+                    nonTextCandidates.append(candidate)
+                }
+            }
+        }
+        return (textCandidates, nonTextCandidates + fallbackTIFFCandidates)
+    }
+
+    private static func shouldCaptureType(_ type: NSPasteboard.PasteboardType) -> Bool {
+        let raw = type.rawValue
+        return !ignoredTypeValues.contains(raw)
+            && isValidTypeIdentifier(raw)
+            && !raw.hasPrefix("dyn.")
+            && !raw.hasPrefix("com.microsoft.ole.source.")
+    }
+
+    private static func readTextCandidates(
+        _ candidates: [SnapshotCandidate],
+        maxItemBytes: Int
+    ) -> OrderedTextSelection? {
+        var ordered: [(order: Int, content: ClipboardHistoryContent)] = []
+        var textContents: [ClipboardHistoryContent] = []
+        var textBytes = 0
+
+        for candidate in candidates {
+            guard let data = candidate.item.data(forType: candidate.type), !data.isEmpty else {
+                continue
+            }
+            textBytes += data.count
+            guard textBytes <= maxItemBytes else {
+                return nil
+            }
+            let content = ClipboardHistoryContent(
+                itemIndex: candidate.itemIndex,
+                type: candidate.type.rawValue,
+                kind: candidate.kind,
+                data: data
+            )
+            textContents.append(content)
+            ordered.append((candidate.order, content))
+        }
+        return OrderedTextSelection(ordered: ordered, textContents: textContents, totalBytes: textBytes)
+    }
+
+    private static func resolveSnapshotContents(
+        textSelection: OrderedTextSelection,
+        nonTextCandidates: [SnapshotCandidate],
+        maxItemBytes: Int
+    ) -> [ClipboardHistoryContent]? {
+        var ordered = textSelection.ordered
+        var totalBytes = textSelection.totalBytes
+        var itemsWithCompactImage: Set<Int> = []
+
+        for candidate in nonTextCandidates {
+            if candidate.type == .tiff, itemsWithCompactImage.contains(candidate.itemIndex) {
+                continue
+            }
+            guard let data = candidate.item.data(forType: candidate.type), !data.isEmpty else {
+                continue
+            }
+            if totalBytes + data.count > maxItemBytes {
+                return textSelection.textContents.isEmpty ? nil : textSelection.textContents
+            }
+            totalBytes += data.count
+            if preferredImageTypes.contains(candidate.type) {
+                itemsWithCompactImage.insert(candidate.itemIndex)
+            }
+            let content = ClipboardHistoryContent(
+                itemIndex: candidate.itemIndex,
+                type: candidate.type.rawValue,
+                kind: candidate.kind,
+                data: data
+            )
+            ordered.append((candidate.order, content))
+        }
+        return ordered.sorted { $0.order < $1.order }.map(\.content)
+    }
+
+    static func finalizeCapture(_ snapshot: RawSnapshot) -> ClipboardPasteboardCapture? {
+        guard snapshot.contents.contains(where: { $0.kind != .other }) else { return nil }
+        let derivedText = snapshot.contents.contains(where: { $0.kind == .text })
+            ? nil
+            : richText(in: snapshot.contents)
+        return ClipboardPasteboardCapture(
+            contents: snapshot.contents,
+            sourceBundleIdentifier: snapshot.configuration.sourceBundleIdentifier,
+            capturedAt: snapshot.configuration.capturedAt,
+            derivedText: derivedText
+        )
+    }
+
+    static func capture(configuration: ClipboardPasteboardCaptureConfiguration) -> ClipboardPasteboardCapture? {
+        let rawSnapshot: RawSnapshot? = if Thread.isMainThread {
+            MainActor.assumeIsolated { snapshot(configuration: configuration) }
+        } else {
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated { snapshot(configuration: configuration) }
+            }
+        }
+        guard let rawSnapshot else { return nil }
+        return finalizeCapture(rawSnapshot)
     }
 
     static func capture(
         pasteboardItems: [NSPasteboardItem],
         configuration: ClipboardPasteboardCaptureConfiguration
     ) -> ClipboardPasteboardCapture? {
-        guard !pasteboardItems.isEmpty else { return nil }
-
-        let rejectedTypes = rejectedTypeValues.union(configuration.ignoredTypes)
-        var contents: [ClipboardHistoryContent] = []
-        var textContents: [ClipboardHistoryContent] = []
-        var totalBytes = 0
-        var textBytes = 0
-
-        for (itemIndex, pasteboardItem) in pasteboardItems.enumerated() {
-            let typeValues = Set(pasteboardItem.types.map(\.rawValue))
-            guard typeValues.isDisjoint(with: rejectedTypes) else {
-                return nil
-            }
-
-            for type in pasteboardItem.types {
-                guard !ignoredTypeValues.contains(type.rawValue),
-                      isValidTypeIdentifier(type.rawValue),
-                      !type.rawValue.hasPrefix("dyn."),
-                      !type.rawValue.hasPrefix("com.microsoft.ole.source."),
-                      let data = pasteboardItem.data(forType: type),
-                      !data.isEmpty
-                else {
-                    continue
-                }
-
-                let content = ClipboardHistoryContent(
-                    itemIndex: itemIndex,
-                    type: type.rawValue,
-                    kind: kind(for: type),
-                    data: data
-                )
-                totalBytes += data.count
-                contents.append(content)
-                if content.kind == .text || content.kind == .richText || content.kind == .html {
-                    textBytes += data.count
-                    textContents.append(content)
-                }
-            }
+        guard let rawSnapshot = snapshot(pasteboardItems: pasteboardItems, configuration: configuration) else {
+            return nil
         }
-
-        if totalBytes > configuration.maxItemBytes {
-            guard !textContents.isEmpty, textBytes <= configuration.maxItemBytes else {
-                return nil
-            }
-            contents = textContents
-        }
-
-        guard contents.contains(where: { $0.kind != .other }) else { return nil }
-        let derivedText = contents.contains(where: { $0.kind == .text }) ? nil : richText(in: contents)
-        return ClipboardPasteboardCapture(
-            contents: contents,
-            sourceBundleIdentifier: configuration.sourceBundleIdentifier,
-            capturedAt: configuration.capturedAt,
-            derivedText: derivedText
-        )
+        return finalizeCapture(rawSnapshot)
     }
 
     static func plainText(from item: ClipboardHistoryItem) -> String? {
@@ -169,18 +313,24 @@ enum ClipboardHistoryPasteboard {
         }
     }
 
+    private static func isTextKind(_ kind: ClipboardContentKind) -> Bool {
+        kind == .text || kind == .richText || kind == .html
+    }
+
     private static func richText(in contents: [ClipboardHistoryContent]) -> String? {
         for content in contents where content.kind == .richText || content.kind == .html {
             let value = if content.kind == .richText {
                 NSAttributedString(rtf: content.data, documentAttributes: nil)?.string
             } else {
-                NSAttributedString(html: content.data, documentAttributes: nil)?.string
+                plainTextFromHTML(content.data)
             }
             if let value, !value.isEmpty { return value }
         }
         return nil
     }
+}
 
+extension ClipboardHistoryPasteboard {
     @MainActor
     static func write(_ item: ClipboardHistoryItem) -> Bool {
         let pasteboard = NSPasteboard.general

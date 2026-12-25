@@ -8,6 +8,7 @@ import Foundation
 final class HiddenBarIconCache {
     private(set) var icons: [MenuBarItemKey: CapturedIcon] = [:]
     private var resolvedItemsByBundleID: [String: [ResolvedMenuBarItem]] = [:]
+    private var authoritativelyCapturedKeys: Set<MenuBarItemKey> = []
     var onChange: (() -> Void)?
 
     func replaceResolvedItems(
@@ -25,8 +26,18 @@ final class HiddenBarIconCache {
                 changed = true
             }
             let resolvedKeys = Set(keys)
-            let stale = icons.keys.filter {
-                $0.bundleID == bundleID && (replacingCapturedIcons || !resolvedKeys.contains($0))
+            authoritativelyCapturedKeys = authoritativelyCapturedKeys.filter {
+                $0.bundleID != bundleID || resolvedKeys.contains($0)
+            }
+            if replacingCapturedIcons {
+                authoritativelyCapturedKeys.formUnion(resolvedKeys)
+            }
+            let stale = icons.keys.filter { key in
+                guard key.bundleID == bundleID else { return false }
+                if !resolvedKeys.contains(key) {
+                    return true
+                }
+                return replacingCapturedIcons && capturedIcons[key] == nil
             }
             for key in stale {
                 icons.removeValue(forKey: key)
@@ -58,9 +69,16 @@ final class HiddenBarIconCache {
         resolvedItemsByBundleID[bundleID] != nil
     }
 
+    func needsIconCapture(for bundleID: String, screenCaptureAllowed: Bool) -> Bool {
+        guard let items = resolvedItemsByBundleID[bundleID] else { return true }
+        guard screenCaptureAllowed else { return false }
+        return items.contains { icons[$0.key] == nil && !authoritativelyCapturedKeys.contains($0.key) }
+    }
+
     func prune(keeping bundleIDs: Set<String>) {
         let staleIcons = icons.keys.filter { !bundleIDs.contains($0.bundleID) }
         let staleBundles = resolvedItemsByBundleID.keys.filter { !bundleIDs.contains($0) }
+        authoritativelyCapturedKeys = authoritativelyCapturedKeys.filter { bundleIDs.contains($0.bundleID) }
         guard !staleIcons.isEmpty || !staleBundles.isEmpty else { return }
         for key in staleIcons {
             icons.removeValue(forKey: key)

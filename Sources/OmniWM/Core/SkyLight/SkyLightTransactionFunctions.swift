@@ -13,13 +13,13 @@ struct SkyLightTransactionFunctions {
     typealias MoveWindowFunc = @convention(c) (Int32, UInt32, UnsafePointer<CGPoint>) -> CGError
     typealias GetWindowBoundsFunc = @convention(c) (Int32, UInt32, UnsafeMutablePointer<CGRect>) -> CGError
 
-    let transactionCreate: TransactionCreateFunc
-    let transactionCommit: TransactionCommitFunc
-    let transactionOrderWindow: TransactionOrderWindowFunc
-    let windowIsOrderedIn: WindowIsOrderedInFunc
-    let transactionMoveWindowWithGroup: TransactionMoveWindowWithGroupFunc
-    let moveWindow: MoveWindowFunc
-    let getWindowBounds: GetWindowBoundsFunc
+    var transactionCreate: TransactionCreateFunc
+    var transactionCommit: TransactionCommitFunc
+    var transactionOrderWindow: TransactionOrderWindowFunc
+    var windowIsOrderedIn: WindowIsOrderedInFunc
+    var transactionMoveWindowWithGroup: TransactionMoveWindowWithGroupFunc
+    var moveWindow: MoveWindowFunc
+    var getWindowBounds: GetWindowBoundsFunc
 
     init(resolver: inout SkyLightSymbolResolver) {
         transactionCreate = resolver.resolve("SLSTransactionCreate", as: TransactionCreateFunc.self)

@@ -28,6 +28,7 @@ final class CommandPaletteMenuSession {
     }
 
     func invalidate() {
+        hasLoadedMenuItems = false
         menuLoadGeneration &+= 1
     }
 
@@ -37,7 +38,7 @@ final class CommandPaletteMenuSession {
         canPublish: @escaping () -> Bool,
         publish: @escaping (Publication) -> Void
     ) {
-        guard !hasLoadedMenuItems, let target else { return }
+        guard !hasLoadedMenuItems, let target, canStart() else { return }
         let pid = target.app.processIdentifier
         if let cached = sessionMenuCache[pid] {
             hasLoadedMenuItems = true
@@ -49,9 +50,20 @@ final class CommandPaletteMenuSession {
         let generation = menuLoadGeneration &+ 1
         menuLoadGeneration = generation
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.menuLoadGeneration == generation, canStart() else { return }
+            guard let self, self.menuLoadGeneration == generation else { return }
+            guard canStart() else {
+                self.hasLoadedMenuItems = false
+                if canPublish() {
+                    publish(.loaded([]))
+                }
+                return
+            }
             let items = self.environment.fetchMenuItems(pid)
-            guard self.menuLoadGeneration == generation, canPublish() else { return }
+            guard self.menuLoadGeneration == generation else { return }
+            guard canPublish() else {
+                self.hasLoadedMenuItems = false
+                return
+            }
             self.sessionMenuCache[pid] = items
             publish(.loaded(items))
         }

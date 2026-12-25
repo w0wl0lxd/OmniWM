@@ -55,13 +55,25 @@ extension MultitouchGestureSource {
         generation: UInt,
         location: CGPoint,
         terminalPhase: NSEvent.Phase = .ended,
-        contactSession: MultitouchContactSession? = nil
+        contactSession: MultitouchContactSession? = nil,
+        isNewGesture: Bool = false
     ) {
         lastRawCallbackTimestamp = frame.timestamp
         lastRawCallbackGeneration = generation
         guard state == .running, generation != 0, generation == activeGeneration else { return }
         lastAcceptedCallbackTimestamp = frame.timestamp
         lastAcceptedCallbackGeneration = generation
+        if previousActiveCount > 0, isNewGesture || isFromAnotherContactSession(contactSession) {
+            let missedLift = Self.liftSnapshot(
+                .cancelled,
+                location: location,
+                timestamp: frame.timestamp,
+                contactSession: activeContactSession
+            )
+            previousActiveCount = 0
+            activeContactSession = nil
+            deliver(missedLift)
+        }
         let result = Self.makeSnapshot(
             frame: frame,
             location: location,
@@ -70,10 +82,21 @@ extension MultitouchGestureSource {
             contactSession: contactSession
         )
         previousActiveCount = result.activeCount
-        if var snapshot = result.snapshot {
-            snapshot.surfaceAspectRatio = contactSession.map { devices.surfaceAspectRatio(at: $0.slot) } ?? 1
-            onSnapshot?(snapshot)
+        activeContactSession = result.activeCount > 0 ? contactSession : nil
+        if let snapshot = result.snapshot {
+            deliver(snapshot)
         }
+    }
+
+    private func isFromAnotherContactSession(_ contactSession: MultitouchContactSession?) -> Bool {
+        guard let activeContactSession, let contactSession else { return false }
+        return activeContactSession != contactSession
+    }
+
+    private func deliver(_ snapshot: MouseEventHandler.GestureEventSnapshot) {
+        var snapshot = snapshot
+        snapshot.surfaceAspectRatio = snapshot.contactSession.map { devices.surfaceAspectRatio(at: $0.slot) } ?? 1
+        onSnapshot?(snapshot)
     }
 
     func hasSender(_ senderId: UInt64) -> Bool {
@@ -110,7 +133,8 @@ extension MultitouchGestureSource {
                 generation: delivery.generation,
                 location: cursorLocation,
                 terminalPhase: delivery.kind == .cancelled ? .cancelled : .ended,
-                contactSession: contactSession
+                contactSession: contactSession,
+                isNewGesture: delivery.kind == .began
             )
         }
     }

@@ -24,6 +24,7 @@ final class HotkeyCenter {
     let keyboardModeSleep: @MainActor (Duration) async throws -> Void
     let keyboardModeNow: () -> TimeInterval
     let tapOverride: HotkeyTapOperations?
+    var tapLifecycle = HotkeyTapLifecycle()
 
     init(
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
@@ -92,6 +93,7 @@ final class HotkeyCenter {
 
     isolated deinit {
         keyboardModeTimer?.cancel()
+        endTapLifecycle()
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
         restoreCapsLockHyperRemap()
@@ -107,6 +109,7 @@ final class HotkeyCenter {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        beginTapLifecycle()
 
         carbonRegistrations.installEventHandler(center: self)
 
@@ -117,6 +120,7 @@ final class HotkeyCenter {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        endTapLifecycle()
         setKeyboardMode(.normal)
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
@@ -310,7 +314,6 @@ final class HotkeyCenter {
             return false
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        setTap(tap, enabled: true)
         return true
     }
 
@@ -335,11 +338,12 @@ final class HotkeyCenter {
 
 extension HotkeyCenter {
     func stopHyperTriggerTap() {
-        resetTransientInputState()
+        resetTransientInputState(reconcileTap: false)
         tearDownHyperTriggerTap()
     }
 
     func tearDownHyperTriggerTap() {
+        cancelSecureInputRecovery()
         EventTapTeardown.tearDown(
             tap: &hyperTriggerTap,
             runLoopSource: &hyperTriggerRunLoopSource,
@@ -360,16 +364,10 @@ extension HotkeyCenter {
             return Unmanaged.passUnretained(event)
         }
         switch type {
-        case .tapDisabledByTimeout:
-            InputTapHealth.recordTapDisabled(mouse: false, byTimeout: true)
-            if let tap = hyperTriggerTap {
-                setTap(tap, enabled: true)
-            }
+        case .tapDisabledByTimeout,
+             .tapDisabledByUserInput:
+            InputTapHealth.recordTapDisabled(mouse: false, byTimeout: type == .tapDisabledByTimeout)
             resetTransientInputState()
-            return Unmanaged.passUnretained(event)
-        case .tapDisabledByUserInput:
-            InputTapHealth.recordTapDisabled(mouse: false, byTimeout: false)
-            resetTransientInputState(reconcileTap: hyperTriggerTap.map { isTapEnabled($0) } == true)
             return Unmanaged.passUnretained(event)
         case _ where !isRunning:
             return Unmanaged.passUnretained(event)

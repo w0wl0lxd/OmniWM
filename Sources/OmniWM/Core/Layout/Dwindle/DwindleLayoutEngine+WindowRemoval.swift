@@ -39,7 +39,9 @@ extension DwindleLayoutEngine {
                 : nil
             state.leafByToken.removeValue(forKey: token)
             leaf.kind = .leaf(tile: nil)
+            leaf.cachedFrame = nil
             leaf.cachedContentFrame = nil
+            leaf.clearAnimations()
             state.tileCount -= 1
             cleanupAfterRemoval(leaf, state: state, successorToken: successorToken)
         }

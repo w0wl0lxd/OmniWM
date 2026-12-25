@@ -86,7 +86,15 @@ extension WorkspaceManager {
         nativeFullscreenTransitionTimeoutTasks.removeAll()
     }
 
+    // The timeout clock keeps running during system sleep and behind the lock screen, where no
+    // fullscreen transition can finish, so pending timeouts stay disarmed until they resume.
+    func suspendNativeFullscreenTransitionTimeouts() {
+        areNativeFullscreenTransitionTimeoutsSuspended = true
+        cancelNativeFullscreenTransitionTimeouts()
+    }
+
     func resumeNativeFullscreenTransitionTimeouts() {
+        areNativeFullscreenTransitionTimeoutsSuspended = false
         for record in nativeFullscreenRecordsByOriginalToken.values where record.transition.isPending {
             updateNativeFullscreenTransitionTimeout(for: record)
         }
@@ -94,7 +102,7 @@ extension WorkspaceManager {
 
     func updateNativeFullscreenTransitionTimeout(for record: NativeFullscreenRecord) {
         cancelNativeFullscreenTransitionTimeout(originalToken: record.originalToken)
-        guard record.transition.isPending else { return }
+        guard record.transition.isPending, !areNativeFullscreenTransitionTimeoutsSuspended else { return }
         let originalToken = record.originalToken
         let generation = record.transitionGeneration
         nativeFullscreenTransitionTimeoutTasks[originalToken] = Task { @MainActor [weak self] in

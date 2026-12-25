@@ -16,6 +16,58 @@ extension LayoutRefreshController {
         HiddenState.proportionalPosition(topLeft: topLeft, in: frame)
     }
 
+    func hiddenPlacementFrame(
+        for entry: WindowState,
+        frame: CGRect,
+        monitor: Monitor,
+        reason: HideReason,
+        existingState: HiddenState?
+    ) -> CGRect? {
+        let isDisplaced = existingState.map { $0.offscreenSide != nil } ?? !frame.intersects(monitor.visibleFrame)
+        if reason == .workspaceInactive, isDisplaced,
+           let settled = settledWorkspaceInactiveFrame(for: entry, monitor: monitor)
+        {
+            return settled
+        }
+        return existingState == nil ? frame : nil
+    }
+
+    func settledWorkspaceInactiveFrame(for entry: WindowState, monitor: Monitor) -> CGRect? {
+        guard let controller, entry.layoutReason == .standard else { return nil }
+        if entry.mode == .floating {
+            guard let floating = controller.workspaceManager.resolvedFloatingFrame(
+                for: entry.token,
+                preferredMonitor: monitor
+            ), !floating.isNull, !floating.isInfinite, floating.width > 0, floating.height > 0 else {
+                return nil
+            }
+            return floating
+        }
+        let settled: CGRect?
+        if controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri {
+            settled = niriHandler.settledFrames(in: entry.workspaceId, visibleOnly: true)?[entry.token]
+        } else if let engine = controller.dwindleEngine,
+                  let snapshot = dwindleHandler.makeWorkspaceSnapshot(
+                      workspaceId: entry.workspaceId,
+                      monitor: monitor,
+                      resolveConstraints: false,
+                      isActiveWorkspace: false
+                  )
+        {
+            let plan = dwindleHandler.buildOnDemandLayoutPlan(snapshot: snapshot, engine: engine)
+            settled = plan.diff.frameChanges.last(where: { $0.token == entry.token })?.frame
+        } else {
+            settled = nil
+        }
+        guard let settled,
+              !settled.isNull, !settled.isInfinite, settled.width > 0, settled.height > 0,
+              settled.intersects(monitor.visibleFrame)
+        else {
+            return nil
+        }
+        return settled
+    }
+
     func preferredHideSides(for monitors: [Monitor]) -> [Monitor.ID: HideSide] {
         let important = 10
         var preferredSides: [Monitor.ID: HideSide] = [:]
@@ -75,6 +127,11 @@ extension LayoutRefreshController {
                preferredMonitor: monitor
            )
         {
+            if hiddenState.workspaceInactive, entry.axRef != nil {
+                return .positionPlan(
+                    WindowPositionPlan(entry: entry, frame: frame, forcesVisibleAXWrite: true)
+                )
+            }
             return .asyncFrame(frame)
         }
 
@@ -117,7 +174,8 @@ extension LayoutRefreshController {
 
         return WindowPositionPlan(
             entry: entry,
-            frame: CGRect(origin: restoredOrigin, size: frame.size)
+            frame: CGRect(origin: restoredOrigin, size: frame.size),
+            forcesVisibleAXWrite: hiddenState.workspaceInactive
         )
     }
 

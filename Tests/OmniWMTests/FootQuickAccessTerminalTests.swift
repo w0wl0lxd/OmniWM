@@ -443,6 +443,39 @@ final class FootQuickAccessTerminalTests: XCTestCase {
         XCTAssertEqual(fake.commands, ["status"])
     }
 
+    func testHideSendsHideWithoutDisplayAreaAndNeverFiresToggleFailureAlert() async {
+        let (terminal, fake) = makeTerminal()
+        fake.area = nil
+        fake.replies = [FakeFootProcesses.visible, FakeFootProcesses.hidden]
+        var reported: [FootQuickAccessTerminal.Problem] = []
+        terminal.onToggleFailure = { reported.append($0) }
+
+        await terminal.hide().value
+
+        XCTAssertEqual(fake.commands, ["status", "hide"])
+        XCTAssertEqual(fake.clients[1], ["-s", terminal.socketPath, "--quake=hide"])
+        XCTAssertTrue(reported.isEmpty)
+        XCTAssertNil(terminal.problem)
+    }
+
+    func testInvalidatedToggleDoesNotReportFailureAfterHide() async {
+        let (terminal, fake) = makeTerminal()
+        fake.suspendedCommand = "toggle"
+        fake.replies = [FakeFootProcesses.hidden, FakeFootProcesses.hidden]
+        var reported: [FootQuickAccessTerminal.Problem] = []
+        terminal.onToggleFailure = { reported.append($0) }
+
+        let toggle = terminal.toggle()
+        await fake.waitForEvents(2)
+        let hide = terminal.hide()
+        fake.resumeClient(.init(status: 1, data: Data()))
+        await toggle.value
+        await hide.value
+
+        XCTAssertTrue(reported.isEmpty)
+        XCTAssertNil(terminal.problem)
+    }
+
     func testDiscoveryUsesOnlyTheBundledServerAndClient() throws {
         let root = makeDirectory()
         let application = root.appendingPathComponent("Apps With Spaces/foot.app", isDirectory: true)

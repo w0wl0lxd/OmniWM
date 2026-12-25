@@ -218,6 +218,15 @@ final class ShellGroupEffect {
         timing = nil
     }
 
+    func retireForPresenceExit() {
+        sourceDirty = true
+        nextFrame = .infinity
+        retireResources()
+        resources = nil
+        renderer = nil
+        timing = nil
+    }
+
     private func retireResources() {
         if inFlight, let resources { retired.append((resources, renderer)) }
     }

@@ -172,5 +172,9 @@ final class QuakeTerminalAnimatorTests: XCTestCase {
         override var visibleFrame: CGRect {
             screenVisibleFrame
         }
+
+        override var safeAreaInsets: NSEdgeInsets {
+            NSEdgeInsets()
+        }
     }
 }

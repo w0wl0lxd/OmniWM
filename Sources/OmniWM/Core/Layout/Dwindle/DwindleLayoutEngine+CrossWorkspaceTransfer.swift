@@ -129,7 +129,9 @@ extension DwindleLayoutEngine {
             state.excludedTokens.remove(member)
         }
         leaf.kind = .leaf(tile: nil)
+        leaf.cachedFrame = nil
         leaf.cachedContentFrame = nil
+        leaf.clearAnimations()
         state.tileCount -= 1
         cleanupAfterRemoval(leaf, state: state, successorToken: successorToken)
         if state.leafByToken.isEmpty {
@@ -256,6 +258,7 @@ extension DwindleLayoutEngine {
         let leaf = DwindleNode(kind: .leaf(tile: tile))
         let root = state.root
         let remainder = DwindleNode(kind: root.kind)
+        root.moveLayoutState(to: remainder)
         for child in root.children {
             remainder.appendChild(child)
         }

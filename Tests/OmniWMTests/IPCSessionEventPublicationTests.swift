@@ -147,6 +147,51 @@ final class IPCSessionEventPublicationTests: XCTestCase {
         XCTAssertNil(trailing)
     }
 
+    func testDriftedInitialSnapshotDoesNotSuppressTheNextDisplayBroadcast() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+        let manager = fixture.controller.workspaceManager
+
+        let first = await bridge.registerStream(for: .displayChanged)
+        await bridge.publishEvent(.displayChanged)
+        let baseline = try displays(in: try await nextEvent(in: first.stream))
+        XCTAssertEqual(baseline.map { $0.activeWorkspace?.rawName }, ["1"])
+
+        XCTAssertTrue(manager.setActiveWorkspace(fixture.ws2, on: fixture.monitor.id))
+        let second = await bridge.registerStream(for: .displayChanged)
+        let initialEvents = await bridge.initialEvents(for: [.displayChanged])
+        let initial = try displays(in: initialEvents.first)
+        XCTAssertEqual(initial.map { $0.activeWorkspace?.rawName }, ["2"])
+
+        XCTAssertTrue(manager.setActiveWorkspace(fixture.ws1, on: fixture.monitor.id))
+        await bridge.publishEvent(.displayChanged)
+        let converged = try displays(in: try await nextEvent(in: second.stream))
+        XCTAssertEqual(converged.map { $0.activeWorkspace?.rawName }, ["1"])
+        await bridge.unregisterStream(first)
+        await bridge.unregisterStream(second)
+    }
+
+    func testInitialSnapshotForOneSubscriberDoesNotReplaceTheLiveBroadcast() async throws {
+        let fixture = try makeFixture()
+        let bridge = makeBridge(controller: fixture.controller)
+
+        let first = await bridge.registerStream(for: .displayChanged)
+        await bridge.publishEvent(.displayChanged)
+        let baseline = try displays(in: try await nextEvent(in: first.stream))
+        XCTAssertEqual(baseline.map { $0.activeWorkspace?.rawName }, ["1"])
+
+        XCTAssertTrue(fixture.controller.workspaceManager.setActiveWorkspace(fixture.ws2, on: fixture.monitor.id))
+        let second = await bridge.registerStream(for: .displayChanged)
+        let initialEvents = await bridge.initialEvents(for: [.displayChanged])
+        let initial = try displays(in: initialEvents.first)
+        XCTAssertEqual(initial.map { $0.activeWorkspace?.rawName }, ["2"])
+
+        await bridge.publishEvent(.displayChanged)
+        let delivered = try displays(in: try await nextEvent(in: first.stream))
+        XCTAssertEqual(delivered.map { $0.activeWorkspace?.rawName }, ["2"])
+        await bridge.unregisterStream(second)
+    }
+
     private func displays(in delivered: IPCEventEnvelope?) throws -> [IPCDisplayQuerySnapshot] {
         let event = try XCTUnwrap(delivered)
         XCTAssertEqual(event.channel, .displayChanged)

@@ -1701,4 +1701,63 @@ final class WindowRuleEngineTests: XCTestCase {
             XCTAssertEqual(decision.admissionRejectionReason, .externalSurface)
         }
     }
+
+    func testFullscreenOptionalAppsTileOnlyStandardNonModalWindows() {
+        let standard = kAXStandardWindowSubrole as String
+        for bundleId in ["com.microsoft.VSCode", "com.vscodium", "com.adobe.Photoshop"] {
+            let main = fullscreenOptionalDecision(bundleId: bundleId, subrole: standard, hasCloseButton: true)
+            XCTAssertEqual(main.disposition, .managed, bundleId)
+            XCTAssertEqual(main.source, .builtInRule(WindowRuleEngine.hiddenTitleBarWindowRuleName), bundleId)
+
+            for hasCloseButton in [true, false] {
+                let modal = fullscreenOptionalDecision(
+                    bundleId: bundleId,
+                    subrole: standard,
+                    hasCloseButton: hasCloseButton,
+                    isModal: true
+                )
+                XCTAssertEqual(modal.disposition, .floating, bundleId)
+                XCTAssertEqual(modal.source, .heuristic, bundleId)
+            }
+        }
+    }
+
+    func testFullscreenOptionalAppsDoNotTileDialogsOrFloatingPanels() {
+        for bundleId in ["com.microsoft.VSCode", "com.vscodium", "com.adobe.Photoshop"] {
+            for subrole in [kAXDialogSubrole as String, kAXFloatingWindowSubrole as String] {
+                let label = "\(bundleId) \(subrole)"
+                let chromed = fullscreenOptionalDecision(bundleId: bundleId, subrole: subrole, hasCloseButton: true)
+                XCTAssertEqual(chromed.disposition, .floating, label)
+                XCTAssertEqual(chromed.source, .heuristic, label)
+
+                let unproven = fullscreenOptionalDecision(bundleId: bundleId, subrole: subrole, hasCloseButton: false)
+                XCTAssertEqual(unproven.disposition, .unmanaged, label)
+                XCTAssertEqual(
+                    unproven.source,
+                    .builtInRule(WindowRuleEngine.unprovenIndependentRootRuleName),
+                    label
+                )
+            }
+        }
+    }
+
+    private func fullscreenOptionalDecision(
+        bundleId: String,
+        subrole: String,
+        hasCloseButton: Bool,
+        isModal: Bool = false
+    ) -> WindowDecision {
+        let token = WindowToken(pid: 84_100, windowId: 84_101)
+        return evaluate(
+            WindowRuleEngine(),
+            transientFacts(
+                bundleId: bundleId,
+                windowServer: transientWindowServerInfo(token: token, parentId: 0),
+                subrole: subrole,
+                hasCloseButton: hasCloseButton,
+                isModal: isModal
+            ),
+            token: token
+        )
+    }
 }

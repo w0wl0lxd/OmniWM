@@ -4,6 +4,7 @@
 import CoreVideo
 import Foundation
 @testable import OmniWM
+import QuartzCore
 import XCTest
 
 enum OverviewPreviewTestWaitError: Error {
@@ -106,6 +107,8 @@ final class OverviewPreviewTestDriver {
         hasCaptureAccess: @escaping @MainActor () -> Bool = { true },
         adoptsProvisionalPreviews: Bool = true,
         maximumRetainedBytes: Int = 128 * 1_024 * 1_024,
+        maximumRetainedPreviewAge: CFTimeInterval = OverviewThumbnailCapture.defaultMaximumRetainedPreviewAge,
+        now: @escaping @MainActor () -> CFTimeInterval = CACurrentMediaTime,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) -> OverviewThumbnailCapture {
         OverviewThumbnailCapture(
@@ -115,6 +118,8 @@ final class OverviewPreviewTestDriver {
             hasCaptureAccess: hasCaptureAccess,
             adoptsProvisionalPreviews: adoptsProvisionalPreviews,
             maximumRetainedBytes: maximumRetainedBytes,
+            maximumRetainedPreviewAge: maximumRetainedPreviewAge,
+            now: now,
             sleep: sleep,
             streamFactory: { [self] request, output in
                 guard !isFinished else { throw CancellationError() }

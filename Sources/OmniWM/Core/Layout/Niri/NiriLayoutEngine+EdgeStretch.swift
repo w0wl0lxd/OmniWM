@@ -218,7 +218,7 @@ extension NiriLayoutEngine {
         if animated {
             animateViewDrift(drift, context: context, state: &state)
         } else {
-            state.jumpOffset(to: state.viewOffset + drift)
+            state.offsetViewport(by: drift)
         }
     }
 

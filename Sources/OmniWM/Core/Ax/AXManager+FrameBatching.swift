@@ -121,6 +121,7 @@ extension AXManager {
         for delivery in deferredDeliveries {
             delivery.deliver()
         }
+        releaseDeferredParkFrames()
     }
 
     private func dispatchFrameApplications(_ framesByPid: [pid_t: [AXFrameApplicationRequest]]) {

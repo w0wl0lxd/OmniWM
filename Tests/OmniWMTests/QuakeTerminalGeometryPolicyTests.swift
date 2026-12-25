@@ -94,4 +94,55 @@ final class QuakeTerminalGeometryPolicyTests: XCTestCase {
             )
         }
     }
+
+    func testSafePlacementFrameClampsNotchSafeAreaAndTopBarBottom() {
+        let notchedFrame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        let autoHiddenVisible = notchedFrame
+        let notchedSafe = QuakeTerminalGeometryPolicy.safePlacementFrame(
+            frame: notchedFrame,
+            visibleFrame: autoHiddenVisible,
+            safeAreaTop: 37,
+            topBarBottom: nil
+        )
+        XCTAssertEqual(notchedSafe, CGRect(x: 0, y: 0, width: 1728, height: 1080))
+
+        let withTopBar = QuakeTerminalGeometryPolicy.safePlacementFrame(
+            frame: notchedFrame,
+            visibleFrame: autoHiddenVisible,
+            safeAreaTop: 37,
+            topBarBottom: 1052
+        )
+        XCTAssertEqual(withTopBar, CGRect(x: 0, y: 0, width: 1728, height: 1052))
+
+        let withMenuBar = QuakeTerminalGeometryPolicy.safePlacementFrame(
+            frame: notchedFrame,
+            visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1084),
+            safeAreaTop: 37,
+            topBarBottom: 1090
+        )
+        XCTAssertEqual(withMenuBar, CGRect(x: 0, y: 0, width: 1728, height: 1080))
+    }
+
+    func testClampedInteractiveFrameKeepsWindowInsideSafeBounds() {
+        let safe = CGRect(x: 0, y: 0, width: 1728, height: 1052)
+        let movedAboveNotch = CGRect(x: 200, y: 700, width: 600, height: 400)
+        XCTAssertEqual(
+            QuakeTerminalGeometryPolicy.clampedInteractiveFrame(movedAboveNotch, in: safe),
+            CGRect(x: 200, y: 652, width: 600, height: 400)
+        )
+
+        let oversized = CGRect(x: -50, y: -20, width: 2000, height: 1400)
+        XCTAssertEqual(
+            QuakeTerminalGeometryPolicy.clampedInteractiveFrame(oversized, in: safe),
+            safe
+        )
+    }
+
+    func testNormalizedAnimationDurationRejectsNonFiniteAndNegativeValues() {
+        XCTAssertEqual(QuakeTerminalGeometryPolicy.normalizedAnimationDuration(-0.5), 0)
+        XCTAssertEqual(QuakeTerminalGeometryPolicy.normalizedAnimationDuration(0), 0)
+        XCTAssertEqual(QuakeTerminalGeometryPolicy.normalizedAnimationDuration(.nan), 0)
+        XCTAssertEqual(QuakeTerminalGeometryPolicy.normalizedAnimationDuration(.infinity), 0)
+        XCTAssertEqual(QuakeTerminalGeometryPolicy.normalizedAnimationDuration(0.25), 0.25)
+    }
 }

@@ -146,18 +146,20 @@ final class NativeMenuBarHider {
     ) throws {
         let verified = try NativeMenuBarApplications(data: preferences.read())
         var recovery = recovery
-        var complete = expected.menuItemBundleIDs.allSatisfy(verified.hasMenuItemLocation)
+        var complete = expected.menuItemBundleIDs.allSatisfy { bundleID in
+            verified.isAllowed(bundleID) == nil || verified.hasMenuItemLocation(bundleID)
+        }
         for (bundleID, allowed) in expected.visibility {
             guard let current = verified.isAllowed(bundleID) else {
                 complete = false
                 continue
             }
-            ownership[bundleID]?.applied = current
-            ownership[bundleID]?.pending = nil
             guard current == allowed else {
                 complete = false
                 continue
             }
+            ownership[bundleID]?.applied = current
+            ownership[bundleID]?.pending = nil
             if current == ownership[bundleID]?.original {
                 recovery.removeValue(forKey: bundleID)
             }

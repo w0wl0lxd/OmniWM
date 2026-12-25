@@ -210,6 +210,50 @@ final class HiddenBarMenuAccessFallbackTests: XCTestCase {
         XCTAssertEqual(checks, 4)
     }
 
+    func testMultiMonitorAgentHostedWalkSelectsSingleCanonicalWindowPerPID() {
+        let tree = MenuBarItemLocator.HostedTree<String>(
+            windows: { ["main-window", "secondary-window"] },
+            children: {
+                switch $0 {
+                case "main-window": ["main-group"]
+                case "secondary-window": ["secondary-group"]
+                case "main-group": ["main-a", "main-b"]
+                case "secondary-group": ["sec-a", "sec-b"]
+                default: []
+                }
+            },
+            owner: { _ in 7 },
+            frame: {
+                switch $0 {
+                case "main-a": CGRect(x: 1200, y: 0, width: 22, height: 24)
+                case "main-b": CGRect(x: 1240, y: 0, width: 22, height: 24)
+                case "sec-a": CGRect(x: 2700, y: 0, width: 22, height: 24)
+                case "sec-b": CGRect(x: 2740, y: 0, width: 22, height: 24)
+                default: nil
+                }
+            }
+        )
+        let entries = MenuBarItemLocator.hostedEntries(tree, expired: { false }) ?? []
+        XCTAssertEqual(entries.count, 4)
+        let items = MenuBarItemLocator.hostedItems(entries, pid: 7)
+        XCTAssertEqual(items.map(\.element), ["main-a", "main-b"])
+        XCTAssertEqual(items.map(\.windowIndex), [0, 0])
+    }
+
+    func testMultiMonitorAgentHostedWalkFallsBackToLaterWindowWhenEarlierWindowHasEmptyFrame() {
+        let entries = [
+            MenuBarItemLocator.HostedItemEntry(pid: 7, frame: .zero, element: "clipped-main", windowIndex: 0),
+            MenuBarItemLocator.HostedItemEntry(
+                pid: 7,
+                frame: CGRect(x: 2700, y: 0, width: 22, height: 24),
+                element: "visible-secondary",
+                windowIndex: 1
+            )
+        ]
+        let items = MenuBarItemLocator.hostedItems(entries, pid: 7)
+        XCTAssertEqual(items.map(\.element), ["visible-secondary"])
+    }
+
     func testAHostedItemIndexWalksTheAgentOncePerPass() {
         var walks = 0
         let element = AXUIElementCreateApplication(1)

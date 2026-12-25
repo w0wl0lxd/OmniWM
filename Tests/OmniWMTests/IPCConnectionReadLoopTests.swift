@@ -167,6 +167,29 @@ final class IPCConnectionReadLoopTests: XCTestCase {
         await harness.bridge.shutdown()
     }
 
+    func testStopReleasesSubscriptionDemandBeforeReturning() async throws {
+        let harness = try await makeHarness()
+        let subscribeLine = try IPCWire.encodeRequestLine(
+            IPCRequest(
+                id: "stopped-subscribe",
+                subscribe: IPCSubscribeRequest(channels: [.displayChanged], sendInitial: false),
+                authorizationToken: "token"
+            )
+        )
+        await harness.connection.process(subscribeLine)
+        XCTAssertTrue(harness.bridge.hasSubscribers(for: .displayChanged))
+        await harness.bridge.publishEvent(.displayChanged)
+
+        await harness.connection.stop()
+        XCTAssertFalse(harness.bridge.hasSubscribers(for: .displayChanged))
+
+        let reconnected = await harness.bridge.registerStream(for: .displayChanged)
+        await harness.bridge.publishEvent(.displayChanged)
+        let event = try await nextEvent(in: reconnected.stream)
+        XCTAssertEqual(event.channel, .displayChanged)
+        await harness.bridge.shutdown()
+    }
+
     func testUnauthorizedMalformedPayloadReturnsUnauthorizedWithEnvelopeMetadata() async throws {
         let harness = try await makeHarness()
 

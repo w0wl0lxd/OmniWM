@@ -171,6 +171,21 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    private final class OpenTransactionProbe {
+        var openAtPanelOrder: [Bool] = []
+
+        func operations(_ recorder: BorderOperationsRecorder) -> BorderWindow.Operations {
+            var operations = recorder.operations()
+            let orderPanel = operations.orderPanel
+            operations.orderPanel = { panel, place, targetWid in
+                self.openAtPanelOrder.append(SkyLight.shared.scopedTransaction != nil)
+                orderPanel(panel, place, targetWid)
+            }
+            return operations
+        }
+    }
+
+    @MainActor
     private final class DeferredCornerProbe {
         var requests: [WindowToken] = []
         var onRequest: (() -> Void)?
@@ -1062,6 +1077,26 @@ final class BorderSurfaceTests: XCTestCase {
         XCTAssertEqual(recreated.presentationEvents, ["show", "order"])
         XCTAssertEqual(recorder.orderCalls.last?.windowId, UInt32(recreated.windowNumber))
         XCTAssertEqual(recorder.orderCalls.last?.targetWindowId, 77)
+    }
+
+    @MainActor
+    func testPanelOrderFollowsTheCommitOfTheOpenTransaction() throws {
+        let recorder = BorderOperationsRecorder()
+        let probe = OpenTransactionProbe()
+        let window = BorderWindow(config: configRed, operations: probe.operations(recorder))
+        defer { window.destroy() }
+        XCTAssertTrue(window.update(frame: frame, targetToken: token()))
+        XCTAssertEqual(probe.openAtPanelOrder, [false])
+
+        var created = false
+        SkyLight.shared.withTransactionScope {
+            created = SkyLight.shared.withTransaction { _ in }
+            XCTAssertTrue(window.update(frame: frame, targetToken: token(), forceOrdering: true))
+        }
+
+        guard created else { throw MissingTestPrerequisite("WindowServer transactions unavailable") }
+        XCTAssertEqual(probe.openAtPanelOrder, [false, false])
+        XCTAssertNil(SkyLight.shared.scopedTransaction)
     }
 
     @MainActor

@@ -193,11 +193,12 @@ struct StatusMenuPrimaryView: View {
             }
             if model.hasVisiblePrimaryRows {
                 if model.canShowHiddenIcons, model.isMenuItemVisible(.hiddenIcons) {
+                    let monitorId = model.activeMonitorId
                     MenuActionRow(
                         icon: StatusMenuItem.hiddenIcons.icon,
                         label: StatusMenuItem.hiddenIcons.title
                     ) {
-                        model.showHiddenIcons()
+                        model.showHiddenIcons(on: monitorId)
                     }
                 }
                 if model.isMenuItemVisible(.settings) {
