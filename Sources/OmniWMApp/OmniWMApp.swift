@@ -11,6 +11,7 @@ struct OmniWMApp: App {
     @State private var bootstrap: AppBootstrapState
 
     init() {
+        ThreadScheduling.prepareMainThread()
         FormattingLocale.pinEnglish()
         AppRelaunch.awaitPredecessor()
         let bootstrap = AppBootstrapState()
