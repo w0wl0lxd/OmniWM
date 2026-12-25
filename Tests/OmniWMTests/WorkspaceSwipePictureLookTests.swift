@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
+import IOSurface
 @testable import OmniWM
 import QuartzCore
 import XCTest
@@ -117,6 +118,118 @@ final class WorkspaceSwipePictureLookTests: XCTestCase {
             WorkspaceSwipeDisplaySnapshot.maskedFrames([display, window, elsewhere, area], in: area, display: display),
             [window, area]
         )
+    }
+
+    func testPictureLookReadsAlphaAndLuminanceOfTheVisibleContent() throws {
+        let glass = try makeFrame(bgra: [0, 0, 0, 128])
+        let terminal = try XCTUnwrap(
+            WorkspaceSwipePictureLook(surface: glass.surface, contentsRect: glass.contentsRect)
+        )
+        XCTAssertEqual(terminal.coverage, 128.0 / 255, accuracy: 0.001)
+        XCTAssertEqual(terminal.luminance, 0, accuracy: 0.001)
+
+        let context = try makeContext(width: 100, height: 100)
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 50, width: 100, height: 50))
+        let image = try XCTUnwrap(context.makeImage())
+        let top = try XCTUnwrap(
+            WorkspaceSwipePictureLook(image: image, region: CGRect(x: 0, y: 0, width: 100, height: 50))
+        )
+        let bottom = try XCTUnwrap(
+            WorkspaceSwipePictureLook(image: image, region: CGRect(x: 0, y: 50, width: 100, height: 50))
+        )
+        XCTAssertEqual(top.coverage, 1, accuracy: 0.001)
+        XCTAssertEqual(top.luminance, 1, accuracy: 0.001)
+        XCTAssertEqual(bottom.coverage, 0, accuracy: 0.001)
+    }
+
+    func testOnlyAnOpaquePictureBrighterThanTheScreenIsWashedOut() {
+        let dark = WorkspaceSwipePictureLook(coverage: 1, luminance: 0.2)
+        let white = WorkspaceSwipePictureLook(coverage: 1, luminance: 0.9)
+        XCTAssertTrue(white.isWashedOut(comparedWith: dark))
+        XCTAssertFalse(white.isWashedOut(comparedWith: white))
+        XCTAssertFalse(dark.isWashedOut(comparedWith: dark))
+        XCTAssertFalse(WorkspaceSwipePictureLook(coverage: 0.5, luminance: 0.5).isWashedOut(comparedWith: dark))
+    }
+
+    func testWashedOutPictureStopsTheAppsSlidesUntilALaterPictureMatchesTheScreen() throws {
+        let area = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let window = CGRect(x: 0, y: 0, width: 100, height: 100)
+        let monitor = Monitor(
+            id: .init(displayId: 997), displayId: 997, frame: area, visibleFrame: area,
+            hasNotch: false, backingScale: 1, name: "Picture look test"
+        )
+        let preview = WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), hasCaptureAccess: { false },
+            captureDisplay: { _, _ in nil }, now: { 10 }
+        )
+        let context = try makeContext(width: 200, height: 100)
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(area)
+        let snapshot = try WorkspaceSwipePreview.SourceSnapshot(
+            key: .init(monitor: monitor, frame: nil, workspace: nil), image: XCTUnwrap(context.makeImage()),
+            windowFrames: [], reservation: XCTUnwrap(preview.capture.reserveSnapshot(bytes: 1))
+        )
+        let shown = WorkspaceSwipePreview.Item(
+            handle: WindowHandle(id: WindowToken(pid: 7, windowId: 1)), frame: window
+        )
+        let sibling = WorkspaceSwipePreview.Item(
+            handle: WindowHandle(id: WindowToken(pid: 7, windowId: 2)), frame: window
+        )
+        let other = WorkspaceSwipePreview.Item(
+            handle: WindowHandle(id: WindowToken(pid: 8, windowId: 3)), frame: window
+        )
+        preview.warmedSource = [shown]
+        func compare(_ frame: OverviewPreviewFrame, capturedAt: TimeInterval) {
+            preview.freshness[shown.handle] = .init(
+                token: shown.token, frame: frame, size: nil, capturedAt: capturedAt
+            )
+            withExtendedLifetime(frame) { preview.compareSourcePictures(with: snapshot) }
+        }
+        let white = try makeFrame(bgra: [255, 255, 255, 255])
+        let translucent = try makeFrame(bgra: [0, 0, 0, 128])
+
+        compare(white, capturedAt: 1)
+        XCTAssertFalse(preview.hasWashedOutPicture(among: [shown]))
+        compare(white, capturedAt: 9)
+        XCTAssertTrue(preview.hasWashedOutPicture(among: [other, sibling]))
+        XCTAssertFalse(preview.hasWashedOutPicture(among: [other]))
+        compare(translucent, capturedAt: 9)
+        XCTAssertFalse(preview.hasWashedOutPicture(among: [shown, sibling]))
+    }
+
+    func testPictureTraceNamesTheRouteAndTheLook() {
+        let recorder = TrackpadScrollTrace.shared
+        recorder.beginCapture()
+        defer {
+            recorder.endCapture()
+            recorder.releaseStorage()
+        }
+        TrackpadScrollTrace.record(.workspacePicture(
+            windowId: 42, incoming: true, route: "window",
+            look: WorkspaceSwipePictureLook(coverage: 0.5, luminance: 0.25), age: 1.5
+        ))
+        XCTAssertTrue(recorder.dump().contains(
+            "workspace-picture win=42 side=incoming route=window alpha=0.5 luminance=0.25 age=1.5"
+        ))
+    }
+
+    private func makeFrame(bgra: [UInt8]) throws -> OverviewPreviewFrame {
+        let frame = try makeOverviewPreviewFrame(width: 32, height: 32)
+        let surface = frame.surface
+        XCTAssertEqual(surface.lock(options: [], seed: nil), KERN_SUCCESS)
+        defer { surface.unlock(options: [], seed: nil) }
+        for row in 0 ..< surface.height {
+            for column in 0 ..< surface.width {
+                for channel in 0 ..< 4 {
+                    surface.baseAddress.storeBytes(
+                        of: bgra[channel], toByteOffset: row * surface.bytesPerRow + column * 4 + channel,
+                        as: UInt8.self
+                    )
+                }
+            }
+        }
+        return frame
     }
 
     private func alpha(_ image: CGImage, x: CGFloat, y: CGFloat, scale: CGFloat) throws -> CGFloat {

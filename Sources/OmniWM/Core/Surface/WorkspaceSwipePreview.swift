@@ -36,6 +36,7 @@ final class WorkspaceSwipePreview {
     private(set) var isWarming = false
     var warmedSource: [Item] = []
     var warmedItems: [Item] = []
+    var washedOutApps: Set<pid_t> = []
     var onWarmupFinished: @MainActor () -> Void = {}
 
     var isVisible: Bool {
@@ -136,6 +137,8 @@ final class WorkspaceSwipePreview {
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
+        if let snapshot { traceDisplayPicture(snapshot, of: scene.source) }
+        traceWindowPictures()
 
         ownedWindowRegistry.register(
             panel,
@@ -186,6 +189,7 @@ final class WorkspaceSwipePreview {
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
+        traceWindowPictures()
         reconcile(scene, includeSource: true, warming: false)
         return true
     }
@@ -193,6 +197,10 @@ final class WorkspaceSwipePreview {
     private func pinFrames(
         _ items: [Item], _ frames: [WindowHandle: OverviewPreviewFrame]
     ) -> PreviewCaptureCoordinator.Presentation? {
+        guard !hasWashedOutPicture(among: items) else {
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeWashedOutPicture")
+            return nil
+        }
         let presentation = capture.pinPresentation(items.compactMap { frames[$0.handle] })
         if presentation == nil {
             FallbackFiringRecorder.shared.note(.capture, "workspaceSwipePreviewBudget")
@@ -260,6 +268,7 @@ final class WorkspaceSwipePreview {
         sourceLayer.sublayers = layers
         sourceSnapshotLayer = layers.last
         CATransaction.commit()
+        traceDisplayPicture(snapshot, of: scene.source)
         panel?.showWithSourceSnapshot()
         reconcile(scene, includeSource: false, warming: false)
     }
@@ -312,6 +321,7 @@ final class WorkspaceSwipePreview {
         requestedSizes.removeAll()
         warmedSource.removeAll()
         warmedItems.removeAll()
+        washedOutApps.removeAll()
     }
 }
 
@@ -387,6 +397,7 @@ extension WorkspaceSwipePreview {
             guard !isVisible else { return }
             sourceSnapshot = snapshot
             snapshotState.capturedAt = now()
+            compareSourcePictures(with: snapshot)
             if let scene, scene.key == key {
                 adoptSourceSnapshot(snapshot, for: scene)
             }
