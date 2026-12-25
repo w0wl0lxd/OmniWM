@@ -36,6 +36,11 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
     }
 
+    struct Picture: Sendable {
+        let image: CGImage
+        let windowFrames: [CGRect]
+    }
+
     static let captureTimeout: Duration = .seconds(2)
     static let sharpSetBudget = PreviewCaptureCoordinator.workspaceSwipeBudget / 2
 
@@ -67,8 +72,20 @@ enum WorkspaceSwipeDisplaySnapshot {
     static func shouldIncludeWindow(
         layer: Int, windowNumber: Int, registry: OwnedWindowRegistry
     ) -> Bool {
-        layer > Int(CGWindowLevelForKey(.desktopIconWindow))
+        (isWallpaper(layer: layer) || isAboveDesktop(layer: layer))
             && registry.isCaptureEligible(windowNumber: windowNumber)
+    }
+
+    nonisolated static func isAboveDesktop(layer: Int) -> Bool {
+        layer > Int(CGWindowLevelForKey(.desktopIconWindow))
+    }
+
+    nonisolated static func isWallpaper(layer: Int) -> Bool {
+        (Int(CGWindowLevelForKey(.desktopWindow)) - 1 ..< Int(CGWindowLevelForKey(.desktopIconWindow))).contains(layer)
+    }
+
+    nonisolated static func maskedFrames(_ frames: [CGRect], in frame: CGRect, display: CGRect) -> [CGRect] {
+        frames.filter { $0.intersects(frame) && !$0.contains(display) }
     }
 
     nonisolated static func makeConfiguration(
@@ -86,12 +103,13 @@ enum WorkspaceSwipeDisplaySnapshot {
         return config
     }
 
-    static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {
+    static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> Picture? {
         let deadline = ContinuousClock.now.advanced(by: captureTimeout)
         let contentOutcome = await WorkspaceSwipeSnapshotReply<SCShareableContent>.outcome(until: deadline) { reply in
-            SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { @Sendable content, error in
-                reply(content, error)
-            }
+            SCShareableContent
+                .getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { @Sendable content, error in
+                    reply(content, error)
+                }
         }
         guard let content = value(of: contentOutcome), !Task.isCancelled,
               let display = content.displays.first(where: { $0.displayID == monitor.displayId })
@@ -99,7 +117,8 @@ enum WorkspaceSwipeDisplaySnapshot {
         let included = content.windows.filter {
             shouldIncludeWindow(layer: $0.windowLayer, windowNumber: Int($0.windowID), registry: registry)
         }
-        guard !included.isEmpty,
+        let windows = included.filter { isAboveDesktop(layer: $0.windowLayer) }
+        guard !windows.isEmpty,
               let config = makeConfiguration(
                   frame: frame, displayFrame: display.frame, backingScale: monitor.backingScale
               )
@@ -110,7 +129,11 @@ enum WorkspaceSwipeDisplaySnapshot {
                 reply(image, error)
             }
         }
-        return value(of: imageOutcome)
+        return value(of: imageOutcome).map { image in
+            Picture(image: image, windowFrames: maskedFrames(
+                windows.map { ScreenCoordinateSpace.toAppKit(rect: $0.frame) }, in: frame, display: monitor.frame
+            ))
+        }
     }
 
     static func value<Value>(of outcome: WorkspaceSwipeSnapshotOutcome<Value>) -> Value? {

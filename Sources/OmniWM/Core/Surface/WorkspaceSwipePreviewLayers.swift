@@ -9,12 +9,13 @@ extension WorkspaceSwipePreview {
     struct SourceSnapshot: Sendable {
         let key: WorkspaceSwipeDisplaySnapshot.Key
         let image: CGImage
+        let windowFrames: [CGRect]
         let reservation: PreviewCaptureCoordinator.Reservation
     }
 
     struct Scene {
         let key: WorkspaceSwipeDisplaySnapshot.Key
-        let monitorFrame: CGRect
+        let monitor: Monitor
         let source: [Item]
         let destination: [Item]
         var windowScale: CGFloat
@@ -29,7 +30,7 @@ extension WorkspaceSwipePreview {
                 workspace: sourceWorkspace
             )
             self.key = key
-            monitorFrame = monitor.frame
+            self.monitor = monitor
             self.source = source.filter { $0.frame.intersects(key.frame) }
             self.destination = destination.filter { $0.frame.intersects(key.frame) }
             windowScale = key.scale
@@ -238,6 +239,7 @@ extension WorkspaceSwipePreview {
         let frame: CGRect
         let scale: CGFloat
         let ranks: [UInt32: Int]
+        let glass: WorkspaceSwipeGlass?
     }
 
     func makeWorkspaceLayer(
@@ -245,6 +247,7 @@ extension WorkspaceSwipePreview {
     ) -> CALayer {
         let frame = layout.frame
         let scale = layout.scale
+        let glass = layout.glass
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: frame.size)
         layer.masksToBounds = true
@@ -258,12 +261,28 @@ extension WorkspaceSwipePreview {
             contents[item.handle, default: []].append(content)
             if !source { destinationRanks[item.token] = items.count - destinationRanks.count }
             layer.addSublayer(content.shadow)
+            if let glass { layer.addSublayer(glass.makeLayer(behind: item.frame, in: frame)) }
             layer.addSublayer(content.layer)
         }
         return layer
     }
 
-    func makeSourceSnapshotLayer(_ snapshot: SourceSnapshot) -> CALayer {
+    func makeSourceSnapshotLayers(_ snapshot: SourceSnapshot, items: [Item]) -> [CALayer] {
+        let area = snapshot.key.frame
+        let managed = items.map(\.frame)
+        let frames = managed + snapshot.windowFrames.filter { frame in
+            !managed.contains { $0.approximatelyEqual(to: frame, tolerance: FrameTolerance.frameWrite) }
+        }
+        let picture = makeSourceSnapshotLayer(snapshot)
+        picture.mask = WorkspaceSwipeGlass.makeSilhouette(of: frames, in: area)
+        return frames.map {
+            WorkspaceSwipeShadow.makeLayer(
+                around: $0.offsetBy(dx: -area.minX, dy: -area.minY), scale: snapshot.key.scale
+            )
+        } + [picture]
+    }
+
+    private func makeSourceSnapshotLayer(_ snapshot: SourceSnapshot) -> CALayer {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: snapshot.key.frame.size)
         layer.contentsScale = snapshot.key.scale

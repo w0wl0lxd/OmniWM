@@ -282,10 +282,9 @@ final class WorkspaceSwipePreviewTests: XCTestCase {
         XCTAssertFalse(content.layer.isOpaque)
         XCTAssertFalse(content.layer.masksToBounds)
         XCTAssertEqual(content.layer.shadowOpacity, 0)
-        XCTAssertEqual(
-            preview.sourceLayer?.sublayers?.map(ObjectIdentifier.init),
-            [ObjectIdentifier(content.shadow), ObjectIdentifier(content.layer)]
-        )
+        let sublayers = try XCTUnwrap(preview.sourceLayer?.sublayers)
+        XCTAssertTrue(sublayers.first === content.shadow)
+        XCTAssertTrue(sublayers.last === content.layer)
         XCTAssertFalse(try XCTUnwrap(preview.panel).hasShadow)
         XCTAssertEqual(content.layer.preferredDynamicRange, .standard)
         let refreshed = try await publishWorkspaceSwipeTestFrame(through: stream, into: capture)

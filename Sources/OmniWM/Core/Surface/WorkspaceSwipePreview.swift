@@ -10,7 +10,7 @@ final class WorkspaceSwipePreview {
     let capture: OverviewThumbnailCapture
     let hasCaptureAccess: @MainActor () -> Bool
     let backdrop: WorkspaceSwipeBackdrop
-    private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
+    private let captureDisplay: @MainActor (Monitor, CGRect) async -> WorkspaceSwipeDisplaySnapshot.Picture?
     private let snapshotSleep: @MainActor (Duration) async throws -> Void
     let now: () -> TimeInterval
     let freshnessTTL: TimeInterval
@@ -62,8 +62,16 @@ final class WorkspaceSwipePreview {
         self.hasCaptureAccess = hasCaptureAccess
         self.backdrop = backdrop
         self.snapshotSleep = snapshotSleep
-        self.captureDisplay = captureDisplay ?? { [ownedWindowRegistry] monitor, frame in
-            await WorkspaceSwipeDisplaySnapshot.capture(monitor: monitor, frame: frame, registry: ownedWindowRegistry)
+        if let captureDisplay {
+            self.captureDisplay = { monitor, frame in
+                await captureDisplay(monitor, frame).map { .init(image: $0, windowFrames: []) }
+            }
+        } else {
+            self.captureDisplay = { [ownedWindowRegistry] monitor, frame in
+                await WorkspaceSwipeDisplaySnapshot.capture(
+                    monitor: monitor, frame: frame, registry: ownedWindowRegistry
+                )
+            }
         }
         capture = previewCapture ?? OverviewThumbnailCapture(
             consumer: .workspaceSwipe, hasCaptureAccess: hasCaptureAccess,
@@ -122,7 +130,7 @@ final class WorkspaceSwipePreview {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        root.addSublayer(makeWallpaperLayer(wallpaper, monitorFrame: scene.monitorFrame, frame: frame))
+        root.addSublayer(makeWallpaperLayer(wallpaper, monitorFrame: scene.monitor.frame, frame: frame))
         installLayers(scene, root: root, frames: frames, snapshot: snapshot)
         self.panel = panel
         self.scene = scene
@@ -206,12 +214,16 @@ final class WorkspaceSwipePreview {
         }
         destinationRanks.removeAll(keepingCapacity: true)
         let layout = LayerLayout(
-            frame: scene.key.frame, scale: scene.windowScale, ranks: ranks
+            frame: scene.key.frame, scale: scene.windowScale, ranks: ranks,
+            glass: backdrop.glass(for: scene.monitor)
         )
         let sourceLayer: CALayer
         if let snapshot {
-            sourceLayer = makeSourceSnapshotLayer(snapshot)
-            sourceSnapshotLayer = sourceLayer
+            sourceLayer = CALayer()
+            sourceLayer.frame = CGRect(origin: .zero, size: scene.key.frame.size)
+            sourceLayer.masksToBounds = true
+            sourceLayer.sublayers = makeSourceSnapshotLayers(snapshot, items: scene.source)
+            sourceSnapshotLayer = sourceLayer.sublayers?.last
         } else {
             sourceLayer = makeWorkspaceLayer(
                 items: source, source: true, layout: layout, frames: frames
@@ -240,13 +252,13 @@ final class WorkspaceSwipePreview {
             }
             if contents[handle]?.isEmpty == true { contents[handle] = nil }
         }
-        let layer = makeSourceSnapshotLayer(snapshot)
+        let layers = makeSourceSnapshotLayers(snapshot, items: scene.source)
         let retirement = RetiredFrames(previous, presentation: presentation)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
-        sourceLayer.sublayers = [layer]
-        sourceSnapshotLayer = layer
+        sourceLayer.sublayers = layers
+        sourceSnapshotLayer = layers.last
         CATransaction.commit()
         panel?.showWithSourceSnapshot()
         reconcile(scene, includeSource: false, warming: false)
@@ -355,19 +367,23 @@ extension WorkspaceSwipePreview {
                 self?.sourceSnapshotUnavailable(for: key)
                 return
             }
-            let image = await captureDisplay(monitor, key.frame)
+            let picture = await captureDisplay(monitor, key.frame)
             guard let self, !Task.isCancelled, snapshotKey == key else { return }
             if hasStaleContactCapture {
                 recaptureSource()
                 return
             }
-            guard let image, key.covers(image), reservation.resize(to: image.bytesPerRow * image.height) else {
+            guard let picture, case let image = picture.image, key.covers(image),
+                  reservation.resize(to: image.bytesPerRow * image.height)
+            else {
                 _ = reservation.resize(to: 0)
                 sourceSnapshotUnavailable(for: key)
                 return
             }
             sourceSnapshotTask = nil
-            let snapshot = SourceSnapshot(key: key, image: image, reservation: reservation)
+            let snapshot = SourceSnapshot(
+                key: key, image: image, windowFrames: picture.windowFrames, reservation: reservation
+            )
             guard !isVisible else { return }
             sourceSnapshot = snapshot
             snapshotState.capturedAt = now()
@@ -472,7 +488,7 @@ extension WorkspaceSwipePreview {
     }
 
     private func prepareBackdrop(for monitor: Monitor) {
-        if !backdrop.hasImage(for: monitor), hasCaptureAccess() { _ = backdrop.image(for: monitor) }
+        if !backdrop.hasImage(for: monitor), hasCaptureAccess() { _ = backdrop.glass(for: monitor) }
     }
 
     private func reconcile(_ scene: Scene, includeSource: Bool, warming: Bool) {

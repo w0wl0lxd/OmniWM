@@ -11,6 +11,7 @@ final class WorkspaceSwipeBackdrop {
     private let wallpaperCache: OverviewWallpaperCache
     private let now: () -> TimeInterval
     private var capturedAt: TimeInterval?
+    private var blurred: (wallpaper: CGImage, image: CGImage?)?
 
     init(
         wallpaperCache: OverviewWallpaperCache = OverviewWallpaperCache(),
@@ -28,6 +29,14 @@ final class WorkspaceSwipeBackdrop {
             capturedAt = now()
         }
         return image
+    }
+
+    func glass(for monitor: Monitor) -> WorkspaceSwipeGlass? {
+        guard let wallpaper = image(for: monitor) else { return nil }
+        if blurred?.wallpaper !== wallpaper {
+            blurred = (wallpaper, WorkspaceSwipeGlass.blurred(wallpaper, displaySize: monitor.frame.size))
+        }
+        return blurred?.image.map { WorkspaceSwipeGlass(image: $0, displayFrame: monitor.frame) }
     }
 
     func hasImage(for monitor: Monitor) -> Bool {
@@ -50,6 +59,7 @@ final class WorkspaceSwipeBackdrop {
 
     func clear() {
         capturedAt = nil
+        blurred = nil
         wallpaperCache.clear()
     }
 }

@@ -47,6 +47,16 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         XCTAssertTrue(wallpaperLayer.contents as AnyObject? === wallpaperImage)
         XCTAssertEqual(tree(root).filter { showsContents(of: wallpaperLayer, in: $0) }.count, 1)
         XCTAssertFalse(try movingLayers(preview).contains { showsContents(of: wallpaperLayer, in: $0) })
+        let glass = try XCTUnwrap(preview.backdrop.glass(for: monitor)).image
+        for (layer, item) in try zip(movingWorkspaces(preview), source + destination) {
+            let content = try XCTUnwrap(preview.contents[item.handle]?.first)
+            let sublayers = try XCTUnwrap(layer.sublayers)
+            XCTAssertEqual(sublayers.count, 3)
+            XCTAssertTrue(sublayers[0] === content.shadow)
+            XCTAssertTrue(sublayers[1].contents as AnyObject? === glass)
+            XCTAssertEqual(sublayers[1].frame, item.frame)
+            XCTAssertTrue(sublayers[2] === content.layer)
+        }
 
         preview.update(sourceOffset: CGVector(dx: -80, dy: 0), destinationOffset: CGVector(dx: 240, dy: 0))
         XCTAssertEqual(wallpaperLayer.affineTransform(), .identity)
@@ -66,7 +76,7 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         XCTAssertFalse(try movingLayers(preview).contains { showsContents(of: wallpaperLayer, in: $0) })
     }
 
-    func testSourceSnapshotCaptureExcludesDesktopAndExcludedOwnedWindows() {
+    func testSourceSnapshotCaptureKeepsWallpaperAndDropsIconsAndExcludedOwnedWindows() {
         let registry = OwnedWindowRegistry()
         let panel = NSPanel(
             contentRect: CGRect(x: 0, y: 0, width: 80, height: 80),
@@ -93,10 +103,10 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         let normalLayer = Int(CGWindowLevelForKey(.normalWindow))
         let floatingLayer = Int(CGWindowLevelForKey(.floatingWindow))
 
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
+        XCTAssertTrue(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
             layer: desktopLayer - 1, windowNumber: 1, registry: registry
         ))
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
+        XCTAssertTrue(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
             layer: desktopLayer, windowNumber: 2, registry: registry
         ))
         XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
@@ -135,7 +145,11 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
     }
 
     private func movingLayers(_ preview: WorkspaceSwipePreview) throws -> [CALayer] {
-        try tree(XCTUnwrap(preview.sourceLayer)) + tree(XCTUnwrap(preview.destinationLayer))
+        try movingWorkspaces(preview).flatMap { tree($0) }
+    }
+
+    private func movingWorkspaces(_ preview: WorkspaceSwipePreview) throws -> [CALayer] {
+        try [XCTUnwrap(preview.sourceLayer), XCTUnwrap(preview.destinationLayer)]
     }
 
     private func tree(_ layer: CALayer) -> [CALayer] {
