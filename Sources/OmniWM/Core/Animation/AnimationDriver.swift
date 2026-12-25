@@ -209,8 +209,8 @@ final class AnimationDriver {
     func tickResult(in workspaceId: WorkspaceDescriptor.ID, at time: TimeInterval) -> TickResult {
         switch motions[workspaceId] {
         case let .gesture(gesture):
+            // A late tick can carry a time from before the last touch. That touch is still live.
             guard time.isFinite,
-                  time >= gesture.lastUpdateTime,
                   time - gesture.lastUpdateTime < Self.gestureLivenessInterval
             else {
                 let relativeOffset = gesture.relativeOffset
