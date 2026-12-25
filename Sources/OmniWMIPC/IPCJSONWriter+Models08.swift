@@ -249,20 +249,4 @@ extension IPCJSONWriter {
     mutating func value(_ value: borrowing IPCDirection) throws {
         try self.value(value.rawValue)
     }
-
-    mutating func value(_ value: borrowing IPCDwindleTree) throws {
-        begin(123)
-        var first = true
-        self.key("nodes", &first)
-        try self.value(value.nodes)
-        if let fieldValue = value.preselect {
-            self.key("preselect", &first)
-            try self.value(fieldValue)
-        }
-        self.key("revision", &first)
-        try self.value(value.revision)
-        self.key("workspaceId", &first)
-        try self.value(value.workspaceId)
-        end(125)
-    }
 }
