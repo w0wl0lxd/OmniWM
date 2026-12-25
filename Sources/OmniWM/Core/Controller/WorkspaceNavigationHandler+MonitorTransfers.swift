@@ -50,7 +50,7 @@ extension WorkspaceNavigationHandler {
         target: (WorkspaceManager, Monitor.ID) -> Monitor?
     ) -> ExternalCommandResult {
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let token = controller.workspaceManager.moveCommandToken,
               let source = controller.workspaceManager.workspace(for: token),
               let sourceMonitor = controller.workspaceManager.monitorForWorkspace(source),
               let targetMonitor = target(controller.workspaceManager, sourceMonitor.id)
@@ -261,7 +261,7 @@ extension WorkspaceNavigationHandler {
         guard index >= 0, index < Int.max else { return .invalidArguments }
         let rawWorkspaceID = String(index + 1)
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken else { return .notFound }
+              let token = controller.workspaceManager.moveCommandToken else { return .notFound }
         if let source = controller.workspaceManager.workspace(for: token),
            controller.workspaceManager.descriptor(for: source)?.name == rawWorkspaceID
         {

@@ -22,7 +22,7 @@ extension WorkspaceNavigationHandler {
     ) -> ExternalCommandResult {
         guard slot >= 1 else { return .invalidArguments }
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let token = controller.workspaceManager.moveCommandToken,
               let targetWorkspace = workspaceSlot(slot, on: originatingMonitor)
         else { return .notFound }
         guard controller.workspaceManager.workspace(for: token) != targetWorkspace.id else { return .noChange }
@@ -115,7 +115,7 @@ extension WorkspaceNavigationHandler {
 
     @discardableResult
     func moveWindowToAdjacentWorkspace(direction: Direction) -> ExternalCommandResult {
-        guard let controller, let token = controller.workspaceManager.visibleSelectedManagedToken,
+        guard let controller, let token = controller.workspaceManager.moveCommandToken,
               let sourceWorkspaceId = controller.workspaceManager.workspace(for: token)
         else { return .notFound }
 
@@ -138,7 +138,7 @@ extension WorkspaceNavigationHandler {
     @discardableResult
     func moveFocusedWindow(toRawWorkspaceID rawWorkspaceID: String) -> ExternalCommandResult {
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let token = controller.workspaceManager.moveCommandToken,
               let targetWorkspaceId = controller.workspaceManager.workspaceId(named: rawWorkspaceID)
         else { return .notFound }
         guard controller.workspaceManager.workspace(for: token) != targetWorkspaceId else { return .noChange }
@@ -154,9 +154,10 @@ extension WorkspaceNavigationHandler {
         toWorkspaceId targetWorkspaceId: WorkspaceDescriptor.ID,
         placement: NiriColumnPlacement? = nil
     ) -> StructuralMutationOutcome {
+        let isCommandTarget = controller?.workspaceManager.moveCommandToken == handle.id
         let outcome = moveWindow(handle: handle, toWorkspaceId: targetWorkspaceId, placement: placement)
         if case let .changed(mutation) = outcome, let controller {
-            let movesSelection = controller.workspaceManager.selectedManagedToken == handle.id
+            let movesSelection = isCommandTarget || controller.workspaceManager.selectedManagedToken == handle.id
             finishWorkspaceMove(mutation, focusPolicy: movesSelection ? .configured : .retainCurrent)
         }
         return outcome
