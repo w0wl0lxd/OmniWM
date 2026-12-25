@@ -42,30 +42,188 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(captures, 1)
     }
 
-    func testBackdropExpiresCachedWallpaperAfterMaxCacheAge() throws {
-        var now: TimeInterval = 10
-        let wallpaper = OverviewWallpaperCache()
-        wallpaper.desktopImageURL = { _ in nil }
-        let image = try makeImage()
-        var captures = 0
-        wallpaper.captureWallpaper = { _ in
-            captures += 1
-            return image
+    func testExpiredImageIsServedWithoutCapturingAndSchedulesOneRefresh() async throws {
+        let rig = try DesktopRig(cold: makeImage(), refreshed: makeImage())
+        let cold = try XCTUnwrap(rig.backdrop.image(for: monitor))
+        await rig.runScheduledRefreshes()
+        let first = try XCTUnwrap(rig.backdrop.image(for: monitor))
+        XCTAssertFalse(first === cold)
+        XCTAssertEqual(rig.coldCaptures, 1)
+        XCTAssertEqual(rig.requests.count, 1)
+
+        rig.now += WorkspaceSwipeBackdrop.maxCacheAge - 1
+        rig.sleeps.removeAll()
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === first)
+        await rig.settle()
+        XCTAssertEqual(rig.sleeps, [])
+
+        rig.now += 1
+        let second = try makeImage()
+        rig.refreshed = second
+        XCTAssertTrue(rig.backdrop.hasImage(for: monitor))
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === first)
+        await rig.settle()
+        XCTAssertEqual(rig.sleeps, [WorkspaceSwipeBackdrop.idleDelay])
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === first)
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === first)
+        XCTAssertEqual(rig.requests.count, 1)
+
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.coldCaptures, 1, "An expired image must not be captured again on the key path")
+        XCTAssertEqual(rig.requests.count, 2, "One expiry must lead to exactly one refresh")
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === second)
+    }
+
+    func testRetinaDisplayRequestsAndKeepsNativePixels() async throws {
+        let display = makeMonitor(size: CGSize(width: 1728, height: 1117), scale: 2)
+        let native = try makeImage(width: 3456, height: 2234)
+        let rig = try DesktopRig(cold: native, refreshed: makeImage(width: 3456, height: 2234))
+        XCTAssertTrue(rig.backdrop.image(for: display) === native, "A native capture must not be reduced")
+
+        await rig.runScheduledRefreshes()
+        let request = try XCTUnwrap(rig.requests.first)
+        XCTAssertEqual(request.pixelWidth, 3456)
+        XCTAssertEqual(request.pixelHeight, 2234)
+        let refreshed = try XCTUnwrap(rig.backdrop.cachedImage(for: display))
+        XCTAssertFalse(refreshed === native)
+        XCTAssertGreaterThanOrEqual(refreshed.width, 3456)
+    }
+
+    func testRefreshBelowNativePixelsKeepsTheCurrentImage() async throws {
+        let display = makeMonitor(size: CGSize(width: 4, height: 3), scale: 2)
+        let native = try makeImage(width: 8, height: 6)
+        let rig = try DesktopRig(cold: native, refreshed: makeImage(width: 4, height: 3))
+        XCTAssertTrue(rig.backdrop.image(for: display) === native)
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, 1)
+        XCTAssertTrue(rig.backdrop.cachedImage(for: display) === native)
+    }
+
+    func testFailedCaptureKeepsTheLastGoodImageAndRetriesWithoutTheWallpaperFile() async throws {
+        let good = try makeImage()
+        let rig = try DesktopRig(cold: makeImage(), refreshed: good)
+        _ = rig.backdrop.image(for: monitor)
+        await rig.runScheduledRefreshes()
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === good)
+
+        rig.cold = nil
+        rig.refreshed = nil
+        let firings = FallbackFiringRecorder.shared.count(.capture, WorkspaceSwipeBackdrop.captureFallbackKey)
+        rig.backdrop.clear()
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === good)
+        XCTAssertTrue(rig.backdrop.image(for: monitor) === good)
+        XCTAssertEqual(rig.coldCaptures, 2, "A failed capture must not be repeated on every read")
+        XCTAssertNotNil(rig.backdrop.glass(for: monitor))
+        await rig.runScheduledRefreshes()
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === good)
+        XCTAssertEqual(rig.requests.count, 2)
+        XCTAssertEqual(
+            FallbackFiringRecorder.shared.count(.capture, WorkspaceSwipeBackdrop.captureFallbackKey), firings + 2
+        )
+        XCTAssertEqual(rig.fileLookups, 0)
+
+        let recovered = try makeImage()
+        rig.refreshed = recovered
+        await rig.runScheduledRefreshes()
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === recovered)
+        XCTAssertEqual(rig.fileLookups, 0)
+    }
+
+    func testFailedRefreshIsRetriedWithoutAReadUntilTheDelaysRunOut() async throws {
+        let rig = try DesktopRig(cold: makeImage(), refreshed: nil)
+        _ = rig.backdrop.image(for: monitor)
+        await rig.settle()
+        rig.sleeps.removeAll()
+        for attempt in 1 ... WorkspaceSwipeBackdrop.retryDelays.count + 1 {
+            await rig.runScheduledRefreshes()
+            XCTAssertEqual(rig.requests.count, attempt)
         }
-        let backdrop = WorkspaceSwipeBackdrop(wallpaperCache: wallpaper, now: { now })
+        XCTAssertEqual(rig.sleeps, WorkspaceSwipeBackdrop.retryDelays)
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, WorkspaceSwipeBackdrop.retryDelays.count + 1)
+    }
 
-        XCTAssertTrue(backdrop.image(for: monitor) === image)
-        XCTAssertEqual(captures, 1)
+    func testCachedImageNeverCapturesOnTheCallingPath() async throws {
+        let refreshed = try makeImage()
+        let rig = try DesktopRig(cold: makeImage(), refreshed: refreshed)
+        XCTAssertNil(rig.backdrop.cachedImage(for: monitor))
+        XCTAssertNil(rig.backdrop.cachedBlurredImage(for: monitor))
+        XCTAssertEqual(rig.coldCaptures, 0)
+        XCTAssertEqual(rig.requests.count, 0)
+        await rig.runScheduledRefreshes()
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === refreshed)
+        XCTAssertNotNil(rig.backdrop.cachedBlurredImage(for: monitor))
+        XCTAssertEqual(rig.coldCaptures, 0)
 
-        now += WorkspaceSwipeBackdrop.maxCacheAge - 1
-        XCTAssertTrue(backdrop.hasImage(for: monitor))
-        XCTAssertTrue(backdrop.image(for: monitor) === image)
-        XCTAssertEqual(captures, 1)
+        rig.backdrop.clear()
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === refreshed)
+        XCTAssertFalse(rig.backdrop.hasImage(for: monitor))
+        XCTAssertEqual(rig.coldCaptures, 0)
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, 2)
+        XCTAssertTrue(rig.backdrop.hasImage(for: monitor))
+    }
 
-        now += 1
-        XCTAssertFalse(backdrop.hasImage(for: monitor))
-        XCTAssertTrue(backdrop.image(for: monitor) === image)
-        XCTAssertEqual(captures, 2)
+    func testUseOfTheImagePostponesAScheduledRefresh() async throws {
+        let rig = try DesktopRig(cold: makeImage(), refreshed: makeImage())
+        _ = rig.backdrop.image(for: monitor)
+        await rig.runScheduledRefreshes()
+        rig.sleeps.removeAll()
+
+        rig.backdrop.refresh(for: monitor)
+        await rig.settle()
+        XCTAssertEqual(rig.sleeps, [WorkspaceSwipeBackdrop.settleDelay])
+        _ = rig.backdrop.cachedImage(for: monitor)
+        await rig.settle()
+        XCTAssertEqual(rig.sleeps, [WorkspaceSwipeBackdrop.settleDelay, WorkspaceSwipeBackdrop.idleDelay])
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, 2, "The postponed refresh must run once")
+    }
+
+    func testUnlockSchedulesASecondRefreshAfterTheVideoSettles() async throws {
+        let rig = try DesktopRig(cold: makeImage(), refreshed: makeImage())
+        _ = rig.backdrop.image(for: monitor)
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, 1)
+        rig.sleeps.removeAll()
+
+        rig.backdrop.clear()
+        rig.backdrop.refreshAfterSettling()
+        await rig.settle()
+        XCTAssertEqual(rig.sleeps, [WorkspaceSwipeBackdrop.settleDelay, WorkspaceSwipeBackdrop.videoSettleDelay])
+        await rig.runScheduledRefreshes(after: WorkspaceSwipeBackdrop.settleDelay)
+        XCTAssertEqual(rig.requests.count, 2)
+        let settled = try makeImage()
+        rig.refreshed = settled
+        await rig.runScheduledRefreshes(after: WorkspaceSwipeBackdrop.videoSettleDelay)
+        await rig.runScheduledRefreshes(after: WorkspaceSwipeBackdrop.settleDelay)
+        XCTAssertEqual(rig.requests.count, 3)
+        XCTAssertEqual(rig.coldCaptures, 1)
+        XCTAssertTrue(rig.backdrop.cachedImage(for: monitor) === settled)
+    }
+
+    func testImageFollowsDisplaySizeAndScaleButNotItsPosition() async throws {
+        let rig = try DesktopRig(cold: makeImage(width: 8, height: 6), refreshed: makeImage(width: 8, height: 6))
+        let size = CGSize(width: 4, height: 3)
+        _ = rig.backdrop.image(for: makeMonitor(size: size, scale: 2))
+        let moved = makeMonitor(origin: CGPoint(x: -96, y: -1080), size: size, scale: 2)
+        XCTAssertNotNil(rig.backdrop.cachedImage(for: moved))
+        XCTAssertNil(rig.backdrop.cachedImage(for: makeMonitor(size: size, scale: 1)))
+        XCTAssertNil(rig.backdrop.cachedImage(for: makeMonitor(size: CGSize(width: 8, height: 6), scale: 1)))
+        XCTAssertEqual(rig.coldCaptures, 1)
+        await rig.settle()
+        rig.releaseSleeps()
+    }
+
+    func testReleaseDropsTheImageAndCancelsRefreshes() async throws {
+        let rig = try DesktopRig(cold: makeImage(), refreshed: makeImage())
+        _ = rig.backdrop.image(for: monitor)
+        rig.backdrop.refreshAfterSettling()
+        await rig.settle()
+        rig.backdrop.release()
+        await rig.runScheduledRefreshes()
+        XCTAssertEqual(rig.requests.count, 0)
+        XCTAssertFalse(rig.backdrop.hasImage(for: monitor))
     }
 
     func testMissingOrCroppedDesktopImageCannotBecomeBackdrop() throws {
@@ -200,10 +358,14 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
     }
 
     private var monitor: Monitor {
-        let frame = CGRect(x: 0, y: 0, width: 4, height: 3)
+        makeMonitor(size: CGSize(width: 4, height: 3), scale: 1)
+    }
+
+    private func makeMonitor(origin: CGPoint = .zero, size: CGSize, scale: CGFloat) -> Monitor {
+        let frame = CGRect(origin: origin, size: size)
         return Monitor(
             id: .init(displayId: 999), displayId: 999, frame: frame, visibleFrame: frame,
-            hasNotch: false, name: "Backdrop test"
+            hasNotch: false, backingScale: scale, name: "Backdrop test"
         )
     }
 
@@ -243,5 +405,71 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         context.setFillColor(color)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return try XCTUnwrap(context.makeImage())
+    }
+}
+
+@MainActor
+private final class DesktopRig {
+    private struct Sleep {
+        let delay: Duration
+        let continuation: CheckedContinuation<Void, Never>
+    }
+
+    var cold: CGImage?
+    var refreshed: CGImage?
+    var now: TimeInterval = 10
+    var sleeps: [Duration] = []
+    private(set) var coldCaptures = 0
+    private(set) var fileLookups = 0
+    private(set) var requests: [WorkspaceSwipeBackdrop.CaptureRequest] = []
+    private var waiting: [Sleep] = []
+    private(set) lazy var backdrop: WorkspaceSwipeBackdrop = {
+        let cache = OverviewWallpaperCache(captureWallpaper: { [unowned self] _ in
+            coldCaptures += 1
+            return cold
+        })
+        cache.desktopImageURL = { [unowned self] _ in
+            fileLookups += 1
+            return nil
+        }
+        return WorkspaceSwipeBackdrop(
+            wallpaperCache: cache,
+            captureDesktop: { [unowned self] request in
+                requests.append(request)
+                return refreshed
+            },
+            sleep: { [weak self] delay in
+                guard let self else { throw CancellationError() }
+                try await sleep(delay)
+            },
+            now: { [unowned self] in now }
+        )
+    }()
+
+    init(cold: CGImage?, refreshed: CGImage?) {
+        self.cold = cold
+        self.refreshed = refreshed
+    }
+
+    func settle() async {
+        for _ in 0 ..< 50 { await Task.yield() }
+    }
+
+    func releaseSleeps(after delay: Duration? = nil) {
+        let released = waiting.filter { delay == nil || $0.delay == delay }
+        waiting.removeAll { delay == nil || $0.delay == delay }
+        for sleep in released { sleep.continuation.resume() }
+    }
+
+    func runScheduledRefreshes(after delay: Duration? = nil) async {
+        await settle()
+        releaseSleeps(after: delay)
+        await settle()
+    }
+
+    private func sleep(_ delay: Duration) async throws {
+        try Task.checkCancellation()
+        sleeps.append(delay)
+        await withCheckedContinuation { waiting.append(Sleep(delay: delay, continuation: $0)) }
     }
 }
