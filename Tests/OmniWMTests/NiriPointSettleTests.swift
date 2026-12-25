@@ -86,6 +86,29 @@ final class NiriPointSettleTests: XCTestCase {
         }
     }
 
+    func testAColumnMovingAgainstALongerOrShorterScrollNeverTurnsBack() throws {
+        for (scroll, travel) in [(703.0, 711.0), (703, 1422), (1414, 711)] {
+            let label = "scroll=\(scroll) travel=\(travel)"
+            let column = NiriContainer()
+            column.animateMoveFrom(displacement: CGPoint(x: -travel, y: 0), clock: nil, animated: true)
+            let move = try XCTUnwrap(column.moveAnimation)
+            let start = move.animation.startTime
+            let viewport = SpringAnimation(
+                from: 0, to: scroll, startTime: start, config: .niriHorizontalViewMovement
+            )
+            XCTAssertNotEqual(move.animation.duration, viewport.duration, accuracy: 0.0001, label)
+
+            let direction = travel > scroll ? 1.0 : -1
+            var furthest = -Double.infinity
+            for step in 0 ... 5000 {
+                let time = start + Double(step) / 10000
+                let position = direction * (Double(move.currentOffset(at: time)) - viewport.value(at: time))
+                XCTAssertGreaterThanOrEqual(position, furthest - 0.001, "\(label) step=\(step)")
+                furthest = max(furthest, position)
+            }
+        }
+    }
+
     func testShiftingAColumnMoveSettlesByItsNewDistance() throws {
         let column = NiriContainer()
         column.animateMoveFrom(displacement: CGPoint(x: 310, y: 0), clock: nil, animated: true)

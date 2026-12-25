@@ -113,6 +113,7 @@ final class SpringAnimation {
 
     private var displacement: Double
     private(set) var duration: TimeInterval
+    private let settleResidual: Double
 
     init(
         from: Double,
@@ -141,7 +142,7 @@ final class SpringAnimation {
 
         self.config = config
         displacement = finiteTarget - finiteFrom
-        duration = inputsAreFinite && config.isFiniteAndConvergent
+        let settleTime = inputsAreFinite && config.isFiniteAndConvergent
             ? Self.duration(
                 from: finiteFrom,
                 target: finiteTarget,
@@ -149,6 +150,14 @@ final class SpringAnimation {
                 config: config
             )
             : 0
+        duration = settleTime
+        settleResidual = config.settleDistance == nil || settleTime <= 0 ? 0 : Self.oscillate(
+            settleTime,
+            from: finiteFrom - finiteTarget,
+            target: 0,
+            initialVelocity: initialVelocity,
+            config: config
+        )
     }
 
     var startsFromRest: Bool {
@@ -168,7 +177,7 @@ final class SpringAnimation {
             target: target,
             initialVelocity: initialVelocity,
             config: config
-        )
+        ) - settleCorrection(at: elapsed)
         guard value.isFinite else { return target }
         let (_, omega0) = Self.params(config)
         let velocityExcursion = omega0 > Double.ulpOfOne ? abs(initialVelocity) / omega0 : 0
@@ -196,8 +205,15 @@ final class SpringAnimation {
             target: displacement,
             initialVelocity: initialVelocity,
             config: config
-        )
+        ) - 2 * settleCorrection(at: elapsed) / max(elapsed, .leastNormalMagnitude)
         return velocity.isFinite ? velocity : 0
+    }
+
+    // Reaches the target without a last jump, so springs that cancel each other may end at different times.
+    private func settleCorrection(at elapsed: TimeInterval) -> Double {
+        guard settleResidual != 0 else { return 0 }
+        let progress = elapsed / duration
+        return settleResidual * progress * progress
     }
 
     func offsetBy(_ delta: Double) {
