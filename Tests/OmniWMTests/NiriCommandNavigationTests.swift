@@ -11,6 +11,8 @@ import XCTest
 final class NiriCommandNavigationTests: XCTestCase {
     private final class FocusRecorder {
         var tokens: [WindowToken] = []
+        var workerRaises: [WindowToken] = []
+        var synchronousCalls = 0
     }
 
     private struct Fixture {
@@ -101,6 +103,8 @@ final class NiriCommandNavigationTests: XCTestCase {
                         XCTAssertEqual(manager.niriViewportState(for: fixture.workspace).selectedNodeId, target.id)
                     }
                     XCTAssertEqual(fixture.recorder.tokens, [target.token])
+                    XCTAssertEqual(fixture.recorder.workerRaises, [target.token])
+                    XCTAssertEqual(fixture.recorder.synchronousCalls, 0)
                     XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, target.token)
                 }
         }
@@ -126,11 +130,16 @@ final class NiriCommandNavigationTests: XCTestCase {
             prefix: "NiriCommandNavigationTests",
             windowFocusOperations: WindowFocusOperations(
                 activateApp: { _ in },
-                focusSpecificWindow: { pid, windowId, _ in
+                focusSpecificWindow: { _, _, _ in recorder.synchronousCalls += 1 },
+                submitFocusSpecificWindow: { pid, windowId, _ in
                     recorder.tokens.append(WindowToken(pid: pid, windowId: Int(windowId)))
                 },
                 afterSubmittedFocus: { _ in },
-                raiseWindow: { _ in }
+                raiseWindow: { _ in recorder.synchronousCalls += 1 },
+                enqueueRetryRaise: { pid, window, _, _, _ in
+                    recorder.workerRaises.append(WindowToken(pid: pid, windowId: window.windowId))
+                    return true
+                }
             )
         )
         let directory = controller.settings.settingsFileURL.deletingLastPathComponent().deletingLastPathComponent()

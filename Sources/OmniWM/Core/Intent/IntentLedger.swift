@@ -20,19 +20,24 @@ final class IntentLedger {
     private(set) var lastConfirmedManagedFocus: (token: WindowToken, origin: ManagedFocusOrigin)?
     private var nextIntentId: IntentID = 1
     private var intentIssuanceGeneration: UInt64 = 0
-    private var deferredRetryRaise: WorkerRaise?
+    private(set) var deferredRetryRaise: WorkerRaise?
 
-    private struct WorkerRaise {
+    struct WorkerRaise {
         var request: ManagedFocusRequest
         var job: RunLoopJob?
         var required: Bool
         let checksNiriLandingCoverage: Bool
+        let replacesFronting: Bool
     }
 
-    func enableDeferredRetryRaise(for request: ManagedFocusRequest, required: Bool = false, landing: Bool = false) {
+    func enableDeferredRetryRaise(
+        for request: ManagedFocusRequest, required: Bool = false, landing: Bool = false, replacesFronting: Bool = false
+    ) {
         cancelDeferredRetryRaise()
         guard activeManagedRequest(requestId: request.requestId) == request else { return }
-        deferredRetryRaise = WorkerRaise(request: request, required: required, checksNiriLandingCoverage: landing)
+        deferredRetryRaise = WorkerRaise(
+            request: request, required: required, checksNiriLandingCoverage: landing, replacesFronting: replacesFronting
+        )
     }
 
     func defersRetryRaise(for request: ManagedFocusRequest, requiringLandingCoverage: Bool = false) -> Bool {

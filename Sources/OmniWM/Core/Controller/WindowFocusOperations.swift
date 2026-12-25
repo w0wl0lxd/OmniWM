@@ -88,12 +88,7 @@ struct WindowFocusOperations {
                 )
             } succeeded: { $0 }
         },
-        raiseWindow: { element in
-            WindowFocusDispatcher.shared.drain()
-            _ = MainThreadAXSpanTrace.measure(.axRaise) {
-                performAXAction(element, kAXRaiseAction as CFString, noteKey: "performRaiseFailed")
-            } succeeded: { $0 == .success } status: { $0.rawValue }
-        },
+        raiseWindow: boundedRaise(),
         orderWindow: { windowId in
             WindowFocusDispatcher.shared.drain()
             MainThreadAXSpanTrace.measure(.orderWindow, windowId: Int(windowId)) {
@@ -105,4 +100,14 @@ struct WindowFocusOperations {
             return SkyLight.shared.hasOverlappingWindowsAbove(windowId, among: candidates, landingFrame: target)
         }
     )
+
+    static func boundedRaise(_ messaging: BoundedAXRaise.Messaging = .init()) -> (AXUIElement) -> Void {
+        let raise = BoundedAXRaise.main(messaging)
+        return { element in
+            WindowFocusDispatcher.shared.drain()
+            _ = MainThreadAXSpanTrace.measure(.axRaise) {
+                raise(element)
+            } succeeded: { $0 == .success } status: { $0.rawValue }
+        }
+    }
 }

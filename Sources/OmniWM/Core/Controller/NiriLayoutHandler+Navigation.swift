@@ -127,8 +127,9 @@ extension NiriLayoutHandler {
         let isPrimaryNavigation = navigation.direction.primaryStep(for: navigation.orientation) != nil
         focusSelectedWindowAndRequestRelayout(
             in: wsId,
-            raisesWindow: !isPrimaryNavigation,
-            defersRetryRaise: isPrimaryNavigation,
+            raisesWindow: false,
+            defersRetryRaise: true,
+            requiresWorkerRaise: !isPrimaryNavigation,
             queuesCoveredFocus: isPrimaryNavigation,
             checksLandingCoverage: isPrimaryNavigation
         )

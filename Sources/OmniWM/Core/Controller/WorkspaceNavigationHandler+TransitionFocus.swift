@@ -81,7 +81,7 @@ extension WorkspaceNavigationHandler {
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
-                controller.focusWindow(focusToken, origin: focusOrigin)
+                controller.focusWorkspaceHandoffTarget(focusToken, origin: focusOrigin)
             } else if handoff.shouldClearManagedFocus {
                 self?.clearManagedFocusAfterEmptyWorkspaceSwitch()
             }

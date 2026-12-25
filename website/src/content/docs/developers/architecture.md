@@ -709,12 +709,17 @@ Focus management is split across several objects (there is no single coordinator
 4. WMController applies the effect selected from the merged request origin and live settings:
      - primary-axis Niri keyboard navigation immediately activates the app and
        focuses the exact window, omitting the initial AXRaise;
+     - a workspace switch and in-column Niri keyboard navigation submit the focus
+       off the main actor and hand the raise to the app's raise queue;
      - other keyboard/programmatic and pointer-hover requests normally use the
        activateApp + focusSpecificWindow + raiseWindow sequence;
      - focus-follows-mouse uses the focus-only applicator without an explicit
        public app activation or AX raise unless focus.raiseOnMouseFocus is enabled.
-   A primary-axis Niri retry raise waits for the submitted focus, checks the
-   window binding on the AX thread and runs on the app's serial raise queue.
+   A raise on the app's serial raise queue waits for the submitted focus and
+   checks the window binding on the AX thread. Every AXRaise has a messaging
+   timeout: 250 ms on the main actor, 1 s on the raise queue.
+   A switch or in-column move to an app without an AX context has no such queue,
+   so it raises on the main actor after the submitted focus.
    It re-enters focus verification only while the request and identity remain current.
 5. macOS emits an AX focused-window-changed echo → posted into EventIntake.
 6. FactResolver gathers the focused-window fact off-main, re-enters the intake.
@@ -1082,7 +1087,8 @@ EventInterpreter.handleIntakeEvent → CommandHandler.handleHotkeyInvocation
     v
 WMController.performWindowFronting                        [STAGE 3 — effector]
     │  activateApp + focusSpecificWindow; primary Niri navigation omits initial AXRaise
-    │  the app AX worker checks the binding before a retry raise on its own queue
+    │  workspace switches and in-column navigation raise on the app's own queue
+    │  the app AX worker checks the binding before a raise on that queue
     v
 macOS emits AX focused-window-changed echo
     │  AppAXContext observer → EventIntake.post(.axFocusedWindowChanged)

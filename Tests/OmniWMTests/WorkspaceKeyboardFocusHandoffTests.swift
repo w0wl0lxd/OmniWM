@@ -16,7 +16,9 @@ final class WorkspaceKeyboardFocusHandoffTests: XCTestCase {
         XCTAssertEqual(viewport.selectedNodeId, fixture.alternateNode)
         fixture.refresh.applyEffectPlan(plan, controller: fixture.controller)
 
-        XCTAssertEqual(fixture.events.values, [.focus(fixture.target), .raise, .placement])
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.target), .workerRaise(fixture.target, allowsHidden: false), .placement
+        ])
         XCTAssertEqual(fixture.manager.niriViewportState(for: fixture.destination).selectedNodeId, fixture.targetNode)
         XCTAssertTrue(fixture.settlement.sealed)
         XCTAssertTrue(fixture.swipe.isCurrent(fixture.flight))
@@ -44,7 +46,9 @@ final class WorkspaceKeyboardFocusHandoffTests: XCTestCase {
         XCTAssertTrue(action.isCurrent(using: fixture.manager))
         fixture.refresh.applyEffectPlan(plan, controller: fixture.controller)
 
-        XCTAssertEqual(fixture.events.values, [.focus(fixture.alternate), .raise])
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.alternate), .workerRaise(fixture.alternate, allowsHidden: false)
+        ])
         XCTAssertEqual(fixture.manager.pendingFocusedToken, fixture.alternate)
         XCTAssertFalse(fixture.settlement.sealed)
     }
@@ -55,18 +59,98 @@ final class WorkspaceKeyboardFocusHandoffTests: XCTestCase {
         let plan = try fixture.makePlan()
         fixture.refresh.applyEffectPlan(plan, controller: fixture.controller)
 
-        XCTAssertEqual(fixture.events.values, [.focus(fixture.target), .raise])
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.target), .workerRaise(fixture.target, allowsHidden: false)
+        ])
         XCTAssertEqual(fixture.manager.pendingFocusedToken, fixture.target)
         XCTAssertFalse(fixture.settlement.sealed)
         XCTAssertFalse(fixture.swipe.isCurrent(fixture.flight))
     }
 
+    func testHandoffRaisesAWindowThatIsStillParkedForItsWorkspace() throws {
+        let fixture = try fixture()
+        let parked = HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive)
+        fixture.manager.setHiddenState(parked, for: fixture.target)
+
+        let request = fixture.controller.focusWorkspaceHandoffTarget(fixture.target, origin: .workspaceSwipeHandoff)
+
+        XCTAssertEqual(request?.origin, .workspaceSwipeHandoff)
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.target), .workerRaise(fixture.target, allowsHidden: true)
+        ])
+    }
+
+    func testRetryStillRaisesAParkedHandoffTarget() throws {
+        let fixture = try fixture()
+        let parked = HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive)
+        fixture.manager.setHiddenState(parked, for: fixture.target)
+        let request = try XCTUnwrap(
+            fixture.controller.focusWorkspaceHandoffTarget(fixture.target, origin: .workspaceSwipeHandoff)
+        )
+        try XCTUnwrap(fixture.events.finishRaise)()
+        fixture.events.values.removeAll()
+
+        XCTAssertTrue(fixture.controller.retryManagedFocusFronting(request))
+
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.target), .workerRaise(fixture.target, allowsHidden: true)
+        ])
+    }
+
+    func testHandoffWithoutAWorkerRaisesOnceTheSubmittedFocusEnds() throws {
+        let fixture = try fixture()
+        fixture.events.hasWorker = false
+        fixture.events.heldFocusCompletions = []
+        let request = try XCTUnwrap(
+            fixture.controller.focusWorkspaceHandoffTarget(fixture.target, origin: .workspaceSwipeHandoff)
+        )
+        XCTAssertEqual(fixture.events.values, [.submittedFocus(fixture.target)])
+
+        let completions = try XCTUnwrap(fixture.events.heldFocusCompletions)
+        fixture.events.heldFocusCompletions = nil
+        completions.forEach { $0() }
+
+        XCTAssertEqual(fixture.events.values, [.submittedFocus(fixture.target), .raise])
+        fixture.events.values.removeAll()
+        XCTAssertTrue(fixture.controller.retryManagedFocusFronting(request))
+        XCTAssertEqual(fixture.events.values, [.submittedFocus(fixture.target), .raise])
+    }
+
+    func testSupersededHandoffWithoutAWorkerDoesNotRaise() throws {
+        let fixture = try fixture()
+        fixture.events.hasWorker = false
+        fixture.events.heldFocusCompletions = []
+        fixture.controller.focusWorkspaceHandoffTarget(fixture.target, origin: .workspaceSwipeHandoff)
+        fixture.controller.focusWindow(fixture.alternate, raisesWindow: false, defersRetryRaise: true)
+
+        fixture.events.heldFocusCompletions?.forEach { $0() }
+
+        XCTAssertEqual(fixture.events.values, [.submittedFocus(fixture.target), .submittedFocus(fixture.alternate)])
+    }
+
+    func testPostLayoutActionHandsFocusToTheWorkerRaise() throws {
+        let fixture = try fixture()
+        let pending = try XCTUnwrap(fixture.refresh.layoutState.pendingRefresh)
+
+        pending.postLayoutActions.forEach {
+            $0.runIfCurrent(using: fixture.manager, keyboardFocusController: fixture.controller)
+        }
+
+        XCTAssertEqual(fixture.events.values, [
+            .submittedFocus(fixture.target), .workerRaise(fixture.target, allowsHidden: false), .placement
+        ])
+    }
+
     private enum Event: Equatable {
-        case focus(WindowToken), raise, placement
+        case focus(WindowToken), raise, submittedFocus(WindowToken), placement
+        case workerRaise(WindowToken, allowsHidden: Bool)
     }
 
     private final class Events {
         var values: [Event] = []
+        var hasWorker = true
+        var finishRaise: (@MainActor () -> Void)?
+        var heldFocusCompletions: [@MainActor () -> Void]?
     }
 
     private struct TrackedWindow {
@@ -133,7 +217,21 @@ final class WorkspaceKeyboardFocusHandoffTests: XCTestCase {
             focusSpecificWindow: { pid, windowId, _ in
                 events.values.append(.focus(WindowToken(pid: pid, windowId: Int(windowId))))
             },
-            raiseWindow: { _ in events.values.append(.raise) }
+            submitFocusSpecificWindow: { pid, windowId, _ in
+                events.values.append(.submittedFocus(WindowToken(pid: pid, windowId: Int(windowId))))
+            },
+            afterSubmittedFocus: { work in
+                if events.heldFocusCompletions == nil { work() } else { events.heldFocusCompletions?.append(work) }
+            },
+            raiseWindow: { _ in events.values.append(.raise) },
+            enqueueRetryRaise: { pid, window, _, allowsHidden, completion in
+                guard events.hasWorker else { return false }
+                events.finishRaise = completion
+                events.values.append(
+                    .workerRaise(WindowToken(pid: pid, windowId: window.windowId), allowsHidden: allowsHidden)
+                )
+                return true
+            }
         ))
         let refresh = controller.layoutRefreshController
         refresh.layoutState.isRefreshSuspendedForLockScreen = true

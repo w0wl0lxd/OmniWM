@@ -112,9 +112,7 @@ final class AppAXContext {
         job: RunLoopJob,
         awaitingSubmittedFocus: @escaping @Sendable () -> Void,
         allowsLayoutHiddenWindow: Bool = false,
-        raiseWindow: @escaping @Sendable (AXUIElement) -> Bool = {
-            performAXAction($0, kAXRaiseAction as CFString, noteKey: "performRaiseFailed") == .success
-        },
+        raiseMessaging: BoundedAXRaise.Messaging = .init(),
         completion: @escaping @MainActor @Sendable () -> Void
     ) -> Bool {
         guard let thread, !job.isCancelled else { return false }
@@ -130,10 +128,11 @@ final class AppAXContext {
             retryRaiseQueue = queue
         }
         let suppression = frameDelivery.retryRaiseSuppression
+        let raise = BoundedAXRaise.worker(raiseMessaging)
         AppAXRetryRaiseOperation(
             window: window, pid: pid, job: job, binding: retryRaiseBinding,
             isSuppressed: suppression.retryRaiseCheck(for: window.windowId, allowHidden: allowsLayoutHiddenWindow),
-            awaitingSubmittedFocus: awaitingSubmittedFocus, raiseWindow: raiseWindow
+            awaitingSubmittedFocus: awaitingSubmittedFocus, raiseWindow: { raise($0) == .success }
         ).enqueue(on: queue, appThread: thread, windows: windows) { [weak self] in
             scheduleOnMainRunLoop { [weak self] in
                 self?.finishRetryRaise(job: job)
