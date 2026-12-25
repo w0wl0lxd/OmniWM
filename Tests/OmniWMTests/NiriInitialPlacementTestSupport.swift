@@ -152,13 +152,15 @@ final class NiriInitialPlacementFixture {
         on monitor: Monitor? = nil,
         bundleId: String? = nil,
         subrole: String = kAXStandardWindowSubrole as String,
-        fullscreen: Bool = false
+        fullscreen: Bool = false,
+        pid: pid_t? = nil,
+        frame: CGRect? = nil
     ) -> Window {
         let windowId = nextWindowId
         nextWindowId += 1
-        let token = WindowToken(pid: pid_t(windowId), windowId: windowId)
+        let token = WindowToken(pid: pid ?? pid_t(windowId), windowId: windowId)
         let visible = (monitor ?? primary).visibleFrame
-        let frame = visible.insetBy(dx: visible.width / 4, dy: visible.height / 4)
+        let frame = frame ?? visible.insetBy(dx: visible.width / 4, dy: visible.height / 4)
         let info = WindowServerInfo(
             id: UInt32(windowId), pid: token.pid, level: 0,
             frame: ScreenCoordinateSpace.toWindowServer(rect: frame)
@@ -227,10 +229,10 @@ final class NiriInitialPlacementFixture {
         return try XCTUnwrap(prepared, "Expected a prepared create. Got \(outcome).")
     }
 
-    func finishViaFocus(_ window: Window) {
+    func finishViaFocus(_ window: Window, source: ActivationEventSource = .cgsFrontAppChanged) {
         let focusedWindow = FocusedWindowFact(axRef: window.axRef, isFullscreen: false, isSystemModalSurface: false)
         let facts = ActivationFacts(
-            pid: window.token.pid, source: .cgsFrontAppChanged, origin: .external,
+            pid: window.token.pid, source: source, origin: .external,
             observationGeneration: 0, requestedAtSeq: EventIntake.currentSeq(), focusedWindow: focusedWindow
         )
         let attempt = handler.admitFocusedWindowBeforeExternalFocusFallback(
