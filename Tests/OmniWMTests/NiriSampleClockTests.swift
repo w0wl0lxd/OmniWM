@@ -85,6 +85,30 @@ final class NiriSampleClockTests: XCTestCase {
         )
     }
 
+    func testALateDisplayTickDrawsTheStalledStartAtTheCurrentTime() throws {
+        let fixture = try XCTUnwrap(makeFixtures(displayCount: 1).first)
+        let clock = MediaClock()
+        clock.time = CACurrentMediaTime() - 0.1
+        let interval: TimeInterval = 1 / 120
+        let start = try startScroll(fixture, clock: clock)
+
+        // The raw target lies before the scroll, so drawing at the target would leave the window at its start.
+        fixture.controller.layoutRefreshController.applyDisplayAnimationTick(
+            target: clock.time - 0.05,
+            frameInterval: interval,
+            displayId: fixture.monitor.displayId,
+            traceActive: false
+        )
+
+        let spring = SpringAnimation(from: 0, to: 400, startTime: 0, config: .niriHorizontalViewMovement)
+        XCTAssertEqual(
+            try start - XCTUnwrap(fixture.window.renderedFrame).minX,
+            spring.value(at: 2 * interval),
+            accuracy: 1
+        )
+        XCTAssertTrue(fixture.controller.niriLayoutHandler.hasScrollAnimation(for: fixture.workspaceId))
+    }
+
     func testRelayoutPlansSampleRunningSpringsAtTheTickedTime() throws {
         let fixture = try XCTUnwrap(makeFixtures(displayCount: 1).first)
         let controller = fixture.controller

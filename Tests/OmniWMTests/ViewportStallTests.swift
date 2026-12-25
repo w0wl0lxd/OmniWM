@@ -100,6 +100,18 @@ final class ViewportStallTests: XCTestCase {
         XCTAssertEqual(tick(driver, at: 100.15), 100 + 2 * Self.frame + 0.05, accuracy: 1e-9)
     }
 
+    func testALateTickSamplesTheCurrentTime() {
+        XCTAssertEqual(LayoutRefreshController.tickSampleTime(target: 100.008, now: 100), 100.008)
+        XCTAssertEqual(LayoutRefreshController.tickSampleTime(target: 99.94, now: 100), 100)
+
+        // The late tick draws the same two frames as an on-time tick would after the same stall.
+        let driver = makeDriver()
+        commit(driver) { $0.springOffset(to: 800) }
+        let time = LayoutRefreshController.tickSampleTime(target: 100.04, now: 100.1)
+        XCTAssertEqual(tick(driver, at: time), 100 + 2 * Self.frame, accuracy: 1e-9)
+        XCTAssertEqual(tick(driver, at: 100.1 + Self.frame), 100 + 3 * Self.frame, accuracy: 1e-9)
+    }
+
     func testARelayoutBeforeTheFirstTickDrawsTheStart() {
         let driver = makeDriver()
         commit(driver) { $0.springOffset(to: 800) }
