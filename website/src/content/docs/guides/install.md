@@ -68,6 +68,8 @@ Edit the tracked file and run `home-manager switch` to apply changes. A file lin
 
 Home Manager enables a launchd agent with KeepAlive by default. To launch and quit OmniWM manually instead, set `programs.omniwm.launchd.enable = false`.
 
+If you keep the agent, set its process type too. See [Start from launchd](#start-from-launchd).
+
 After either installation, finish with the [first-launch setup](#first-launch-setup) below.
 
 ## GitHub Releases
@@ -87,6 +89,33 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 :::note
 An optional **System Hyper Trigger** (acting as the `Hyper` chord while a key or mouse button is held) also needs the Input Monitoring permission. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
 :::
+
+## Start from launchd
+
+This section applies when a launchd agent starts OmniWM, such as the Home Manager agent or a property list of your own. It does not apply when you open the app or use its login item.
+
+Set `ProcessType` to `Interactive` in the agent. Without this key, launchd throttles the CPU use of the job. macOS then runs OmniWM behind compilers and other ordinary processes, so window movement skips and windows overlap while the machine is busy.
+
+With Home Manager:
+
+```nix
+launchd.agents.omniwm.config.ProcessType = "Interactive";
+```
+
+In a property list:
+
+```xml
+<key>ProcessType</key>
+<string>Interactive</string>
+```
+
+Reload the agent, then check the priority of the main thread. The command needs [IPC](/reference/cli/overview/) to be on:
+
+```bash
+omniwmctl query metrics --format text | grep 'main thread'
+```
+
+A base priority below 31 means that macOS still throttles OmniWM. OmniWM also writes a notice to the system log at launch when this is the case.
 
 ## Canary builds
 
