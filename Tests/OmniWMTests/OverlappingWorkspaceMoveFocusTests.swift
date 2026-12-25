@@ -37,6 +37,10 @@ final class OverlappingWorkspaceMoveFocusTests: XCTestCase {
         await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
         XCTAssertNotNil(fixture.controller.niriEngine?.findNode(for: fixture.moving, in: fixture.source))
         XCTAssertNotNil(fixture.controller.niriEngine?.findNode(for: fixture.sibling, in: fixture.source))
+        // An echo relayouts only when it changes the viewport, so leave a gesture offset for it to clear.
+        var viewport = fixture.controller.workspaceManager.niriViewportState(for: fixture.source)
+        viewport.preservesGestureOffset = true
+        fixture.controller.workspaceManager.updateNiriViewportState(viewport, for: fixture.source)
 
         try await exercise(
             controller: fixture.controller, moving: fixture.moving, sibling: fixture.sibling,

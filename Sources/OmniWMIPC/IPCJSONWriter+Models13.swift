@@ -4,6 +4,28 @@
 import Foundation
 
 extension IPCJSONWriter {
+    mutating func shellRequestSet(_ key: borrowing String, _ text: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("key", &first)
+        try self.value(key)
+        self.key("name", &first)
+        try self.value("set")
+        self.key("value", &first)
+        try self.value(text)
+        end(125)
+    }
+
+    mutating func shellRequestUnset(_ key: borrowing String) throws {
+        begin(123)
+        var first = true
+        self.key("key", &first)
+        try self.value(key)
+        self.key("name", &first)
+        try self.value("unset")
+        end(125)
+    }
+
     mutating func shellRequestToggle(_ widget: borrowing String) throws {
         begin(123)
         var first = true

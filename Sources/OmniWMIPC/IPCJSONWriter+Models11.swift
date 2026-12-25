@@ -265,18 +265,4 @@ extension IPCJSONWriter {
             end(125)
         }
     }
-
-    mutating func ruleRequestAdd(_ rule: borrowing IPCRuleDefinition) throws {
-        begin(123)
-        var first = true
-        self.key("arguments", &first)
-        begin(123)
-        var firstNested = true
-        self.key("rule", &firstNested)
-        try self.value(rule)
-        end(125)
-        self.key("name", &first)
-        try self.value("add")
-        end(125)
-    }
 }

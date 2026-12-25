@@ -767,13 +767,17 @@ final class ScratchpadRevealTests: XCTestCase {
         fixture.controller.hasStartedServices = true
         defer { fixture.controller.hasStartedServices = false }
 
+        let handler = fixture.controller.axEventHandler
         for _ in 0 ... AXEventHandler.activationRetryLimit {
-            fixture.controller.axEventHandler.handleActivationFactsResolved(
+            handler.handleActivationFactsResolved(
                 ActivationFacts(
                     pid: first.pid,
                     source: .focusedWindowChanged,
                     origin: .retry,
-                    observationGeneration: 0,
+                    observationGeneration: handler.beginActivationObservation(
+                        pid: first.pid, source: .focusedWindowChanged,
+                        causalGeneration: nil, controller: fixture.controller
+                    ),
                     requestedAtSeq: UInt64.max,
                     focusedWindow: nil
                 )

@@ -5,6 +5,20 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func ruleRequestAdd(_ rule: borrowing IPCRuleDefinition) throws {
+        begin(123)
+        var first = true
+        self.key("arguments", &first)
+        begin(123)
+        var firstNested = true
+        self.key("rule", &firstNested)
+        try self.value(rule)
+        end(125)
+        self.key("name", &first)
+        try self.value("add")
+        end(125)
+    }
+
     mutating func ruleRequestReplace(_ id: borrowing String, _ rule: borrowing IPCRuleDefinition) throws {
         begin(123)
         var first = true
@@ -238,28 +252,6 @@ extension IPCJSONWriter {
         try self.value(value.name)
         self.key("tree", &first)
         try self.value(value.tree)
-        end(125)
-    }
-
-    mutating func shellRequestSet(_ key: borrowing String, _ text: borrowing String) throws {
-        begin(123)
-        var first = true
-        self.key("key", &first)
-        try self.value(key)
-        self.key("name", &first)
-        try self.value("set")
-        self.key("value", &first)
-        try self.value(text)
-        end(125)
-    }
-
-    mutating func shellRequestUnset(_ key: borrowing String) throws {
-        begin(123)
-        var first = true
-        self.key("key", &first)
-        try self.value(key)
-        self.key("name", &first)
-        try self.value("unset")
         end(125)
     }
 }

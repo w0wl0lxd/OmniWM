@@ -48,6 +48,10 @@ extension WorkspaceManager {
         selectedManagedToken.flatMap { isOnHiddenWorkspace($0) ? nil : $0 }
     }
 
+    var moveCommandToken: WindowToken? {
+        (selectedManagedToken ?? pendingFocusedToken).flatMap { isOnHiddenWorkspace($0) ? nil : $0 }
+    }
+
     func isOnHiddenWorkspace(_ token: WindowToken) -> Bool {
         guard let workspaceId = entry(for: token)?.workspaceId,
               let monitorId = monitorId(for: workspaceId),

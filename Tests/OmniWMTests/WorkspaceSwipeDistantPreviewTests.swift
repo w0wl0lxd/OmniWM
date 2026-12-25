@@ -280,7 +280,8 @@ extension WorkspaceSwipeDistantPreviewTests {
             consumer: .workspaceSwipe, adoptsProvisionalPreviews: false, maximumRetainedBytes: maximumRetainedBytes
         )
         let context = try XCTUnwrap(CGContext(
-            data: nil, width: 12, height: 8, bitsPerComponent: 8, bytesPerRow: 48,
+            data: nil, width: Int(monitor.frame.width), height: Int(monitor.frame.height),
+            bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         let wallpaper = try XCTUnwrap(context.makeImage())

@@ -205,8 +205,8 @@ final class WindowRestoreWorkspaceRuleTests: XCTestCase {
         fixture.manager.applySettings()
         let relaunched = fixture.admit(pid: 911, windowId: 511, title: "Thread A", to: fixture.first)
 
-        XCTAssertEqual(try fixture.name(of: fixture.third), "3")
-        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.third)
+        XCTAssertEqual(try fixture.name(of: fixture.second), "3")
+        XCTAssertEqual(fixture.manager.workspace(for: relaunched), fixture.second)
     }
 
     func testRemovedWorkspaceRowFallsBackToTheSavedName() throws {

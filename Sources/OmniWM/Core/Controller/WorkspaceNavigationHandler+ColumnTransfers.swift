@@ -10,7 +10,7 @@ extension WorkspaceNavigationHandler {
     @discardableResult
     func moveColumnToAdjacentWorkspace(direction: Direction) -> ExternalCommandResult {
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let token = controller.workspaceManager.moveCommandToken,
               let entry = controller.workspaceManager.entry(for: token)
         else { return .notFound }
         guard entry.target.hostedMetadata?.role.parent == nil else { return .attachedWindow }
@@ -35,7 +35,7 @@ extension WorkspaceNavigationHandler {
     @discardableResult
     func moveColumnToWorkspace(rawWorkspaceID: String) -> ExternalCommandResult {
         guard let controller,
-              let token = controller.workspaceManager.visibleSelectedManagedToken,
+              let token = controller.workspaceManager.moveCommandToken,
               let entry = controller.workspaceManager.entry(for: token),
               let targetWorkspaceId = controller.workspaceManager.workspaceId(
                   for: rawWorkspaceID,
