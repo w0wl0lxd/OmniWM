@@ -72,23 +72,44 @@ final class LockedWindowIdSet: @unchecked Sendable {
 }
 
 final class LockedWindowGenerationMap: @unchecked Sendable {
+    private struct Entry {
+        let oldestValid: UInt64
+        let latest: UInt64
+    }
+
     private let lock = NSLock()
     private var nextGeneration: UInt64 = 1
-    private var generations: [Int: UInt64] = [:]
+    private var generations: [Int: Entry] = [:]
 
     func nextGeneration(for id: Int) -> UInt64 {
         lock.lock()
         defer { lock.unlock() }
         let generation = nextGeneration
         nextGeneration &+= 1
-        generations[id] = generation
+        generations[id] = Entry(oldestValid: generation, latest: generation)
+        return generation
+    }
+
+    func nextSampleGeneration(for id: Int) -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        let generation = nextGeneration
+        nextGeneration &+= 1
+        generations[id] = Entry(oldestValid: generations[id]?.oldestValid ?? generation, latest: generation)
         return generation
     }
 
     func isCurrent(_ generation: UInt64, for id: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return generations[id] == generation
+        return generations[id]?.latest == generation
+    }
+
+    func isValid(_ generation: UInt64, for id: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = generations[id] else { return false }
+        return entry.oldestValid <= generation && generation <= entry.latest
     }
 
     func invalidateAndRemove(_ id: Int) {
@@ -105,7 +126,7 @@ final class LockedWindowGenerationMap: @unchecked Sendable {
         if oldId != newId {
             generations.removeValue(forKey: oldId)
         }
-        generations[newId] = generation
+        generations[newId] = Entry(oldestValid: generation, latest: generation)
         lock.unlock()
     }
 
