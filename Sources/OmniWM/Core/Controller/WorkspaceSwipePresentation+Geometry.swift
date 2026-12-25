@@ -12,7 +12,7 @@ extension WorkspaceSwipePresentation {
     }
 
     func isBusy(_ monitorId: Monitor.ID) -> Bool {
-        preparation != nil || flights[monitorId] != nil
+        preparation != nil || flights[monitorId] != nil || pendingSwitches[monitorId] != nil
             || refreshController?.layoutState.modifierResizeDisplayId == monitorId.displayId
             || refreshController?.hasDisplayAnimationWork(for: monitorId.displayId) == true
     }
@@ -66,16 +66,13 @@ extension WorkspaceSwipePresentation {
     }
 
     private func warmPreviews(on monitorId: Monitor.ID) {
-        guard warmsPreviews, preparation == nil, flights[monitorId] == nil,
+        guard warmsPreviews, preparation == nil, flights[monitorId] == nil, pendingSwitches[monitorId] == nil,
               let controller, !controller.isOverviewOpen(),
               let preparation = makePreparation(monitorId: monitorId, liveFrames: false)
         else { return }
         let surface = previewSurface(controller, for: monitorId)
-        if controller.settings.slideWorkspaceSwitchesUntracked, !preparation.source.items.isEmpty {
-            surface.captureIdleSourceIfStale(
-                for: preparation.source.items, monitor: preparation.monitor,
-                workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-            )
+        if controller.settings.slideWorkspaceSwitchesUntracked {
+            captureIdleSource(of: preparation, on: surface)
         }
         queueDistantWarms(for: preparation)
         surface.warm(
@@ -84,6 +81,15 @@ extension WorkspaceSwipePresentation {
             monitor: preparation.monitor,
             workingFrame: preparation.frame,
             sourceWorkspace: preparation.source.id
+        )
+    }
+
+    func captureIdleSource(of preparation: Preparation, on surface: WorkspaceSwipePreview) {
+        let source = preparation.source
+        guard !source.items.isEmpty || source.hasUnplacedWindows else { return }
+        surface.captureIdleSourceIfStale(
+            for: source.items, monitor: preparation.monitor, workingFrame: preparation.frame,
+            sourceWorkspace: source.id, needsSnapshot: source.hasUnplacedWindows
         )
     }
 
@@ -195,7 +201,10 @@ extension WorkspaceSwipePresentation {
                 ))
             }
         }
-        return Workspace(id: id, items: items)
+        return Workspace(
+            id: id, items: items,
+            hasUnplacedWindows: frames.isEmpty && entries.contains { $0.mode != .floating }
+        )
     }
 
     private func batchedLiveBounds(

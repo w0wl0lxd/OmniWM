@@ -74,6 +74,68 @@ final class WorkspaceSlideFreshnessTests: XCTestCase {
         XCTAssertEqual(fade.duration, 0.12, accuracy: 0.001)
     }
 
+    func testClaimKeepsACaptureThatIsStillRunning() async throws {
+        let rig = try makeRig(display: makeImage()) { 10 }
+        let source = item(1)
+        rig.preview.captureIdleSourceIfStale(for: [source], monitor: monitor, sourceWorkspace: nil)
+        let capture = try XCTUnwrap(rig.preview.sourceSnapshotTask)
+
+        XCTAssertFalse(rig.preview.claimFreshSource(for: [source], monitor: monitor, sourceWorkspace: nil))
+        XCTAssertNotNil(rig.preview.sourceSnapshotTask)
+        await capture.value
+        XCTAssertTrue(rig.preview.claimFreshSource(for: [source], monitor: monitor, sourceWorkspace: nil))
+        XCTAssertNotNil(rig.preview.sourceSnapshot)
+    }
+
+    func testAnEmptyListProvesNothingWhileWindowsLackAPlace() async throws {
+        let rig = try makeRig(display: makeImage()) { 10 }
+        func claim(_ needsSnapshot: Bool) -> Bool {
+            rig.preview.claimFreshSource(
+                for: [], monitor: monitor, sourceWorkspace: nil, needsSnapshot: needsSnapshot
+            )
+        }
+        XCTAssertTrue(claim(false))
+        XCTAssertFalse(claim(true))
+
+        rig.preview.captureIdleSourceIfStale(for: [], monitor: monitor, sourceWorkspace: nil)
+        XCTAssertNil(rig.preview.sourceSnapshotTask)
+        rig.preview.captureIdleSourceIfStale(for: [], monitor: monitor, sourceWorkspace: nil, needsSnapshot: true)
+        await rig.preview.sourceSnapshotTask?.value
+        XCTAssertTrue(claim(true))
+    }
+
+    func testIntentFiresOncePerPressOfAWorkspaceSwitchModifierSet() {
+        let control: UInt32 = 0x1000
+        let option: UInt32 = 0x0800
+        let command: UInt32 = 0x0100
+        let rawControl: UInt64 = 0x40000
+        let rawOption: UInt64 = 0x80000
+        let rawCommand: UInt64 = 0x100000
+        var intents = 0
+        let intentMonitor = WorkspaceSlideIntentMonitor { intents += 1 }
+        intentMonitor.handleFlagsChanged(rawFlags: rawControl | rawOption)
+        XCTAssertEqual(intents, 0)
+        intentMonitor.handleFlagsChanged(rawFlags: 0)
+
+        intentMonitor.updateBindings([
+            HotkeyBinding(
+                id: "up", command: .focusNavigation(.windowOrWorkspaceUp),
+                binding: KeyBinding(keyCode: 126, modifiers: control | option)
+            ),
+            HotkeyBinding(
+                id: "close", command: .windowState(.close), binding: KeyBinding(keyCode: 13, modifiers: command)
+            ),
+            HotkeyBinding(id: "next", command: .workspace(.next), binding: KeyBinding(keyCode: 105, modifiers: 0))
+        ])
+        for (flags, expected) in [
+            (rawControl, 0), (rawControl | rawOption, 1), (rawControl | rawOption, 1), (rawControl, 1), (0, 1),
+            (rawCommand, 1), (0, 1), (rawControl | rawOption, 2)
+        ] {
+            intentMonitor.handleFlagsChanged(rawFlags: flags)
+            XCTAssertEqual(intents, expected)
+        }
+    }
+
     private struct Rig {
         let preview: WorkspaceSwipePreview
         let capture: OverviewThumbnailCapture

@@ -60,6 +60,14 @@ extension WMController {
         )
     }
 
+    func syncWorkspaceSlideIntentMonitor() {
+        guard hasStartedServices, motionPolicy.animationsEnabled, settings.slideWorkspaceSwitchesUntracked else {
+            workspaceSlideIntentMonitor.stop()
+            return
+        }
+        workspaceSlideIntentMonitor.start()
+    }
+
     func setWorkspaceBarRevealHeld(_ revealed: Bool) {
         guard isWorkspaceBarRevealHeld != revealed else { return }
         workspaceBarManager.refreshAutoHide()
@@ -99,6 +107,7 @@ extension WMController {
         commandPaletteControllerStorage?.shutdown()
         windowSwitcherControllerStorage?.dismiss()
         workspaceBarRevealMonitor.stop()
+        workspaceSlideIntentMonitor.stop()
         workspaceBarManager.cleanup()
     }
 

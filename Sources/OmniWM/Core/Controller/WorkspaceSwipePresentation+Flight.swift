@@ -8,6 +8,7 @@ extension WorkspaceSwipePresentation {
     struct Workspace {
         let id: WorkspaceDescriptor.ID
         let items: [WorkspaceSwipePreview.Item]
+        var hasUnplacedWindows = false
     }
 
     struct Preparation {

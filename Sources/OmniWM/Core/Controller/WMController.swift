@@ -158,6 +158,13 @@ final class WMController {
         return monitor
     }()
 
+    @ObservationIgnored var hasPendingWorkspaceSlide = false
+    @ObservationIgnored var workspaceSlideMayWait = false
+    @ObservationIgnored
+    lazy var workspaceSlideIntentMonitor = WorkspaceSlideIntentMonitor { [weak self] in
+        self?.layoutRefreshController.workspaceSwipe.warmPreviewsOnIntent()
+    }
+
     @ObservationIgnored
     let hiddenBarController: HiddenBarController
     @ObservationIgnored

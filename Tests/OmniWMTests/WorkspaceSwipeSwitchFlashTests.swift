@@ -316,6 +316,100 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertTrue(fixture.preview.isWarming)
     }
 
+    func testShortcutAfterRestWaitsForAFreshPictureAndSlides() async throws {
+        let image = try makeImage()
+        let fixture = try switchFixture(image: image) { 10 }
+        let manager = fixture.controller.workspaceManager
+        let sleeper = OverviewPreviewManualSleeper()
+        fixture.swipe.pendingSleep = sleeper.sleep
+        fixture.controller.settings.slideWorkspaceSwitches = true
+
+        XCTAssertEqual(fixture.controller.commandHandler.performCommand(.workspace(.switchTo(1))), .executed)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, fixture.source)
+        XCTAssertEqual(fixture.swipe.pendingSwitchTarget(on: monitor.id), fixture.destination)
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+        let wait = try XCTUnwrap(fixture.swipe.pendingSwitches[monitor.id]?.task)
+
+        await fixture.preview.sourceSnapshotTask?.value
+        sleeper.resumeNext()
+        await wait.value
+        XCTAssertFalse(fixture.controller.hasPendingWorkspaceSlide)
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        XCTAssertTrue(fixture.preview.presentedSourceSnapshot as AnyObject? === image)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, fixture.destination)
+    }
+
+    func testShortcutSwitchesPlainlyWhenNoPictureArrivesInTime() async throws {
+        let fixture = try switchFixture(image: nil) { 10 }
+        var sleeps = 0
+        fixture.swipe.pendingSleep = { _ in sleeps += 1 }
+        fixture.controller.settings.slideWorkspaceSwitches = true
+
+        XCTAssertEqual(fixture.controller.commandHandler.performCommand(.workspace(.switchTo(1))), .executed)
+        let wait = try XCTUnwrap(fixture.swipe.pendingSwitches[monitor.id]?.task)
+        await wait.value
+        XCTAssertEqual(sleeps, 10)
+        XCTAssertTrue(fixture.swipe.pendingSwitches.isEmpty)
+        XCTAssertFalse(fixture.swipe.hasPresentation)
+        XCTAssertEqual(
+            fixture.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, fixture.destination
+        )
+    }
+
+    func testSecondShortcutRetargetsAWaitingSwitch() async throws {
+        let fixture = try switchFixture(image: makeImage()) { 10 }
+        let manager = fixture.controller.workspaceManager
+        let commands = fixture.controller.commandHandler
+        let third = try XCTUnwrap(manager.workspaceId(for: "3", createIfMissing: true))
+        manager.assignWorkspaceToMonitor(third, monitorId: monitor.id)
+        let sleeper = OverviewPreviewManualSleeper()
+        fixture.swipe.pendingSleep = sleeper.sleep
+        fixture.controller.settings.slideWorkspaceSwitches = true
+
+        XCTAssertEqual(commands.performCommand(.workspace(.switchTo(1))), .executed)
+        let first = try XCTUnwrap(fixture.swipe.pendingSwitches[monitor.id])
+        XCTAssertEqual(commands.performCommand(.workspace(.switchTo(2))), .executed)
+        let second = try XCTUnwrap(fixture.swipe.pendingSwitches[monitor.id])
+        XCTAssertFalse(first === second)
+        XCTAssertEqual(second.deadline, first.deadline)
+        XCTAssertEqual(fixture.swipe.pendingSwitchTarget(on: monitor.id), third)
+
+        await fixture.preview.sourceSnapshotTask?.value
+        sleeper.resumeNext()
+        sleeper.resumeNext()
+        await second.task?.value
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, third)
+        fixture.swipe.cancelAll(reason: "test")
+    }
+
+    func testReturningToTheSourceDropsAWaitingSwitch() throws {
+        let fixture = try switchFixture(image: makeImage()) { 10 }
+        let commands = fixture.controller.commandHandler
+        fixture.controller.settings.slideWorkspaceSwitches = true
+
+        XCTAssertEqual(commands.performCommand(.workspace(.switchTo(1))), .executed)
+        XCTAssertTrue(fixture.controller.hasPendingWorkspaceSlide)
+        XCTAssertEqual(commands.performCommand(.workspace(.switchTo(0))), .executed)
+        XCTAssertFalse(fixture.controller.hasPendingWorkspaceSlide)
+        XCTAssertEqual(fixture.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, fixture.source)
+    }
+
+    func testOtherCommandsAndIPCNeverActOnAWaitingSwitch() throws {
+        for source in [CommandHandler.Source.shortcut, .ipc] {
+            let fixture = try switchFixture(image: nil) { 10 }
+            let commands = fixture.controller.commandHandler
+            fixture.controller.settings.slideWorkspaceSwitches = true
+
+            XCTAssertEqual(commands.performCommand(.workspace(.switchTo(1)), source: source), .executed)
+            XCTAssertEqual(fixture.controller.hasPendingWorkspaceSlide, source == .shortcut)
+            _ = commands.performCommand(.focus(.left))
+            XCTAssertFalse(fixture.controller.hasPendingWorkspaceSlide)
+            XCTAssertEqual(
+                fixture.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, fixture.destination
+            )
+        }
+    }
+
     func testKeyboardSwitchRefusesFramesAdoptedFromAnotherConsumer() async throws {
         let fixture = try switchFixture(image: nil) { 10 }
         let overview = fixture.driver.makeCapture()

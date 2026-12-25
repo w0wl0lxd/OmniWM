@@ -260,6 +260,7 @@ extension WMController {
             force: force,
             preservingRegistrations: resolved?.preservingRegistrations == true
         )
+        workspaceSlideIntentMonitor.updateBindings(enabledBindings)
         keyboardModeIndicator.commandLabels = resolved?.commandLabels ?? [:]
         mouseEventHandler.syncTapFilterSnapshot()
         if scriptResolution == nil {

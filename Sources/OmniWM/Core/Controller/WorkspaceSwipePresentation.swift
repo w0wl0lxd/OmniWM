@@ -31,6 +31,10 @@ final class WorkspaceSwipePresentation {
     var warmTask: Task<Void, Never>?
     var deferredWarms: [Monitor.ID: Int] = [:]
     var distantWarms: [Monitor.ID: DistantWarms] = [:]
+    var pendingSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var pendingSwitches: [Monitor.ID: PendingSwitch] = [:] {
+        didSet { controller?.hasPendingWorkspaceSlide = !pendingSwitches.isEmpty }
+    }
 
     init(
         refreshController: LayoutRefreshController,
@@ -67,6 +71,7 @@ final class WorkspaceSwipePresentation {
     }
 
     func prepare(monitorId: Monitor.ID, timestamp: TimeInterval) -> Bool {
+        settlePendingSwitches()
         gestureFlight = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let mediaTime = mediaTimeProvider()
@@ -113,6 +118,7 @@ final class WorkspaceSwipePresentation {
         axis: WorkspaceSwipeAxis, cumulative: Double, timestamp: TimeInterval,
         recognitionMovement: SwipeEvent? = nil
     ) -> Bool {
+        settlePendingSwitches()
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let (preparation, predecessor) = beginPreparation()
         guard let preparation,
@@ -280,7 +286,9 @@ final class WorkspaceSwipePresentation {
         let wasPreparing = preparation != nil
         preparation = nil
         if !warm || wasPreparing {
-            for (monitorId, preview) in previews where flights[monitorId] == nil {
+            for (monitorId, preview) in previews
+                where flights[monitorId] == nil && pendingSwitches[monitorId] == nil
+            {
                 preview.stop()
             }
         }
@@ -352,6 +360,9 @@ extension WorkspaceSwipePresentation {
 
     func cancelAll(reason: String) {
         focusOwed = false
+        for monitorId in Array(pendingSwitches.keys) {
+            dropPendingSwitch(on: monitorId)
+        }
         for flight in Array(flights.values) {
             cancel(flight, reason: reason, settlingFocus: false)
         }

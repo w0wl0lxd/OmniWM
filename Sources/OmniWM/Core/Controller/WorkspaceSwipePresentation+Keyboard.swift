@@ -5,6 +5,7 @@ import AppKit
 
 extension WorkspaceSwipePresentation {
     func pendingSwitchTarget(on monitorId: Monitor.ID) -> WorkspaceDescriptor.ID? {
+        if let pending = pendingSwitches[monitorId] { return pending.flight.destination.id }
         guard let flight = flights[monitorId], !flight.committing, flight.motion.target == 1 else { return nil }
         return flight.destination.id
     }
@@ -13,8 +14,10 @@ extension WorkspaceSwipePresentation {
         to targetId: WorkspaceDescriptor.ID,
         on monitorId: Monitor.ID,
         isNext explicitIsNext: Bool?,
-        focusOrigin: ManagedFocusOrigin = .workspaceSwipeHandoff
+        focusOrigin: ManagedFocusOrigin = .workspaceSwipeHandoff,
+        orElse plainSwitch: (() -> Void)? = nil
     ) -> Bool {
+        let replaced = dropPendingSwitch(on: monitorId)
         guard let refreshController, let controller = refreshController.controller,
               canAnimateSwitch(to: targetId, on: monitorId),
               let monitor = controller.workspaceManager.monitor(byId: monitorId)
@@ -56,6 +59,9 @@ extension WorkspaceSwipePresentation {
             trace("keyboard-fallback-participants")
             return false
         }
+        if predecessor == nil, let plainSwitch, holdSwitch(
+            flight, isNext: explicitIsNext, on: preview, replacing: replaced, orElse: plainSwitch
+        ) { return true }
         guard predecessor != nil || showKeyboardPreview(preview, for: flight) else {
             trace("keyboard-fallback-preview-unavailable")
             return false
@@ -87,12 +93,9 @@ extension WorkspaceSwipePresentation {
 
     private func showKeyboardPreview(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
-        if preview.claimFreshSource(
-            for: preparation.source.items, monitor: preparation.monitor,
-            workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-        ), preview.pictureAge(
-            of: flight.destination.items, monitor: preparation.monitor, workingFrame: preparation.frame
-        ) < .outdated, show(preview, for: flight) { return true }
+        if claimFreshSource(of: preparation, on: preview),
+           destinationAge(of: flight, on: preview) < .outdated, show(preview, for: flight) { return true }
+        if preview.sourceSnapshotTask != nil { preview.dropSourceSnapshot() }
         preview.warm(
             source: preparation.source.items, destination: flight.destination.items,
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id

@@ -11,6 +11,9 @@ extension WorkspaceSwipePresentation {
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
         if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
         if preparation?.monitor.displayId == displayId { preparation = nil }
+        for monitorId in Array(pendingSwitches.keys) where monitorId.displayId == displayId {
+            dropPendingSwitch(on: monitorId)
+        }
         for flight in Array(flights.values) where flight.preparation.monitor.displayId == displayId {
             cancel(flight, reason: reason, settlingFocus: false)
         }
@@ -70,6 +73,7 @@ extension WorkspaceSwipePresentation {
 
     func syncAvailability() {
         guard let controller else { return }
+        controller.syncWorkspaceSlideIntentMonitor()
         let swipes = controller.settings.gestures.workspaceSwipeEnabled
         let slides = controller.settings.slideWorkspaceSwitchesUntracked
         for flight in Array(flights.values) where !(flight.isKeyboard ? slides : swipes) {
