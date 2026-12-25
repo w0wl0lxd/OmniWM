@@ -131,6 +131,7 @@ extension WorkspaceSwipePreview {
     @MainActor
     final class Content {
         let layer = CALayer()
+        let shadow: CALayer
         let request: OverviewPreviewRequest
         let isSource: Bool
         private(set) var preview: OverviewPreviewFrame
@@ -142,13 +143,11 @@ extension WorkspaceSwipePreview {
             self.preview = preview
             self.request = request
             self.isSource = isSource
+            shadow = WorkspaceSwipeShadow.makeLayer(around: frame, scale: scale)
             layer.frame = frame
             layer.contentsScale = scale
             layer.preferredDynamicRange = .standard
             layer.isOpaque = false
-            layer.shadowOpacity = 0.22
-            layer.shadowRadius = 10
-            layer.shadowOffset = CGSize(width: 0, height: -3)
             layer.contentsGravity = .resize
             layer.contents = preview.surface
             layer.contentsRect = preview.layerContentsRect
@@ -258,6 +257,7 @@ extension WorkspaceSwipePreview {
             )
             contents[item.handle, default: []].append(content)
             if !source { destinationRanks[item.token] = items.count - destinationRanks.count }
+            layer.addSublayer(content.shadow)
             layer.addSublayer(content.layer)
         }
         return layer
