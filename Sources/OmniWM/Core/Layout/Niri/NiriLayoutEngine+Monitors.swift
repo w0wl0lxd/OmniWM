@@ -101,7 +101,9 @@ extension NiriLayoutEngine {
     }
 
     func sampleLead(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
-        max(0, sampleTime(in: workspaceId) - CACurrentMediaTime())
+        // Negative while the sample clock runs behind real time after a stalled scroll start.
+        let wall = CACurrentMediaTime()
+        return sampleTime(in: workspaceId) - wall
     }
 
     func animationTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
@@ -112,7 +114,7 @@ extension NiriLayoutEngine {
     func beginLayoutPass(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
         let wall = CACurrentMediaTime()
         let sample = sampleTime(in: workspaceId)
-        let start = (animationClock?.now() ?? wall) + max(0, sample - wall)
+        let start = (animationClock?.now() ?? wall) + sample - wall
         ensureRoot(for: workspaceId).passTimes = (sample, start)
         return sample
     }
