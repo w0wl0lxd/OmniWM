@@ -46,7 +46,7 @@ final class WorkspaceSwipeDistantPreviewTests: XCTestCase {
         XCTAssertEqual(rig.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, target.id)
     }
 
-    func testFailedKeyboardChainRequestsTheTargetCaptures() async throws {
+    func testKeyboardChainKeepsThePanelWhenTheTargetLacksPictures() async throws {
         let rig = try makeRig()
         let second = try XCTUnwrap(rig.workspaces["2"])
         let target = try XCTUnwrap(rig.workspaces["4"])
@@ -62,12 +62,13 @@ final class WorkspaceSwipeDistantPreviewTests: XCTestCase {
         try await publishStreams(0 ..< warmed.count, rig)
         XCTAssertTrue(rig.swipe.animateSwitch(to: second.id, on: monitor.id, isNext: true))
 
-        XCTAssertFalse(rig.swipe.animateSwitch(to: target.id, on: monitor.id, isNext: true))
-
-        XCTAssertFalse(rig.swipe.hasPresentation)
-        XCTAssertTrue(rig.preview.isWarming)
-        try await rig.driver.waitForStarts(warmed.count + 1)
-        XCTAssertTrue(rig.driver.streams.dropFirst(warmed.count).contains { $0.request.token == target.token })
+        let panel = try XCTUnwrap(rig.preview.panel)
+        XCTAssertTrue(rig.swipe.animateSwitch(to: target.id, on: monitor.id, isNext: true))
+        XCTAssertTrue(rig.preview.panel === panel)
+        XCTAssertTrue(rig.preview.isVisible)
+        XCTAssertEqual(rig.swipe.flights[monitor.id]?.timing?.outcome, .placeholder)
+        XCTAssertEqual(rig.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, target.id)
+        XCTAssertEqual(rig.driver.streams.count, warmed.count)
     }
 
     func testDistantWarmsAreOrderedByUseAndKeepTheTimeOfTheLastVisit() throws {

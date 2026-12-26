@@ -154,6 +154,7 @@ final class ServiceLifecycleManager {
         controller.mouseEventHandler.setup()
         controller.syncMouseWarpPolicy()
         controller.syncWorkspaceBarRevealMonitor()
+        controller.syncWorkspaceSlideIntentMonitor()
         monitorConfiguration.startObserving()
         workspaceObservation.setupAppActivationObserver()
         workspaceObservation.setupAppDeactivationObserver()
@@ -211,6 +212,7 @@ final class ServiceLifecycleManager {
         guard let controller else { return }
         controller.axEventHandler.reconcileHiddenApplications()
         controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
+        refreshBackdropsAfterSettling(controller)
         topologyInventory.schedule(reason: .unlock)
         controller.mouseEventHandler.requestMultitouchRevalidation(.unlock)
     }
@@ -229,6 +231,7 @@ final class ServiceLifecycleManager {
         controller.axEventHandler.reconcileHiddenApplications()
         controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         guard !isLocked else { return }
+        refreshBackdropsAfterSettling(controller)
         topologyInventory.schedule(reason: .unlock)
         controller.mouseEventHandler.requestMultitouchRevalidation(.wake)
     }
@@ -280,6 +283,12 @@ final class ServiceLifecycleManager {
 }
 
 extension ServiceLifecycleManager {
+    private func refreshBackdropsAfterSettling(_ controller: WMController) {
+        for preview in controller.layoutRefreshController.workspaceSwipe.previews.values {
+            preview.backdrop.refreshAfterSettling()
+        }
+    }
+
     private func disconnectAXCallbacks(_ controller: WMController) {
         controller.axManager.onAppLaunched = nil
         controller.axManager.onTerminalFrameRefusal = nil

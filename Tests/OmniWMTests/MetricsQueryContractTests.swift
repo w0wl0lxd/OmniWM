@@ -85,7 +85,9 @@ final class MetricsQueryContractTests: XCTestCase {
                 packageIdleWakeups: 30,
                 interruptWakeups: 40,
                 residentSizeBytes: 50,
-                physicalFootprintBytes: 60
+                physicalFootprintBytes: 60,
+                mainThreadBasePriority: 20,
+                mainThreadRequestedQoS: "user-interactive"
             )
         )
 
@@ -115,6 +117,28 @@ final class MetricsQueryContractTests: XCTestCase {
             CLIDiagnosticsRenderer.formattedMetrics(payload, format: .text)
                 .contains("failure reasons: cannot-complete 1\n")
         )
+        let process = try XCTUnwrap(payloadObject["process"] as? [String: Any])
+        XCTAssertEqual(process["mainThreadBasePriority"] as? Int, 20)
+        XCTAssertEqual(process["mainThreadRequestedQoS"] as? String, "user-interactive")
+        XCTAssertTrue(
+            CLIDiagnosticsRenderer.formattedMetrics(payload, format: .text)
+                .contains("main thread: base priority 20 requested qos user-interactive\n")
+        )
+    }
+
+    func testProcessMetricsDecodeAPayloadWithoutMainThreadScheduling() throws {
+        let payload = Data(
+            (
+                #"{"energyNanojoules":1,"interruptWakeups":2,"packageIdleWakeups":3,"physicalFootprintBytes":4,"#
+                    + #""residentSizeBytes":5,"systemTimeNanoseconds":6,"userTimeNanoseconds":7}"#
+            ).utf8
+        )
+
+        let process = try JSONDecoder().decode(IPCProcessResourceMetrics.self, from: payload)
+
+        XCTAssertEqual(process.physicalFootprintBytes, 4)
+        XCTAssertNil(process.mainThreadBasePriority)
+        XCTAssertNil(process.mainThreadRequestedQoS)
     }
 
     func testLayoutBuildMetricsDecodeAPayloadWithoutRouteCounts() throws {
@@ -176,6 +200,7 @@ final class MetricsQueryContractTests: XCTestCase {
                 relayoutBuilds: 2, onDemandBuilds: 3, completedRelayoutCycles: 1
             ),
             process: process,
+            mainThread: ThreadScheduling(basePriority: 37, requestedQoS: "user-initiated"),
             traceCaptureActive: false,
             timebase: MachTimebase(numerator: 125, denominator: 3)
         )
@@ -189,7 +214,9 @@ final class MetricsQueryContractTests: XCTestCase {
                 packageIdleWakeups: 11,
                 interruptWakeups: 13,
                 residentSizeBytes: 17,
-                physicalFootprintBytes: 19
+                physicalFootprintBytes: 19,
+                mainThreadBasePriority: 37,
+                mainThreadRequestedQoS: "user-initiated"
             )
         )
         XCTAssertEqual(

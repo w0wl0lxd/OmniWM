@@ -4,7 +4,14 @@
 import AppKit
 
 extension WorkspaceSwipePresentation {
-    static let handoffTimeout: Duration = .milliseconds(250)
+    static let handoffTimeout: TimeInterval = 0.25
+
+    func revealDelay(for flight: Flight?) -> Duration? {
+        guard let flight else { return nil }
+        let now = mediaTimeProvider()
+        let end = flight.renderer?.endTime ?? flight.timing?.beganAt ?? now
+        return .seconds(max(0, end + Self.handoffTimeout - now))
+    }
 
     @MainActor
     final class Handoff {
@@ -21,9 +28,16 @@ extension WorkspaceSwipePresentation {
         }
 
         init(flight: Flight) {
-            let incoming = Self.frames(of: flight.destination.items)
-            self.incoming = incoming
             let visibleArea = flight.preparation.frame
+            var incoming = Self.frames(of: flight.destination.items)
+            if let settlement = flight.settlement, settlement.isSettled {
+                for item in flight.destination.items {
+                    guard let frame = settlement.confirmedFrame(for: item.token),
+                          Self.isVisible(frame, in: visibleArea) else { continue }
+                    incoming[UInt32(item.token.windowId)] = frame
+                }
+            }
+            self.incoming = incoming
             self.visibleArea = visibleArea
             outgoing = Self.frames(of: flight.preparation.source.items).filter {
                 incoming[$0.key] == nil && Self.isVisible($0.value, in: visibleArea)
@@ -92,10 +106,13 @@ extension WorkspaceSwipePresentation {
             return
         }
         flight.handoff = handoff
+        cancelPlacementDeadline(for: flight)
         handoff.deadline = Task { [weak self, weak flight] in
-            do { try await self?.handoffSleep(Self.handoffTimeout) } catch { return }
-            guard let self, let flight else { return }
+            guard let duration = self?.revealDelay(for: flight) else { return }
+            do { try await self?.handoffSleep(duration) } catch { return }
+            guard !Task.isCancelled, let self, let flight else { return }
             flight.handoff?.expired = true
+            flight.motionFinished = true
             finishHandoff(flight, confirmed: false)
         }
         readHandoffGeometry(flight)

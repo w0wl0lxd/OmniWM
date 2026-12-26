@@ -14,6 +14,7 @@ struct AXAppliedFrameHistory: ~Copyable {
 
     private var frames: [Int: AXAppliedFrameState] = [:]
     private var reversions: [Int: Reversion] = [:]
+    private var acceptedSizes: [Int: CGSize] = [:]
 
     var keys: Dictionary<Int, AXAppliedFrameState>.Keys {
         frames.keys
@@ -24,17 +25,28 @@ struct AXAppliedFrameHistory: ~Copyable {
         set { frames[windowId] = newValue }
     }
 
+    borrowing func acceptedSize(for windowId: Int) -> CGSize? {
+        acceptedSizes[windowId]
+    }
+
+    mutating func noteAcceptedSize(_ size: CGSize?, for windowId: Int) {
+        acceptedSizes[windowId] = size
+    }
+
     mutating func removeValue(forKey windowId: Int) {
         frames.removeValue(forKey: windowId)
         reversions.removeValue(forKey: windowId)
+        acceptedSizes.removeValue(forKey: windowId)
     }
 
     mutating func removeAll(keepingCapacity: Bool) {
         frames.removeAll(keepingCapacity: keepingCapacity)
         reversions.removeAll(keepingCapacity: keepingCapacity)
+        acceptedSizes.removeAll(keepingCapacity: keepingCapacity)
     }
 
     mutating func rekey(from oldWindowId: Int, to newWindowId: Int) {
+        acceptedSizes[newWindowId] = acceptedSizes.removeValue(forKey: oldWindowId)
         reversions.removeValue(forKey: oldWindowId)
         clearReversion(for: newWindowId)
         if let state = frames.removeValue(forKey: oldWindowId) {
@@ -44,6 +56,7 @@ struct AXAppliedFrameHistory: ~Copyable {
 
     mutating func adopt(_ frame: CGRect, for windowId: Int) {
         reversions.removeValue(forKey: windowId)
+        acceptedSizes.removeValue(forKey: windowId)
         frames[windowId] = AXAppliedFrameState(frame: frame, verifiedComponents: .all, target: nil)
     }
 
@@ -81,6 +94,11 @@ struct AXAppliedFrameHistory: ~Copyable {
             nil
         }
         if target == nil { reversions.removeValue(forKey: id) }
+        if result.writeResult.observedFrame != nil {
+            acceptedSizes.removeValue(forKey: id)
+        } else if result.attemptedWriteResult?.didWriteSize == true {
+            acceptedSizes[id] = result.targetFrame.size
+        }
         frames[id] = AXAppliedFrameState.accepting(
             frame, writeResult: result.writeResult, priorState: frames[id], target: target
         )
@@ -97,11 +115,15 @@ struct AXAppliedFrameHistory: ~Copyable {
         for windowId: Int, observedFrame: CGRect?
     ) -> Bool {
         guard let applied = frames[windowId] else {
+            acceptedSizes.removeValue(forKey: windowId)
             discardReversionOnExternalChange(for: windowId, observedFrame: observedFrame)
             return false
         }
         guard let observedFrame else {
-            if applied.didConvergeAfterWriteFailure { frames.removeValue(forKey: windowId) }
+            if applied.didConvergeAfterWriteFailure {
+                frames.removeValue(forKey: windowId)
+                acceptedSizes.removeValue(forKey: windowId)
+            }
             return false
         }
         if AXFrameObservationDisposition.matches(observedFrame, applied.frame) { return true }

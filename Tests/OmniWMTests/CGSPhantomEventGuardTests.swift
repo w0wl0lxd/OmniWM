@@ -463,28 +463,51 @@ final class CGSPhantomEventGuardTests: XCTestCase {
         }
     }
 
+    func testCloseRetiresImmediatelyNextToAnUntrackedHelperWindow() throws {
+        let fixture = try Self.heldCloseFixture(size: CGSize(width: 1200, height: 1000))
+        let handler = fixture.controller.axEventHandler
+        defer { fixture.controller.serviceLifecycleManager.stop() }
+        handler.processWindowFramesProvider = { _ in
+            [
+                fixture.closing.windowId: fixture.frame,
+                949_409: CGRect(x: 0, y: 617, width: 500, height: 500)
+            ]
+        }
+
+        Self.destroy(fixture, evidence: .windowClosed)
+
+        XCTAssertFalse(handler.hasPendingManagedReplacementDestroy(fixture.closing))
+        XCTAssertNil(fixture.controller.workspaceManager.entry(for: fixture.closing))
+        XCTAssertNil(fixture.engine.findNode(for: fixture.closing, in: fixture.workspaceId))
+    }
+
+    func testPendingCloseDelaysOnlyACreateThatCanReplaceIt() throws {
+        let fixture = try Self.heldCloseFixture()
+        let handler = fixture.controller.axEventHandler
+        defer { fixture.controller.serviceLifecycleManager.stop() }
+        handler.processWindowFramesProvider = { _ in nil }
+        let matching = Self.preparedCreate(fixture, frame: fixture.frame)
+        let unrelated = Self.preparedCreate(fixture, frame: fixture.frame.offsetBy(dx: 600, dy: 0))
+        XCTAssertFalse(handler.shouldDelayManagedReplacementCreate(matching))
+
+        Self.destroy(fixture, evidence: .windowClosed)
+
+        XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(fixture.closing))
+        XCTAssertTrue(handler.shouldDelayManagedReplacementCreate(matching))
+        XCTAssertFalse(handler.shouldDelayManagedReplacementCreate(unrelated))
+        XCTAssertTrue(handler.hasPendingManagedReplacementDestroy(fixture.closing))
+        _ = handler.takeManagedReplacementBurst(for: fixture.key)
+    }
+
     func testCloseAfterPendingReplacementCreateKeepsReplacementHold() throws {
         let fixture = try Self.heldCloseFixture()
         let handler = fixture.controller.axEventHandler
         defer { fixture.controller.serviceLifecycleManager.stop() }
         handler.processWindowFramesProvider = { _ in [fixture.closing.windowId: fixture.frame] }
-        let created = WindowToken(pid: fixture.closing.pid, windowId: 949_409)
+        let candidate = Self.preparedCreate(fixture, frame: fixture.frame.offsetBy(dx: 600, dy: 0))
+        let created = candidate.token
         handler.retainPreparedWindowSubscription(UInt32(created.windowId))
-        handler.enqueueManagedReplacementCreate(.init(
-            windowId: UInt32(created.windowId),
-            token: created,
-            axRef: AXWindowRef(
-                element: AXUIElementCreateApplication(created.pid), windowId: created.windowId
-            ),
-            ruleEffects: .none,
-            admissionHints: .none,
-            appFullscreen: false,
-            replacementMetadata: Self.managedReplacementMetadata(
-                workspaceId: fixture.workspaceId, pid: created.pid,
-                frame: fixture.frame.offsetBy(dx: 600, dy: 0)
-            ),
-            structuralReplacementMatch: nil
-        ))
+        handler.enqueueManagedReplacementCreate(candidate)
 
         Self.destroy(fixture, evidence: .windowClosed)
 
@@ -840,6 +863,22 @@ final class CGSPhantomEventGuardTests: XCTestCase {
         return HeldCloseFixture(
             controller: controller, engine: engine, workspaceId: workspaceId,
             closing: tokens[0], peer: tokens[1], frame: frame
+        )
+    }
+
+    private static func preparedCreate(_ fixture: HeldCloseFixture, frame: CGRect) -> AXEventHandler.PreparedCreate {
+        let token = WindowToken(pid: fixture.closing.pid, windowId: 949_409)
+        return .init(
+            windowId: UInt32(token.windowId),
+            token: token,
+            axRef: AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: token.windowId),
+            ruleEffects: .none,
+            admissionHints: .none,
+            appFullscreen: false,
+            replacementMetadata: managedReplacementMetadata(
+                workspaceId: fixture.workspaceId, pid: token.pid, frame: frame
+            ),
+            structuralReplacementMatch: nil
         )
     }
 

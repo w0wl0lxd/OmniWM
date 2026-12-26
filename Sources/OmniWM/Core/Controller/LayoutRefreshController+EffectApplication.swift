@@ -76,7 +76,8 @@ extension LayoutRefreshController {
                 action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
             }
             validateWorkspaceFocus(
-                plan.effects, activeWorkspaceIds: currentActiveWorkspaceIds(), controller: controller
+                plan.effects, activeWorkspaceIds: currentActiveWorkspaceIds(),
+                recoversLostHandoff: hasKeyboardHandoff(plan.postLayoutActions), controller: controller
             )
         } else if !plan.effects.focusValidationWorkspaceIds.isEmpty, hasKeyboardHandoff(plan.postLayoutActions) {
             applyKeyboardHandoffActions(
@@ -99,12 +100,13 @@ extension LayoutRefreshController {
     private func validateWorkspaceFocus(
         _ effects: EffectPlanEffects,
         activeWorkspaceIds: Set<WorkspaceDescriptor.ID>,
+        recoversLostHandoff: Bool = false,
         controller: WMController
     ) {
         for workspaceId in effects.focusValidationWorkspaceIds where activeWorkspaceIds.contains(workspaceId) {
             validateWorkspaceFocus(
                 in: workspaceId, preferredRecoveryToken: effects.focusValidationPreferredTokens[workspaceId],
-                controller: controller
+                recoversLostHandoff: recoversLostHandoff, controller: controller
             )
         }
     }
@@ -130,7 +132,10 @@ extension LayoutRefreshController {
             {
                 deferredFocusAction = index
             } else {
-                validateWorkspaceFocus(in: workspaceId, preferredRecoveryToken: preferred, controller: controller)
+                validateWorkspaceFocus(
+                    in: workspaceId, preferredRecoveryToken: preferred,
+                    recoversLostHandoff: true, controller: controller
+                )
             }
         }
 
@@ -142,7 +147,7 @@ extension LayoutRefreshController {
             {
                 if isCurrentKeyboardHandoff(action, target: target, swipe: swipe, controller: controller) {
                     controller.commitWorkspaceFocusCandidate(target.token, in: target.workspaceId, layout: .niri)
-                    if controller.focusWindow(
+                    if controller.focusWorkspaceHandoffTarget(
                         target.token,
                         origin: target.origin,
                         requiresAppliedFocus: true
@@ -150,13 +155,17 @@ extension LayoutRefreshController {
                         validateWorkspaceFocus(
                             in: target.workspaceId,
                             preferredRecoveryToken: nil,
+                            recoversLostHandoff: true,
                             controller: controller
                         )
                     }
                     action.submitPlacement()
                     continue
                 }
-                validateWorkspaceFocus(in: target.workspaceId, preferredRecoveryToken: nil, controller: controller)
+                validateWorkspaceFocus(
+                    in: target.workspaceId, preferredRecoveryToken: nil,
+                    recoversLostHandoff: true, controller: controller
+                )
             }
             action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
         }
@@ -209,12 +218,15 @@ extension LayoutRefreshController {
     }
 
     private func validateWorkspaceFocus(
-        in workspaceId: WorkspaceDescriptor.ID, preferredRecoveryToken: WindowToken?, controller: WMController
+        in workspaceId: WorkspaceDescriptor.ID, preferredRecoveryToken: WindowToken?,
+        recoversLostHandoff: Bool, controller: WMController
     ) {
         let generation = FrameEffectTraceContext.captureSessionGeneration
         let start = generation == 0 ? 0 : DispatchTime.now().uptimeNanoseconds
         let before = generation == 0 ? 0 : controller.workspaceManager.worldSeq
-        controller.ensureFocusedTokenValid(in: workspaceId, preferredRecoveryToken: preferredRecoveryToken)
+        controller.ensureFocusedTokenValid(
+            in: workspaceId, preferredRecoveryToken: preferredRecoveryToken, recoversLostHandoff: recoversLostHandoff
+        )
         if generation != 0, generation == FrameEffectTraceContext.captureSessionGeneration {
             WorkspacePostLayoutTrace.shared.record(.focusValidation(
                 generation: generation, start: start, end: DispatchTime.now().uptimeNanoseconds,

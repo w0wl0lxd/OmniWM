@@ -41,6 +41,22 @@ struct AppAXFrameWriteRequest: Sendable {
         self.verify = verify
         self.traceRequestId = traceRequestId
     }
+
+    func overtakenBySample() -> Self {
+        let keepsSize = currentFrameHint.map { axFrameMatches($0, target: frame, components: .size) } ?? false
+        return Self(
+            requestId: requestId,
+            pid: pid,
+            windowId: windowId,
+            expectedWindow: expectedWindow,
+            frame: frame,
+            currentFrameHint: currentFrameHint,
+            components: components == .all && keepsSize ? .position : components,
+            generation: generation,
+            verify: false,
+            traceRequestId: traceRequestId
+        )
+    }
 }
 
 struct AppAXClosingFrameWriteRequest: Sendable {

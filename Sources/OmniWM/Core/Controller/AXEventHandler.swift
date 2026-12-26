@@ -344,7 +344,7 @@ extension AXEventHandler {
         }
 
         let key = ManagedReplacementKey(pid: candidate.token.pid, workspaceId: candidate.workspaceId)
-        if pendingManagedReplacementBursts[key] != nil {
+        if let burst = pendingManagedReplacementBursts[key], mayReplace(candidate, in: burst) {
             return true
         }
 

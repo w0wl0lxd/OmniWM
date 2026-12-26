@@ -5,6 +5,10 @@ import AppKit
 import Foundation
 
 extension WMController {
+    private enum WorkerRaise {
+        case none, gestureLanding, requested
+    }
+
     @discardableResult
     func focusWindow(
         _ token: WindowToken,
@@ -27,14 +31,15 @@ extension WMController {
         let handoff = prepareFocusHandoff(for: token)
         let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
             && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
-        let needsWorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
+        let workerRaise: WorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
             !isSameAppFocus || (gestureLandingOrientation == .horizontal && entry.hiddenState?.offscreenSide != nil)
+                ? .gestureLanding : .none
         } else {
-            !raisesWindow && requiresWorkerRaise
+            !raisesWindow && requiresWorkerRaise ? .requested : .none
         }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: needsWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
+            workerRaise: workerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
         )
 
         let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
@@ -52,11 +57,10 @@ extension WMController {
             cancelManagedFocusRequest(request)
             return nil
         }
-        if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
+        if applied, allowsRaise, workerRaise != .none || (defersRetryRaise && isSameAppFocus) {
             dispatchRetryRaise(
-                for: request,
-                refronting: false,
-                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
+                for: request, refronting: false,
+                allowsParkedWindow: workerRaise == .gestureLanding && defersRetryRaise
             )
         }
         guard entry.axRef != nil else { return request }
@@ -75,6 +79,20 @@ extension WMController {
                 workspaceId: liveRequest.workspaceId
             )
         }
+    }
+
+    // A workspace switch lands while its slide renders, so the main actor only queues the
+    // focus. The app's own worker raises the window, even one that is still parked.
+    @discardableResult
+    func focusWorkspaceHandoffTarget(
+        _ token: WindowToken,
+        origin: ManagedFocusOrigin,
+        requiresAppliedFocus: Bool = false
+    ) -> ManagedFocusRequest? {
+        focusWindow(
+            token, origin: origin, raisesWindow: false, defersRetryRaise: true,
+            requiresWorkerRaise: true, requiresAppliedFocus: requiresAppliedFocus
+        )
     }
 
     func focusWindowAfterLayout(
@@ -185,7 +203,7 @@ extension WMController {
         _ entry: WindowState,
         origin: ManagedFocusOrigin,
         defersRetryRaise: Bool,
-        requiresWorkerRaise: Bool,
+        workerRaise: WorkerRaise,
         checksNiriLandingCoverage: Bool
     ) -> ManagedFocusRequest {
         let previousRequestId = intentLedger.activeManagedRequest?.requestId
@@ -194,9 +212,10 @@ extension WMController {
             workspaceId: entry.workspaceId,
             origin: origin
         )
-        if defersRetryRaise || requiresWorkerRaise {
+        if defersRetryRaise || workerRaise != .none {
             intentLedger.enableDeferredRetryRaise(
-                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage
+                for: request, required: workerRaise != .none, landing: checksNiriLandingCoverage,
+                replacesFronting: workerRaise == .requested && defersRetryRaise
             )
         }
         if let previousRequestId {

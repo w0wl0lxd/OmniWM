@@ -255,4 +255,48 @@ final class WorkspaceSwipeMotionTests: XCTestCase {
         XCTAssertTrue(motion.velocity(at: .infinity).isFinite)
         XCTAssertFalse(motion.isComplete(at: .nan))
     }
+
+    func testSlideEndsWithinAQuarterPixelOfItsTarget() throws {
+        let travelPixels = 1126.0 * 2
+        for speed in [0.25, 1, 1.5, 4] {
+            let snapshot = MotionSnapshot(animationsEnabled: true, animationSpeed: speed)
+            let resting = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1)
+            XCTAssertTrue(resting.animateToDestination(startTime: 100, motion: snapshot, travelPixels: travelPixels))
+            let flicked = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1)
+            flicked.update(cumulativeUnits: 60, timestamp: 1.04)
+            XCTAssertTrue(flicked.release(
+                timestamp: 1.05, allowFlick: true, animationTime: 100, motion: snapshot, travelPixels: travelPixels
+            ))
+            for motion in [resting, flicked] {
+                XCTAssertEqual(motion.target, 1)
+                let duration = try XCTUnwrap(motion.spring).duration
+                XCTAssertGreaterThan(duration, 0)
+                let left = abs(1 - motion.progress(at: 100 + duration * 0.99999)) * travelPixels
+                XCTAssertLessThan(left, 0.25)
+                XCTAssertFalse(motion.isComplete(at: 100 + duration * 0.99999))
+                XCTAssertTrue(motion.isComplete(at: 101 + duration))
+            }
+        }
+    }
+
+    func testSettlingInPixelsKeepsTheCurve() throws {
+        let snapshot = MotionSnapshot(animationsEnabled: true, animationSpeed: 1.5)
+        let config = WorkspaceSwipeMotion.settlingConfig(motion: snapshot, travelPixels: 2252)
+        XCTAssertEqual(config.stiffness, 2250)
+        XCTAssertEqual(config.dampingRatio, 1)
+        XCTAssertEqual(try XCTUnwrap(config.settleDistance), 0.25 / 2252, accuracy: 1e-12)
+        XCTAssertEqual(
+            WorkspaceSwipeMotion.settlingConfig(motion: snapshot, travelPixels: nil),
+            snapshot.scaled(WorkspaceSwipeMotion.springConfig)
+        )
+    }
+
+    func testSlideWithoutTravelIsCompleteAtOnce() {
+        for travelPixels in [0, Double.nan] {
+            let motion = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1)
+            XCTAssertTrue(motion.animateToDestination(startTime: 100, motion: .enabled, travelPixels: travelPixels))
+            XCTAssertTrue(motion.isComplete(at: 100))
+            XCTAssertEqual(motion.progress(at: 100), 1)
+        }
+    }
 }

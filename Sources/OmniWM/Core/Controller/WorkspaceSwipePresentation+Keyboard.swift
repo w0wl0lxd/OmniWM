@@ -5,6 +5,7 @@ import AppKit
 
 extension WorkspaceSwipePresentation {
     func pendingSwitchTarget(on monitorId: Monitor.ID) -> WorkspaceDescriptor.ID? {
+        if let pending = pendingSwitches[monitorId] { return pending.flight.destination.id }
         guard let flight = flights[monitorId], !flight.committing, flight.motion.target == 1 else { return nil }
         return flight.destination.id
     }
@@ -13,8 +14,12 @@ extension WorkspaceSwipePresentation {
         to targetId: WorkspaceDescriptor.ID,
         on monitorId: Monitor.ID,
         isNext explicitIsNext: Bool?,
-        focusOrigin: ManagedFocusOrigin = .workspaceSwipeHandoff
+        focusOrigin: ManagedFocusOrigin = .workspaceSwipeHandoff,
+        orElse plainSwitch: (() -> Void)? = nil,
+        requestedAt: TimeInterval? = nil
     ) -> Bool {
+        let requestTime = requestedAt ?? mediaTimeProvider()
+        let replaced = dropPendingSwitch(on: monitorId)
         guard let refreshController, let controller = refreshController.controller,
               canAnimateSwitch(to: targetId, on: monitorId),
               let monitor = controller.workspaceManager.monitor(byId: monitorId)
@@ -50,12 +55,16 @@ extension WorkspaceSwipePresentation {
             cumulative: 1, isNext: isNext, timestamp: now, recognitionMovement: nil
         )
         flight.isKeyboard = true
+        flight.timing = WorkspaceSlideTiming(route: .keyboard, requestedAt: requestTime)
         flight.focusOrigin = focusOrigin
         guard participantsAreCurrent(flight) else {
             if predecessor != nil { stopDetachedPreview(preview, displayId: monitor.displayId) }
             trace("keyboard-fallback-participants")
             return false
         }
+        if predecessor == nil, let plainSwitch, holdSwitch(
+            flight, isNext: explicitIsNext, on: preview, replacing: replaced, orElse: plainSwitch
+        ) { return true }
         guard predecessor != nil || showKeyboardPreview(preview, for: flight) else {
             trace("keyboard-fallback-preview-unavailable")
             return false
@@ -87,10 +96,11 @@ extension WorkspaceSwipePresentation {
 
     private func showKeyboardPreview(_ preview: WorkspaceSwipePreview, for flight: Flight) -> Bool {
         let preparation = flight.preparation
-        if preview.claimFreshSource(
-            for: preparation.source.items, monitor: preparation.monitor,
-            workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-        ), show(preview, for: flight) { return true }
+        _ = claimFreshSource(of: preparation, on: preview)
+        if show(preview, for: flight) { return true }
+        flight.timing?.outcome = .cut("preview-unavailable")
+        flight.timing?.emit()
+        if preview.sourceSnapshotTask != nil { preview.dropSourceSnapshot() }
         preview.warm(
             source: preparation.source.items, destination: flight.destination.items,
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
@@ -101,18 +111,21 @@ extension WorkspaceSwipePresentation {
     private func launch(_ flight: Flight, after predecessor: Flight?) -> Bool {
         guard let controller else { return false }
         install(flight, after: predecessor, tracksGesture: false)
-        let start = max(mediaTimeProvider(), flight.lastPresentTime)
-        flight.motion.animateToDestination(startTime: start, motion: controller.motionPolicy.snapshot())
         flight.phase = .settling
         guard activateDisplayLink(for: flight) else {
             cancel(flight, reason: "display-link-unavailable")
             return false
         }
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
-        present(flight, at: start)
+        let now = max(mediaTimeProvider(), flight.lastPresentTime)
+        let start = now + frameDuration(on: flight.preparation.monitor)
+        flight.motion.animateToDestination(
+            startTime: start, motion: controller.motionPolicy.snapshot(), travelPixels: flight.travelPixels
+        )
+        sample(flight, at: now)
+        startRenderer(for: flight, at: start)
         commit(flight)
         guard isCurrent(flight), flight.committing else { return false }
-        prefetchChainTargets(after: flight)
         return true
     }
 
@@ -121,6 +134,7 @@ extension WorkspaceSwipePresentation {
         if let confirmed = flight.deferredHandoffConfirmation {
             finishHandoff(flight, confirmed: confirmed)
         } else {
+            prefetchChainTargets(after: flight)
             refreshController?.stopDisplayLinkIfIdle(for: flight.preparation.monitor.displayId)
         }
     }

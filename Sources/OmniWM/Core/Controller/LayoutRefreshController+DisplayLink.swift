@@ -415,6 +415,12 @@ extension LayoutRefreshController {
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
     }
 
+    var hasAnimationInMotion: Bool {
+        workspaceSwipe.hasFlightInMotion
+            || !niriHandler.scrollAnimationByDisplay.isEmpty
+            || !dwindleHandler.dwindleAnimationByDisplay.isEmpty
+    }
+
     func startModifierResizeDisplayLink(on displayId: CGDirectDisplayID) -> Bool {
         if displayLinkActivationForTests?(displayId) == true || layoutState.displayLinksByDisplay[displayId] != nil {
             layoutState.modifierResizeDisplayId = displayId
@@ -444,14 +450,34 @@ extension LayoutRefreshController {
         }
     }
 
-    private struct DisplayAnimationPhaseTiming {
+    struct DisplayAnimationPhaseTiming {
         let scrollEndTime: CFTimeInterval
         let dwindleEndTime: CFTimeInterval
         let surfaceEndTime: CFTimeInterval
     }
 
+    // A tick that runs after its target would draw a moment that has already passed.
+    static func tickSampleTime(target: CFTimeInterval, now: CFTimeInterval) -> CFTimeInterval {
+        max(target, now)
+    }
+
     private func applyDisplayAnimationTick(
         _ displayLink: CADisplayLink,
+        displayId: CGDirectDisplayID,
+        traceActive: Bool
+    ) -> DisplayAnimationPhaseTiming {
+        applyDisplayAnimationTick(
+            target: displayLink.targetTimestamp,
+            frameInterval: displayLink.targetTimestamp - displayLink.timestamp,
+            displayId: displayId,
+            traceActive: traceActive
+        )
+    }
+
+    @discardableResult
+    func applyDisplayAnimationTick(
+        target: CFTimeInterval,
+        frameInterval: CFTimeInterval,
         displayId: CGDirectDisplayID,
         traceActive: Bool
     ) -> DisplayAnimationPhaseTiming {
@@ -488,11 +514,11 @@ extension LayoutRefreshController {
         }
 
         SkyLight.shared.withTransactionScope {
-            let target = displayLink.targetTimestamp
-            workspaceSwipe.tick(displayId: displayId, timestamp: target, frameInterval: target - displayLink.timestamp)
-            niriHandler.tickScrollAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
+            let time = Self.tickSampleTime(target: target, now: CACurrentMediaTime())
+            workspaceSwipe.tick(displayId: displayId, timestamp: time, frameInterval: frameInterval)
+            niriHandler.tickScrollAnimation(targetTime: time, displayId: displayId, frameInterval: frameInterval)
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
-            dwindleHandler.tickDwindleAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
+            dwindleHandler.tickDwindleAnimation(targetTime: time, displayId: displayId)
             dwindleEndTime = traceActive ? CACurrentMediaTime() : 0
             controller?.surfaceReconciler.reconcileAnimationTick()
             surfaceEndTime = traceActive ? CACurrentMediaTime() : 0

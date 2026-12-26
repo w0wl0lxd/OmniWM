@@ -124,7 +124,8 @@ extension WMController {
 
     func ensureFocusedTokenValid(
         in workspaceId: WorkspaceDescriptor.ID,
-        preferredRecoveryToken: WindowToken? = nil
+        preferredRecoveryToken: WindowToken? = nil,
+        recoversLostHandoff: Bool = false
     ) {
         guard !shouldSuppressManagedFocusRecovery else { return }
         guard !workspaceManager.hasPendingNativeFullscreenTransition(in: workspaceId) else { return }
@@ -148,7 +149,7 @@ extension WMController {
                     focusDwindleCandidate: true
                 )
                 if !routedDwindleFocus {
-                    focusWindow(preferredRecoveryToken)
+                    focusRecoveryTarget(preferredRecoveryToken, recoversLostHandoff: recoversLostHandoff)
                 }
                 return
             }
@@ -176,7 +177,16 @@ extension WMController {
             focusDwindleCandidate: true
         )
         if !routedDwindleFocus {
-            focusWindow(nextFocusToken)
+            focusRecoveryTarget(nextFocusToken, recoversLostHandoff: recoversLostHandoff)
+        }
+    }
+
+    // A lost workspace handoff is recovered while the slide still renders.
+    private func focusRecoveryTarget(_ token: WindowToken, recoversLostHandoff: Bool) {
+        if recoversLostHandoff {
+            focusWorkspaceHandoffTarget(token, origin: .keyboardOrProgrammatic)
+        } else {
+            focusWindow(token)
         }
     }
 }

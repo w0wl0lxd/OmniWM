@@ -126,8 +126,8 @@ GESTURE_PREVIEW_COSTS = {
     "native/overview-pinch-began": (39, 52, 7, 8, 34, 36),
     "native/overview-pinch-changed": (1, 2, 0, 1, 0, 0),
     "native/overview-pinch-ended": (3, 7, 0, 2, 0, 0),
-    "native/swipe-update": (28, 33, 1, 2, 20, 15),
-    "native/swipe-tick": (29, 31, 0, 1, 20, 14),
+    "native/swipe-update": (27, 32, 1, 1, 20, 15),
+    "native/swipe-tick": (28, 30, 0, 0, 20, 14),
 }
 ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
@@ -1325,7 +1325,7 @@ def debugger_output(lldb, binary, fixture, option, commands):
 def check_workspace_result_reads(lldb, binary, fixture):
     output = debugger_output(lldb, binary, fixture, "--workspace-keys", (
         "settings set target.inline-breakpoint-strategy always",
-        f'breakpoint set -s {binary.name} -f CommandHandler+Actions.swift -m false -p "controller[.]activeWorkspace[(][)]" -G true',
+        f'breakpoint set -s {binary.name} -r "readWorkspaceCommandResult" -G true',
         "breakpoint set -s libScriptARC.dylib -n script_arc_end -G true",
         'breakpoint command add -o "breakpoint list 1" 2',
         "run",
@@ -1334,7 +1334,7 @@ def check_workspace_result_reads(lldb, binary, fixture):
     samples = []
     checked = set()
     for line in output.splitlines():
-        if hit := re.match(r"^1: source regex = .*?hit count = (\d+)", line):
+        if hit := re.match(r"^1: regex = .*?hit count = (\d+)", line):
             count = int(hit[1])
             samples.append(count - previous)
             previous = count

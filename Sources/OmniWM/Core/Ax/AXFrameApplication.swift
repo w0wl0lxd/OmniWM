@@ -130,6 +130,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
     let currentFrameHint: CGRect?
     let components: AXFrameComponents
     var verify = true
+    let isAnimationSample: Bool
     let traceRequestId: UInt64
 
     init(
@@ -141,6 +142,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
         currentFrameHint: CGRect?,
         components: AXFrameComponents = .all,
         verify: Bool = true,
+        isAnimationSample: Bool = false,
         traceRequestId: UInt64 = 0
     ) {
         self.requestId = requestId
@@ -151,6 +153,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
         self.currentFrameHint = currentFrameHint
         self.components = components
         self.verify = verify
+        self.isAnimationSample = isAnimationSample
         self.traceRequestId = traceRequestId
     }
 
@@ -163,6 +166,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.components == rhs.components
             && lhs.verify == rhs.verify
+            && lhs.isAnimationSample == rhs.isAnimationSample
     }
 }
 

@@ -37,6 +37,11 @@ final class AXFrameApplicationLedger {
         appliedFrameStates[windowId]?.verifiedSize
     }
 
+    func animationSize(for windowId: Int) -> CGSize? {
+        let accepted = recentFrameWriteFailures[windowId] == nil ? appliedFrameStates.acceptedSize(for: windowId) : nil
+        return trustedVerifiedSize(for: windowId) ?? accepted
+    }
+
     func enforcedSizePlacement(for windowId: Int, targetFrame: CGRect) -> CGRect? {
         guard let clamp = recentFrameWriteFailures[windowId]?.enforcedSizeClamp(for: targetFrame) else {
             return nil
@@ -303,6 +308,9 @@ extension AXFrameApplicationLedger {
                 target: nil
             )
         }
+        if request.components.contains(.size) {
+            appliedFrameStates.noteAcceptedSize(nil, for: request.windowId)
+        }
         pendingFrameWrites[request.windowId] = AXPendingFrameWrite(
             frame: request.frame,
             components: request.components,
@@ -334,7 +342,9 @@ extension AXFrameApplicationLedger {
             let resultResolvedThroughRekey = resolvedWindowId != result.windowId
             var resolvedResult = resultResolvedThroughRekey ? result.rekeyed(to: resolvedWindowId) : result
             guard let pending = pendingFrameWrites[resolvedWindowId], pending.matchesResult(resolvedResult) else {
-                pendingFrameWrites[resolvedWindowId]?.noteSupersededResult(resolvedResult)
+                if pendingFrameWrites[resolvedWindowId]?.noteSupersededResult(resolvedResult) == true {
+                    appliedFrameStates.noteAcceptedSize(resolvedResult.targetFrame.size, for: resolvedWindowId)
+                }
                 onDiscardedResult(result)
                 continue
             }

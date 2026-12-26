@@ -346,6 +346,31 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertFalse(driver.hasMotion(in: workspaceId))
     }
 
+    func testATickOlderThanTheLastTouchKeepsTheGestureAlive() throws {
+        let driver = AnimationDriver()
+        let livenessClock = GestureLivenessTestClock(time: 10)
+        driver.gestureLivenessNow = { livenessClock.time }
+        let sessionID = try XCTUnwrap(
+            driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: 10)
+        )
+        livenessClock.time = 10.25
+        driver.updateGesture(
+            in: workspaceId,
+            delta: 10,
+            timestamp: 10.25,
+            isTrackpad: true,
+            viewportWidth: AnimationDriver.gestureWorkingAreaMovement
+        )
+
+        XCTAssertEqual(driver.tickResult(in: workspaceId, at: 10.20), .running)
+        XCTAssertEqual(driver.gestureSessionID(in: workspaceId), sessionID)
+        XCTAssertEqual(driver.liveViewOffset(in: workspaceId, semanticOffset: 0), 10)
+        XCTAssertEqual(
+            driver.tickResult(in: workspaceId, at: 11.25),
+            .expiredGesture(relativeOffset: 10, sessionID: sessionID)
+        )
+    }
+
     func testViewportSpringRunsUntilItsRemainingTravelIsBelowAQuarterPoint() {
         let driver = AnimationDriver()
         _ = commit(driver, previous: 0, at: 0) { $0.springOffset(to: 1000) }

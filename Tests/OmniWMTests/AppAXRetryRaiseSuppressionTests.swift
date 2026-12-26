@@ -51,22 +51,27 @@ final class AppAXRetryRaiseSuppressionTests: XCTestCase {
         let started = expectation(description: "Retry raise entered the AX call")
         let finished = expectation(description: "Retry raise completed")
         let submittedFocus = Mutex(false)
+        let timeouts = Mutex<[Float]>([])
         let releaseRaise = DispatchSemaphore(value: 0)
         defer { releaseRaise.signal() }
         XCTAssertTrue(worker.enqueueRetryRaise(
             window,
             job: RunLoopJob(),
             awaitingSubmittedFocus: { submittedFocus.withLock { $0 = true } },
-            raiseWindow: { element in
-                XCTAssertTrue(submittedFocus.withLock { $0 })
-                XCTAssertTrue(CFEqual(element, window.element))
-                started.fulfill()
-                releaseRaise.wait()
-                return true
-            },
+            raiseMessaging: .init(
+                setTimeout: { _, timeout in timeouts.withLock { $0.append(timeout) } },
+                performRaise: { element in
+                    XCTAssertTrue(submittedFocus.withLock { $0 })
+                    XCTAssertTrue(CFEqual(element, window.element))
+                    started.fulfill()
+                    releaseRaise.wait()
+                    return .success
+                }
+            ),
             completion: { finished.fulfill() }
         ))
         await fulfillment(of: [started], timeout: failureBound)
+        XCTAssertEqual(timeouts.withLock { $0 }, [AXFrameMessenger.frameWriteTimeout])
 
         for frameIndex in 1 ... 2 {
             let frame = AXFrameApplicationRequest(
@@ -100,10 +105,10 @@ final class AppAXRetryRaiseSuppressionTests: XCTestCase {
             window,
             job: job,
             awaitingSubmittedFocus: { job.cancel() },
-            raiseWindow: { _ in
+            raiseMessaging: .init(performRaise: { _ in
                 XCTFail("A superseded focus request tried to raise its window")
-                return false
-            },
+                return .cannotComplete
+            }),
             completion: { finished.fulfill() }
         ))
         await fulfillment(of: [finished], timeout: failureBound)

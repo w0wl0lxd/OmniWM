@@ -171,7 +171,8 @@ extension LayoutRefreshController {
               layoutState.activeRefresh == nil,
               !controller.isOverviewOpen(),
               workspaceSwipe.preparation == nil,
-              !workspaceSwipe.hasPresentation
+              !workspaceSwipe.hasPresentation,
+              !controller.hasPendingWorkspaceSlide
         else { return }
         controller.workspaceManager.garbageCollectUnusedWorkspaces(
             focusedWorkspaceId: controller.activeWorkspace()?.id

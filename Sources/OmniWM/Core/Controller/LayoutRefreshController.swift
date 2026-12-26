@@ -151,6 +151,7 @@ import QuartzCore
         resetDisplayLinkAndAnimationState()
 
         controller?.axManager.clearInactiveWorkspaceWindows()
+        layoutState.lastHidePassActiveWorkspaceIds = nil
         layoutState.backingScaleByDisplay = nil
 
         if let observer = layoutState.screenChangeObserver {

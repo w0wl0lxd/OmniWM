@@ -53,10 +53,11 @@ extension NiriLayoutHandler {
                 animationTime: pass.engine.sampleTime(in: pass.wsId)
             )
         }
-        let diff = relayoutDiff(
+        var diff = relayoutDiff(
             (frames, hiddenHandles), pass: pass, state: state, snapshot: snapshot, isSettled: isSettled
         )
         let hasPendingAnimationWork = completeAnimationDirectives(&directives, pass: pass, state: state)
+        if hasPendingAnimationWork, !isSettled { leaveVerifiedSizesToTheSettledWrite(&diff) }
         return WorkspaceLayoutPlan(
             workspaceId: pass.wsId,
             monitor: snapshot.monitor,
@@ -66,11 +67,19 @@ extension NiriLayoutHandler {
                 rememberedFocusToken: rememberedFocusToken,
                 plannedSeq: snapshot.plannedSeq
             ),
-            diff: diff,
+            diff: consume diff,
             animationDirectives: directives,
             isActiveWorkspace: snapshot.isActiveWorkspace,
             isSlideInFlight: hasPendingAnimationWork
         )
+    }
+
+    private func leaveVerifiedSizesToTheSettledWrite(_ diff: inout WorkspaceLayoutDiff) {
+        guard let controller else { return }
+        let restoredTokens = controller.layoutRefreshController.nativeFullscreenRestoredFrameApplyTokens
+        for index in diff.frameChanges.indices where !restoredTokens.contains(diff.frameChanges[index].token) {
+            diff.frameChanges[index] = controller.axManager.movingRelayoutFrameChange(diff.frameChanges[index])
+        }
     }
 
     private func relayoutStripIsStationary(
@@ -260,7 +269,7 @@ extension NiriLayoutHandler {
            let column = workspace.engine.column(of: node),
            workspace.engine.columnIndex(of: column, in: workspace.id) != horizontalEdge.state.activeColumnIndex,
            let axManager = controller?.axManager,
-           axManager.animationFrameComponents(for: token.windowId, targetFrame: frame) == .position,
+           axManager.hasVerifiedSize(for: token.windowId, targetFrame: frame),
            let nativeFrame = axManager.lastAppliedFrame(for: token.windowId)
         {
             let screenFrame = horizontalEdge.screen

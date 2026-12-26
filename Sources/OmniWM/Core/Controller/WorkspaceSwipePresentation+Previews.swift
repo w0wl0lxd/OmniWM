@@ -15,6 +15,9 @@ extension WorkspaceSwipePresentation {
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
         if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
         if preparation?.monitor.displayId == displayId { preparation = nil }
+        for monitorId in Array(pendingSwitches.keys) where monitorId.displayId == displayId {
+            dropPendingSwitch(on: monitorId)
+        }
         for flight in Array(flights.values) where flight.preparation.monitor.displayId == displayId {
             cancel(flight, reason: reason, settlingFocus: false)
         }
@@ -74,6 +77,7 @@ extension WorkspaceSwipePresentation {
 
     func syncAvailability() {
         guard let controller else { return }
+        controller.syncWorkspaceSlideIntentMonitor()
         let swipes = controller.settings.gestures.workspaceSwipeEnabled
         let slides = controller.settings.slideWorkspaceSwitchesUntracked
         for flight in Array(flights.values) where !(flight.isKeyboard ? slides : swipes) {
@@ -106,18 +110,24 @@ extension WorkspaceSwipePresentation {
         return preview
     }
 
-    func present(_ flight: Flight, at timestamp: TimeInterval) {
+    func sample(_ flight: Flight, at timestamp: TimeInterval) {
         guard timestamp.isFinite else { return }
         let time = max(timestamp, flight.lastPresentTime)
-        let motionTime = flight.motionTime(time)
-        flight.progress = flight.motion.progress(at: motionTime)
+        flight.progress = flight.motion.progress(at: time)
         flight.lastPresentTime = time
-        if let carried = flight.carry?(motionTime) {
+        if let carried = flight.carry?(time) {
             flight.carried = carried
         } else {
             flight.carried = .zero
             flight.carry = nil
         }
+    }
+
+    func present(_ flight: Flight, at timestamp: TimeInterval) {
+        guard timestamp.isFinite else { return }
+        sample(flight, at: timestamp)
+        guard flight.renderer == nil else { return }
+        flight.needsPresentation = false
         previews[flight.preparation.monitor.id]?.update(
             sourceOffset: flight.offset(destination: false),
             destinationOffset: flight.offset(destination: true)
@@ -130,7 +140,7 @@ extension WorkspaceSwipePresentation {
             renderer: "preview",
             action: action,
             progress: progress,
-            velocity: flight.map { $0.motion.velocity(at: $0.motionTime(mediaTimeProvider())) },
+            velocity: flight.map { $0.motion.velocity(at: mediaTimeProvider()) },
             target: flight?.motion.target,
             flightSerial: flightSerial
         ))

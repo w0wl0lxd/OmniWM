@@ -48,7 +48,11 @@ extension NiriLayoutHandler {
         scrollAnimationByDisplay.values.contains(workspaceId)
     }
 
-    func tickScrollAnimation(targetTime: CFTimeInterval, displayId: CGDirectDisplayID) {
+    func tickScrollAnimation(
+        targetTime: CFTimeInterval,
+        displayId: CGDirectDisplayID,
+        frameInterval: CFTimeInterval? = nil
+    ) {
         guard let wsId = scrollAnimationByDisplay[displayId] else { return }
         guard let controller else {
             scrollAnimationByDisplay.removeValue(forKey: displayId)
@@ -58,7 +62,7 @@ extension NiriLayoutHandler {
             workspaceId: wsId, displayId: displayId, controller: controller
         ) else { return }
         let driver = controller.workspaceManager.animationDriver
-        let targetTime = driver.advanceSampleTime(in: wsId, to: targetTime)
+        let targetTime = driver.advanceSampleTime(in: wsId, to: targetTime, frameInterval: frameInterval)
 
         let scrollTrace = ScrollTickTrace.shared.isActive
         let animsStart = scrollTrace ? CACurrentMediaTime() : 0

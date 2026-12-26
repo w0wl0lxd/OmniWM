@@ -130,6 +130,119 @@ final class AXPendingFrameCoalescenceTests: XCTestCase {
         XCTAssertTrue(returning.verify)
     }
 
+    func testARevealedWindowWritesItsSizeOnceDuringAScroll() throws {
+        let scene = Scene(isApplied: false)
+        let windowId = scene.window.windowId
+        let first = try XCTUnwrap(scene.tick(at: scene.frame))
+        XCTAssertEqual(first.components, .all)
+        XCTAssertFalse(first.verify)
+        scene.deliver(first)
+        XCTAssertNil(scene.ledger.trustedVerifiedSize(for: windowId))
+        XCTAssertFalse(scene.manager.hasVerifiedSize(for: windowId, targetFrame: scene.frame))
+
+        for step in 1 ... 3 {
+            let tick = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: CGFloat(step) * 20, dy: 0)))
+            XCTAssertEqual(tick.components, .position)
+            scene.deliver(tick)
+        }
+
+        let resize = try XCTUnwrap(scene.tick(at: scene.resizedFrame.offsetBy(dx: 100, dy: 0)))
+        XCTAssertEqual(resize.components, .all)
+        XCTAssertEqual(
+            scene.manager.animationFrameComponents(for: windowId, targetFrame: scene.frame), .all
+        )
+
+        let settled = try XCTUnwrap(scene.settle(at: scene.resizedFrame.offsetBy(dx: 120, dy: 0)))
+        XCTAssertEqual(settled.components, .all)
+        XCTAssertTrue(settled.verify)
+    }
+
+    func testAnOvertakenRevealWriteCountsAsTheSizeWrite() throws {
+        let scene = Scene(isApplied: false)
+        let first = try XCTUnwrap(scene.tick(at: scene.frame))
+        let second = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 20, dy: 0)))
+        XCTAssertEqual(second.components, .all)
+
+        scene.deliverSuperseded(first)
+
+        let third = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 40, dy: 0)))
+        XCTAssertEqual(third.components, .position)
+        XCTAssertNil(scene.ledger.trustedVerifiedSize(for: scene.window.windowId))
+    }
+
+    func testAnOvertakenWriteWithAContradictoryReadbackStillNeedsAResize() throws {
+        let scene = Scene(isApplied: false)
+        let first = try XCTUnwrap(scene.settle(at: scene.frame))
+        _ = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 20, dy: 0)))
+        let mismatch = AXFrameWriteResult(
+            observedFrame: scene.resizedFrame,
+            writeOrder: .sizeThenPosition,
+            sizeError: .success,
+            positionError: .success,
+            failureReason: .verificationMismatch
+        )
+
+        _ = scene.ledger.handleFrameApplyResults([scene.result(for: first, write: mismatch)])
+
+        XCTAssertNil(scene.ledger.animationSize(for: scene.window.windowId))
+        let tick = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 40, dy: 0)))
+        XCTAssertEqual(tick.components, .all)
+        XCTAssertTrue(tick.verify)
+    }
+
+    func testAnInvalidatedWindowWritesItsSizeAgain() throws {
+        let scene = Scene(isApplied: false)
+        scene.deliver(try XCTUnwrap(scene.tick(at: scene.frame)))
+        let moved = scene.frame.offsetBy(dx: 20, dy: 0)
+        let windowId = scene.window.windowId
+        XCTAssertEqual(scene.manager.animationFrameComponents(for: windowId, targetFrame: moved), .position)
+
+        scene.manager.invalidateAppliedFrame(for: windowId)
+
+        XCTAssertEqual(scene.manager.animationFrameComponents(for: windowId, targetFrame: moved), .all)
+    }
+
+    func testARelayoutDuringAScrollKeepsOnlyTheSizeWritesThatItNeeds() throws {
+        let scene = Scene()
+        let token = WindowToken(pid: 764_904, windowId: scene.window.windowId)
+        let moved = scene.frame.offsetBy(dx: 20, dy: 0)
+        let change = LayoutFrameChange(token: token, frame: moved, forceApply: false)
+
+        let position = scene.manager.movingRelayoutFrameChange(change)
+        XCTAssertEqual(position.components, .position)
+        XCTAssertEqual(position.frame, moved)
+
+        let fullWrites: [(String, LayoutFrameChange)] = [
+            ("resized", change.writing(scene.resizedFrame, components: .all)),
+            ("forced", LayoutFrameChange(token: token, frame: moved, forceApply: true)),
+            ("terminal", LayoutFrameChange(
+                token: token, frame: moved, forceApply: false, allowsTerminalRecovery: true
+            )),
+            ("width recheck", LayoutFrameChange(
+                token: token, frame: moved, forceApply: false, widthPresetGeneration: .next()
+            ))
+        ]
+        for (label, change) in fullWrites {
+            XCTAssertEqual(scene.manager.movingRelayoutFrameChange(change).components, .all, label)
+        }
+
+        scene.manager.forceApplyNextFrame(for: token.windowId)
+        XCTAssertEqual(scene.manager.movingRelayoutFrameChange(change).components, .all)
+    }
+
+    func testARelayoutDuringAScrollStillVerifiesASizeThatWasOnlyAccepted() throws {
+        let scene = Scene(isApplied: false)
+        scene.deliver(try XCTUnwrap(scene.tick(at: scene.frame)))
+        let moved = LayoutFrameChange(
+            token: WindowToken(pid: 764_904, windowId: scene.window.windowId),
+            frame: scene.frame.offsetBy(dx: 20, dy: 0),
+            forceApply: false
+        )
+
+        XCTAssertEqual(scene.manager.animationFrameChange(moved).components, .position)
+        XCTAssertEqual(scene.manager.movingRelayoutFrameChange(moved).components, .all)
+    }
+
     func testWorkerReportsTheWriteThatWasSupersededDuringItsCall() throws {
         let scene = Scene()
         let settled = try XCTUnwrap(scene.settle(at: scene.frame.offsetBy(dx: 10, dy: 0)))
@@ -169,8 +282,8 @@ final class AXPendingFrameCoalescenceTests: XCTestCase {
         let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
         let resizedFrame = CGRect(x: 20, y: 20, width: 340, height: 200)
 
-        init() {
-            ledger.confirmFrameWrite(for: window.windowId, frame: frame)
+        init(isApplied: Bool = true) {
+            if isApplied { ledger.confirmFrameWrite(for: window.windowId, frame: frame) }
         }
 
         var ledger: AXFrameApplicationLedger {
@@ -184,6 +297,10 @@ final class AXPendingFrameCoalescenceTests: XCTestCase {
         func tick(at frame: CGRect) -> AXFrameApplicationRequest? {
             let components = manager.animationFrameComponents(for: window.windowId, targetFrame: frame)
             return request(at: frame, components: components, verify: false)
+        }
+
+        func deliver(_ request: AXFrameApplicationRequest) {
+            _ = ledger.handleFrameApplyResults([result(for: request, write: write(for: request))])
         }
 
         func deliverSuperseded(

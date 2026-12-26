@@ -67,7 +67,7 @@ struct AppAXFrameBatchWriter {
             let reason = skipReason(for: request, isCancelled: isCancelled)
             hasEligibleRequest = hasEligibleRequest || reason == nil
             if reason == .cancelled,
-               !generations.isCurrent(request.generation, for: request.windowId)
+               !generations.isValid(request.generation, for: request.windowId)
             {
                 staleBeforeIPC += 1
             }
@@ -161,7 +161,7 @@ struct AppAXFrameBatchWriter {
         for request: AppAXFrameWriteRequest,
         isCancelled: () -> Bool
     ) -> AXFrameWriteFailureReason? {
-        if isCancelled() || !generations.isCurrent(request.generation, for: request.windowId) {
+        if isCancelled() || !generations.isValid(request.generation, for: request.windowId) {
             return .cancelled
         }
         if hardSuppression?.isHardSuppressed(for: request.windowId) == true

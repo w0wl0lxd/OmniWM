@@ -24,6 +24,7 @@ struct LayoutRefreshState {
     var screenChangeObserver: NSObjectProtocol?
     var wallpaperStoreObservation: ShellDirectoryObservation?
     var hasCompletedInitialRefresh: Bool = false
+    var lastHidePassActiveWorkspaceIds: Set<WorkspaceDescriptor.ID>?
     var didExecuteEffectPlan: Bool = false
     var refreshGeneration: UInt64 = 0
     var pendingDebounceTask: Task<Void, Never>?

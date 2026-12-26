@@ -12,26 +12,44 @@ final class AnimationDriver {
     private var nextGestureSessionID: UInt64 = 1
     private static let gestureLivenessInterval: TimeInterval = 1
     var gestureLivenessNow: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
-    private var sampleTimes: [WorkspaceDescriptor.ID: TimeInterval] = [:]
+    private var sampleClocks: [WorkspaceDescriptor.ID: ViewportSampleClock] = [:]
     var mediaTime: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
 
     func sampleTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
-        let time = max(mediaTime(), sampleTimes[workspaceId] ?? -.infinity)
-        if hasMotion(in: workspaceId), !hasGesture(in: workspaceId) {
-            sampleTimes[workspaceId] = time
+        // A read after endSampling must not turn the next scroll into a retarget.
+        guard var clock = sampleClocks[workspaceId] else { return mediaTime() }
+        let keepsSample = clock.isHeld || (hasMotion(in: workspaceId) && !hasGesture(in: workspaceId))
+        let time = clock.read(at: mediaTime())
+        if keepsSample {
+            sampleClocks[workspaceId] = clock
         }
         return time
     }
 
-    func advanceSampleTime(in workspaceId: WorkspaceDescriptor.ID, to targetTime: TimeInterval) -> TimeInterval {
+    func advanceSampleTime(
+        in workspaceId: WorkspaceDescriptor.ID,
+        to targetTime: TimeInterval,
+        frameInterval: TimeInterval? = nil
+    ) -> TimeInterval {
         guard targetTime.isFinite else { return targetTime }
-        let time = max(targetTime, sampleTimes[workspaceId] ?? -.infinity)
-        sampleTimes[workspaceId] = time
-        return time
+        var clock = sampleClocks[workspaceId] ?? ViewportSampleClock()
+        let continuingSpring = if case let .spring(spring) = motions[workspaceId] {
+            !spring.isComplete(at: clock.time)
+        } else {
+            false
+        }
+        let stall = clock.advance(to: targetTime, frameInterval: frameInterval, continuingSpring: continuingSpring)
+        sampleClocks[workspaceId] = clock
+        if stall >= 0.001 {
+            NiriLayoutTrace.record(
+                .viewport, workspaceId: workspaceId, "stall-absorbed \(Int((stall * 1000).rounded()))ms"
+            )
+        }
+        return clock.time
     }
 
     func endSampling(in workspaceId: WorkspaceDescriptor.ID) {
-        sampleTimes.removeValue(forKey: workspaceId)
+        sampleClocks.removeValue(forKey: workspaceId)
     }
 
     func hasMotion(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
@@ -209,8 +227,8 @@ final class AnimationDriver {
     func tickResult(in workspaceId: WorkspaceDescriptor.ID, at time: TimeInterval) -> TickResult {
         switch motions[workspaceId] {
         case let .gesture(gesture):
+            // A late tick can carry a time from before the last touch. That touch is still live.
             guard time.isFinite,
-                  time >= gesture.lastUpdateTime,
                   time - gesture.lastUpdateTime < Self.gestureLivenessInterval
             else {
                 let relativeOffset = gesture.relativeOffset
@@ -424,6 +442,9 @@ extension AnimationDriver {
             motions.removeValue(forKey: workspaceId)
 
         case let .spring(config):
+            // The clock lives until every spring of the workspace settles. A released strip was at rest under the fingers.
+            let isRetarget = sampleClocks[workspaceId] != nil && !hasGesture(in: workspaceId)
+            sampleClocks[workspaceId, default: ViewportSampleClock()].hold(at: time, isRetarget: isRetarget)
             motions[workspaceId] = .spring(
                 SpringAnimation(
                     from: origin.from,

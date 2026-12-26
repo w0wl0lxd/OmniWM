@@ -12,7 +12,7 @@ extension WorkspaceSwipePresentation {
     }
 
     func isBusy(_ monitorId: Monitor.ID) -> Bool {
-        preparation != nil || flights[monitorId] != nil
+        preparation != nil || flights[monitorId] != nil || pendingSwitches[monitorId] != nil
             || refreshController?.layoutState.modifierResizeDisplayId == monitorId.displayId
             || refreshController?.hasDisplayAnimationWork(for: monitorId.displayId) == true
     }
@@ -66,16 +66,13 @@ extension WorkspaceSwipePresentation {
     }
 
     private func warmPreviews(on monitorId: Monitor.ID) {
-        guard warmsPreviews, preparation == nil, flights[monitorId] == nil,
+        guard warmsPreviews, preparation == nil, flights[monitorId] == nil, pendingSwitches[monitorId] == nil,
               let controller, !controller.isOverviewOpen(),
               let preparation = makePreparation(monitorId: monitorId, liveFrames: false)
         else { return }
         let surface = previewSurface(controller, for: monitorId)
-        if controller.settings.slideWorkspaceSwitchesUntracked, !preparation.source.items.isEmpty {
-            surface.captureIdleSourceIfStale(
-                for: preparation.source.items, monitor: preparation.monitor,
-                workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-            )
+        if controller.settings.slideWorkspaceSwitchesUntracked {
+            captureIdleSource(of: preparation, on: surface)
         }
         queueDistantWarms(for: preparation)
         surface.warm(
@@ -84,6 +81,15 @@ extension WorkspaceSwipePresentation {
             monitor: preparation.monitor,
             workingFrame: preparation.frame,
             sourceWorkspace: preparation.source.id
+        )
+    }
+
+    func captureIdleSource(of preparation: Preparation, on surface: WorkspaceSwipePreview) {
+        let source = preparation.source
+        guard !source.items.isEmpty || source.hasUnplacedWindows else { return }
+        surface.captureIdleSourceIfStale(
+            for: source.items, monitor: preparation.monitor, workingFrame: preparation.frame,
+            sourceWorkspace: source.id, unplacedWindowIds: source.unplacedWindowIds
         )
     }
 
@@ -195,7 +201,9 @@ extension WorkspaceSwipePresentation {
                 ))
             }
         }
-        return Workspace(id: id, items: items)
+        // An empty projection can precede the first layout. A partial one omits offscreen columns.
+        let unplacedWindowIds = frames.isEmpty ? Set(entries.lazy.filter { $0.mode != .floating }.map(\.windowId)) : []
+        return Workspace(id: id, items: items, unplacedWindowIds: unplacedWindowIds)
     }
 
     private func batchedLiveBounds(
@@ -219,12 +227,11 @@ extension WorkspaceSwipePresentation {
         batchedBounds: [UInt32: CGRect],
         controller: WMController
     ) -> CGRect? {
-        guard let axRef = entry.axRef else { return controller.shellAppWindowManager.frame(for: entry.token) }
+        guard entry.axRef != nil else { return controller.shellAppWindowManager.frame(for: entry.token) }
         if let windowId = UInt32(exactly: entry.windowId), let bounds = batchedBounds[windowId] {
             return ScreenCoordinateSpace.toAppKit(rect: bounds)
         }
         return controller.axManager.lastAppliedFrame(for: entry.windowId)
-            ?? (try? AXWindowService.frame(axRef))
     }
 
     func participantsAreCurrent(_ flight: Flight) -> Bool {

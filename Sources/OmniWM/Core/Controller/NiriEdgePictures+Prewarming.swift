@@ -78,7 +78,7 @@ extension NiriEdgePictures {
 
     private func hasVerifiedCaptureSize(_ token: WindowToken, _ target: CGRect, using axManager: AXManager?) -> Bool {
         guard let axManager,
-              axManager.animationFrameComponents(for: token.windowId, targetFrame: target) == .position
+              axManager.hasVerifiedSize(for: token.windowId, targetFrame: target)
         else { return false }
         return !axManager.hasOutstandingFrameWrite(for: token)
     }

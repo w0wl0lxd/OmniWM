@@ -6,8 +6,6 @@ import QuartzCore
 
 @MainActor
 final class WorkspaceSwipePresentation {
-    static let placementTimeout: Duration = .seconds(1)
-
     weak var refreshController: LayoutRefreshController?
     var preparation: Preparation?
     private(set) var flights: [Monitor.ID: Flight] = [:]
@@ -31,6 +29,10 @@ final class WorkspaceSwipePresentation {
     var warmTask: Task<Void, Never>?
     var deferredWarms: [Monitor.ID: Int] = [:]
     var distantWarms: [Monitor.ID: DistantWarms] = [:]
+    var pendingSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var pendingSwitches: [Monitor.ID: PendingSwitch] = [:] {
+        didSet { controller?.hasPendingWorkspaceSlide = !pendingSwitches.isEmpty }
+    }
 
     init(
         refreshController: LayoutRefreshController,
@@ -56,6 +58,10 @@ final class WorkspaceSwipePresentation {
         !flights.isEmpty
     }
 
+    var hasFlightInMotion: Bool {
+        flights.values.contains { !$0.committing || !$0.motionFinished }
+    }
+
     func hasDisplayWork(_ displayId: CGDirectDisplayID) -> Bool {
         flights.values.contains { hasDisplayWork($0, displayId) }
     }
@@ -63,10 +69,11 @@ final class WorkspaceSwipePresentation {
     private func hasDisplayWork(_ flight: Flight, _ displayId: CGDirectDisplayID) -> Bool {
         flight.preparation.monitor.displayId == displayId
             && (!flight.committing || !flight.motionFinished)
-            && (flight.motion.target != nil || flight.carry != nil)
+            && (flight.motion.target != nil || flight.carry != nil || flight.tracksOnDisplayLink)
     }
 
     func prepare(monitorId: Monitor.ID, timestamp: TimeInterval) -> Bool {
+        settlePendingSwitches()
         gestureFlight = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let mediaTime = mediaTimeProvider()
@@ -79,9 +86,11 @@ final class WorkspaceSwipePresentation {
         if let existing, !existing.committing,
            existing.motion.target != nil, existing.motion.catchMotion(
                cumulativeUnits: 0, timestamp: timestamp,
-               animationTime: existing.motionTime(max(mediaTime, existing.lastPresentTime))
+               animationTime: max(mediaTime, existing.lastPresentTime)
            )
         {
+            existing.renderer = nil
+            existing.tracksOnDisplayLink = true
             present(existing, at: mediaTime)
             existing.phase = .tracking
             gestureFlight = existing
@@ -98,7 +107,8 @@ final class WorkspaceSwipePresentation {
         self.preparation = preparation
         let surface = previewSurface(controller, for: monitorId)
         surface.captureSource(
-            monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
+            monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id,
+            items: preparation.source.items, unplacedWindowIds: preparation.source.unplacedWindowIds
         )
         surface.warm(
             source: preparation.source.items,
@@ -113,6 +123,8 @@ final class WorkspaceSwipePresentation {
         axis: WorkspaceSwipeAxis, cumulative: Double, timestamp: TimeInterval,
         recognitionMovement: SwipeEvent? = nil
     ) -> Bool {
+        let requestTime = mediaTimeProvider()
+        settlePendingSwitches()
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
         let (preparation, predecessor) = beginPreparation()
         guard let preparation,
@@ -145,6 +157,7 @@ final class WorkspaceSwipePresentation {
             preparation: preparation, destination: destination, axis: axis, cumulative: cumulative,
             isNext: isNext, timestamp: timestamp, recognitionMovement: recognitionMovement
         )
+        flight.timing = WorkspaceSlideTiming(route: .swipe, requestedAt: requestTime)
         guard participantsAreCurrent(flight) else {
             if predecessor != nil { stopDetachedPreview(preview, displayId: preparation.monitor.displayId) }
             trace("fallback-participants")
@@ -155,6 +168,7 @@ final class WorkspaceSwipePresentation {
             return false
         }
         install(flight, after: predecessor)
+        flight.tracksOnDisplayLink = predecessor != nil || activateDisplayLink(for: flight)
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: mediaTimeProvider())
         return true
@@ -168,7 +182,12 @@ final class WorkspaceSwipePresentation {
             return true
         }
         flight.motion.update(cumulativeUnits: cumulative * flight.inputSign, timestamp: timestamp)
-        present(flight, at: mediaTimeProvider())
+        if flight.tracksOnDisplayLink {
+            sample(flight, at: mediaTimeProvider())
+            flight.needsPresentation = true
+        } else {
+            present(flight, at: mediaTimeProvider())
+        }
         return true
     }
 
@@ -178,7 +197,8 @@ final class WorkspaceSwipePresentation {
         let start = max(mediaTimeProvider(), flight.lastPresentTime)
         guard flight.motion.release(
             timestamp: timestamp, allowFlick: allowFlick, animationTime: start,
-            motion: controller?.motionPolicy.snapshot() ?? .enabled
+            motion: controller?.motionPolicy.snapshot() ?? .enabled,
+            travelPixels: flight.travelPixels
         ) else {
             cancel(flight, reason: "invalid-release")
             return true
@@ -189,13 +209,13 @@ final class WorkspaceSwipePresentation {
             cancel(flight, reason: "display-link-unavailable")
             return true
         }
+        startRenderer(for: flight, at: start)
         if flight.motion.target == 1,
            previews[flight.preparation.monitor.id]?.isVisible == true
         {
             commit(flight)
             guard isCurrent(flight), flight.committing else { return true }
         }
-        prefetchChainTargets(after: flight)
         return true
     }
 
@@ -247,18 +267,17 @@ final class WorkspaceSwipePresentation {
             cancel(flight, reason: "invalidated")
             return
         }
-        let stall = flight.absorbStall(until: timestamp, frameInterval: frameInterval)
+        guard flight.motion.target != nil || flight.carry != nil || flight.needsPresentation else { return }
+        flight.timing?.noteMainThreadTick(at: mediaTimeProvider())
         present(flight, at: timestamp)
-        if let frameInterval, stall > frameInterval {
-            trace("stall-absorbed", progress: flight.progress, flightSerial: flight.serial)
-        }
         if !flight.committing, flight.motion.target == 1,
            previews[flight.preparation.monitor.id]?.isVisible == true
         {
             commit(flight)
             guard isCurrent(flight), flight.committing else { return }
         }
-        if flight.carry == nil, flight.motion.isComplete(at: flight.motionTime(timestamp)) {
+        if flight.carry == nil, flight.motion.isComplete(at: timestamp) {
+            flight.timing?.motionEndedAt = flight.renderer?.endTime ?? timestamp
             if flight.committing {
                 finishSettlingMotion(flight)
             } else if flight.motion.target == 1 {
@@ -280,7 +299,9 @@ final class WorkspaceSwipePresentation {
         let wasPreparing = preparation != nil
         preparation = nil
         if !warm || wasPreparing {
-            for (monitorId, preview) in previews where flights[monitorId] == nil {
+            for (monitorId, preview) in previews
+                where flights[monitorId] == nil && pendingSwitches[monitorId] == nil
+            {
                 preview.stop()
             }
         }
@@ -308,9 +329,10 @@ extension WorkspaceSwipePresentation {
             destination: flight.destination.items,
             monitor: preparation.monitor,
             workingFrame: preparation.frame,
-            sourceWorkspace: preparation.source.id
+            sourceWorkspace: preparation.source.id,
+            awaitsOutdatedDestination: !flight.isKeyboard, allowsPlaceholders: flight.isKeyboard
         ) else { return false }
-        preview.startPresentationCaptures()
+        if !flight.isKeyboard { preview.startPresentationCaptures() }
         return true
     }
 
@@ -325,11 +347,13 @@ extension WorkspaceSwipePresentation {
             if predecessor.axis == flight.axis {
                 flight.lastPresentTime = predecessor.lastPresentTime
                 flight.carry = { predecessor.residual(at: $0) }
+                flight.inheritedRenderer = predecessor.renderer
             }
             _ = activateDisplayLink(for: flight)
         }
         noteNewestGesture(on: monitor.id)
         flight.serial = latestSerial
+        notePanelOrdered(for: flight)
         flights[monitor.id] = flight
         if tracksGesture { gestureFlight = flight }
         if predecessor != nil { stopCompetingAnimations(on: monitor) }
@@ -351,6 +375,9 @@ extension WorkspaceSwipePresentation {
 
     func cancelAll(reason: String) {
         focusOwed = false
+        for monitorId in Array(pendingSwitches.keys) {
+            dropPendingSwitch(on: monitorId)
+        }
         for flight in Array(flights.values) {
             cancel(flight, reason: reason, settlingFocus: false)
         }
@@ -369,6 +396,9 @@ extension WorkspaceSwipePresentation {
         flight.settlement?.onChange = nil
         controller?.axManager.workspaceFrameSettlements.removeAll { $0 === flight.settlement }
         if !keepingPreview { previews[monitorId]?.stop() }
+        flight.timing?.ending = .init(reason: reason)
+        if !keepingPreview { flight.timing?.panelRemovedAt = mediaTimeProvider() }
+        flight.timing?.emit()
         if preparation?.monitor.id == monitorId { preparation = nil }
         trace(reason, progress: flight.progress, flightSerial: flight.serial)
         controller?.surfaceReconciler.noteWorldChanged()
@@ -406,7 +436,7 @@ extension WorkspaceSwipePresentation {
 
     func didSubmitPlacement(_ flight: Flight) {
         guard isCurrent(flight), flight.committing else { return }
-        placementDeadlines.removeValue(forKey: ObjectIdentifier(flight))?.cancel()
+        flight.timing?.placementSubmittedAt = mediaTimeProvider()
         flight.settlement?.seal()
     }
 
@@ -414,10 +444,16 @@ extension WorkspaceSwipePresentation {
         let flightId = ObjectIdentifier(flight)
         placementDeadlines.removeValue(forKey: flightId)?.cancel()
         placementDeadlines[flightId] = Task { [weak self, weak flight] in
-            do { try await self?.placementSleep(Self.placementTimeout) } catch { return }
+            guard let duration = self?.revealDelay(for: flight) else { return }
+            do { try await self?.placementSleep(duration) } catch { return }
+            guard !Task.isCancelled else { return }
             guard let self, let flight, isCurrent(flight), flight.phase == .waitingForPlacement else { return }
             cancel(flight, reason: "placement-timeout")
         }
+    }
+
+    func cancelPlacementDeadline(for flight: Flight) {
+        placementDeadlines.removeValue(forKey: ObjectIdentifier(flight))?.cancel()
     }
 
     func commit(_ flight: Flight) {
@@ -434,7 +470,8 @@ extension WorkspaceSwipePresentation {
         }
         let takesFocus = flight.serial == latestSerial || latestGestureMonitorId == monitor.id
         flight.phase = .committing
-        flight.absorbsStalls = true
+        flight.timing?.commitStartedAt = mediaTimeProvider()
+        defer { flight.timing?.commitEndedAt = mediaTimeProvider() }
         previews[monitor.id]?.freezeSource()
         previews[monitor.id]?.markDirty(handles: flight.preparation.source.items.map(\.handle))
         let settlement =
@@ -457,7 +494,7 @@ extension WorkspaceSwipePresentation {
         )
         guard isCurrent(flight) else { return }
         flight.phase = .waitingForPlacement
-        if flight.settlement?.sealed != true { armPlacementDeadline(for: flight) }
+        if flight.handoff == nil { armPlacementDeadline(for: flight) }
         refreshController.stopDisplayLinkIfIdle(for: monitor.displayId)
     }
 
