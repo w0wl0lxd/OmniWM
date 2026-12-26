@@ -193,7 +193,7 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.hiddenState(for: arrival)?.workspaceInactive, true)
         XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(incomingWindowId))
         XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkAwaitedWindowIds.isEmpty)
     }
 
     func testSwitchKeepsAnUnplacedOutgoingWindowUntilTheRevealResizes() throws {
@@ -205,10 +205,10 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         _ = try fixture.track(pid: incomingPid, windowId: incomingWindowId, in: fixture.hidden, resizing: true)
 
         XCTAssertEqual(fixture.hidePassParks(of: outgoing), 0)
-        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.windowId), [outgoingWindowId])
+        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.request.windowId), [outgoingWindowId])
 
         XCTAssertEqual(fixture.hidePassParks(of: outgoing), 0)
-        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.windowId), [outgoingWindowId])
+        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.request.windowId), [outgoingWindowId])
     }
 
     func testTitleChangePreservesPendingIncomingFrameWrite() throws {
