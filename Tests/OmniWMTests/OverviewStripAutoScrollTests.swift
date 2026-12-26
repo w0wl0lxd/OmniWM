@@ -166,13 +166,13 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         XCTAssertGreaterThan(rightSpeed, 0)
         guard rightSpeed > 0 else { return }
         let rightDuration = rightTravel / rightSpeed
-        autoScroll.advance(by: rightDuration / 2)
+        advanceFrames(of: autoScroll, for: rightDuration / 2)
 
         let updatedLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitor.id])
         let pan = updatedLayout.stripPanByWorkspace[fixture.workspaceId] ?? 0
         XCTAssertNotEqual(pan, 0)
 
-        autoScroll.advance(by: rightDuration / 2)
+        advanceFrames(of: autoScroll, for: rightDuration / 2)
         let columns = try XCTUnwrap(layout.niriColumnsByWorkspace[fixture.workspaceId])
         XCTAssertEqual(
             fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
@@ -191,11 +191,19 @@ final class OverviewStripAutoScrollTests: XCTestCase {
         let shiftedLeading = try XCTUnwrap(shiftedLayout.niriColumnDropZonesByWorkspace[fixture.workspaceId]?.first)
         let leftTravel = section.ribbonFrame.minX - shiftedLeading.frame.minX
         XCTAssertGreaterThan(leftTravel, 0)
-        autoScroll.advance(by: leftTravel / -leftVelocity)
+        advanceFrames(of: autoScroll, for: leftTravel / -leftVelocity)
         XCTAssertEqual(
             fixture.projection.layoutsByMonitor[fixture.monitor.id]?.dragTarget,
             .niriColumnInsert(workspaceId: fixture.workspaceId, insertIndex: 0)
         )
+    }
+
+    private func advanceFrames(of autoScroll: OverviewDragAutoScroll, for duration: TimeInterval) {
+        // A single display tick caps elapsed time, even when the drag spans several seconds.
+        let interval = 1.0 / 60
+        for elapsed in stride(from: 0.0, to: duration, by: interval) {
+            autoScroll.advance(by: min(interval, duration - elapsed))
+        }
     }
 
     func testVerticalStripScrollsAlongItsOwnAxis() {
