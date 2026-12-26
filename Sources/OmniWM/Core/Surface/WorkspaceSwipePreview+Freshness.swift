@@ -41,6 +41,12 @@ extension WorkspaceSwipePreview {
         var isIdle = false
         var isDirty = false
         var isSlow = false
+        var unplacedWindowIds: Set<Int> = []
+
+        @MainActor
+        func windowIds(for items: [Item]) -> Set<Int> {
+            unplacedWindowIds.union(items.lazy.map(\.token.windowId))
+        }
     }
 
     func markDirty(handles: some Sequence<WindowHandle>) {
@@ -83,13 +89,16 @@ extension WorkspaceSwipePreview {
 
     func captureIdleSourceIfStale(
         for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?,
-        needsSnapshot: Bool = false
+        unplacedWindowIds: Set<Int> = []
     ) {
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
         guard panel == nil, sourceSnapshotTask == nil || snapshotKey != key,
-              !hasFreshSource(for: items, key: key, needsSnapshot: needsSnapshot)
+              !hasFreshSource(for: items, key: key, needsSnapshot: !unplacedWindowIds.isEmpty)
         else { return }
-        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace, items: items)
+        captureSource(
+            monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace,
+            items: items, unplacedWindowIds: unplacedWindowIds
+        )
         snapshotState.isIdle = snapshotKey == key
     }
 

@@ -99,9 +99,17 @@ final class WorkspaceSlideFreshnessTests: XCTestCase {
 
         rig.preview.captureIdleSourceIfStale(for: [], monitor: monitor, sourceWorkspace: nil)
         XCTAssertNil(rig.preview.sourceSnapshotTask)
-        rig.preview.captureIdleSourceIfStale(for: [], monitor: monitor, sourceWorkspace: nil, needsSnapshot: true)
+        let unplaced: Set<Int> = [12, 13]
+        rig.preview.captureIdleSourceIfStale(
+            for: [], monitor: monitor, sourceWorkspace: nil, unplacedWindowIds: unplaced
+        )
         await rig.preview.sourceSnapshotTask?.value
+        XCTAssertEqual(rig.preview.snapshotState.windowIds(for: []), unplaced)
         XCTAssertTrue(claim(true))
+
+        rig.preview.recaptureSource()
+        await rig.preview.sourceSnapshotTask?.value
+        XCTAssertEqual(rig.preview.snapshotState.windowIds(for: []), unplaced)
     }
 
     func testIntentFiresOncePerPressOfAWorkspaceSwitchModifierSet() {

@@ -108,7 +108,7 @@ final class WorkspaceSwipePresentation {
         let surface = previewSurface(controller, for: monitorId)
         surface.captureSource(
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id,
-            items: preparation.source.items
+            items: preparation.source.items, unplacedWindowIds: preparation.source.unplacedWindowIds
         )
         surface.warm(
             source: preparation.source.items,

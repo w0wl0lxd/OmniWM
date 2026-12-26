@@ -404,7 +404,7 @@ extension WorkspaceSwipePreview {
 
     func captureSource(
         monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID? = nil,
-        items: [Item] = []
+        items: [Item] = [], unplacedWindowIds: Set<Int> = []
     ) {
         guard panel == nil else { return }
         dropSourceSnapshot()
@@ -412,7 +412,8 @@ extension WorkspaceSwipePreview {
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
         snapshotKey = key
         snapshotState.monitor = monitor
-        let windowIds = Set(items.map(\.token.windowId))
+        snapshotState.unplacedWindowIds = unplacedWindowIds
+        let windowIds = snapshotState.windowIds(for: items)
         sourceSnapshotTask = Task { [weak self, captureDisplay] in
             guard !Task.isCancelled else { return }
             guard let reservation = self?.capture.reserveSnapshot(bytes: key.estimatedBytes) else {
@@ -470,7 +471,10 @@ extension WorkspaceSwipePreview {
     func recaptureSource() {
         guard panel == nil, let key = snapshotKey, let monitor = snapshotState.monitor else { return }
         let fallback = sourceFallback
-        captureSource(monitor: monitor, workingFrame: key.frame, sourceWorkspace: key.workspace, items: warmedSource)
+        captureSource(
+            monitor: monitor, workingFrame: key.frame, sourceWorkspace: key.workspace,
+            items: warmedSource, unplacedWindowIds: snapshotState.unplacedWindowIds
+        )
         sourceFallback = fallback
     }
 

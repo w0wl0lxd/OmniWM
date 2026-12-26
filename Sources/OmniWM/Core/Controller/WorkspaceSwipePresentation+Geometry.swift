@@ -89,7 +89,7 @@ extension WorkspaceSwipePresentation {
         guard !source.items.isEmpty || source.hasUnplacedWindows else { return }
         surface.captureIdleSourceIfStale(
             for: source.items, monitor: preparation.monitor, workingFrame: preparation.frame,
-            sourceWorkspace: source.id, needsSnapshot: source.hasUnplacedWindows
+            sourceWorkspace: source.id, unplacedWindowIds: source.unplacedWindowIds
         )
     }
 
@@ -201,10 +201,9 @@ extension WorkspaceSwipePresentation {
                 ))
             }
         }
-        return Workspace(
-            id: id, items: items,
-            hasUnplacedWindows: frames.isEmpty && entries.contains { $0.mode != .floating }
-        )
+        // An empty projection can precede the first layout. A partial one omits offscreen columns.
+        let unplacedWindowIds = frames.isEmpty ? Set(entries.lazy.filter { $0.mode != .floating }.map(\.windowId)) : []
+        return Workspace(id: id, items: items, unplacedWindowIds: unplacedWindowIds)
     }
 
     private func batchedLiveBounds(
