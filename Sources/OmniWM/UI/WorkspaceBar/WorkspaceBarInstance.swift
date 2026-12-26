@@ -2,17 +2,10 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import SwiftUI
 
 @MainActor
 final class WorkspaceBarInstance {
-    private struct MeasuredLength {
-        let key: WorkspaceBarMeasurementKey
-        let length: CGFloat
-    }
-
     let monitorId: Monitor.ID
-    private let measurementView: NSHostingView<WorkspaceBarMeasurementView>
     let model: WorkspaceBarModel
 
     var primary: WorkspaceBarIslandPanel
@@ -20,20 +13,17 @@ final class WorkspaceBarInstance {
     var compactAppleMenu: CompactAppleMenuPanel?
     var compactAppleMenuActive = false
     var monitor: Monitor
-    private var measuredLengths: [WorkspaceBarIslandSlice: MeasuredLength] = [:]
     var screenDisplayId: CGDirectDisplayID?
 
     init(
         monitor: Monitor,
         primary: WorkspaceBarIslandPanel,
-        measurementView: NSHostingView<WorkspaceBarMeasurementView>,
         model: WorkspaceBarModel,
         screenDisplayId: CGDirectDisplayID?
     ) {
         monitorId = monitor.id
         self.monitor = monitor
         self.primary = primary
-        self.measurementView = measurementView
         self.model = model
         self.screenDisplayId = screenDisplayId
     }
@@ -76,9 +66,9 @@ final class WorkspaceBarInstance {
             return nil
         }
         return geometry.splitFrame(
-            activeWidth: measuredLength(for: snapshot, slice: .active),
+            activeWidth: model.content.length(of: .active),
             secondaryWidth: snapshot.shellWidgets.contains { $0.island == .secondary }
-                ? measuredLength(for: snapshot, slice: .secondary)
+                ? model.content.length(of: .secondary)
                 : nil,
             monitor: monitor,
             resolved: resolved
@@ -94,22 +84,8 @@ final class WorkspaceBarInstance {
         if let split = splitLayout(geometry: geometry, snapshot: snapshot, monitor: monitor, resolved: resolved) {
             return [split.activeFrame, split.secondaryFrame].compactMap { $0 }
         }
-        let length = resolved.fullWidth ? 0 : measuredLength(for: snapshot, slice: .all)
+        let length = resolved.fullWidth ? 0 : model.content.length(of: .all)
         return [geometry.frame(fittingLength: length, monitor: monitor, resolved: resolved)]
-    }
-
-    func measuredLength(for snapshot: WorkspaceBarSnapshot, slice: WorkspaceBarIslandSlice) -> CGFloat {
-        let key = WorkspaceBarMeasurementKey(snapshot: snapshot, slice: slice)
-        if let cached = measuredLengths[slice], cached.key == key {
-            return cached.length
-        }
-        measurementView.rootView = WorkspaceBarMeasurementView(snapshot: snapshot, slice: slice)
-        measurementView.layoutSubtreeIfNeeded()
-        let length = snapshot.orientation.isVertical
-            ? measurementView.fittingSize.height
-            : measurementView.fittingSize.width
-        measuredLengths[slice] = MeasuredLength(key: key, length: length)
-        return length
     }
 
     func applyAppearance(_ appearance: NSAppearance?) {
@@ -118,14 +94,6 @@ final class WorkspaceBarInstance {
         secondary?.panel.appearance = appearance
         secondary?.hostingView.appearance = appearance
         compactAppleMenu?.applyAppearance(appearance)
-        if measurementView.appearance != appearance {
-            measurementView.appearance = appearance
-            measuredLengths = [:]
-        }
-    }
-
-    func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) {
-        _ = model.updateSnapshot(snapshot)
     }
 
     func updateMonitor(_ monitor: Monitor, screen: NSScreen?) -> Bool {
@@ -141,9 +109,6 @@ final class WorkspaceBarInstance {
             return false
         }
 
-        if self.monitor.backingScale != monitor.backingScale {
-            measuredLengths = [:]
-        }
         self.monitor = monitor
         screenDisplayId = nextScreenDisplayId
         primary.panel.targetScreen = screen
