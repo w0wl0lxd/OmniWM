@@ -115,9 +115,14 @@ extension CommandHandler {
             )
         }
         guard let origin else { return .noChange }
-        let current = controller.activeWorkspace()
-        guard current?.id == origin.id else { return .executed }
+        guard readWorkspaceCommandResult(controller) == origin.id else { return .executed }
         return controller.hasPendingWorkspaceSlide ? .executed : .noChange
+    }
+
+    // Keep a distinct breakpoint for the ARC audit even when the optimizer inlines activeWorkspace().
+    @inline(never)
+    private func readWorkspaceCommandResult(_ controller: WMController) -> WorkspaceDescriptor.ID? {
+        controller.activeWorkspace()?.id
     }
 
     private func switchRelative(
