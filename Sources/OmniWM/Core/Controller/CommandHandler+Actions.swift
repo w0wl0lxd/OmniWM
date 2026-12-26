@@ -115,8 +115,9 @@ extension CommandHandler {
             )
         }
         guard let origin else { return .noChange }
-        return controller.activeWorkspace()?.id == origin.id && !controller.hasPendingWorkspaceSlide
-            ? .noChange : .executed
+        let current = controller.activeWorkspace()
+        guard current?.id == origin.id else { return .executed }
+        return controller.hasPendingWorkspaceSlide ? .executed : .noChange
     }
 
     private func switchRelative(
