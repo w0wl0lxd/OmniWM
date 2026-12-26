@@ -213,7 +213,7 @@ final class NiriColumnMinWidthTests: XCTestCase {
         engine.presetContainerPrimarySpans = presets
         let presetHeights = presets.map {
             column.resolvedHeightPixels(
-                $0.asProportionalSize, availableSpan: portraitFrame.height, gaps: gaps
+                $0.asProportionalSize, availableSpan: portraitFrame.height, gaps: gaps, contentInset: 0
             )
         }
         let minHeight = (presetHeights[thirdIndex] + presetHeights[halfIndex]) / 2
