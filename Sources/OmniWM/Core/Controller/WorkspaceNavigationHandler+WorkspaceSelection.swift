@@ -206,7 +206,10 @@ extension WorkspaceNavigationHandler {
               )
         else { return }
         controller.layoutRefreshController.workspaceSwipe.noteSwitchWithoutPresentation(on: monitorId)
-        activateWorkspaceInOrder(targetWorkspace, from: currentWorkspace.id, on: monitorId)
+        activateWorkspaceInOrder(
+            targetWorkspace, from: currentWorkspace.id, on: monitorId, isNext: isNext,
+            animated: controller.settings.slideWorkspaceSwitchesUntracked
+        )
     }
 
     func swipeTargetWorkspace(

@@ -8,7 +8,7 @@ extension WorkspaceSwipePreview {
     nonisolated static let defaultFreshnessTTL: TimeInterval = 5
     nonisolated static let destinationAgeLimit: TimeInterval = 30
     static let slowSnapshotDelay: Duration = .milliseconds(200)
-    static let outdatedDestinationDelay: Duration = .milliseconds(100)
+    static let outdatedDestinationDelay: Duration = .milliseconds(16)
 
     enum PictureAge: Int, Comparable {
         case fresh, older, outdated
@@ -32,6 +32,7 @@ extension WorkspaceSwipePreview {
         let size: CGSize?
         let capturedAt: TimeInterval
         var isDirty = false
+        var needsBlur = true
     }
 
     struct SnapshotState {
@@ -88,7 +89,7 @@ extension WorkspaceSwipePreview {
         guard panel == nil, sourceSnapshotTask == nil || snapshotKey != key,
               !hasFreshSource(for: items, key: key, needsSnapshot: needsSnapshot)
         else { return }
-        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace)
+        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace, items: items)
         snapshotState.isIdle = snapshotKey == key
     }
 
@@ -155,8 +156,12 @@ extension WorkspaceSwipePreview {
             freshness[handle] = nil
             return
         }
+        let cachedBlur = freshness[handle].flatMap { !$0.isDirty && $0.token == handle.token ? $0.needsBlur : nil }
+        let needsBlur = cachedBlur
+            ?? WorkspaceSwipePictureLook(surface: frame.surface, contentsRect: frame.contentsRect)?.needsBlur
+            ?? true
         freshness[handle] = Freshness(
-            token: handle.token, frame: frame, size: requestedSizes[handle], capturedAt: now()
+            token: handle.token, frame: frame, size: requestedSizes[handle], capturedAt: now(), needsBlur: needsBlur
         )
     }
 

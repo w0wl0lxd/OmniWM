@@ -66,18 +66,20 @@ extension WorkspaceSwipePreview {
     @MainActor
     final class TrailingWorkspace {
         let layer: CALayer
+        let silhouette: CALayer?
         let separation: CGVector
         private let frames: PreviewCaptureCoordinator.Presentation?
         private let snapshot: SourceSnapshot?
 
         init?(
             source: CALayer?, destination: CALayer?, frames: PreviewCaptureCoordinator.Presentation?,
-            snapshot: SourceSnapshot?
+            snapshot: SourceSnapshot?, silhouette: CALayer?
         ) {
             guard let source, let destination, !destination.isHidden,
                   source.frame.intersects(source.bounds)
             else { return nil }
             layer = source
+            self.silhouette = silhouette
             self.frames = frames
             self.snapshot = snapshot
             let start = source.affineTransform()
@@ -86,19 +88,21 @@ extension WorkspaceSwipePreview {
         }
     }
 
-    func updateTrailing(source: CGVector, destination: CGVector, scale: CGFloat) {
+    func updateTrailing(source: CGVector, destination: CGVector, scale: CGFloat, animating: Bool = false) {
         guard let trailing else { return }
         let stride = CGVector(dx: source.dx - destination.dx, dy: source.dy - destination.dy)
         let offset = CGVector(dx: source.dx + stride.dx, dy: source.dy + stride.dy)
         let bounds = trailing.layer.bounds
         if stride.dx * trailing.separation.dx + stride.dy * trailing.separation.dy > 0,
-           bounds.offsetBy(dx: offset.dx, dy: offset.dy).intersects(bounds)
+           animating || bounds.offsetBy(dx: offset.dx, dy: offset.dy).intersects(bounds)
         {
             trailing.layer.setAffineTransform(Self.translation(offset, scale: scale))
+            trailing.silhouette?.transform = trailing.layer.transform
         } else {
             self.trailing = nil
             CATransaction.setCompletionBlock { withExtendedLifetime(trailing) {} }
             trailing.layer.removeFromSuperlayer()
+            trailing.silhouette?.removeFromSuperlayer()
         }
     }
 
@@ -138,10 +142,10 @@ extension WorkspaceSwipePreview {
         let shadow: CALayer
         let request: OverviewPreviewRequest
         let isSource: Bool
-        private(set) var preview: OverviewPreviewFrame
+        private(set) var preview: OverviewPreviewFrame?
 
         init(
-            preview: OverviewPreviewFrame, request: OverviewPreviewRequest, isSource: Bool, frame: CGRect,
+            preview: OverviewPreviewFrame?, request: OverviewPreviewRequest, isSource: Bool, frame: CGRect,
             scale: CGFloat
         ) {
             self.preview = preview
@@ -153,16 +157,23 @@ extension WorkspaceSwipePreview {
             layer.preferredDynamicRange = .standard
             layer.isOpaque = false
             layer.contentsGravity = .resize
-            layer.contents = preview.surface
-            layer.contentsRect = preview.layerContentsRect
+            if let preview {
+                layer.contents = preview.surface
+                layer.contentsRect = preview.layerContentsRect
+            } else {
+                layer.cornerRadius = WorkspaceSwipeShadow.cornerRadius
+                layer.backgroundColor = CGColor(gray: 0.12, alpha: 0.42)
+            }
         }
 
         func update(
             _ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation, fades: Bool = false
         ) {
-            let retirement = RetiredFrames(self.preview, presentation: presentation)
+            let retirement = self.preview.map { RetiredFrames($0, presentation: presentation) }
             self.preview = preview
             CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
+            layer.cornerRadius = 0
+            layer.backgroundColor = nil
             layer.contents = preview.surface
             layer.contentsRect = preview.layerContentsRect
             if fades {
@@ -249,7 +260,6 @@ extension WorkspaceSwipePreview {
         let frame: CGRect
         let scale: CGFloat
         let ranks: [UInt32: Int]
-        let glass: WorkspaceSwipeGlass?
     }
 
     func makeWorkspaceLayer(
@@ -257,21 +267,18 @@ extension WorkspaceSwipePreview {
     ) -> CALayer {
         let frame = layout.frame
         let scale = layout.scale
-        let glass = layout.glass
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: frame.size)
         layer.masksToBounds = true
         Self.forEachBackToFrontIndex(in: items, ranks: layout.ranks) { index in
             let item = items[index]
-            guard let preview = frames[item.handle] else { return }
             let content = Content(
-                preview: preview, request: item.captureRequest(backingScale: scale), isSource: source,
+                preview: frames[item.handle], request: item.captureRequest(backingScale: scale), isSource: source,
                 frame: item.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), scale: scale
             )
             contents[item.handle, default: []].append(content)
             if !source { destinationRanks[item.token] = items.count - destinationRanks.count }
             layer.addSublayer(content.shadow)
-            if let glass { layer.addSublayer(glass.makeLayer(behind: item.frame, in: frame)) }
             layer.addSublayer(content.layer)
         }
         return layer
@@ -284,7 +291,6 @@ extension WorkspaceSwipePreview {
             !managed.contains { $0.approximatelyEqual(to: frame, tolerance: FrameTolerance.frameWrite) }
         }
         let picture = makeSourceSnapshotLayer(snapshot)
-        picture.mask = WorkspaceSwipeGlass.makeSilhouette(of: frames, in: area)
         return frames.map {
             WorkspaceSwipeShadow.makeLayer(
                 around: $0.offsetBy(dx: -area.minX, dy: -area.minY), scale: snapshot.key.scale

@@ -79,7 +79,7 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertEqual(stream.stopCount, 1)
     }
 
-    func testKeyboardSwitchRefusesAnExpiredSourceUntilASnapshotLands() async throws {
+    func testKeyboardSwitchUsesAnOlderSourceWithoutWaitingOrCapturingDuringMotion() async throws {
         var mediaTime: TimeInterval = 10
         let image = try makeImage()
         let fixture = try switchFixture(image: image) { mediaTime }
@@ -92,19 +92,16 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         try await finishWarmup(fixture.driver, fixture.capture, stream: 1)
 
         mediaTime = 30
-        XCTAssertFalse(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
-        XCTAssertFalse(fixture.swipe.hasPresentation)
-        XCTAssertTrue(fixture.preview.isWarming)
-        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, fixture.source)
-
-        fixture.preview.captureIdleSourceIfStale(
-            for: preparation.source.items, monitor: monitor,
-            workingFrame: preparation.frame, sourceWorkspace: fixture.source
-        )
-        await fixture.preview.sourceSnapshotTask?.value
-        XCTAssertTrue(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
+        XCTAssertTrue(fixture.swipe.animateSwitch(
+            to: fixture.destination, on: monitor.id, isNext: true, orElse: { XCTFail("Unexpected cut") }
+        ))
         XCTAssertTrue(fixture.swipe.hasPresentation)
-        XCTAssertTrue(fixture.preview.presentedSourceSnapshot as AnyObject? === image)
+        XCTAssertNil(fixture.swipe.pendingSwitches[monitor.id])
+        XCTAssertNil(fixture.preview.sourceSnapshotTask)
+        XCTAssertFalse(fixture.capture.isPresenting)
+        let flight = try XCTUnwrap(fixture.swipe.flights[monitor.id])
+        XCTAssertEqual(flight.timing?.sourcePictures?.oldestAge, 20)
+        XCTAssertEqual(flight.timing?.outcome, .slide)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, fixture.destination)
     }
 
@@ -292,7 +289,7 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertTrue(preview.isVisible)
     }
 
-    func testKeyboardSwitchRefusesAnOutdatedDestinationPicture() async throws {
+    func testKeyboardSwitchReplacesAnOutdatedDestinationPictureWithASilhouette() async throws {
         var mediaTime: TimeInterval = 10
         let fixture = try switchFixture(image: makeImage()) { mediaTime }
         try addDestinationWindow(to: fixture)
@@ -311,9 +308,13 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         )
         await fixture.preview.sourceSnapshotTask?.value
         XCTAssertNotNil(fixture.preview.sourceSnapshot)
-        XCTAssertFalse(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
-        XCTAssertFalse(fixture.swipe.hasPresentation)
-        XCTAssertTrue(fixture.preview.isWarming)
+        XCTAssertTrue(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        XCTAssertTrue(fixture.preview.isVisible)
+        let content = try XCTUnwrap(fixture.preview.contents[destination[0].handle]?.first)
+        XCTAssertNil(content.preview)
+        XCTAssertNotNil(content.layer.backgroundColor)
+        XCTAssertEqual(fixture.swipe.flights[monitor.id]?.timing?.outcome, .placeholder)
     }
 
     func testShortcutAfterRestWaitsForAFreshPictureAndSlides() async throws {
@@ -339,7 +340,7 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, fixture.destination)
     }
 
-    func testShortcutSwitchesPlainlyWhenNoPictureArrivesInTime() async throws {
+    func testShortcutSlidesAPlaceholderAfterTwoFramesIfNoPictureArrives() async throws {
         let fixture = try switchFixture(image: nil) { 10 }
         var sleeps = 0
         fixture.swipe.pendingSleep = { _ in sleeps += 1 }
@@ -348,9 +349,10 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertEqual(fixture.controller.commandHandler.performCommand(.workspace(.switchTo(1))), .executed)
         let wait = try XCTUnwrap(fixture.swipe.pendingSwitches[monitor.id]?.task)
         await wait.value
-        XCTAssertEqual(sleeps, 10)
+        XCTAssertLessThanOrEqual(sleeps, 2)
         XCTAssertTrue(fixture.swipe.pendingSwitches.isEmpty)
-        XCTAssertFalse(fixture.swipe.hasPresentation)
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        XCTAssertEqual(fixture.swipe.flights[monitor.id]?.timing?.outcome, .placeholder)
         XCTAssertEqual(
             fixture.controller.workspaceManager.activeWorkspace(on: monitor.id)?.id, fixture.destination
         )
@@ -410,7 +412,7 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         }
     }
 
-    func testKeyboardSwitchRefusesFramesAdoptedFromAnotherConsumer() async throws {
+    func testKeyboardSwitchDoesNotPresentFramesAdoptedFromAnotherConsumer() async throws {
         let fixture = try switchFixture(image: nil) { 10 }
         let overview = fixture.driver.makeCapture()
         defer { overview.clear() }
@@ -418,19 +420,12 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         let source = try XCTUnwrap(preparation.source.items.first)
         try await seedOverview(overview, fixture.driver, matching: source, stream: 1)
 
-        XCTAssertFalse(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
-        XCTAssertFalse(fixture.swipe.hasPresentation)
-        XCTAssertTrue(fixture.preview.isWarming)
-        try await fixture.driver.waitForStarts(2)
-        XCTAssertTrue(fixture.driver.streams[1].request.handle === source.handle)
-
-        fixture.preview.prepare(
-            source: preparation.source.items, destination: [], monitor: monitor, workingFrame: preparation.frame
-        )
-        XCTAssertFalse(fixture.preview.claimFreshSource(
-            for: preparation.source.items, monitor: monitor,
-            workingFrame: preparation.frame, sourceWorkspace: fixture.source
-        ))
+        XCTAssertTrue(fixture.swipe.animateSwitch(to: fixture.destination, on: monitor.id, isNext: true))
+        XCTAssertTrue(fixture.swipe.hasPresentation)
+        let content = try XCTUnwrap(fixture.preview.contents[source.handle]?.first)
+        XCTAssertNil(content.preview)
+        XCTAssertNotNil(content.layer.backgroundColor)
+        XCTAssertEqual(fixture.driver.streams.count, 1)
     }
 
     func testIdleSnapshotFollowsTheActiveWorkspaceOnly() async throws {

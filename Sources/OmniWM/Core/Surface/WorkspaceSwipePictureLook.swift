@@ -66,6 +66,10 @@ struct WorkspaceSwipePictureLook: Equatable, Sendable {
         coverage > Self.opaqueCoverage && luminance > Self.washedOutGain
     }
 
+    var needsBlur: Bool {
+        coverage < Self.opaqueCoverage
+    }
+
     func isWashedOut(comparedWith onScreen: Self) -> Bool {
         canBeWashedOut && luminance - onScreen.luminance > Self.washedOutGain
     }
@@ -111,7 +115,7 @@ extension WorkspaceSwipePreview {
         for (handle, layers) in contents {
             let age = freshness[handle].map { now() - $0.capturedAt }
             for content in layers {
-                let frame = content.preview
+                guard let frame = content.preview else { continue }
                 TrackpadScrollTrace.record(.workspacePicture(
                     windowId: handle.token.windowId, incoming: !content.isSource, route: "window",
                     look: WorkspaceSwipePictureLook(surface: frame.surface, contentsRect: frame.contentsRect), age: age

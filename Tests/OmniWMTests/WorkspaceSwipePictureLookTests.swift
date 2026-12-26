@@ -67,18 +67,16 @@ final class WorkspaceSwipePictureLookTests: XCTestCase {
         XCTAssertEqual([dark[3], soft[3], bright[3]], [1, 1, 1])
     }
 
-    func testGlassShowsTheWallpaperRegionBehindTheWindow() throws {
+    func testGlassStaysAlignedWithTheDisplayBehindTheMovingMasks() throws {
         let display = CGRect(x: 100, y: 200, width: 1600, height: 800)
         let area = CGRect(x: 100, y: 240, width: 1600, height: 720)
-        let window = CGRect(x: 500, y: 400, width: 800, height: 400)
         let image = try XCTUnwrap(makeContext(width: 4, height: 4).makeImage())
 
-        let layer = WorkspaceSwipeGlass(image: image, displayFrame: display).makeLayer(behind: window, in: area)
+        let layer = WorkspaceSwipeGlass(image: image, displayFrame: display).makeLayer(in: area)
 
-        XCTAssertEqual(layer.frame, CGRect(x: 400, y: 160, width: 800, height: 400))
-        XCTAssertEqual(layer.contentsRect, CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
-        XCTAssertEqual(layer.cornerRadius, WorkspaceSwipeShadow.cornerRadius)
-        XCTAssertTrue(layer.masksToBounds)
+        XCTAssertEqual(layer.frame, CGRect(x: 0, y: -40, width: 1600, height: 800))
+        XCTAssertEqual(layer.contentsRect, CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertEqual(layer.mask?.frame, CGRect(x: 0, y: 40, width: 1600, height: 720))
         XCTAssertTrue(layer.contents as AnyObject? === image)
     }
 
@@ -98,16 +96,13 @@ final class WorkspaceSwipePictureLookTests: XCTestCase {
         XCTAssertEqual(silhouette.sublayers?.map { $0.backgroundColor?.alpha }, [1, 1])
     }
 
-    func testDisplayPictureKeepsWallpaperBehindWindowsButMasksDisplaySizedOverlays() {
+    func testDisplayPictureExcludesEveryDesktopLevelAndDisplaySizedOverlays() {
         let desktop = Int(CGWindowLevelForKey(.desktopWindow))
         let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
         let normal = Int(CGWindowLevelForKey(.normalWindow))
         XCTAssertEqual(
-            [desktop - 2, desktop - 1, desktop, icons, normal].map(WorkspaceSwipeDisplaySnapshot.isWallpaper),
-            [false, true, true, false, false]
-        )
-        XCTAssertEqual(
-            [desktop, icons, normal].map(WorkspaceSwipeDisplaySnapshot.isAboveDesktop), [false, false, true]
+            [desktop, icons, icons + 2, -1, normal, 3].map(WorkspaceSwipeDisplaySnapshot.isAboveDesktop),
+            [false, false, false, false, true, true]
         )
 
         let display = CGRect(x: 0, y: 0, width: 1200, height: 800)

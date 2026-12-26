@@ -228,12 +228,11 @@ extension WorkspaceSwipePresentation {
         batchedBounds: [UInt32: CGRect],
         controller: WMController
     ) -> CGRect? {
-        guard let axRef = entry.axRef else { return controller.shellAppWindowManager.frame(for: entry.token) }
+        guard entry.axRef != nil else { return controller.shellAppWindowManager.frame(for: entry.token) }
         if let windowId = UInt32(exactly: entry.windowId), let bounds = batchedBounds[windowId] {
             return ScreenCoordinateSpace.toAppKit(rect: bounds)
         }
         return controller.axManager.lastAppliedFrame(for: entry.windowId)
-            ?? (try? AXWindowService.frame(axRef))
     }
 
     func participantsAreCurrent(_ flight: Flight) -> Bool {

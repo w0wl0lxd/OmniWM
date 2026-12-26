@@ -4,8 +4,7 @@
 import AppKit
 
 extension WorkspaceSwipePresentation {
-    static let pictureWaitLimit: TimeInterval = 0.1
-    private static let pictureWaitPolls = 10
+    private static let pictureWaitPolls = 2
 
     @MainActor
     final class PendingSwitch {
@@ -37,22 +36,16 @@ extension WorkspaceSwipePresentation {
         )
     }
 
-    func destinationAge(of flight: Flight, on preview: WorkspaceSwipePreview) -> WorkspaceSwipePreview.PictureAge {
-        preview.pictureAge(
-            of: flight.destination.items, monitor: flight.preparation.monitor, workingFrame: flight.preparation.frame
-        )
-    }
-
     func holdSwitch(
         _ flight: Flight, isNext: Bool?, on preview: WorkspaceSwipePreview, replacing replaced: PendingSwitch?,
         orElse plainSwitch: @escaping () -> Void
     ) -> Bool {
         let now = mediaTimeProvider()
-        let deadline = replaced?.deadline ?? now + Self.pictureWaitLimit
+        let frame = frameDuration(on: flight.preparation.monitor)
+        let deadline = replaced?.deadline ?? now + frame * Double(Self.pictureWaitPolls)
         let pollsLeft = replaced?.pollsLeft ?? Self.pictureWaitPolls
         guard pollsLeft > 0, now < deadline,
-              !preview.hasWashedOutPicture(among: flight.destination.items),
-              !hasFreshPictures(for: flight, on: preview)
+              !canShowImmediately(flight, on: preview)
         else { return false }
         let preparation = flight.preparation
         captureIdleSource(of: preparation, on: preview)
@@ -69,7 +62,7 @@ extension WorkspaceSwipePresentation {
         pending.task = Task { [weak self, weak pending, pendingSleep] in
             repeat {
                 do {
-                    try await pendingSleep(.milliseconds(10))
+                    try await pendingSleep(.seconds(frame))
                     try Task.checkCancellation()
                 } catch {
                     return
@@ -99,7 +92,7 @@ extension WorkspaceSwipePresentation {
         let monitorId = pending.flight.preparation.monitor.id
         guard pendingSwitches[monitorId] === pending, let preview = previews[monitorId] else { return false }
         pending.pollsLeft -= 1
-        if !hasFreshPictures(for: pending.flight, on: preview), expectsPictures(on: preview),
+        if !canShowImmediately(pending.flight, on: preview), expectsPictures(on: preview),
            pending.pollsLeft > 0, mediaTimeProvider() < pending.deadline
         {
             return true
@@ -121,7 +114,8 @@ extension WorkspaceSwipePresentation {
             return
         }
         if animateSwitch(
-            to: flight.destination.id, on: monitorId, isNext: pending.isNext, focusOrigin: flight.focusOrigin
+            to: flight.destination.id, on: monitorId, isNext: pending.isNext, focusOrigin: flight.focusOrigin,
+            requestedAt: flight.timing?.requestedAt
         ) {
             trace("keyboard-wait-ready")
             return
@@ -131,8 +125,14 @@ extension WorkspaceSwipePresentation {
         pending.plainSwitch()
     }
 
-    private func hasFreshPictures(for flight: Flight, on preview: WorkspaceSwipePreview) -> Bool {
-        claimFreshSource(of: flight.preparation, on: preview) && destinationAge(of: flight, on: preview) == .fresh
+    private func canShowImmediately(_ flight: Flight, on preview: WorkspaceSwipePreview) -> Bool {
+        let preparation = flight.preparation
+        let items = preparation.source.items + flight.destination.items
+        if items.isEmpty, !preparation.source.hasUnplacedWindows { return true }
+        if !preparation.source.items.isEmpty || preparation.source.hasUnplacedWindows,
+           claimFreshSource(of: preparation, on: preview) { return true }
+        let scale = preview.sessionScale?.windows ?? preparation.monitor.backingScale
+        return items.contains { preview.pictureAge(of: $0, scale: scale) != .outdated }
     }
 
     private func expectsPictures(on preview: WorkspaceSwipePreview) -> Bool {

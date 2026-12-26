@@ -12,19 +12,15 @@ struct WorkspaceSwipeGlass {
     let image: CGImage
     let displayFrame: CGRect
 
-    func makeLayer(behind window: CGRect, in area: CGRect) -> CALayer {
+    func makeLayer(in area: CGRect) -> CALayer {
         let layer = CALayer()
-        Self.shape(layer, as: window, in: area)
-        layer.masksToBounds = true
+        layer.frame = displayFrame.offsetBy(dx: -area.minX, dy: -area.minY)
         layer.preferredDynamicRange = .standard
         layer.contentsGravity = .resize
         layer.contents = image
-        layer.contentsRect = CGRect(
-            x: (window.minX - displayFrame.minX) / displayFrame.width,
-            y: (window.minY - displayFrame.minY) / displayFrame.height,
-            width: window.width / displayFrame.width,
-            height: window.height / displayFrame.height
-        )
+        let mask = CALayer()
+        mask.frame = area.offsetBy(dx: -displayFrame.minX, dy: -displayFrame.minY)
+        layer.mask = mask
         return layer
     }
 

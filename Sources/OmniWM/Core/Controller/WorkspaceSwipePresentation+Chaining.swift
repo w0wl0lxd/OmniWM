@@ -12,12 +12,15 @@ extension WorkspaceSwipePresentation {
         from predecessor: Flight, into preparation: Preparation, toward destination: Workspace,
         using preview: WorkspaceSwipePreview, swallowsGesture: Bool
     ) -> Bool? {
+        sample(predecessor, at: mediaTimeProvider())
         guard predecessor.preparation.frame == preparation.frame,
               preview.replace(
                   source: preparation.source.items,
                   destination: destination.items,
                   monitor: preparation.monitor,
-                  workingFrame: preparation.frame
+                  workingFrame: preparation.frame,
+                  allowsPlaceholders: true,
+                  previousOffsets: (predecessor.offset(destination: false), predecessor.offset(destination: true))
               )
         else {
             let handled = fallBackWithoutAnimation(from: predecessor, swallowsGesture: swallowsGesture)
