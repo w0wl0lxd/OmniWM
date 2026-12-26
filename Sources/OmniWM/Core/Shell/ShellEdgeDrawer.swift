@@ -69,6 +69,9 @@ final class ShellEdgeDrawer {
             stack.addSubview(section.surface.view)
         }
         panel = ShellPopoutPanel(content: stack)
+        for section in sections {
+            section.surface.updateColorSpace(screen.colorSpace?.cgColorSpace)
+        }
         dismissal.start(
             panels: [panel], isExemptWindow: { _ in false },
             shouldHandleEscape: { [weak self] in self?.sections.contains { $0.surface.hasFocusedTextInput } != true },
@@ -106,7 +109,10 @@ final class ShellEdgeDrawer {
     }
 
     func reset(widget: String, text: ShellTextStore) {
-        sections.filter { $0.widget == widget }.forEach { $0.surface.reset(text: text) }
+        for section in sections where section.widget == widget {
+            section.surface.scene.holdCommits()
+            section.surface.reset(text: text)
+        }
     }
 
     @discardableResult
@@ -266,30 +272,11 @@ final class ShellEdgeDrawer {
         }
         let totalSpacing = spacing * CGFloat(max(0, visibleIndices.count - 1))
         let heightBudget = max(0, maxHeight - totalSpacing)
-        var heightCaps = [Int: CGFloat]()
-        let totalNaturalHeight = visibleIndices.reduce(CGFloat(0)) { $0 + naturalSizes[$1].height }
-        if totalNaturalHeight > heightBudget {
-            var remaining = visibleIndices
-            var remainingBudget = heightBudget
-            while !remaining.isEmpty {
-                let share = remainingBudget / CGFloat(remaining.count)
-                let fitting = remaining.filter { naturalSizes[$0].height <= share }
-                if fitting.isEmpty {
-                    for index in remaining {
-                        heightCaps[index] = share
-                    }
-                    break
-                }
-                for index in fitting {
-                    remainingBudget = max(0, remainingBudget - naturalSizes[index].height)
-                }
-                remaining.removeAll { naturalSizes[$0].height <= share }
-            }
-        }
+        let heightLimit = Self.heightLimit(of: visibleIndices.map { naturalSizes[$0].height }, in: heightBudget)
         return naturalSizes.indices.map { index in
             let natural = naturalSizes[index]
             guard natural.width > 0, natural.height > 0 else { return nil }
-            let capHeight = heightCaps[index]
+            let capHeight = natural.height > heightLimit ? heightLimit.rounded(.down) : nil
             let needsWidthCap = natural.width > maxWidth
             let needsHeightCap = capHeight != nil
             guard needsWidthCap || needsHeightCap else { return nil }
@@ -310,6 +297,7 @@ final class ShellEdgeDrawer {
         let limits = Self.sectionLimits(naturalSizes: sections.map(\.surface.naturalSize), available: available)
         for (section, limit) in zip(sections, limits) {
             section.surface.setRootLimit(limit)
+            section.surface.view.layer?.masksToBounds = section.surface.size != section.surface.naturalSize
         }
     }
 
@@ -368,6 +356,18 @@ final class ShellEdgeDrawer {
 
     private func fadeDuration(_ duration: TimeInterval) -> TimeInterval? {
         resources.motion.animationsEnabled ? duration / resources.motion.animationSpeed : nil
+    }
+}
+
+extension ShellEdgeDrawer {
+    private static func heightLimit(of heights: [CGFloat], in room: CGFloat) -> CGFloat {
+        var room = room
+        for (index, height) in heights.sorted().enumerated() {
+            let share = room / CGFloat(heights.count - index)
+            guard height <= share else { return share }
+            room -= height
+        }
+        return .infinity
     }
 }
 

@@ -61,6 +61,11 @@ extension ShellWidgetPackage {
             return
         }
         if !plan.widgets.isEmpty || !plan.modules.isEmpty {
+            let edited = plan.modules.contains { $0.source != nil && loadedModules.contains($0.path) }
+            guard !edited || omni_vm_problem_count(script.vm) == 0 else {
+                requestReload(for: ShellReloadRequestKey(source, fonts: fonts))
+                return
+            }
             guard await reloadComponents(plan, source: source, fonts: fonts, in: script) else { return }
         }
         clearReloadRequest()

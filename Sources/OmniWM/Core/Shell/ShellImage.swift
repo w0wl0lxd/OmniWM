@@ -137,6 +137,7 @@ final class ShellImageLibrary {
     private struct AssetEntry {
         var frames: ShellImageFrames?
         var revision: ShellAssetRevision?
+        var failure: String?
         var loading = false
         var invalidated = false
     }
@@ -147,6 +148,10 @@ final class ShellImageLibrary {
     private var assets: [ShellAsset: AssetEntry] = [:]
     private let preparation = ShellImagePreparation()
 
+    var isLoading: Bool {
+        assets.values.contains(where: \.loading)
+    }
+
     var files: [URL] {
         Array(Set(entries.keys).union(assets.keys.map(\.url)).union(assets.values.compactMap { $0.revision?.url }))
     }
@@ -154,10 +159,7 @@ final class ShellImageLibrary {
     func image(_ path: String, folders: [URL], packages: [String: URL] = [:]) -> ShellImageFrames? {
         if path.hasPrefix(ShellAsset.prefix) {
             do {
-                let asset = try ShellAsset(path, packages: packages)
-                guard ShellImageFrames.extensions.contains(asset.url.pathExtension.lowercased()) else {
-                    throw ShellAsset.Failure.invalid("unsupported image type in \(asset.path)")
-                }
+                let asset = try Self.asset(path, packages: packages)
                 if let entry = assets[asset] { return entry.frames }
                 assets[asset] = AssetEntry()
                 prepare(asset)
@@ -186,6 +188,27 @@ final class ShellImageLibrary {
         entries[url] = Entry(frames: frames, fingerprint: fingerprint)
         onLoad?()
         return frames
+    }
+
+    func problem(with path: String, folders: [URL], packages: [String: URL]) -> String? {
+        if path.hasPrefix(ShellAsset.prefix) {
+            do { return assets[try Self.asset(path, packages: packages)]?.failure }
+            catch { return "The picture can't be drawn: \(String(describing: error))." }
+        }
+        let url = Self.resolve(path, in: folders)
+        guard ShellImageFrames.extensions.contains((path as NSString).pathExtension.lowercased()) else {
+            return url == nil ? nil : "\"\(path)\" is not a kind of picture OmniWM can draw."
+        }
+        guard let url else { return "There is no picture \"\(path)\"." }
+        return entries[url]?.frames == nil ? "The picture \"\(path)\" could not be read." : nil
+    }
+
+    private static func asset(_ path: String, packages: [String: URL]) throws -> ShellAsset {
+        let asset = try ShellAsset(path, packages: packages)
+        guard ShellImageFrames.extensions.contains(asset.url.pathExtension.lowercased()) else {
+            throw ShellAsset.Failure.invalid("unsupported image type in \(asset.path)")
+        }
+        return asset
     }
 
     @discardableResult
@@ -217,8 +240,11 @@ final class ShellImageLibrary {
                 changed = entry.revision != prepared.revision
                 entry.revision = prepared.revision
                 entry.frames = prepared.frames
+                entry.failure = nil
             case let .failure(error):
                 Log.shell.error("\(String(describing: error))")
+                changed = entry.failure == nil
+                entry.failure = "The picture can't be drawn: \(String(describing: error))."
             }
             assets[asset] = entry
             onLoad?()

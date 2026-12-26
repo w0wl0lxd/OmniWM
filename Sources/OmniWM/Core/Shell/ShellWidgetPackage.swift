@@ -219,6 +219,7 @@ actor ShellWidgetPackage {
     var states: [ShellInstanceKey: InstanceState] = [:]
     let latestData: ShellLatestWidgetData?
     var dataRevision: UInt64 = 0
+    var latestBars = ShellLatestWidgetData.Bars()
     var current = ShellWidgetData()
     var popout: ShellInstanceKey?
     var settings: [UInt8] = []
@@ -233,6 +234,8 @@ actor ShellWidgetPackage {
     var logWindowStart = ContinuousClock.now
     var logsInWindow = 0
     var droppedLogs = 0
+    var publishedProblems = 0
+    var viewFailure: ShellScriptFailure?
     var errorBuffer = [CChar](repeating: 0, count: 512)
     var valueWriter = ShellValueWriter()
 
