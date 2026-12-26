@@ -117,6 +117,36 @@ final class DeadlineWheelTests: XCTestCase {
         XCTAssertTrue(wheel.consumeExpiration(intentId: 42, generation: generation))
     }
 
+    func testLateTimerCannotExpireAnIntentOnAnotherController() {
+        let oldIntake = EventIntake()
+        let sink = ExpiryRecordingSink()
+        oldIntake.open(sink: sink)
+        let old = DeadlineWheel(intake: oldIntake)
+        old.sleepUntil = { _ in throw CancellationError() }
+        defer { old.stop() }
+        let generation = old.schedule(intentId: 1, after: .zero)
+        oldIntake.close()
+
+        let newIntake = EventIntake()
+        newIntake.open(sink: sink)
+        defer { newIntake.close() }
+        let current = DeadlineWheel(intake: newIntake)
+        current.sleepUntil = { _ in throw CancellationError() }
+        defer { current.stop() }
+        let currentGeneration = current.schedule(intentId: 1, after: .zero)
+        XCTAssertEqual(generation, currentGeneration)
+
+        old.tick()
+        newIntake.drainNow()
+        XCTAssertTrue(sink.expired.isEmpty)
+        XCTAssertFalse(old.consumeExpiration(intentId: 1, generation: generation))
+
+        current.tick()
+        newIntake.drainNow()
+        XCTAssertEqual(sink.expired.map(\.intentId), [1])
+        XCTAssertTrue(current.consumeExpiration(intentId: 1, generation: currentGeneration))
+    }
+
     func testTickClearsGenerationWhenEventIntakeIsClosed() {
         let start = ContinuousClock().now
         let wheel = DeadlineWheel()

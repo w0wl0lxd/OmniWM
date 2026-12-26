@@ -260,8 +260,10 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
             XCTAssertEqual(controller.activeWorkspace()?.id, local)
 
             guard handsOff else { continue }
+            let handoff = try XCTUnwrap(controller.intentLedger.lastIntent { $0.kind == .activateApp(pid: getpid()) })
+            XCTAssertEqual(handoff.phase, .pending)
             handler.endWindowCloseFocusRecovery()
-            _ = handler.handleAppActivation(pid: closing.pid, source: .focusedWindowChanged)
+            XCTAssertFalse(handler.handleAppActivation(pid: closing.pid, source: .focusedWindowChanged))
             controller.eventIntake.drainNow()
             XCTAssertEqual(controller.activeWorkspace()?.id, local)
             XCTAssertNil(manager.nativeManagedFocusToken)
