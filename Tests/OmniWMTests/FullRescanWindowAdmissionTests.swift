@@ -242,7 +242,7 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
             XCTAssertNil(prepared.structuralReplacementMatch, label)
             let expectedWorkspace = hasOpenSibling ? activeWorkspace : ruleWorkspace
             XCTAssertEqual(prepared.workspaceId, expectedWorkspace, label)
-            XCTAssertEqual(handler.shouldDelayManagedReplacementCreate(prepared), hasOpenSibling, label)
+            XCTAssertFalse(handler.shouldDelayManagedReplacementCreate(prepared), label)
 
             handler.trackPreparedCreate(prepared)
             handler.flushManagedReplacementBurst(for: key)

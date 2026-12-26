@@ -206,26 +206,53 @@ extension LayoutRefreshController {
             controller.axManager.cancelPendingFrameJobs(inactiveWindowJobs, reason: "inactive-workspace-hide")
         }
 
-        let preferredSides = preferredHideSides(for: controller.workspaceManager.monitors)
-        var targets: [HideTarget] = []
-        targets.reserveCapacity(inactiveWindowJobs.count)
-        var activeWindowIds = Set<Int>()
-        for snapshot in workspaceEntries {
-            if activeWorkspaceIds.contains(snapshot.workspace.id) {
-                for entry in snapshot.entries {
-                    activeWindowIds.insert(entry.windowId)
-                }
-            } else {
-                guard let monitor = controller.workspaceManager.monitor(for: snapshot.workspace.id) else { continue }
-                targets += hideTargets(snapshot.entries, monitor: monitor, side: preferredSides[monitor.id] ?? .right)
-            }
-        }
+        let hides = inactiveHides(in: workspaceEntries, activeWorkspaceIds: activeWorkspaceIds, controller: controller)
+        // Only windows that leave the screen in a switch must cover it until the revealed windows are resized.
+        applyHides(hides.arrivals, reason: .workspaceInactive, hiddenPlacementMonitors: hiddenPlacementMonitors)
         applyHides(
-            targets,
+            hides.targets,
             reason: .workspaceInactive,
             hiddenPlacementMonitors: hiddenPlacementMonitors,
-            afterFrameWritesOf: activeWindowIds
+            afterFrameWritesOf: hides.activeWindowIds
         )
+    }
+
+    private struct InactiveHides {
+        var arrivals: [HideTarget] = []
+        var targets: [HideTarget] = []
+        var activeWindowIds: Set<Int> = []
+    }
+
+    private func inactiveHides(
+        in workspaceEntries: [(workspace: WorkspaceDescriptor, entries: [WindowState])],
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>,
+        controller: WMController
+    ) -> InactiveHides {
+        let previouslyActiveWorkspaceIds = layoutState.lastHidePassActiveWorkspaceIds
+        layoutState.lastHidePassActiveWorkspaceIds = activeWorkspaceIds
+        let preferredSides = preferredHideSides(for: controller.workspaceManager.monitors)
+        var hides = InactiveHides()
+        for snapshot in workspaceEntries {
+            if activeWorkspaceIds.contains(snapshot.workspace.id) {
+                hides.activeWindowIds.formUnion(snapshot.entries.map(\.windowId))
+                continue
+            }
+            guard let monitor = controller.workspaceManager.monitor(for: snapshot.workspace.id) else { continue }
+            let wasHiddenBefore = previouslyActiveWorkspaceIds?.contains(snapshot.workspace.id) == false
+            let side = preferredSides[monitor.id] ?? .right
+            for target in hideTargets(snapshot.entries, monitor: monitor, side: side) {
+                if wasHiddenBefore, isUnplaced(target.entry, controller: controller) {
+                    hides.arrivals.append(target)
+                } else {
+                    hides.targets.append(target)
+                }
+            }
+        }
+        return hides
+    }
+
+    private func isUnplaced(_ entry: WindowState, controller: WMController) -> Bool {
+        entry.hiddenState == nil && controller.axManager.lastAppliedFrame(for: entry.windowId) == nil
     }
 
     private func hideTargets(_ entries: [WindowState], monitor: Monitor, side: HideSide) -> [HideTarget] {

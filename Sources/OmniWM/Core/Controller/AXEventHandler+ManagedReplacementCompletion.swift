@@ -72,6 +72,17 @@ extension AXEventHandler {
         ).isHandled
     }
 
+    func mayReplace(_ candidate: PreparedCreate, in burst: PendingManagedReplacementBurst) -> Bool {
+        burst.destroys.isEmpty || burst.destroys.contains {
+            managedReplacementMetadataMatches(
+                oldToken: $0.candidate.token,
+                old: $0.candidate.replacementMetadata,
+                new: candidate.replacementMetadata,
+                newFacts: nil
+            )
+        }
+    }
+
     func matchedManagedReplacementPair(
         in burst: PendingManagedReplacementBurst
     ) -> MatchedManagedReplacementPair? {

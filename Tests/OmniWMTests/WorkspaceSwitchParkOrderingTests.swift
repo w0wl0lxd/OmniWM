@@ -52,6 +52,36 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertNotNil(staged.controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
     }
 
+    func testWindowOpenedOnAHiddenWorkspaceParksBeforeAVisibleResizeSettles() throws {
+        let fixture = try showFirstWorkspace()
+        let controller = fixture.controller
+        _ = try fixture.track(pid: incomingPid, windowId: incomingWindowId, in: fixture.visible, resizing: true)
+        let arrival = try fixture.track(pid: outgoingPid, windowId: outgoingWindowId, in: fixture.hidden)
+
+        let parks = fixture.hidePassParks(of: arrival)
+
+        XCTAssertEqual(parks, 1)
+        XCTAssertEqual(controller.workspaceManager.hiddenState(for: arrival)?.workspaceInactive, true)
+        XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(incomingWindowId))
+        XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
+        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+    }
+
+    func testSwitchKeepsAnUnplacedOutgoingWindowUntilTheRevealResizes() throws {
+        let fixture = try showFirstWorkspace()
+        let controller = fixture.controller
+        let outgoing = try fixture.track(pid: outgoingPid, windowId: outgoingWindowId, in: fixture.visible)
+        XCTAssertNil(controller.axManager.lastAppliedFrame(for: outgoingWindowId))
+        XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(fixture.hidden, on: fixture.monitorId))
+        _ = try fixture.track(pid: incomingPid, windowId: incomingWindowId, in: fixture.hidden, resizing: true)
+
+        XCTAssertEqual(fixture.hidePassParks(of: outgoing), 0)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.windowId), [outgoingWindowId])
+
+        XCTAssertEqual(fixture.hidePassParks(of: outgoing), 0)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.map(\.windowId), [outgoingWindowId])
+    }
+
     func testTitleChangePreservesPendingIncomingFrameWrite() throws {
         let staged = try stageWorkspaceSwitch()
         let controller = staged.controller
@@ -76,6 +106,65 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
     }
 
+    private struct ShownWorkspace {
+        let controller: WMController
+        let monitorId: Monitor.ID
+        let visible: WorkspaceDescriptor.ID
+        let hidden: WorkspaceDescriptor.ID
+        let frame: CGRect
+
+        @MainActor
+        func track(
+            pid: pid_t, windowId: Int, in workspaceId: WorkspaceDescriptor.ID, resizing: Bool = false
+        ) throws -> WindowToken {
+            let axRef = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId)
+            let token = controller.workspaceManager.addWindow(axRef, pid: pid, windowId: windowId, to: workspaceId)
+            if resizing {
+                let enlarged = CGRect(x: frame.minX, y: frame.minY, width: frame.width + 100, height: frame.height)
+                _ = try XCTUnwrap(controller.axManager.stageFrameWrite(
+                    for: AXFrameApplicationTarget(pid: pid, window: axRef, frame: enlarged)
+                ))
+            }
+            return token
+        }
+
+        @MainActor
+        func hidePassParks(of token: WindowToken) -> Int {
+            FrameApplyTrace.shared.beginCapture()
+            defer { FrameApplyTrace.shared.endCapture() }
+            controller.layoutRefreshController.hideInactiveWorkspacesSync()
+            return FrameApplyTrace.shared.dump().split(separator: "\n").filter {
+                $0.contains("win=\(token.windowId) ") && $0.contains("outcome=sls-park-submission/")
+            }.count
+        }
+    }
+
+    private func showFirstWorkspace() throws -> ShownWorkspace {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMWorkspaceSwitchParkOrderingTests")
+        let monitor = parkOrderingMonitor()
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let visible = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let hidden = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "2", createIfMissing: true))
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+        let frame = CGRect(x: 100, y: 16, width: 1200, height: 900)
+        controller.layoutRefreshController.fastFrameProvider = { _, _ in frame }
+        controller.layoutRefreshController.hideInactiveWorkspacesSync()
+        return ShownWorkspace(
+            controller: controller, monitorId: monitor.id, visible: visible, hidden: hidden, frame: frame
+        )
+    }
+
+    private func parkOrderingMonitor() -> Monitor {
+        Monitor(
+            id: .init(displayId: displayId),
+            displayId: displayId,
+            frame: CGRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 0, y: 0, width: 2560, height: 1410),
+            hasNotch: false,
+            name: "ParkOrdering"
+        )
+    }
+
     private struct StagedSwitch {
         let controller: WMController
         let outgoing: WindowToken
@@ -94,14 +183,7 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
 
     private func stageWorkspaceSwitch(incomingPendingFrame: CGRect? = nil) throws -> StagedSwitch {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMWorkspaceSwitchParkOrderingTests")
-        let monitor = Monitor(
-            id: .init(displayId: displayId),
-            displayId: displayId,
-            frame: CGRect(x: 0, y: 0, width: 2560, height: 1440),
-            visibleFrame: CGRect(x: 0, y: 0, width: 2560, height: 1410),
-            hasNotch: false,
-            name: "ParkOrdering"
-        )
+        let monitor = parkOrderingMonitor()
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         let outgoingWorkspace = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
         let incomingWorkspace = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "2", createIfMissing: true))

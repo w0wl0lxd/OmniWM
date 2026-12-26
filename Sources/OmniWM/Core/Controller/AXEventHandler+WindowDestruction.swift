@@ -262,14 +262,34 @@ extension AXEventHandler {
               }),
               let frames = processWindowFramesProvider(pid)
         else { return false }
-        let minimumDimension = burst.destroys.map { destroy in
-            let frame = destroy.candidate.replacementMetadata.frame ?? .zero
-            return (min(frame.width, frame.height) - FrameTolerance.managedReplacementSize)
-                .clamped(to: Self.tabSiblingDimensions)
-        }.min() ?? Self.tabSiblingDimensions.lowerBound
+        let closedFrames = burst.destroys.map(\.candidate.replacementMetadata.frame)
         return !frames.contains { windowId, frame in
-            min(frame.width, frame.height) >= minimumDimension && manager.entry(forWindowId: windowId) == nil
+            Self.mayBeTabSibling(frame, ofClosed: closedFrames) && manager.entry(forWindowId: windowId) == nil
         }
+    }
+
+    static func mayBeTabSibling(_ frame: CGRect, ofClosed closedFrames: [CGRect?]) -> Bool {
+        let minimumDimension = closedFrames.map { closed in
+            let size = closed?.size ?? .zero
+            return (min(size.width, size.height) - FrameTolerance.managedReplacementSize)
+                .clamped(to: tabSiblingDimensions)
+        }.min() ?? tabSiblingDimensions.lowerBound
+        guard min(frame.width, frame.height) >= minimumDimension else { return false }
+        return closedFrames.contains { closed in
+            closed.map { sharesTabGeometry(frame, with: $0) } ?? true
+        }
+    }
+
+    // A tab that is not shown can keep an older frame. A scroll, a move or a resize on one display still leaves two of
+    // the four alike. A move to another display can change three of them, and then the close is not held for the tab.
+    private static func sharesTabGeometry(_ frame: CGRect, with closed: CGRect) -> Bool {
+        let matches = [
+            abs(frame.minX - closed.minX) <= FrameTolerance.managedReplacementCenter,
+            abs(frame.minY - closed.minY) <= FrameTolerance.managedReplacementCenter,
+            abs(frame.width - closed.width) <= FrameTolerance.managedReplacementSize,
+            abs(frame.height - closed.height) <= FrameTolerance.managedReplacementSize
+        ]
+        return matches.count(where: { $0 }) >= 2
     }
 
     func shouldDelayManagedReplacementDestroy(_ candidate: PreparedDestroy) -> Bool {
