@@ -1339,7 +1339,7 @@ def debugger_output(lldb, binary, fixture, option, commands, *, deadline):
 def check_workspace_result_reads(binary, probe):
     output = probe("--workspace-keys", (
         "settings set target.inline-breakpoint-strategy always",
-        f'breakpoint set -s {binary.name} -f CommandHandler+Actions.swift -m false -p "controller[.]activeWorkspace[(][)]" -G true',
+        f'breakpoint set -s {binary.name} -r "readWorkspaceCommandResult" -G true',
         "breakpoint set -s libScriptARC.dylib -n script_arc_end -G true",
         'breakpoint command add -o "breakpoint list 1" 2',
         "run",
@@ -1348,7 +1348,7 @@ def check_workspace_result_reads(binary, probe):
     samples = []
     checked = set()
     for line in output.splitlines():
-        if hit := re.match(r"^1: source regex = .*?hit count = (\d+)", line):
+        if hit := re.match(r"^1: regex = .*?hit count = (\d+)", line):
             count = int(hit[1])
             samples.append(count - previous)
             previous = count
