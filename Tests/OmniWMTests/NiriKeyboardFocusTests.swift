@@ -807,7 +807,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
         }
     }
 
-    func testSecondaryNavigationRetainsFullFronting() throws {
+    func testSecondaryNavigationSubmitsFocusAndRaisesOnTheWorker() throws {
         try withFixture { fixture in
             let controller = fixture.controller
             let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: fixture.workspaceId))
@@ -837,7 +837,9 @@ final class NiriKeyboardFocusTests: XCTestCase {
 
             let target = fixture.windows[3].token
             XCTAssertEqual(fixture.state.selectedNodeId, fixture.windows[3].id)
-            XCTAssertEqual(fixture.recorder.operations, [.focus(target), .raise])
+            XCTAssertEqual(fixture.recorder.operations, [.submittedFocus(target)])
+            XCTAssertEqual(fixture.recorder.queuedRaises.count, 1)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.origin, .keyboardOrProgrammatic)
         }
     }
 

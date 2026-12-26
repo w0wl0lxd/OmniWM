@@ -8,8 +8,7 @@ extension WMController {
     @discardableResult
     func dispatchRetryRaise(
         for request: ManagedFocusRequest,
-        refronting: Bool,
-        allowsParkedWindow: Bool = false
+        refronting: Bool
     ) -> Bool {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
@@ -30,19 +29,38 @@ extension WMController {
                 refronting: refronting
             )
         }
-        let allowsLayoutHiddenWindow = permitsParkedRetryRaise(for: entry, allowsParkedWindow: allowsParkedWindow)
-        if !applied || job.isCancelled
-            || !windowFocusOperations.enqueueRetryRaise(
-                entry.pid,
-                expectedWindow,
-                job,
-                allowsLayoutHiddenWindow,
-                completion
-            )
-        {
+        guard applied, !job.isCancelled else {
+            completion()
+            return true
+        }
+        let replacesFronting = intentLedger.deferredRaiseReplacesFronting(for: request)
+        if windowFocusOperations.enqueueRetryRaise(
+            entry.pid,
+            expectedWindow,
+            job,
+            permitsParkedRetryRaise(for: entry, allowsParkedWindow: replacesFronting),
+            completion
+        ) { return true }
+        if replacesFronting {
+            raiseWithoutWorker(expectedWindow, token: request.token, job: job, completion: completion)
+        } else {
             completion()
         }
         return true
+    }
+
+    // An app without an AX context has no worker. The bounded main-thread raise waits for the
+    // submitted focus as a callback, so it does not block on the focus dispatcher.
+    private func raiseWithoutWorker(
+        _ window: AXWindowRef, token: WindowToken, job: RunLoopJob, completion: @escaping @MainActor () -> Void
+    ) {
+        windowFocusOperations.afterSubmittedFocus { [weak self] in
+            guard let self else { return }
+            if !job.isCancelled, !isManagedWindowSuppressedByMacOS(token) {
+                windowFocusOperations.raiseWindow(window.element)
+            }
+            completion()
+        }
     }
 
     private func finishDeferredRetryRaise(
@@ -83,7 +101,9 @@ extension WMController {
     }
 
     private func permitsParkedRetryRaise(for entry: WindowState, allowsParkedWindow: Bool) -> Bool {
-        guard entry.hiddenState?.offscreenSide != nil,
+        guard let hiddenState = entry.hiddenState else { return false }
+        if hiddenState.workspaceInactive { return allowsParkedWindow }
+        guard hiddenState.offscreenSide != nil,
               workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri,
               let monitor = workspaceManager.monitor(for: entry.workspaceId)
         else { return false }

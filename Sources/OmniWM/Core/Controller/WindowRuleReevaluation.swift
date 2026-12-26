@@ -5,6 +5,19 @@ import AppKit
 import Foundation
 import OmniWMIPC
 
+enum WindowRuleMotionYield: Equatable {
+    case never, columnScrolls, anyAnimation
+
+    @MainActor
+    func isHeld(by refresh: LayoutRefreshController) -> Bool {
+        switch self {
+        case .never: false
+        case .columnScrolls: !refresh.niriHandler.scrollAnimationByDisplay.isEmpty
+        case .anyAnimation: refresh.hasAnimationInMotion
+        }
+    }
+}
+
 @MainActor
 struct WindowRuleReevaluation {
     let controller: WMController
@@ -57,6 +70,7 @@ struct WindowRuleReevaluation {
 
     mutating func run(
         for targets: Set<WindowRuleReevaluationTarget>,
+        yieldingTo motion: WindowRuleMotionYield,
         didApply: (borrowing WMController.WindowDecisionEvaluation) -> Void
     ) async -> WindowRuleReevaluationOutcome {
         guard script == nil || isCurrent else { return outcome(stale: true) }
@@ -64,7 +78,8 @@ struct WindowRuleReevaluation {
         guard await collectPIDTargets(pidTargets), nativeEpochIsCurrent else { return outcome(stale: true) }
         guard !tokensToReevaluate.isEmpty else { return outcome(stale: false) }
         let batchedWindowInfoByToken = await batchedWindowServerInfo(for: tokensToReevaluate)
-        guard isCurrent else { return outcome(stale: true) }
+        guard isCurrent, !motion.isHeld(by: controller.layoutRefreshController)
+        else { return outcome(stale: true) }
         if context == .explicitRuleApply, stillWantsExplicitApply?() == false {
             context = .automatic
         }

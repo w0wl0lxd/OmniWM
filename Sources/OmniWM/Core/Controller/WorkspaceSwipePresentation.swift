@@ -56,6 +56,10 @@ final class WorkspaceSwipePresentation {
         !flights.isEmpty
     }
 
+    var hasFlightInMotion: Bool {
+        flights.values.contains { !$0.committing || !$0.motionFinished }
+    }
+
     func hasDisplayWork(_ displayId: CGDirectDisplayID) -> Bool {
         flights.values.contains { hasDisplayWork($0, displayId) }
     }

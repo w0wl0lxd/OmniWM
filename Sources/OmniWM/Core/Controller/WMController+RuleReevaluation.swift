@@ -23,6 +23,7 @@ extension WMController {
         stillWantsExplicitApply: (() -> Bool)? = nil,
         script: ConfigScriptRuleApplyAuthorization? = nil,
         scriptRetryOwner: ConfigScriptRuleApplyOwner? = nil,
+        yieldingTo motion: WindowRuleMotionYield = .never,
         didApply: (borrowing WindowDecisionEvaluation) -> Void = { _ in }
     ) async -> WindowRuleReevaluationOutcome {
         guard !targets.isEmpty else { return .none }
@@ -33,6 +34,6 @@ extension WMController {
             script: script,
             scriptRetryOwner: scriptRetryOwner
         )
-        return await reevaluation.run(for: targets, didApply: didApply)
+        return await reevaluation.run(for: targets, yieldingTo: motion, didApply: didApply)
     }
 }

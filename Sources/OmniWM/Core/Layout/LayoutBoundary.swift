@@ -444,7 +444,7 @@ struct RefreshPostLayoutAction {
             return
         }
         if let target = keyboardFocusTarget, let keyboardFocusController {
-            keyboardFocusController.focusWindow(target.token, origin: target.origin)
+            keyboardFocusController.focusWorkspaceHandoffTarget(target.token, origin: target.origin)
         }
         action()
     }

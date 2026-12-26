@@ -4,6 +4,12 @@
 import Foundation
 
 extension IntentLedger {
+    // The deferred raise stands in for synchronous fronting. The first try and every retry
+    // must reach a parked window and must not get lost when the app has no worker.
+    func deferredRaiseReplacesFronting(for request: ManagedFocusRequest) -> Bool {
+        defersRetryRaise(for: request) && deferredRetryRaise?.replacesFronting == true
+    }
+
     @discardableResult
     func confirm(id: IntentID, source: ActivationEventSource? = nil) -> Intent? {
         retire(id: id, phase: .confirmed, source: source)

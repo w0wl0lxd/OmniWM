@@ -53,11 +53,7 @@ extension WMController {
             return nil
         }
         if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
-            dispatchRetryRaise(
-                for: request,
-                refronting: false,
-                allowsParkedWindow: needsWorkerRaise && defersRetryRaise
-            )
+            dispatchRetryRaise(for: request, refronting: false)
         }
         guard entry.axRef != nil else { return request }
         scheduleFocusedWindowProbe(for: request)
@@ -75,6 +71,20 @@ extension WMController {
                 workspaceId: liveRequest.workspaceId
             )
         }
+    }
+
+    // A workspace switch lands while its slide renders, so the main actor only queues the
+    // focus. The app's own worker raises the window, even one that is still parked.
+    @discardableResult
+    func focusWorkspaceHandoffTarget(
+        _ token: WindowToken,
+        origin: ManagedFocusOrigin,
+        requiresAppliedFocus: Bool = false
+    ) -> ManagedFocusRequest? {
+        focusWindow(
+            token, origin: origin, raisesWindow: false, defersRetryRaise: true,
+            requiresWorkerRaise: true, requiresAppliedFocus: requiresAppliedFocus
+        )
     }
 
     func focusWindowAfterLayout(
@@ -196,7 +206,8 @@ extension WMController {
         )
         if defersRetryRaise || requiresWorkerRaise {
             intentLedger.enableDeferredRetryRaise(
-                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage
+                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage,
+                replacesFronting: requiresWorkerRaise && defersRetryRaise
             )
         }
         if let previousRequestId {

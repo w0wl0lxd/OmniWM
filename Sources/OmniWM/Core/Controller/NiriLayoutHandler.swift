@@ -153,6 +153,7 @@ enum StructuralMutationOutcome: Equatable {
         in workspaceId: WorkspaceDescriptor.ID,
         raisesWindow: Bool = true,
         defersRetryRaise: Bool = false,
+        requiresWorkerRaise: Bool = false,
         queuesCoveredFocus: Bool = false,
         checksLandingCoverage: Bool = false
     ) {
@@ -166,14 +167,14 @@ enum StructuralMutationOutcome: Equatable {
            controller.workspaceManager.entry(for: selectedWindow.token)?.workspaceId == workspaceId,
            !controller.isManagedWindowSuppressedByMacOS(selectedWindow.token)
         {
-            let primaryNavigation = !raisesWindow && defersRetryRaise
+            let primaryNavigation = !raisesWindow && defersRetryRaise && !requiresWorkerRaise
             let crossesFullscreen = primaryNavigation && hasFullscreenOverlap(with: selectedWindow, in: workspaceId)
             controller.focusWindow(
                 selectedWindow.token,
                 origin: primaryNavigation && !crossesFullscreen ? .primaryNavigation : .keyboardOrProgrammatic,
                 raisesWindow: raisesWindow,
                 defersRetryRaise: defersRetryRaise,
-                requiresWorkerRaise: crossesFullscreen,
+                requiresWorkerRaise: requiresWorkerRaise || crossesFullscreen,
                 queuesCoveredFocus: queuesCoveredFocus,
                 checksNiriLandingCoverage: checksLandingCoverage && !crossesFullscreen
             )
