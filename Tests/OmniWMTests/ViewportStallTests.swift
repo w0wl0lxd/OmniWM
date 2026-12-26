@@ -212,6 +212,16 @@ final class ViewportStallTests: XCTestCase {
         XCTAssertEqual(tick(driver, at: 101.2), 101.2)
     }
 
+    func testTheFirstTickAfterASleepDoesNotReplayTheScroll() {
+        let driver = makeDriver()
+        commit(driver) { $0.springOffset(to: 800) }
+
+        let first = tick(driver, at: 160)
+
+        XCTAssertEqual(first, 160)
+        XCTAssertFalse(driver.tick(in: workspaceId, at: first))
+    }
+
     func testAGestureFollowsTheFingersWhileColumnSpringsKeepTheirPace() {
         let driver = makeDriver()
         commit(driver) { $0.springOffset(to: 800) }

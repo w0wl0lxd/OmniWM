@@ -36,7 +36,7 @@ struct ViewportSampleClock {
     // Returns the stall that this tick took out of the motion. Without a frame interval it takes none.
     mutating func advance(to targetTime: TimeInterval, frameInterval: TimeInterval?) -> TimeInterval {
         var stall: TimeInterval = 0
-        if isHeld, let frameInterval, frameInterval > 0 {
+        if isHeld, targetTime - lag - time < Self.holdLimit, let frameInterval, frameInterval > 0 {
             stall = max(0, targetTime - lag - time - Self.openingFrames * frameInterval)
             if holdsRetarget {
                 stall = min(stall, max(0, Self.retargetBudget - retargetLag))
