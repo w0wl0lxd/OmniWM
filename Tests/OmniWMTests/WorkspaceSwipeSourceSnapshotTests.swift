@@ -675,6 +675,25 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
         XCTAssertNil(preview.presentedSourceSnapshot)
     }
 
+    func testInvalidatingAnUnavailableContactSnapshotDoesNotRequestAnotherPicture() async throws {
+        let gate = SnapshotGate()
+        let preview = try makeSnapshotPreview(gate)
+        defer {
+            preview.stop()
+            gate.finish()
+        }
+        preview.captureSource(monitor: monitor)
+        let initial = try XCTUnwrap(preview.sourceSnapshotTask)
+        try await gate.waitForCapture()
+        preview.invalidateSourceSnapshot()
+        XCTAssertTrue(preview.hasStaleContactCapture)
+        try await gate.deliver(nil, finishing: initial)
+
+        XCTAssertNil(preview.sourceSnapshotTask)
+        XCTAssertNil(preview.sourceSnapshot)
+        XCTAssertEqual(gate.frames, [monitor.visibleFrame])
+    }
+
     func testFailedDisplayCaptureKeepsTheDesktopVisibleUntilEverySourceWindowRefreshes() async throws {
         let gate = SnapshotGate()
         let driver = OverviewPreviewTestDriver()

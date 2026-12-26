@@ -490,17 +490,18 @@ extension WorkspaceSwipePreview {
             guard let self, !Task.isCancelled, snapshotKey == key else { return }
             slowSnapshotTask?.cancel()
             slowSnapshotTask = nil
-            if hasStaleContactCapture {
-                _ = reservation.resize(to: 0)
-                recaptureSource()
-                return
-            }
+            let wasInvalidated = hasStaleContactCapture
             sourceSnapshotTask = nil
             guard hasCaptureAccess(), let image, key.covers(image),
                   reservation.resize(to: image.bytesPerRow * image.height)
             else {
                 _ = reservation.resize(to: 0)
                 sourceSnapshotUnavailable(for: key)
+                return
+            }
+            if wasInvalidated {
+                _ = reservation.resize(to: 0)
+                recaptureSource()
                 return
             }
             sourceFallback = nil
