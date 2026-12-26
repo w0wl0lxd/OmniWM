@@ -39,6 +39,7 @@ extension WorkspaceNavigationHandler {
 
     private func cancelUncommittedFlightIfNeeded(on monitorId: Monitor.ID, in controller: WMController) {
         let swipe = controller.layoutRefreshController.workspaceSwipe
+        swipe.dropPendingSwitch(on: monitorId)
         if let existing = swipe.flights[monitorId], !existing.committing {
             swipe.cancel(existing, reason: "keyboard", settlingFocus: false)
         }
@@ -74,12 +75,23 @@ extension WorkspaceNavigationHandler {
            let current,
            controller.workspaceManager.monitor(for: current.id)?.id == monitorId,
            targetMonitor.id == monitorId,
-           controller.layoutRefreshController.workspaceSwipe.animateSwitch(to: targetId, on: monitorId, isNext: nil)
+           controller.layoutRefreshController.workspaceSwipe.animateSwitch(
+               to: targetId, on: monitorId, isNext: nil,
+               orElse: controller.workspaceSlideMayWait
+                   ? { [weak self] in _ = self?.selectWithoutSlide(rawID: rawID, on: monitorId) } : nil
+           )
         {
             return .executed
         }
-        cancelUncommittedFlightIfNeeded(on: targetMonitor.id, in: controller)
-        if let activeCurrent { saveNiriViewportState(for: activeCurrent.id) }
+        return selectWithoutSlide(rawID: rawID, on: targetMonitor.id, affectedWorkspaces: affectedWorkspaces)
+    }
+
+    private func selectWithoutSlide(
+        rawID: String, on monitorId: Monitor.ID, affectedWorkspaces: Set<WorkspaceDescriptor.ID> = []
+    ) -> ExternalCommandResult {
+        guard let controller else { return .notFound }
+        cancelUncommittedFlightIfNeeded(on: monitorId, in: controller)
+        if let active = controller.activeWorkspace() { saveNiriViewportState(for: active.id) }
         guard let result = controller.workspaceManager.focusWorkspace(named: rawID) else { return .notFound }
         commitWorkspaceTransitionFocusHandoff(
             targetWorkspaceId: result.workspace.id, monitor: result.monitor, startScrollAnimation: false,
@@ -100,13 +112,27 @@ extension WorkspaceNavigationHandler {
                let current = pendingCurrent ?? activeCurrent, current.id != targetId,
                controller.layoutRefreshController.workspaceSwipe.animateSwitch(
                    to: targetId, on: targetMonitor.id, isNext: nil,
-                   focusOrigin: focusOrigin ?? .workspaceSwipeHandoff
+                   focusOrigin: focusOrigin ?? .workspaceSwipeHandoff,
+                   orElse: controller.workspaceSlideMayWait || focusOrigin == .pointerSelection
+                       ? { [weak self] in
+                           _ = self?.focusFromBarWithoutSlide(
+                               id: targetId, on: targetMonitor.id, focusOrigin: focusOrigin
+                           )
+                       } : nil
                )
             {
                 return true
             }
         }
-        cancelUncommittedFlightIfNeeded(on: targetMonitor.id, in: controller)
+        return focusFromBarWithoutSlide(id: targetId, on: targetMonitor.id, focusOrigin: focusOrigin)
+    }
+
+    private func focusFromBarWithoutSlide(
+        id targetId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID, focusOrigin: ManagedFocusOrigin?
+    ) -> Bool {
+        guard let controller else { return false }
+        cancelUncommittedFlightIfNeeded(on: monitorId, in: controller)
+        let activeCurrent = controller.activeWorkspace()
         if let activeCurrent { saveNiriViewportState(for: activeCurrent.id) }
         guard let result = controller.workspaceManager.focusWorkspace(id: targetId) else { return false }
         if let focusToken = controller.resolveAndSetWorkspaceFocusToken(for: targetId) {
@@ -180,7 +206,10 @@ extension WorkspaceNavigationHandler {
               )
         else { return }
         controller.layoutRefreshController.workspaceSwipe.noteSwitchWithoutPresentation(on: monitorId)
-        activateWorkspaceInOrder(targetWorkspace, from: currentWorkspace.id, on: monitorId)
+        activateWorkspaceInOrder(
+            targetWorkspace, from: currentWorkspace.id, on: monitorId, isNext: isNext,
+            animated: controller.settings.slideWorkspaceSwitchesUntracked
+        )
     }
 
     func swipeTargetWorkspace(
@@ -270,12 +299,25 @@ extension WorkspaceNavigationHandler {
     ) -> Bool {
         guard let controller else { return false }
         if animated, controller.layoutRefreshController.workspaceSwipe.animateSwitch(
-            to: targetWorkspace.id, on: monitorId, isNext: isNext
+            to: targetWorkspace.id, on: monitorId, isNext: isNext,
+            orElse: controller.workspaceSlideMayWait
+                ? { [weak self] in
+                    _ = self?.activateWithoutSlide(targetWorkspace, from: currentWorkspaceId, on: monitorId)
+                } : nil
         ) {
             return true
         }
+        return activateWithoutSlide(targetWorkspace, from: currentWorkspaceId, on: monitorId)
+    }
+
+    private func activateWithoutSlide(
+        _ targetWorkspace: WorkspaceDescriptor, from currentWorkspaceId: WorkspaceDescriptor.ID,
+        on monitorId: Monitor.ID
+    ) -> Bool {
+        guard let controller else { return false }
         cancelUncommittedFlightIfNeeded(on: monitorId, in: controller)
-        saveNiriViewportState(for: currentWorkspaceId)
+        let leaving = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)?.id ?? currentWorkspaceId
+        saveNiriViewportState(for: leaving)
         guard controller.workspaceManager.setActiveWorkspace(targetWorkspace.id, on: monitorId) else {
             return false
         }

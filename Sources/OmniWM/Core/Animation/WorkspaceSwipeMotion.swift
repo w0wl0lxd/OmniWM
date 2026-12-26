@@ -21,7 +21,7 @@ final class WorkspaceSwipeMotion {
     private var baselineProgress = 0.0
     private var trackedProgress = 0.0
     private var lastTimestamp: TimeInterval
-    private var spring: SpringAnimation?
+    private(set) var spring: SpringAnimation?
     private(set) var target: Double?
 
     init(cumulativeUnits: Double, timestamp: TimeInterval, recognitionMovement: SwipeEvent? = nil) {
@@ -30,6 +30,13 @@ final class WorkspaceSwipeMotion {
         tracker.seed(recognitionMovement.map {
             SwipeEvent(delta: $0.delta / Self.travelUnits, timestamp: $0.timestamp)
         }, endingAt: lastTimestamp)
+    }
+
+    // `travelPixels` is how many device pixels one unit of progress covers. With it, the spring ends when at most a
+    // quarter of a pixel is left. Without it, the last 0.1% of the travel is one visible step.
+    static func settlingConfig(motion: MotionSnapshot, travelPixels: Double?) -> SpringConfig {
+        let config = motion.scaled(springConfig)
+        return travelPixels.map { config.settlingInPoints(travel: $0) } ?? config
     }
 
     func progress(at timestamp: TimeInterval) -> Double {
@@ -65,7 +72,8 @@ final class WorkspaceSwipeMotion {
         timestamp: TimeInterval,
         allowFlick: Bool,
         animationTime: TimeInterval,
-        motion: MotionSnapshot = .enabled
+        motion: MotionSnapshot = .enabled,
+        travelPixels: Double? = nil
     ) -> Bool {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
@@ -84,20 +92,24 @@ final class WorkspaceSwipeMotion {
             to: destination,
             initialVelocity: initialVelocity,
             startTime: animationTime,
-            config: motion.scaled(Self.springConfig)
+            config: Self.settlingConfig(motion: motion, travelPixels: travelPixels)
         )
         return true
     }
 
     @discardableResult
-    func animateToDestination(startTime: TimeInterval, motion: MotionSnapshot) -> Bool {
+    func animateToDestination(
+        startTime: TimeInterval,
+        motion: MotionSnapshot,
+        travelPixels: Double? = nil
+    ) -> Bool {
         guard spring == nil, target == nil, startTime.isFinite else { return false }
         target = 1
         spring = SpringAnimation(
             from: trackedProgress,
             to: 1,
             startTime: startTime,
-            config: motion.scaled(Self.springConfig)
+            config: Self.settlingConfig(motion: motion, travelPixels: travelPixels)
         )
         return true
     }

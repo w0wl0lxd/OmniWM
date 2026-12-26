@@ -216,27 +216,25 @@ final class WorkspaceSwipeChainingSmoothnessTests: XCTestCase {
         XCTAssertFalse(rig.isPreviewVisible)
     }
 
-    func testCommitStallsDoNotSkipTheStartOfAKeyboardSlide() throws {
+    func testCommitStallsLeaveTheRenderServerSpringOnItsOriginalClock() throws {
         let rig = try makeRig { 10 }
         let destination = try XCTUnwrap(rig.manager.workspaceId(named: "2"))
-        let slide = SpringAnimation(
-            from: 0, to: 1, startTime: 0,
-            config: rig.controller.motionPolicy.snapshot().scaled(WorkspaceSwipeMotion.springConfig)
-        )
         XCTAssertTrue(rig.swipe.animateSwitch(to: destination, on: rig.monitor.id, isNext: true))
         let flight = try XCTUnwrap(rig.swipe.flights[rig.monitor.id])
+        let renderer = try XCTUnwrap(flight.renderer)
+        let layer = try XCTUnwrap(rig.swipe.previews[rig.monitor.id]?.sourceLayer)
+        let spring = try XCTUnwrap(renderer.makeAnimations().first)
+        let target = layer.affineTransform()
+        XCTAssertEqual(spring.beginTime, 10 + Self.frame)
+        XCTAssertEqual(try XCTUnwrap(flight.timing?.flushedAt), 10)
+        XCTAssertEqual(try XCTUnwrap(flight.timing?.commitStartedAt), 10)
 
-        rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 10.05, frameInterval: Self.frame)
-        XCTAssertEqual(flight.progress, slide.value(at: Self.frame), accuracy: 1e-6)
+        rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 10.2, frameInterval: Self.frame)
+        XCTAssertEqual(flight.progress, flight.motion.progress(at: 10.2), accuracy: 1e-6)
+        XCTAssertEqual(layer.affineTransform(), target)
+        XCTAssertEqual(flight.renderer?.makeAnimations().first?.beginTime, spring.beginTime)
 
         rig.swipe.didSubmitPlacement(flight)
-        rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 10.13, frameInterval: Self.frame)
-        XCTAssertEqual(flight.progress, slide.value(at: 2 * Self.frame), accuracy: 1e-6)
-
-        let settled = 10.13 + 2 * Self.frame
-        rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: settled, frameInterval: Self.frame)
-        XCTAssertEqual(flight.progress, slide.value(at: 4 * Self.frame), accuracy: 1e-6)
-
         rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 12, frameInterval: Self.frame)
         XCTAssertFalse(rig.swipe.hasPresentation)
     }
@@ -256,7 +254,24 @@ final class WorkspaceSwipeChainingSmoothnessTests: XCTestCase {
         rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 1.25, frameInterval: Self.frame)
 
         XCTAssertGreaterThan(flight.progress, released)
-        XCTAssertEqual(flight.progress, flight.motion.progress(at: 1.2 + Self.frame), accuracy: 1e-6)
+        XCTAssertEqual(flight.progress, flight.motion.progress(at: 1.25), accuracy: 1e-6)
+    }
+
+    func testPlacementAndHandoffShareOneDeadlineAfterTheLastSpring() throws {
+        var mediaTime = 10.0
+        let rig = try makeRig { mediaTime }
+        let destination = try XCTUnwrap(rig.manager.workspaceId(named: "2"))
+        XCTAssertTrue(rig.swipe.animateSwitch(to: destination, on: rig.monitor.id, isNext: true))
+        let flight = try XCTUnwrap(rig.swipe.flights[rig.monitor.id])
+        let end = try XCTUnwrap(flight.renderer?.endTime)
+        mediaTime = end
+        XCTAssertEqual(rig.swipe.revealDelay(for: flight), .milliseconds(250))
+        mediaTime += 0.2
+        let remaining = try XCTUnwrap(rig.swipe.revealDelay(for: flight))
+        XCTAssertGreaterThan(remaining, .milliseconds(49))
+        XCTAssertLessThan(remaining, .milliseconds(51))
+        mediaTime += 0.2
+        XCTAssertEqual(rig.swipe.revealDelay(for: flight), .zero)
     }
 
     func testCommitStallKeepsAChainedSlideContinuous() throws {
@@ -277,7 +292,7 @@ final class WorkspaceSwipeChainingSmoothnessTests: XCTestCase {
         XCTAssertEqual(chained.offset(destination: false).dy, shown.dy, accuracy: 1e-6)
 
         rig.swipe.tick(displayId: rig.monitor.displayId, timestamp: 10.15, frameInterval: Self.frame)
-        let residual = try XCTUnwrap(first.residual(at: 10.05 + Self.frame))
+        let residual = try XCTUnwrap(first.residual(at: 10.15))
         XCTAssertNotEqual(residual, .zero)
         XCTAssertEqual(chained.carried.dx, residual.dx, accuracy: 1e-6)
         XCTAssertEqual(chained.carried.dy, residual.dy, accuracy: 1e-6)

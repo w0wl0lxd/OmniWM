@@ -59,6 +59,12 @@ final class CommandHandler {
         _ command: HotkeyCommand, source: Source, controller: WMController
     ) -> ExternalCommandResult {
         guard controller.commandsEnabled else { return .ignoredDisabled }
+        if controller.hasPendingWorkspaceSlide, source != .shortcut || !command.retargetsWorkspaceSlide {
+            controller.layoutRefreshController.workspaceSwipe.settlePendingSwitches()
+        }
+        let mayWait = controller.workspaceSlideMayWait
+        controller.workspaceSlideMayWait = source == .shortcut
+        defer { controller.workspaceSlideMayWait = mayWait }
         guard !Self.shouldIgnoreCommand(command, isOverviewOpen: controller.isOverviewOpen()) else {
             return .ignoredOverview
         }

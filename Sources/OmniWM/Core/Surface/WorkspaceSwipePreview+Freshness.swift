@@ -6,7 +6,25 @@ import Foundation
 
 extension WorkspaceSwipePreview {
     nonisolated static let defaultFreshnessTTL: TimeInterval = 5
+    nonisolated static let destinationAgeLimit: TimeInterval = 30
     static let slowSnapshotDelay: Duration = .milliseconds(200)
+    static let outdatedDestinationDelay: Duration = .milliseconds(16)
+
+    enum PictureAge: Int, Comparable {
+        case fresh, older, outdated
+
+        init(capturedAt: TimeInterval?, now: TimeInterval, isDirty: Bool, freshFor ttl: TimeInterval) {
+            guard let capturedAt, now - capturedAt < WorkspaceSwipePreview.destinationAgeLimit else {
+                self = .outdated
+                return
+            }
+            self = !isDirty && now - capturedAt < ttl ? .fresh : .older
+        }
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+    }
 
     struct Freshness {
         let token: WindowToken
@@ -14,6 +32,7 @@ extension WorkspaceSwipePreview {
         let size: CGSize?
         let capturedAt: TimeInterval
         var isDirty = false
+        var needsBlur = true
     }
 
     struct SnapshotState {
@@ -63,23 +82,53 @@ extension WorkspaceSwipePreview {
     }
 
     func captureIdleSourceIfStale(
-        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?
+        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?,
+        needsSnapshot: Bool = false
     ) {
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
         guard panel == nil, sourceSnapshotTask == nil || snapshotKey != key,
-              !hasFreshSource(for: items, key: key)
+              !hasFreshSource(for: items, key: key, needsSnapshot: needsSnapshot)
         else { return }
-        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace)
+        captureSource(monitor: monitor, workingFrame: workingFrame, sourceWorkspace: sourceWorkspace, items: items)
         snapshotState.isIdle = snapshotKey == key
     }
 
     func claimFreshSource(
-        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?
+        for items: [Item], monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID?,
+        needsSnapshot: Bool = false
     ) -> Bool {
         guard panel == nil else { return false }
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
-        if snapshotKey != key || !hasFreshSnapshot { dropSourceSnapshot() }
-        return hasFreshSource(for: items, key: key)
+        let isCapturing = snapshotKey == key && sourceSnapshotTask != nil
+        if !isCapturing, snapshotKey != key || !hasFreshSnapshot { dropSourceSnapshot() }
+        guard hasFreshSource(for: items, key: key, needsSnapshot: needsSnapshot) else { return false }
+        if isCapturing { dropSourceSnapshot() }
+        return true
+    }
+
+    func pictureAge(of items: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> PictureAge {
+        let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: nil)
+        let scale = sessionScale?.windows ?? key.scale
+        return items.reduce(.fresh) { oldest, item in
+            guard item.frame.intersects(key.frame) else { return oldest }
+            return max(oldest, pictureAge(of: item, scale: scale))
+        }
+    }
+
+    func pictureAge(of item: Item, scale: CGFloat) -> PictureAge {
+        guard let state = freshness[item.handle], state.token == item.token,
+              let frame = state.frame, capture.previewCache[item.handle]?.frame === frame,
+              frame.covers(item.captureRequest(backingScale: scale))
+        else { return .outdated }
+        return PictureAge(capturedAt: state.capturedAt, now: now(), isDirty: state.isDirty, freshFor: freshnessTTL)
+    }
+
+    func fadesNextPicture(of handle: WindowHandle) -> Bool {
+        guard isVisible, contents[handle] != nil else { return false }
+        let state = freshness[handle]
+        return PictureAge(
+            capturedAt: state?.capturedAt, now: now(), isDirty: state?.isDirty != false, freshFor: freshnessTTL
+        ) != .fresh
     }
 
     func needsRefresh(_ request: OverviewPreviewRequest) -> Bool {
@@ -107,8 +156,12 @@ extension WorkspaceSwipePreview {
             freshness[handle] = nil
             return
         }
+        let cachedBlur = freshness[handle].flatMap { !$0.isDirty && $0.token == handle.token ? $0.needsBlur : nil }
+        let needsBlur = cachedBlur
+            ?? WorkspaceSwipePictureLook(surface: frame.surface, contentsRect: frame.contentsRect)?.needsBlur
+            ?? true
         freshness[handle] = Freshness(
-            token: handle.token, frame: frame, size: requestedSizes[handle], capturedAt: now()
+            token: handle.token, frame: frame, size: requestedSizes[handle], capturedAt: now(), needsBlur: needsBlur
         )
     }
 
@@ -117,9 +170,11 @@ extension WorkspaceSwipePreview {
         return now() - capturedAt < freshnessTTL
     }
 
-    private func hasFreshSource(for items: [Item], key: WorkspaceSwipeDisplaySnapshot.Key) -> Bool {
+    private func hasFreshSource(
+        for items: [Item], key: WorkspaceSwipeDisplaySnapshot.Key, needsSnapshot: Bool
+    ) -> Bool {
         if snapshotKey == key, hasFreshSnapshot { return true }
-        return items.allSatisfy { !$0.frame.intersects(key.frame) || isFresh($0.handle) }
+        return !needsSnapshot && items.allSatisfy { !$0.frame.intersects(key.frame) || isFresh($0.handle) }
     }
 
     private func isFresh(_ handle: WindowHandle) -> Bool {

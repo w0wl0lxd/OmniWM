@@ -9,6 +9,7 @@ final class AXFrameSettlement {
     var onChange: (() -> Void)?
     private var nextSubmission: UInt64 = 0
     private var pending: Set<UInt64> = []
+    private var confirmed: [WindowToken: (submission: UInt64, frame: CGRect?)] = [:]
     private(set) var failed = false
     private(set) var sealed = false
 
@@ -20,14 +21,22 @@ final class AXFrameSettlement {
         self.tokens = tokens
     }
 
+    func confirmedFrame(for token: WindowToken) -> CGRect? {
+        confirmed[token]?.frame
+    }
+
     func observe(_ target: AXFrameApplicationTarget) -> AXFrameApplicationTerminalObserver? {
-        guard tokens.contains(WindowToken(pid: target.pid, windowId: target.windowId)) else { return nil }
+        let token = WindowToken(pid: target.pid, windowId: target.windowId)
+        guard tokens.contains(token) else { return nil }
         nextSubmission &+= 1
         let submission = nextSubmission
         pending.insert(submission)
         return { [weak self] result in
             guard let self, pending.remove(submission) != nil else { return }
             if !result.writeResult.isVerifiedSuccess { failed = true }
+            if submission > (confirmed[token]?.submission ?? 0) {
+                confirmed[token] = (submission, result.confirmedFrame)
+            }
             onChange?()
         }
     }

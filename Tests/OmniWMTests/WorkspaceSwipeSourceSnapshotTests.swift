@@ -34,6 +34,13 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
 
         XCTAssertTrue(preview.begin(source: source, destination: destination, monitor: monitor))
         XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === image)
+        let picture = try XCTUnwrap(preview.sourceLayer?.sublayers?.last)
+        XCTAssertTrue(picture.contents as AnyObject? === image)
+        XCTAssertNil(picture.mask)
+        XCTAssertEqual(
+            preview.sourceMask?.sublayers?.map(\.frame),
+            source.map { $0.frame.offsetBy(dx: -monitor.visibleFrame.minX, dy: -monitor.visibleFrame.minY) }
+        )
         XCTAssertNil(capture.preview(for: source[0].handle))
         XCTAssertEqual(driver.streams.map(\.request.token), destination.map(\.token))
         XCTAssertEqual(gate.frames, [monitor.visibleFrame])

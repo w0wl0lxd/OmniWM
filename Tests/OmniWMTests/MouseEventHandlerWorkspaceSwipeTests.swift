@@ -27,6 +27,7 @@ final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
 
     func testFlightCancelledMidGestureStillSwitchesOnceOnceTravelPassesTheTrigger() throws {
         let fixture = try makeFixture(fingers: 4)
+        fixture.controller.settings.slideWorkspaceSwitches = true
         send(fixture, .began, fingers: 4, y: 0.2, at: 1)
         send(fixture, .changed, fingers: 4, y: 0.24, at: 1.01)
         XCTAssertNotNil(fixture.swipe.flight)
@@ -41,13 +42,20 @@ final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
         XCTAssertEqual(fixture.activeWorkspace, fixture.source, "80 units is below the trigger")
         send(fixture, .changed, fingers: 4, y: 0.5, at: 1.03)
         XCTAssertEqual(fixture.activeWorkspace, fixture.destination)
+        let slide = try XCTUnwrap(fixture.swipe.flights[fixture.monitor.id])
+        XCTAssertEqual(slide.destination.id, fixture.destination)
+        XCTAssertEqual(slide.visualSign, 1)
+        XCTAssertNotNil(slide.renderer)
         send(fixture, .changed, fingers: 4, y: 0.6, at: 1.04)
         send(fixture, .ended, fingers: 0, y: 0, at: 1.05)
         XCTAssertEqual(fixture.activeWorkspace, fixture.destination, "The gesture must switch exactly once")
+        XCTAssertTrue(fixture.swipe.flights[fixture.monitor.id] === slide)
+        fixture.swipe.cancelAll(reason: "test")
     }
 
     func testFlightCancelledMidGestureStillSwitchesOnFlickRelease() throws {
         let fixture = try makeFixture(fingers: 4)
+        fixture.controller.settings.slideWorkspaceSwitches = false
         send(fixture, .began, fingers: 4, y: 0.2, at: 1)
         send(fixture, .changed, fingers: 4, y: 0.24, at: 1.008)
         XCTAssertNotNil(fixture.swipe.flight)
@@ -58,6 +66,7 @@ final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
         send(fixture, .ended, fingers: 0, y: 0, at: 1.024)
 
         XCTAssertEqual(fixture.activeWorkspace, fixture.destination)
+        XCTAssertFalse(fixture.swipe.hasPresentation)
     }
 
     func testFifthTouchWithinGraceKeepsTheFlightAndRecoversWhenItLifts() throws {
