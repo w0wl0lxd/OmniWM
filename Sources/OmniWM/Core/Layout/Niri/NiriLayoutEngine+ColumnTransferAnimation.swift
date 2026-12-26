@@ -215,7 +215,11 @@ extension NiriWindow.TransferCrossing {
         guard let start = leading.transferResize?.timing.startTime,
               start == trailing.transferResize?.timing.startTime else { return }
         let relative = columnVelocity + leading.transferSpeed(at: time) - trailing.transferSpeed(at: time)
-        let timing = SpringAnimation.UnitDecay(startTime: time, config: config, initialVelocity: relative / distance)
+        // The two slides can still be pixels apart when a unit spring would finish.
+        let timing = SpringAnimation.UnitDecay(
+            startTime: time, config: config.settlingInPoints(travel: Double(distance)),
+            initialVelocity: relative / distance
+        )
         leading.updateCrossingTiming(timing)
         trailing.updateCrossingTiming(timing)
     }

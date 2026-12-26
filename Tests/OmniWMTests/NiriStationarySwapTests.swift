@@ -273,12 +273,14 @@ final class NiriStationarySwapTests: XCTestCase {
             }
             let reference = separation > 0 ? start : distance
             let ratio = separation / reference
+            // Each column and then each window rounds its position by up to half a pixel.
+            let separationError = 2 * pixel
             for index in drawn.indices {
                 let frame = drawn[index]
                 let extent = separation > 0 ? incoming[index][keyPath: span] : full
                 let expected = stacked + (extent - stacked) * ratio * ratio
-                let rounding = pixel + (extent - stacked) * pixel * (2 * abs(separation) + pixel) /
-                    (reference * reference)
+                let rounding = pixel / 2 + (extent - stacked) * separationError
+                    * (2 * abs(separation) + separationError) / (reference * reference)
                 XCTAssertEqual(frame[keyPath: span], expected, accuracy: rounding, "\(detail) separation=\(separation)")
                 let fixed = stackedFrames[index][keyPath: edge] == original[0][keyPath: edge]
                     ? frame[keyPath: edge] : frame[keyPath: edge] + frame[keyPath: span] - full
