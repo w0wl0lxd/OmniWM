@@ -4,18 +4,17 @@
 import Foundation
 
 struct ViewportSampleClock {
-    // An on-time first tick lands within two frames of the commit.
-    private static let openingFrames = 2.0
+    private static let maximumStepFrames = 2.0
     // Past this the display is not ticking, for example while it sleeps, so the scroll follows real time.
     private static let holdLimit: TimeInterval = 1
-    // Bounds what retargets add in one run, so held-down focus keys under load do not play in slow motion.
-    private static let retargetBudget: TimeInterval = 0.1
+    // Later stalls and retargets share one allowance, so held keys still keep up under load.
+    private static let delayBudget: TimeInterval = 0.1
 
     private(set) var time = -TimeInterval.infinity
     private(set) var isHeld = false
     private var holdsRetarget = false
     private var lag: TimeInterval = 0
-    private var retargetLag: TimeInterval = 0
+    private var extraDelay: TimeInterval = 0
 
     // Stops the clock at the commit of a programmatic scroll until a tick draws its first frame.
     mutating func hold(at commitTime: TimeInterval, isRetarget: Bool) {
@@ -34,13 +33,16 @@ struct ViewportSampleClock {
     }
 
     // Returns the stall that this tick took out of the motion. Without a frame interval it takes none.
-    mutating func advance(to targetTime: TimeInterval, frameInterval: TimeInterval?) -> TimeInterval {
+    mutating func advance(
+        to targetTime: TimeInterval, frameInterval: TimeInterval?, continuingSpring: Bool
+    ) -> TimeInterval {
         var stall: TimeInterval = 0
-        if isHeld, targetTime - lag - time < Self.holdLimit, let frameInterval, frameInterval > 0 {
-            stall = max(0, targetTime - lag - time - Self.openingFrames * frameInterval)
-            if holdsRetarget {
-                stall = min(stall, max(0, Self.retargetBudget - retargetLag))
-                retargetLag += stall
+        let elapsed = targetTime - lag - time
+        if isHeld || continuingSpring, elapsed < Self.holdLimit, let frameInterval, frameInterval > 0 {
+            stall = max(0, elapsed - Self.maximumStepFrames * frameInterval)
+            if !isHeld || holdsRetarget {
+                stall = min(stall, max(0, Self.delayBudget - extraDelay))
+                extraDelay += stall
             }
         }
         isHeld = false

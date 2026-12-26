@@ -92,12 +92,24 @@ final class ViewportStallTests: XCTestCase {
         XCTAssertEqual(tick(driver, at: 100.023), 100.023)
     }
 
-    func testAGapInTheMiddleOfAScrollKeepsRealTime() {
+    func testStallsAfterTheFirstTickShareOneBoundedDelay() {
         let driver = makeDriver()
         commit(driver) { $0.springOffset(to: 800) }
 
-        XCTAssertEqual(tick(driver, at: 100.1), 100 + 2 * Self.frame, accuracy: 1e-9)
-        XCTAssertEqual(tick(driver, at: 100.15), 100 + 2 * Self.frame + 0.05, accuracy: 1e-9)
+        let first = tick(driver, at: 100.01)
+        let second = tick(driver, at: 100.11)
+        XCTAssertEqual(second - first, 2 * Self.frame, accuracy: 1e-9)
+        XCTAssertEqual(tick(driver, at: 100.21), 100.11, accuracy: 1e-9)
+        XCTAssertEqual(tick(driver, at: 100.31), 100.21, accuracy: 1e-9)
+    }
+
+    func testConsecutiveStallsDoNotMoveTheOpeningJumpToTheSecondFrame() {
+        let driver = makeDriver()
+        commit(driver) { $0.springOffset(to: 800) }
+
+        let first = tick(driver, at: 100.1)
+        XCTAssertEqual(tick(driver, at: 100.2) - first, 2 * Self.frame, accuracy: 1e-9)
+        XCTAssertEqual(tick(driver, at: 100.3), first + 0.1, accuracy: 1e-9)
     }
 
     func testALateTickSamplesTheCurrentTime() {

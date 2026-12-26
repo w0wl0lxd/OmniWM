@@ -32,7 +32,8 @@ final class AnimationDriver {
     ) -> TimeInterval {
         guard targetTime.isFinite else { return targetTime }
         var clock = sampleClocks[workspaceId] ?? ViewportSampleClock()
-        let stall = clock.advance(to: targetTime, frameInterval: frameInterval)
+        let continuingSpring = if case .spring = motions[workspaceId] { true } else { false }
+        let stall = clock.advance(to: targetTime, frameInterval: frameInterval, continuingSpring: continuingSpring)
         sampleClocks[workspaceId] = clock
         if stall >= 0.001 {
             NiriLayoutTrace.record(
