@@ -2070,14 +2070,17 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             let source = try XCTUnwrap(windows.first)
             let target = try XCTUnwrap(windows.last)
             XCTAssertTrue(manager.setManagedFocus(source, in: fixture.ws1))
+
+            let time = beginCommittedColumnGesture(fixture)
+            // Movement lays out the strip immediately and can reveal the target before release.
             if parked {
                 manager.setHiddenState(
                     HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .layoutTransient(.right)),
                     for: target
                 )
             }
+            XCTAssertEqual(manager.hiddenState(for: target)?.offscreenSide != nil, parked)
 
-            let time = beginCommittedColumnGesture(fixture)
             sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time + Self.columnGestureSampleInterval)
 
             XCTAssertEqual(manager.animationDriver.hasMotion(in: fixture.ws1), animates)

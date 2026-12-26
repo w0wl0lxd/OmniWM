@@ -309,6 +309,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
         try checkScrollCoverage(.landing, navigation: .wheel)
         try checkScrollCoverage(.landing, sharedPid: false, navigation: .wheel)
         try checkScrollCoverage(.landing, navigation: .edge)
+        try checkScrollCoverage(.landing, sharedPid: false, navigation: .edge)
     }
 
     private enum Navigation {
@@ -447,10 +448,10 @@ final class NiriKeyboardFocusTests: XCTestCase {
 
             let firstFocus: FocusOperation = if sharedPid {
                 .deactivate(source)
-            } else if navigation == .keyboard {
-                .submittedFocus(target.token)
-            } else {
+            } else if navigation == .edge {
                 .focus(target.token)
+            } else {
+                .submittedFocus(target.token)
             }
             XCTAssertEqual(fixture.recorder.operations, [firstFocus])
             XCTAssertTrue(fixture.recorder.queuedRaises.isEmpty)
