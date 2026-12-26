@@ -544,14 +544,22 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             cumulative: recognized, isNext: true, timestamp: now, recognitionMovement: nil
         )
         swipe.install(flight, after: nil)
-        swipe.commit(flight)
+        XCTAssertTrue(swipe.update(
+            cumulative: recognized + 0.8 * WorkspaceSwipeMotion.travelUnits,
+            timestamp: now + 0.1
+        ))
+        XCTAssertTrue(swipe.release(timestamp: now + 0.4, allowFlick: true))
+        XCTAssertEqual(flight.motion.target, 1)
+        let landing = now + 2
+        swipe.tick(displayId: monitor.displayId, timestamp: landing)
+        XCTAssertTrue(flight.motionFinished)
         XCTAssertEqual(flight.phase, .waitingForPlacement)
-        XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: now))
+        XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: landing))
         XCTAssertNil(fixture.preview.sourceSnapshotTask)
         swipe.finishHandoff(flight, confirmed: true)
         XCTAssertFalse(swipe.hasPresentation)
         XCTAssertNil(fixture.preview.sourceSnapshotTask)
-        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: -recognized, timestamp: now))
+        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: -recognized, timestamp: landing + 0.01))
         XCTAssertEqual(swipe.preparation?.source.id, destination.id)
         XCTAssertNotNil(fixture.preview.sourceSnapshotTask)
     }
