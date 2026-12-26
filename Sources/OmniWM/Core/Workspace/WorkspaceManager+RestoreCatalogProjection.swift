@@ -43,6 +43,7 @@ extension WorkspaceManager {
     ) -> PersistedRestorePlanner.Plan? {
         let store = persistedRestoreCatalogStore
         guard !store.hasHydrated(token) else { return nil }
+        let restoresReopenedWindows = settings.workspaces.restoreReopenedAppWindowsUntracked
         return PersistedRestorePlanner.plan(
             .init(
                 token: token,
@@ -54,9 +55,14 @@ extension WorkspaceManager {
                     self?.workspaceId(for: workspaceName, createIfMissing: false)
                 },
                 titleReservedEntries: store.titleReservedEntries,
-                supersededEntries: store.supersededBootEntries
+                supersededEntries: store.supersededBootEntries,
+                workspaceRule: store.workspaceRule(for: token),
+                restoresReopenedWindows: restoresReopenedWindows,
+                allowsSemanticClaim: store.allowsSemanticClaim(by: token),
+                monitorForWorkspace: { [weak self] in self?.effectiveMonitor(for: $0) },
+                workspaceIdForConfiguration: { [weak self] in self?.workspaceId(forConfiguration: $0) }
             ),
-            isFirstSighting: isFirstSighting && settings.workspaces.restoreReopenedAppWindowsUntracked,
+            isFirstSighting: isFirstSighting && restoresReopenedWindows,
             claimableDepartures: { store.claimableDepartedEntries },
             hasBlockingSibling: { baseKey, blocksSameProcess in
                 hasBlockingRestoreSibling(of: token, baseKey: baseKey, blocksSameProcess: blocksSameProcess)
@@ -65,6 +71,15 @@ extension WorkspaceManager {
                 niriColumn(columnIndex, in: workspaceId, holdsOnlyWindowsRestoredInto: store)
             }
         )
+    }
+
+    private func workspaceId(forConfiguration id: UUID) -> WorkspaceDescriptor.ID? {
+        settings.workspaces.configurations.first { $0.id == id }
+            .flatMap { workspaceId(for: $0.name, createIfMissing: false) }
+    }
+
+    private func workspaceConfigurationId(named name: String) -> UUID? {
+        settings.workspaces.configurations.first { $0.name == name }?.id
     }
 
     private func niriColumn(
@@ -189,6 +204,8 @@ extension WorkspaceManager {
                 ?? restoreIntent.preferredMonitor
         }
 
+        let ruleWorkspaceName = persistedRestoreCatalogStore.workspaceRule(for: entry.token)
+            .flatMap { descriptor(for: $0.workspaceId)?.name }
         let detachedNiriPlacement = detachedNiriPlacement()
         return PersistedWindowRestoreCatalogBuildEntry(
             token: entry.token,
@@ -203,7 +220,11 @@ extension WorkspaceManager {
             niriPlacement: detachedNiriPlacement?.withoutColumnPosition ?? restoreIntent.niriPlacement,
             detachedNiriContainerSizingState: detachedNiriPlacement?.column.containerSizingState
                 ?? restoreIntent.detachedNiriContainerSizingState,
-            dwindlePlacement: keepsDwindlePlacement ? restoreIntent.dwindlePlacement : nil
+            dwindlePlacement: keepsDwindlePlacement ? restoreIntent.dwindlePlacement : nil,
+            workspaceConfigurationId: workspaceConfigurationId(named: workspaceName),
+            ruleWorkspace: ruleWorkspaceName.map {
+                PersistedWorkspaceReference(name: $0, configurationId: workspaceConfigurationId(named: $0))
+            }
         )
     }
 }

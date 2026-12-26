@@ -450,6 +450,7 @@ extension PlacementAdmissionAudit {
             counts.subscriptions += 1
             return true
         }
+        handler.frontmostApplicationPIDProvider = { 1 }
         controller.windowDispositionEvaluationForTests = { observed in
             precondition(observed == token)
             counts.evaluations += 1

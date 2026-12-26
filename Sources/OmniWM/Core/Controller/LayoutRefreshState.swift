@@ -6,32 +6,6 @@ import Foundation
 import QuartzCore
 
 struct LayoutRefreshState {
-    struct ClosingAnimation {
-        let pid: pid_t
-        let windowId: Int
-        let axRef: AXWindowRef
-        let fromFrame: CGRect
-        let displacement: CGPoint
-        let animation: SpringAnimation
-
-        func progress(at time: TimeInterval) -> Double {
-            animation.value(at: time)
-        }
-
-        func isComplete(at time: TimeInterval) -> Bool {
-            animation.isComplete(at: time)
-        }
-
-        func currentFrame(at time: TimeInterval) -> CGRect {
-            let clamped = min(max(progress(at: time), 0), 1)
-            let offset = CGPoint(
-                x: displacement.x * CGFloat(clamped),
-                y: displacement.y * CGFloat(clamped)
-            )
-            return fromFrame.offsetBy(dx: offset.x, dy: offset.y)
-        }
-    }
-
     var activeRefreshTask: Task<Void, Never>?
     var activeRefresh: LayoutRefreshController.ScheduledRefresh?
     var pendingRefresh: LayoutRefreshController.ScheduledRefresh?
@@ -47,7 +21,6 @@ struct LayoutRefreshState {
     var trailingAuditTask: Task<Void, Never>?
     var refreshRateByDisplay: [CGDirectDisplayID: Double] = [:]
     var backingScaleByDisplay: [CGDirectDisplayID: CGFloat]?
-    var closingAnimationsByDisplay: [CGDirectDisplayID: [Int: ClosingAnimation]] = [:]
     var screenChangeObserver: NSObjectProtocol?
     var wallpaperStoreObservation: ShellDirectoryObservation?
     var hasCompletedInitialRefresh: Bool = false

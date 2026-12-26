@@ -246,7 +246,8 @@ final class WorkspaceSwipeSourceSnapshotTests: XCTestCase {
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
             backdrop: makeBackdrop(),
             hasCaptureAccess: { true },
-            captureDisplay: { _, frame in await gate.capture(frame) }
+            captureDisplay: { _, frame in await gate.capture(frame) },
+            snapshotSleep: { _ in throw CancellationError() }
         )
     }
 

@@ -171,6 +171,64 @@ final class NiriInitialPlacementTests: XCTestCase {
         XCTAssertFalse(after.startsNiriScroll)
     }
 
+    func testBackgroundTabStaysBehindTheFocusedWindow() async throws {
+        let fixture = try Fixture()
+        defer { fixture.stop() }
+        let anchor = fixture.window()
+        await fixture.admit(anchor)
+        _ = try fixture.plan()
+        try fixture.focus(anchor)
+        try await fixture.script.load(#"""
+        omniwm.placement({niri = {otherwise = {kind = "focused-tab"}}})
+        """#)
+        fixture.handler.frontmostApplicationPIDProvider = { anchor.token.pid }
+
+        let background = fixture.window()
+        await fixture.admit(background)
+        let quiet = try fixture.plan()
+
+        let column = try fixture.column(anchor)
+        XCTAssertEqual(column.displayMode, .tabbed)
+        XCTAssertEqual(column.windowNodes.map(\.token), [anchor.token, background.token])
+        XCTAssertEqual(column.activeWindow?.token, anchor.token)
+        XCTAssertEqual(column.windowNodes.map(\.isHiddenInTabbedMode), [false, true])
+        XCTAssertEqual(
+            fixture.manager.niriViewportState(for: fixture.source).selectedNodeId,
+            fixture.engine.findNode(for: anchor.token, in: fixture.source)?.id
+        )
+        XCTAssertNil(quiet.activatedWindow)
+    }
+
+    func testFirstWindowOnAnotherDisplayTakesFocusOnlyWhenTheUserIsThere() async throws {
+        for interactsWithDestination in [false, true] {
+            let fixture = try Fixture()
+            defer { fixture.stop() }
+            let focused = fixture.window()
+            await fixture.admit(focused)
+            _ = try fixture.plan()
+            try fixture.focus(focused)
+            try await fixture.script.load("""
+            omniwm.placement({workspace = "\(Fixture.secondaryName)"})
+            """)
+            fixture.handler.frontmostApplicationPIDProvider = { focused.token.pid }
+            if interactsWithDestination {
+                XCTAssertTrue(fixture.manager.setInteractionMonitor(fixture.secondary.id))
+            }
+
+            let incoming = fixture.window()
+            await fixture.admit(incoming)
+            XCTAssertEqual(fixture.manager.workspace(for: incoming.token), fixture.destination)
+            let plan = try fixture.plan(fixture.destination)
+
+            XCTAssertEqual(plan.activatedWindow, interactsWithDestination ? incoming.token : nil)
+            XCTAssertEqual(
+                fixture.manager.niriViewportState(for: fixture.destination).selectedNodeId,
+                fixture.engine.findNode(for: incoming.token, in: fixture.destination)?.id
+            )
+            XCTAssertEqual(fixture.manager.nativeManagedFocusToken, focused.token)
+        }
+    }
+
     func testDisplayMatchAndCapacityApplySeparatelyToEachStrip() async throws {
         let fixture = try Fixture()
         defer { fixture.stop() }

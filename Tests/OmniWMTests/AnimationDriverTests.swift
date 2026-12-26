@@ -346,6 +346,15 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertFalse(driver.hasMotion(in: workspaceId))
     }
 
+    func testViewportSpringRunsUntilItsRemainingTravelIsBelowAQuarterPoint() {
+        let driver = AnimationDriver()
+        _ = commit(driver, previous: 0, at: 0) { $0.springOffset(to: 1000) }
+
+        XCTAssertTrue(driver.tick(in: workspaceId, at: 0.38))
+        XCTAssertEqual(driver.liveViewOffset(in: workspaceId, semanticOffset: 1000, at: 0.38)!, 1000, accuracy: 0.26)
+        XCTAssertFalse(driver.tick(in: workspaceId, at: 0.381))
+    }
+
     func testNonfiniteGestureInputFailsClosed() {
         let driver = AnimationDriver()
         driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: .nan)

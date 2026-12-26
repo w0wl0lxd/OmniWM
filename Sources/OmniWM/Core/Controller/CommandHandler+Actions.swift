@@ -198,11 +198,11 @@ extension CommandHandler {
     func perform(_ action: ColumnAction, controller: WMController) -> ExternalCommandResult {
         switch action {
         case let .moveToWorkspace(index):
-            controller.workspaceNavigationHandler.moveColumnToWorkspaceByIndex(index: index)
+            return controller.workspaceNavigationHandler.moveColumnToWorkspaceByIndex(index: index)
         case .moveToWorkspaceUp:
-            controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .up)
+            return controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .up)
         case .moveToWorkspaceDown:
-            controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .down)
+            return controller.workspaceNavigationHandler.moveColumnToAdjacentWorkspace(direction: .down)
         case .moveToFirst:
             controller.niriLayoutHandler.moveColumnToFirst()
         case .moveToLast:

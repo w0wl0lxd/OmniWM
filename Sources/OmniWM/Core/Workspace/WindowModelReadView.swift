@@ -203,7 +203,10 @@ extension WindowModel {
             model.isNativeFullscreenSuspended(token)
         }
 
-        func cachedConstraints(for token: WindowToken, maxAge: TimeInterval = 5.0) -> WindowSizeConstraints? {
+        func cachedConstraints(
+            for token: WindowToken,
+            maxAge: TimeInterval = WindowModel.constraintsMaxAge
+        ) -> WindowSizeConstraints? {
             model.cachedConstraints(for: token, maxAge: maxAge)
         }
 

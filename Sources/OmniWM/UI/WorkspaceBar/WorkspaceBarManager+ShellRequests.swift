@@ -71,7 +71,7 @@ extension WorkspaceBarManager {
             }
             return
         case let .command(command):
-            let monitor = useOriginMonitor ? origin.monitor : nil
+            let monitor = useOriginMonitor || request.opensCommandPalette ? origin.monitor : nil
             route = { $0.handle(command, originatingMonitor: monitor) }
         case let .window(window): route = { $0.handle(window) }
         }

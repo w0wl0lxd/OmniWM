@@ -184,7 +184,7 @@ extension NiriLayoutEngine {
         state.animateToOffset(
             state.viewOffset + drift,
             motion: context.motion,
-            config: windowMovementAnimationConfig,
+            config: windowMovementAnimationConfig.settlingInPoints(),
             scale: displayScale(in: context.workspaceId)
         )
     }

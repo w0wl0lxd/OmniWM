@@ -188,6 +188,12 @@ struct ConfigScriptCatalogPlacements {
         }
         return visibleIndex ?? assignedIndex
     }
+
+    func reordered(by workspaces: [WorkspaceDescriptor]) -> Self {
+        Self(monitors: monitors, visible: visible, assigned: assigned.mapValues { bucket in
+            workspaces.map(\.id).filter(bucket.contains)
+        })
+    }
 }
 
 typealias ConfigScriptCatalogBuffer<Element> = InlineArray<64, Element>

@@ -102,6 +102,46 @@ final class UnifiedSearchComposeTests: XCTestCase {
         )
     }
 
+    func testTitlePrefixSettlesOnlyAheadOfEveryPendingMode() {
+        let safariApp = app("Safari")
+        let safariWindow = window(1, "Safari tips", bundleID: "com.example.Safari")
+        let settled: [CommandPaletteMode: [UnifiedSearchCandidate]] = [.windows: [safariWindow]]
+
+        XCTAssertEqual(settledCount([safariWindow.id], modes: [.windows, .applications], settled: settled), 1)
+        XCTAssertEqual(settledCount([safariWindow.id], modes: [.applications, .windows], settled: settled), 0)
+        XCTAssertEqual(
+            settledCount([safariWindow.id, safariApp.id], modes: [.windows, .applications], settled: settled),
+            1
+        )
+        XCTAssertEqual(
+            settledCount([safariApp.id, safariWindow.id], modes: [.windows, .applications], settled: settled),
+            0
+        )
+    }
+
+    func testWeakMatchesDoNotSettleWhileAModeIsPending() {
+        let wordStart = window(1, "Apple Safari", bundleID: "com.example.Safari")
+
+        XCTAssertEqual(
+            settledCount([wordStart.id], modes: [.windows, .files], settled: [.windows: [wordStart]]),
+            0
+        )
+    }
+
+    func testLearnedPickSettlesUnlessAStrongerLauncherPickIsUnanswered() {
+        let mail = window(1, "Inbox", bundleID: "com.example.Mail")
+        let safari = window(2, "Safari tips", bundleID: "com.example.Safari")
+        let mailKey = UnifiedSearchPickKey.window(bundleID: "com.example.Mail")
+        let fileKey = UnifiedSearchPickKey.launcherTarget("/Users/me/Safety.txt")
+        let hits = [mail.id, safari.id]
+        let modes: [CommandPaletteMode] = [.windows, .files]
+        let settled: [CommandPaletteMode: [UnifiedSearchCandidate]] = [.windows: [mail, safari]]
+
+        XCTAssertEqual(settledCount(hits, modes: modes, settled: settled, learned: [mailKey]), 2)
+        XCTAssertEqual(settledCount(hits, modes: modes, settled: settled, learned: [mailKey, fileKey]), 1)
+        XCTAssertEqual(settledCount(hits, modes: modes, settled: settled, learned: [fileKey, mailKey]), 0)
+    }
+
     func testEmptyQueryComposesNothing() {
         let results = UnifiedSearch.compose(
             query: "  ",
@@ -111,6 +151,17 @@ final class UnifiedSearchComposeTests: XCTestCase {
         )
 
         XCTAssertTrue(results.isEmpty)
+    }
+
+    private func settledCount(
+        _ topHits: [CommandPaletteSelectionID],
+        modes: [CommandPaletteMode],
+        settled: [CommandPaletteMode: [UnifiedSearchCandidate]],
+        learned: [UnifiedSearchPickKey] = []
+    ) -> Int {
+        UnifiedSearch.settledTopHitCount(
+            topHits, query: "saf", searchedModes: modes, settledResults: settled, learnedPicks: learned
+        )
     }
 
     private func window(

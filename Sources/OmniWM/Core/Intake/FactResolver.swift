@@ -54,7 +54,7 @@ struct ActivationFacts: Sendable {
 
 struct WindowConstraintsFact: Sendable {
     let token: WindowToken
-    let constraints: WindowSizeConstraints
+    let constraints: WindowSizeConstraints?
 }
 
 @MainActor
@@ -235,7 +235,6 @@ final class FactResolver {
             }
             guard generation == resolverGeneration else { return }
             inFlightConstraintTokens.remove(token)
-            guard let constraints else { return }
             EventIntake.post(
                 .windowConstraintsResolved(WindowConstraintsFact(token: token, constraints: constraints))
             )
@@ -291,8 +290,8 @@ final class FactResolver {
     nonisolated static func readWindowConstraints(
         _ axRef: AXWindowRef,
         setTimeout: (AXUIElement, Float) -> AXError = AXUIElementSetMessagingTimeout,
-        readConstraints: (AXWindowRef) -> WindowSizeConstraints = { AXWindowService.sizeConstraints($0) }
-    ) -> WindowSizeConstraints {
+        readConstraints: (AXWindowRef) -> WindowSizeConstraints? = { AXWindowService.sizeConstraints($0) }
+    ) -> WindowSizeConstraints? {
         _ = setTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
         defer { _ = setTimeout(axRef.element, 0) }
         return readConstraints(axRef)

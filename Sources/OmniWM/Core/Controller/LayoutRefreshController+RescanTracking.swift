@@ -30,10 +30,9 @@ extension LayoutRefreshController {
             }
             return false
         }
-        controller.workspaceManager.setCachedConstraints(
-            candidate.enumeratedWindow.decisionEvidence.sizeConstraints,
-            for: admittedToken
-        )
+        if let constraints = candidate.enumeratedWindow.decisionEvidence.sizeConstraints {
+            controller.workspaceManager.setCachedConstraints(constraints, for: admittedToken)
+        }
         if window.identity.isTracked {
             _ = controller.workspaceManager.updateAdmissionHints(admissionHints, for: admittedToken)
         } else {

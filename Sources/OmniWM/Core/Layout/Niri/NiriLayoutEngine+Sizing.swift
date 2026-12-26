@@ -63,6 +63,7 @@ extension NiriLayoutEngine {
     ) {
         cancelInteractiveResize(for: column, in: context.workspaceId)
 
+        column.recordSpanBeforeFull(reaching: newWidth, horizontal: true)
         column.width = newWidth
         column.presetWidthIdx = presetIndex
         column.isFullWidth = false
@@ -119,6 +120,7 @@ extension NiriLayoutEngine {
     ) {
         cancelInteractiveResize(for: column, in: context.workspaceId)
 
+        column.recordSpanBeforeFull(reaching: newHeight, horizontal: false)
         column.height = newHeight
         column.isFullHeight = false
         column.savedHeight = nil
@@ -422,6 +424,9 @@ extension NiriLayoutEngine {
     ) {
         assertSanctionedMutation()
         beginManualPrimarySpanResize(column, in: context.workspaceId, orientation: context.orientation)
+        if leaveUnmarkedFullSpan(
+            column, context: context, state: &state, readySharedEdgeTokens: readySharedEdgeTokens
+        ) { return }
         if !restoresViewport { discardFullSpanViewportRestore(in: context.workspaceId) }
         let restore = restoresViewport ? prepareFullSpanViewportRestore(for: column, context: context, state: state) :
             nil

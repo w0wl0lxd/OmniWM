@@ -194,8 +194,27 @@ extension NiriContainer {
         }
     }
 
+    func holdsUnmarkedFullSpan(horizontal: Bool) -> Bool {
+        horizontal
+            ? !isFullWidth && fittedWidth == nil && width.isFullProportion
+            : !isFullHeight && fittedHeight == nil && height.isFullProportion
+    }
+
+    func recordSpanBeforeFull(reaching span: ProportionalSize, horizontal: Bool) {
+        let previous = spanBeforeFullSpan(horizontal: horizontal)
+        guard span.isFullProportion, !previous.isFullProportion else { return }
+        spanBeforeFull = ColumnSpanBeforeFull(
+            orientation: horizontal ? .horizontal : .vertical,
+            spec: previous,
+            presetIndex: horizontal ? presetWidthIdx : nil,
+            hadManualSpan: horizontal ? hasManualSingleWindowWidthOverride : hasManualSingleWindowHeightOverride,
+            centre: nil,
+            returnsOnDoubleClick: false
+        )
+    }
+
     func markFullSpanIfReached(_ span: ProportionalSize, restoring previous: ProportionalSize, horizontal: Bool) {
-        guard span.isProportion, span.value >= 1 - 0.000_001 else { return }
+        guard span.isFullProportion else { return }
         if horizontal {
             isFullWidth = true
             savedWidth = previous

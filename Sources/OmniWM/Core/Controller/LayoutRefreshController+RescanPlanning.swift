@@ -64,6 +64,7 @@ extension LayoutRefreshController {
         let postLayoutActionWorkspacesCurrentAtMutation = postLayoutActions.map {
             $0.currentWorkspaces(using: controller.workspaceManager)
         }
+        let pendingActionsAtMutation = currentPendingPostLayoutActions()
         let mutationContext = FullRescanMutationContext(
             controller: controller,
             enumerationSnapshot: enumerationSnapshot,
@@ -84,7 +85,7 @@ extension LayoutRefreshController {
 
         try Task.checkCancellation()
 
-        return buildFullRescanLayoutPlan(
+        let plan = buildFullRescanLayoutPlan(
             FullRescanLayoutRequest(
                 removalPayloads: removalPayloads,
                 relayoutWorkspaceIds: relayoutWorkspaceIds,
@@ -93,6 +94,25 @@ extension LayoutRefreshController {
             ),
             context: mutationContext,
             affectedWorkspaceIds: progress.affectedWorkspaceIds
+        )
+        forwardPendingActionsAfterRescan(pendingActionsAtMutation, controller: controller)
+        return plan
+    }
+
+    private func forwardPendingActionsAfterRescan(
+        _ actions: [RefreshPostLayoutAction],
+        controller: WMController
+    ) {
+        let accepted = AcceptedSeq(
+            after: controller.workspaceManager.worldSeq,
+            domains: .layoutCommit.union(.focusCommit)
+        )
+        forwardPendingPostLayoutActions(
+            actions,
+            by: Dictionary(
+                actions.flatMap(\.workspaceSeqs.keys).map { ($0, accepted) },
+                uniquingKeysWith: { first, _ in first }
+            )
         )
     }
 
@@ -156,7 +176,7 @@ extension LayoutRefreshController {
 
     private func validateFullRescanMutation(_ seq: UInt64, controller: WMController) throws {
         try Task.checkCancellation()
-        guard controller.workspaceManager.isSeqEpochCurrent(seq, domains: .layoutCommit) else {
+        guard controller.workspaceManager.isInventoryCurrent(since: seq) else {
             throw CancellationError()
         }
     }

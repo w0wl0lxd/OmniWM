@@ -112,4 +112,22 @@ final class ConfigDiagnosticsTests: XCTestCase {
             [.configScriptFailed(message: loadError)]
         )
     }
+
+    func testIgnoredWorkspaceRowsFollowEveryScriptIssue() {
+        let reason = "Row 2 (dev): the name \"3\" is already used by an earlier row."
+        let issues = SettingsConfigDiagnostics.issues(
+            directoryURL: FileManager.default.temporaryDirectory,
+            notice: .workspaceRowsIgnored(reason: reason),
+            scriptLoadError: "load",
+            scriptCallbackError: "callback",
+            scriptShortcutConflict: "conflict"
+        )
+        XCTAssertEqual(issues.map(\.kind), [
+            .configScriptFailed(message: "load"),
+            .configScriptFailed(message: "callback"),
+            .configScriptShortcutConflict(message: "conflict"),
+            .settingsWorkspaceRowsIgnored(reason: reason)
+        ])
+        XCTAssertEqual(issues.last?.configFileURL?.lastPathComponent, SettingsFilePersistence.fileName)
+    }
 }

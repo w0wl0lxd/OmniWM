@@ -278,9 +278,23 @@ extension AXManager {
         for result in results {
             FrameApplyTrace.recordResult(result, lane: .park)
         }
-        dispatchParkFrameApplications(parkLedger.processParkFrameApplyResults(results) { [weak self] result in
+        let retries = parkLedger.processParkFrameApplyResults(results) { [weak self] result in
             self?.onParkFrameApplyFailed?(result)
-        })
+        }
+        for (delay, requests) in Dictionary(grouping: retries, by: { parkLedger.parkRetryDelay(for: $0.windowId) }) {
+            guard delay > .zero else {
+                dispatchParkFrameApplications(requests)
+                continue
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: delay)
+                self?.dispatchPendingParkRetries(requests)
+            }
+        }
+    }
+
+    private func dispatchPendingParkRetries(_ requests: [AXFrameApplicationRequest]) {
+        dispatchParkFrameApplications(requests.filter { isPendingParkRequest($0.requestId, for: $0.windowId) })
     }
 
     private func dispatchParkFrameApplications(_ requests: [AXFrameApplicationRequest]) {

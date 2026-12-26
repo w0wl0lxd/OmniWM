@@ -39,6 +39,8 @@ struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
     let niriPlacement: PersistedNiriPlacement?
     let detachedNiriContainerSizingState: NiriContainerSizingState?
     let dwindlePlacement: PersistedDwindlePlacement?
+    var workspaceConfigurationId: UUID?
+    var ruleWorkspace: PersistedWorkspaceReference?
 
     func persistedEntry() -> PersistedWindowRestoreEntry? {
         guard let key = PersistedWindowRestoreKey(metadata: metadata) else { return nil }
@@ -59,7 +61,9 @@ struct PersistedWindowRestoreCatalogBuildEntry: Sendable {
                 rescueEligible: rescueEligible,
                 niriPlacement: niriPlacement,
                 detachedNiriContainerSizingState: detachedNiriContainerSizingState,
-                dwindlePlacement: dwindlePlacement
+                dwindlePlacement: dwindlePlacement,
+                workspaceConfigurationId: workspaceConfigurationId,
+                ruleWorkspace: ruleWorkspace
             )
         )
     }
@@ -133,6 +137,9 @@ final class PersistedRestoreCatalogStore {
     private var hydratedTokens: Set<WindowToken> = []
     private var restoredNiriColumns: [WindowToken: RestoredNiriColumn] = [:]
     private var reservedBootEntriesByToken: [WindowToken: Int] = [:]
+    private var workspaceRules: [WindowToken: WorkspaceRuleAssignment] = [:]
+    private var processFirstSightings: [pid_t: ContinuousClock.Instant] = [:]
+    private var movedTokens: Set<WindowToken> = []
     private(set) var titleReservedEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     private(set) var supersededBootEntries: Set<PersistedWindowRestoreConsumptionKey> = []
     var now: @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }
@@ -221,10 +228,27 @@ final class PersistedRestoreCatalogStore {
             reservingEntryForItsTitle: hydration.reservesEntryForItsTitle,
             byTitle: hydration.isTitleClaim
         )
+        if let workspaceId = hydration.savedRuleWorkspaceId {
+            noteWorkspaceRule(WorkspaceRuleAssignment(workspaceId: workspaceId, placedWindow: false), for: token)
+        }
     }
 
     func noteSighted(_ token: WindowToken) -> Bool {
-        sightedTokens.insert(token).inserted
+        if !bootCatalog.entries.isEmpty, processFirstSightings[token.pid] == nil {
+            processFirstSightings[token.pid] = now()
+        }
+        return sightedTokens.insert(token).inserted
+    }
+
+    func noteMoved(_ token: WindowToken) {
+        guard !bootCatalog.entries.isEmpty else { return }
+        movedTokens.insert(token)
+    }
+
+    func allowsSemanticClaim(by token: WindowToken) -> Bool {
+        guard !movedTokens.contains(token) else { return false }
+        guard let firstSighting = processFirstSightings[token.pid] else { return true }
+        return now() - firstSighting <= Self.relaunchClaimPeriod
     }
 
     func hasSighted(_ token: WindowToken) -> Bool {
@@ -239,6 +263,14 @@ final class PersistedRestoreCatalogStore {
         restoredNiriColumns[token]
     }
 
+    func noteWorkspaceRule(_ rule: WorkspaceRuleAssignment, for token: WindowToken) {
+        workspaceRules[token] = rule
+    }
+
+    func workspaceRule(for token: WindowToken) -> WorkspaceRuleAssignment? {
+        workspaceRules[token]
+    }
+
     func noteRekeyed(from oldToken: WindowToken, to newToken: WindowToken) {
         if sightedTokens.remove(oldToken) != nil {
             sightedTokens.insert(newToken)
@@ -250,12 +282,23 @@ final class PersistedRestoreCatalogStore {
         if let index = reservedBootEntriesByToken.removeValue(forKey: oldToken) {
             reservedBootEntriesByToken[newToken] = index
         }
+        if let rule = workspaceRules.removeValue(forKey: oldToken) {
+            workspaceRules[newToken] = rule
+        }
+        if movedTokens.remove(oldToken) != nil {
+            movedTokens.insert(newToken)
+        }
+        if processFirstSightings[newToken.pid] == nil {
+            processFirstSightings[newToken.pid] = processFirstSightings[oldToken.pid]
+        }
     }
 
     func noteWindowDeparted(_ token: WindowToken, entry: PersistedWindowRestoreEntry?) {
         sightedTokens.remove(token)
         hydratedTokens.remove(token)
         restoredNiriColumns[token] = nil
+        workspaceRules[token] = nil
+        movedTokens.remove(token)
         let reservedBootEntryIndex = reservedBootEntriesByToken.removeValue(forKey: token)
         guard let entry, let identity = entry.identity else { return }
         let now = now()
@@ -269,6 +312,7 @@ final class PersistedRestoreCatalogStore {
     }
 
     func noteProcessTerminated(pid: pid_t) {
+        processFirstSightings[pid] = nil
         let now = now()
         dropExpiredDepartures(now: now)
         let quitIdentities = departedEntries.filter { $0.key.pid == pid && $0.value.ownerTerminatedAt == nil }.keys

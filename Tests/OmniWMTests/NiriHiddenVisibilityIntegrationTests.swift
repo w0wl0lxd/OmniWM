@@ -263,6 +263,38 @@ final class NiriHiddenVisibilityIntegrationTests: XCTestCase {
         }
     }
 
+    func testNativeFullscreenCommandWithHiddenSelectionOnlyExitsTheFrontmostWindow() throws {
+        let controller = makeController()
+        let manager = controller.workspaceManager
+        let shownWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let hiddenWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        _ = manager.focusWorkspace(named: "1")
+        let fullscreen = addWindow(pid: 880_076, windowId: 880_177, to: shownWorkspaceId, controller: controller)
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fullscreen, ownsNativeFocus: false))
+        let hidden = addWindow(pid: 880_077, windowId: 880_178, to: hiddenWorkspaceId, controller: controller)
+        XCTAssertTrue(
+            manager.confirmManagedFocus(hidden, in: hiddenWorkspaceId, activateWorkspaceOnMonitor: false)
+        )
+        XCTAssertEqual(manager.selectedManagedToken, hidden)
+        XCTAssertNil(manager.visibleSelectedManagedToken)
+        var frontmost = hidden
+        var fullscreenWrites: [Bool] = []
+        controller.commandHandler.frontmostFocusedWindowTokenProvider = { frontmost }
+        controller.commandHandler.nativeFullscreenSetter = { _, isFullscreen in
+            fullscreenWrites.append(isFullscreen)
+            return true
+        }
+
+        XCTAssertEqual(controller.commandHandler.performCommand(.fullscreen(.native)), .executed)
+        XCTAssertEqual(fullscreenWrites, [])
+        XCTAssertEqual(manager.nativeFullscreenRecord(for: fullscreen)?.transition, .suspended)
+
+        frontmost = fullscreen
+        XCTAssertEqual(controller.commandHandler.performCommand(.fullscreen(.native)), .executed)
+        XCTAssertEqual(fullscreenWrites, [false])
+        XCTAssertEqual(manager.nativeFullscreenRecord(for: fullscreen)?.transition, .exitRequested)
+    }
+
     func testNativeFullscreenCommandRetriesAcceptedUnchangedEnterRequest() throws {
         let controller = makeController()
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))

@@ -57,7 +57,7 @@ final class PlacementResolver {
 
         var ruleSkipReason: WorkspaceRuleSkipReason?
         if let workspaceName = rules.workspaceName {
-            if !shouldApplyWorkspaceRule(pid: window.pid, rules: rules, context: context.reevaluation) {
+            if !shouldApplyWorkspaceRule(window: window, rules: rules, context: context.reevaluation) {
                 ruleSkipReason = .appAlreadyHasEntries
             } else if let workspaceId = workspaceManager.workspaceId(for: workspaceName, createIfMissing: false) {
                 return WorkspacePlacementResolution(workspaceId: workspaceId, rung: .workspaceRule)
@@ -90,15 +90,19 @@ final class PlacementResolver {
     }
 
     private func shouldApplyWorkspaceRule(
-        pid: pid_t?,
+        window: WorkspacePlacementWindow,
         rules: WorkspacePlacementRules,
         context: WindowRuleReevaluationContext
     ) -> Bool {
         if rules.assignToWorkspaceForAllWindows || context == .explicitRuleApply {
             return true
         }
-        guard let pid else { return true }
-        return !workspaceManager.hasEntries(forPid: pid)
+        guard let pid = window.pid else { return true }
+        let siblings = workspaceManager.entries(forPid: pid).filter { !window.closingSiblings.contains($0.token) }
+        guard window.placementMode == .tiling else { return siblings.isEmpty }
+        return !siblings.contains {
+            $0.mode == .tiling && !$0.observedState.isNativeSuppressed && !workspaceManager.isScratchpadToken($0.token)
+        }
     }
 
     func floatingSpawnMonitorId(pid: pid_t) -> Monitor.ID? {

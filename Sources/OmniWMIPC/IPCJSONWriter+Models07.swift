@@ -211,46 +211,23 @@ extension IPCJSONWriter {
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCAXWriteMetricsBucket) throws {
+    mutating func value(_ value: borrowing IPCAXWriteFailureReasons) throws {
         begin(123)
         var first = true
-        if let fieldValue = value.app {
-            self.key("app", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.bundleId {
-            self.key("bundleId", &first)
-            try self.value(fieldValue)
-        }
-        self.key("context", &first)
-        try self.value(value.context)
-        self.key("count", &first)
-        try self.value(value.count)
-        self.key("failureCount", &first)
-        try self.value(value.failureCount)
-        self.key("lane", &first)
-        try self.value(value.lane)
-        self.key("maxMicroseconds", &first)
-        try self.value(value.maxMicroseconds)
-        self.key("meanMicroseconds", &first)
-        try self.value(value.meanMicroseconds)
-        self.key("pid", &first)
-        try self.value(value.pid)
-        self.key("totalMicroseconds", &first)
-        try self.value(value.totalMicroseconds)
+        self.key("cannotComplete", &first)
+        try self.value(value.cannotComplete)
+        self.key("other", &first)
+        try self.value(value.other)
+        self.key("positionRejected", &first)
+        try self.value(value.positionRejected)
+        self.key("readbackFailed", &first)
+        try self.value(value.readbackFailed)
+        self.key("sizeRejected", &first)
+        try self.value(value.sizeRejected)
+        self.key("staleElement", &first)
+        try self.value(value.staleElement)
+        self.key("verificationMismatch", &first)
+        try self.value(value.verificationMismatch)
         end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCAXWriteMetricsBucket]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
     }
 }

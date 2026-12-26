@@ -166,6 +166,7 @@ extension WMController {
             in: workspaceId,
             onMonitor: workspaceManager.monitorId(for: workspaceId)
         ) else {
+            axEventHandler.handOffFocusAfterClosingLastWindow(in: workspaceId)
             return
         }
 

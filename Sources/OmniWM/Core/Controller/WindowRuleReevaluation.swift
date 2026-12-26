@@ -158,7 +158,8 @@ struct WindowRuleReevaluation {
                 candidate: candidate
             )
             : nil
-        let workspaceId = workspaceForReevaluatedWindow(window, structuralMatch: structuralMatch)
+        let placement = placementForReevaluatedWindow(window, structuralMatch: structuralMatch)
+        let workspaceId = placement.workspaceId
 
         if window.existingEntry == nil,
            let windowId = UInt32(exactly: window.token.windowId),
@@ -185,6 +186,9 @@ struct WindowRuleReevaluation {
             controller.completeScratchpadMemberRelease(scratchpadRelease)
         }
         let arrival = scratchpadArrival(for: window)
+        if window.existingEntry == nil || context == .explicitRuleApply {
+            controller.noteWorkspaceRule(for: window.evaluation.decision, placement: placement, token: window.token)
+        }
         admitIfNeeded(window, workspaceId: workspaceId)
         updateTracking(window)
         updateGeometry(window, workspaceId: workspaceId)
@@ -193,10 +197,10 @@ struct WindowRuleReevaluation {
         finishApplication(window, workspaceId: workspaceId)
     }
 
-    private func workspaceForReevaluatedWindow(
+    private func placementForReevaluatedWindow(
         _ window: RuleReevaluationWindow,
         structuralMatch: AXEventHandler.StructuralReplacementMatch?
-    ) -> WorkspaceDescriptor.ID {
+    ) -> WorkspacePlacementResolution {
         controller.resolvedWorkspacePlacement(
             for: window.evaluation,
             axRef: window.axRef,
@@ -209,7 +213,7 @@ struct WindowRuleReevaluation {
                 fallbackWorkspaceId: controller.activeWorkspace()?.id,
                 reevaluation: context
             )
-        ).workspaceId
+        )
     }
 
     private func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {

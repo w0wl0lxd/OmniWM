@@ -1597,11 +1597,11 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         XCTAssertNil(decision.deferredReason)
     }
 
-    func testCapturedConstraintParserPreservesExplicitBounds() {
+    func testCapturedConstraintParserPreservesExplicitBounds() throws {
         let minSize = CGSize(width: 320, height: 240)
         let maxSize = CGSize(width: 1_600, height: 1_200)
 
-        let constraints = AXWindowService.resolvedSizeConstraints(
+        let constraints = try XCTUnwrap(AXWindowService.resolvedSizeConstraints(
             AXWindowConstraintInputs(
                 hasGrowArea: true,
                 hasZoomButton: false,
@@ -1610,14 +1610,14 @@ final class AXFullRescanBoundaryTests: XCTestCase {
                 maxSize: maxSize,
                 currentSize: CGSize(width: 800, height: 600)
             )
-        )
+        ))
 
         XCTAssertEqual(constraints.minSize, minSize)
         XCTAssertEqual(constraints.maxSize, maxSize)
         XCTAssertFalse(constraints.isFixed)
     }
 
-    func testBatchedSizeConstraintsReturnUnconstrainedOnAXFailureWithoutEvaluatingFrame() {
+    func testBatchedSizeConstraintsReturnNothingOnAXFailureWithoutEvaluatingFrame() {
         var evaluatedCurrentSize = false
         let constraints = AXWindowService.resolvedBatchedSizeConstraints(
             result: .cannotComplete,
@@ -1628,7 +1628,7 @@ final class AXFullRescanBoundaryTests: XCTestCase {
             }
         )
 
-        XCTAssertEqual(constraints, .unconstrained)
+        XCTAssertNil(constraints)
         XCTAssertFalse(evaluatedCurrentSize)
 
         let missingValues = AXWindowService.resolvedBatchedSizeConstraints(
@@ -1640,8 +1640,87 @@ final class AXFullRescanBoundaryTests: XCTestCase {
             }
         )
 
-        XCTAssertEqual(missingValues, .unconstrained)
+        XCTAssertNil(missingValues)
         XCTAssertFalse(evaluatedCurrentSize)
+    }
+
+    func testBatchedSizeConstraintsRejectUnansweredAttributesButAcceptMissingOnes() throws {
+        for unanswered in [AXError.cannotComplete, .invalidUIElement] {
+            let errorValue = try XCTUnwrap(axBoundaryErrorValue(unanswered))
+            for index in 0 ..< 5 {
+                var values: [CFTypeRef] = [
+                    kCFNull, kCFNull, kAXStandardWindowSubrole as CFTypeRef, kCFNull, kCFNull
+                ]
+                values[index] = errorValue
+                var evaluatedCurrentSize = false
+                let constraints = AXWindowService.resolvedBatchedSizeConstraints(
+                    result: .success,
+                    values: values as CFArray,
+                    currentSize: {
+                        evaluatedCurrentSize = true
+                        return CGSize(width: 800, height: 600)
+                    }
+                )
+                XCTAssertNil(constraints, "\(unanswered.rawValue) at \(index)")
+                XCTAssertFalse(evaluatedCurrentSize, "\(unanswered.rawValue) at \(index)")
+            }
+        }
+
+        let unsupported = try XCTUnwrap(axBoundaryErrorValue(.attributeUnsupported))
+        let missing: [CFTypeRef] = [
+            unsupported, kCFNull, kAXStandardWindowSubrole as CFTypeRef, unsupported, unsupported
+        ]
+        XCTAssertEqual(
+            AXWindowService.resolvedBatchedSizeConstraints(
+                result: .success, values: missing as CFArray, currentSize: { nil }
+            ),
+            WindowSizeConstraints(minSize: CGSize(width: 100, height: 100), maxSize: .zero, isFixed: false)
+        )
+    }
+
+    func testBatchedSizeConstraintsReturnNothingWhenFixedWindowSizeIsUnreadable() {
+        let values: [CFTypeRef] = [kCFNull, kCFNull, kAXDialogSubrole as CFTypeRef, kCFNull, kCFNull]
+
+        XCTAssertNil(AXWindowService.resolvedBatchedSizeConstraints(
+            result: .success, values: values as CFArray, currentSize: { nil }
+        ))
+    }
+
+    func testDecisionSizeConstraintsRejectOnlyTheirOwnUnansweredAttributes() throws {
+        let names = AXWindowEnumerationInspector.decisionAttributeNames
+        let constraintNames: Set<String> = [
+            kAXSubroleAttribute as String, kAXZoomButtonAttribute as String, "AXGrowArea", "AXMinSize", "AXMaxSize"
+        ]
+        XCTAssertTrue(constraintNames.isSubset(of: names))
+        var minSize = CGSize(width: 320, height: 240)
+        var maxSize = CGSize(width: 1_600, height: 1_200)
+        let answered: [String: Any] = try [
+            kAXSubroleAttribute as String: kAXStandardWindowSubrole as String,
+            "AXMinSize": XCTUnwrap(AXValueCreate(.cgSize, &minSize)),
+            "AXMaxSize": XCTUnwrap(AXValueCreate(.cgSize, &maxSize))
+        ]
+        let expected = WindowSizeConstraints(minSize: minSize, maxSize: maxSize, isFixed: false)
+
+        for unanswered in [AXError.cannotComplete, .invalidUIElement] {
+            let errorValue = try XCTUnwrap(axBoundaryErrorValue(unanswered))
+            for (index, name) in names.enumerated() {
+                var values: [Any?] = names.map { answered[$0] ?? NSNull() }
+                values[index] = errorValue
+                let constraints = AXWindowEnumerationInspector.sizeConstraints(
+                    fromDecisionValues: values,
+                    currentSize: CGSize(width: 800, height: 600)
+                )
+                XCTAssertEqual(
+                    constraints,
+                    constraintNames.contains(name) ? nil : expected,
+                    "\(unanswered.rawValue) at \(name)"
+                )
+            }
+        }
+    }
+
+    func testUnavailableDecisionEvidenceCarriesNoSizeConstraints() {
+        XCTAssertNil(AXWindowDecisionEvidence.unavailable().sizeConstraints)
     }
 
     func testFullRescanInspectionRequestsTitlesOnlyForMatchingAppRules() {
@@ -2534,6 +2613,97 @@ final class AXFullRescanBoundaryTests: XCTestCase {
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
+    }
+
+    func testLayoutCommandDuringDeferredFullRescanKeepsItsInventory() async throws {
+        try await runLayoutCommandDuringDeferredFullRescan(restartsRescan: false)
+    }
+
+    func testLayoutCommandRunsBeforeARestartedFullRescanRetries() async throws {
+        try await runLayoutCommandDuringDeferredFullRescan(restartsRescan: true)
+    }
+
+    private func runLayoutCommandDuringDeferredFullRescan(restartsRescan: Bool) async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let manager = controller.workspaceManager
+        let monitor = Monitor(
+            id: .init(displayId: 72_397),
+            displayId: 72_397,
+            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
+            hasNotch: false,
+            name: "Deferred Rescan"
+        )
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(
+            WindowAdmissionTestSupport.workspace(named: "1", layoutType: .niri, controller: controller)
+        )
+        XCTAssertTrue(manager.setActiveWorkspace(workspaceId, on: monitor.id))
+        controller.niriLayoutHandler.enableNiriLayout()
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        let token = WindowToken(pid: 2_147_483_495, windowId: 72_397)
+        _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+        let refresh = controller.layoutRefreshController
+        defer {
+            refresh.resetState()
+            controller.axManager.cleanup()
+        }
+        let entered = expectation(description: "Inventory read awaiting result")
+        entered.assertForOverFulfill = false
+        let gate = AXBoundaryAsyncGate()
+        addTeardownBlock {
+            await gate.releaseAll()
+        }
+        var inventoryReads = 0
+        controller.axManager.fullRescanWindowInfoProvider = { ids in
+            inventoryReads += 1
+            entered.fulfill()
+            await gate.wait()
+            return Dictionary(uniqueKeysWithValues: ids.map {
+                ($0, WindowServerInfo(id: $0, pid: token.pid, level: 0, frame: .zero))
+            })
+        }
+        refresh.beginPerformanceCapture()
+        refresh.layoutState.pendingRefresh = .init(
+            kind: .fullRescan, reason: .appLaunched,
+            rescanScope: .targeted(appPIDs: [token.pid], nativeSpaceIds: [])
+        )
+        refresh.startNextRefreshIfNeeded()
+        await fulfillment(of: [entered], timeout: failureBound)
+        let rescan = try XCTUnwrap(refresh.layoutState.activeRefreshTask)
+        if restartsRescan {
+            manager.invalidateLayout(for: [workspaceId])
+        }
+        let seqAtCommand = manager.worldSeq
+        var commandRefreshKind: LayoutRefreshController.ScheduledRefreshKind?
+        var inventoryReadsAtCommand = 0
+        var incompleteRefreshesAtCommand: UInt64?
+        refresh.requestLayoutCommandRelayout(
+            affectedWorkspaceIds: [workspaceId],
+            postLayout: {
+                commandRefreshKind = refresh.layoutState.activeRefresh?.kind
+                inventoryReadsAtCommand = inventoryReads
+                incompleteRefreshesAtCommand = refresh.performanceSnapshot()?.refreshesIncomplete
+            },
+            postLayoutDomains: .layoutCommit
+        )
+        XCTAssertFalse(manager.isSeqEpochCurrent(seqAtCommand, domains: .layoutCommit))
+        XCTAssertTrue(manager.isInventoryCurrent(since: seqAtCommand))
+        await gate.releaseAll()
+        await rescan.value
+
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(commandRefreshKind, .immediateRelayout)
+        XCTAssertEqual(inventoryReadsAtCommand, 1)
+        XCTAssertEqual(incompleteRefreshesAtCommand, restartsRescan ? 1 : 0)
+        XCTAssertTrue(refresh.layoutBuildMetricsDump().contains("route=fullRescan"))
+        guard !restartsRescan else {
+            XCTAssertGreaterThan(inventoryReads, 1)
+            return
+        }
+        XCTAssertEqual(inventoryReads, 1)
+        XCTAssertEqual(refresh.performanceSnapshot()?.refreshesIncomplete, 0)
+        XCTAssertEqual(refresh.performanceSnapshot()?.maximumConsecutiveRequeues, 0)
     }
 
     func testDeferredFullRescanRejectsStaleWorkspaceAndMinimizedState() async throws {

@@ -131,7 +131,8 @@ extension WMController {
         let token = focusedOrFrontmostWindowTokenForAutomation()
         guard let token,
               workspaceManager.entry(for: token) != nil,
-              !workspaceManager.isWindowSuppressedByMacOS(token)
+              !workspaceManager.isWindowSuppressedByMacOS(token),
+              !workspaceManager.isOnHiddenWorkspace(token)
         else {
             return nil
         }

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
+import QuartzCore
+
 extension LayoutRefreshController {
     struct PerformanceSnapshot: Equatable, Sendable {
         let refreshesEnqueued: UInt64
         let refreshesMerged: UInt64
         let refreshesStarted: UInt64
         let refreshesCompleted: UInt64
+        let refreshesAbsorbed: UInt64
         let refreshesIncomplete: UInt64
         let lockedRefreshDeferrals: UInt64
         let immediateRefreshRestarts: UInt64
@@ -29,6 +33,7 @@ extension LayoutRefreshController {
         var refreshesMerged: UInt64 = 0
         var refreshesStarted: UInt64 = 0
         var refreshesCompleted: UInt64 = 0
+        var refreshesAbsorbed: UInt64 = 0
         var refreshesIncomplete: UInt64 = 0
         var lockedRefreshDeferrals: UInt64 = 0
         var immediateRefreshRestarts: UInt64 = 0
@@ -52,6 +57,7 @@ extension LayoutRefreshController {
                 refreshesMerged: refreshesMerged,
                 refreshesStarted: refreshesStarted,
                 refreshesCompleted: refreshesCompleted,
+                refreshesAbsorbed: refreshesAbsorbed,
                 refreshesIncomplete: refreshesIncomplete,
                 lockedRefreshDeferrals: lockedRefreshDeferrals,
                 immediateRefreshRestarts: immediateRefreshRestarts,
@@ -69,6 +75,22 @@ extension LayoutRefreshController {
                 displayLinkResetStops: displayLinkResetStops
             )
         }
+    }
+
+    func recordRefreshBuild(
+        _ workspacePlans: [WorkspaceLayoutPlan],
+        since buildStart: TimeInterval,
+        route: LayoutBuildMetrics.Route,
+        controller: WMController
+    ) {
+        recordLayoutBuild(
+            seconds: CACurrentMediaTime() - buildStart,
+            route: route,
+            workspaceCount: workspacePlans.count,
+            windowCount: workspacePlans.reduce(0) {
+                $0 + controller.workspaceManager.windowCount(in: $1.workspaceId)
+            }
+        )
     }
 
     func beginPerformanceCapture() {

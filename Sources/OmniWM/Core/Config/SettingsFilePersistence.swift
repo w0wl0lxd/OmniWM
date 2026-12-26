@@ -44,6 +44,7 @@ final class SettingsFilePersistence {
         appliedExport = export
     }
 
+    var lastWorkingCopyURL: URL?
     private var writeBlockNotice: SettingsConfigNotice?
     var applyFormulaValues: (@MainActor (SettingsExport, _ committed: Bool) -> Void)?
     private var onExternalChange: (@MainActor (SettingsFileLoadOutcome) -> Void)?
@@ -72,6 +73,11 @@ final class SettingsFilePersistence {
     isolated deinit {
         saveTask?.cancel()
         observeTask?.cancel()
+    }
+
+    var documentNotice: SettingsConfigNotice? {
+        let ignored = WorkspaceSettings.ignoredRows(in: document?.export.workspaceConfigurations ?? [])
+        return ignored.isEmpty ? nil : .workspaceRowsIgnored(reason: ignored.map(\.reason).joined(separator: " "))
     }
 
     var settingsWritesBlocked: Bool {
@@ -138,7 +144,7 @@ extension SettingsFilePersistence {
     func save(_ export: SettingsExport, origins: SettingsListOrigins = [:]) {
         do {
             try saveImmediately(export, origins: origins)
-            onSaveNotice?(nil)
+            onSaveNotice?(documentNotice)
         } catch {
             Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
         }
@@ -283,7 +289,7 @@ extension SettingsFilePersistence {
         }
         do {
             try finish(save, edit: edit, candidate: SettingsLuauDocument(edit.patch.source, at: fileURL))
-            onSaveNotice?(nil)
+            onSaveNotice?(documentNotice)
         } catch {
             rejectEdit(error, restore: edit.patch.question == nil)
             handlePossibleSettingsFileChange()
@@ -308,7 +314,7 @@ extension SettingsFilePersistence {
             do {
                 try commit(edit, document: candidate, export: values, approved: true)
                 applyFormulaValues?(values, true)
-                onSaveNotice?(nil)
+                onSaveNotice?(documentNotice)
             } catch {
                 rejectEdit(error, restore: false)
                 handlePossibleSettingsFileChange()
@@ -325,7 +331,7 @@ extension SettingsFilePersistence {
                     guard !Task.isCancelled, save.revision == pendingSave?.revision else { continue }
                     try finish(save, edit: edit, candidate: SettingsLuauDocument(result))
                 }
-                onSaveNotice?(nil)
+                onSaveNotice?(documentNotice)
             } catch {
                 guard !Task.isCancelled, save.revision == pendingSave?.revision else { continue }
                 formulaAfterSave = nil
@@ -407,9 +413,12 @@ extension SettingsFilePersistence {
         case let .success(candidate):
             let changed = initial || document?.export != candidate.export
             document = candidate
-            if changed { appliedExport = candidate.export }
+            if changed {
+                appliedExport = candidate.export
+                keepLastWorkingCopy(of: candidate.export)
+            }
             writeBlockNotice = nil
-            return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: nil)
+            return SettingsFileLoadOutcome(export: changed ? candidate.export : nil, notice: documentNotice)
         case let .failure(error):
             let reason = error.localizedDescription
             blockWritesIfUnblocked(reason: reason)
@@ -492,6 +501,7 @@ extension SettingsFilePersistence {
         files = candidate.modules
         files[fileURL] = ConfigScriptFileVersion(at: fileURL)
         appliedExport = export
+        keepLastWorkingCopy(of: candidate.export)
         observation.refresh(files: files.mapValues(\.targetFingerprint))
         if !candidate.modules.isCurrent { observeChange() }
     }

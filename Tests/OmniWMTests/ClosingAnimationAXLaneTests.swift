@@ -7,36 +7,39 @@ import XCTest
 
 @MainActor
 final class ClosingAnimationAXLaneTests: XCTestCase {
-    func testFailedDisplayLinkCreationRollsBackClosingAnimationState() throws {
+    func testDestroyedWindowWithReadableBoundsRequestsNoDisplayLink() throws {
         let controller = WindowAdmissionTestSupport.controller()
+        defer { controller.layoutRefreshController.resetState() }
         controller.setAnimationsEnabled(true, persist: false)
-        let workspaceId = try XCTUnwrap(
-            controller.workspaceManager.workspaceId(for: "1", createIfMissing: true)
-        )
-        let displayId: CGDirectDisplayID = 91_100
-        controller.layoutRefreshController.displayLinkCreationAllowedForTests = { _ in false }
+        controller.motionPolicy.systemReducesMotion = false
         let monitor = Monitor(
-            id: .init(displayId: displayId),
-            displayId: displayId,
+            id: .init(displayId: 91_100),
+            displayId: 91_100,
             frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
             visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
             hasNotch: false,
-            name: "Unavailable Display"
+            name: "Close Display"
         )
+        let manager = controller.workspaceManager
+        manager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        XCTAssertNotNil(manager.focusWorkspace(named: "1"))
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, workspaceId)
         let token = WindowToken(pid: 91_106, windowId: 91_107)
         _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
         controller.layoutRefreshController.fastFrameProvider = { _, _ in
             CGRect(x: 20, y: 20, width: 800, height: 600)
         }
+        var requestedDisplayIds: [CGDirectDisplayID] = []
+        controller.layoutRefreshController.displayLinkCreationAllowedForTests = {
+            requestedDisplayIds.append($0)
+            return false
+        }
 
-        controller.layoutRefreshController.startWindowCloseAnimation(
-            entry: try XCTUnwrap(controller.workspaceManager.entry(for: token)),
-            monitor: monitor
-        )
+        controller.axEventHandler.handleRemoved(token: token, evidence: .windowClosed)
 
-        XCTAssertNil(controller.layoutRefreshController.layoutState.closingAnimationsByDisplay[displayId])
-        XCTAssertTrue(controller.layoutRefreshController.closingAnimationIdsByObjectId.isEmpty)
-        XCTAssertTrue(controller.layoutRefreshController.lastSubmittedClosingFramesByAnimationId.isEmpty)
+        XCTAssertNil(manager.entry(for: token))
+        XCTAssertTrue(requestedDisplayIds.isEmpty)
     }
 
     func testClosingFrameWriteUsesExactElementWithoutVerificationOrRefresh() {

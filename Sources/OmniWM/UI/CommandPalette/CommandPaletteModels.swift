@@ -16,6 +16,14 @@ struct CommandPaletteWindowItem: Identifiable {
     let markNames: [String]
     var bundleIdentifier: String?
     var hostedSymbol: String?
+    var isMinimized = false
+    var isNativeFullscreen = false
+    var workspaceDisplayName: String?
+
+    var workspaceNames: [String] {
+        guard let workspaceDisplayName, workspaceDisplayName != workspaceName else { return [workspaceName] }
+        return [workspaceDisplayName, workspaceName]
+    }
 }
 
 struct CommandPaletteCommandItem: Identifiable {
@@ -65,6 +73,10 @@ struct CommandPaletteFocusTarget {
     let app: CommandPaletteAppSnapshot
     let focusedWindow: AXUIElement?
     let focusedWindowID: CGWindowID?
+
+    var windowToken: WindowToken? {
+        focusedWindowID.map { WindowToken(pid: app.processIdentifier, windowId: Int($0)) }
+    }
 }
 
 enum CommandPaletteSelectionID: Hashable {

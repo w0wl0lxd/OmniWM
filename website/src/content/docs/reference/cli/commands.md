@@ -95,7 +95,7 @@ omniwmctl command <command-path> [arguments...]
 | `command consume-or-expel-window-left` | — | niri | Consume or expel using the previous Niri column without wrapping or crossing monitors |
 | `command consume-or-expel-window-right` | — | niri | Consume or expel using the next Niri column without wrapping or crossing monitors |
 | `command consume-window-into-column` | — | niri | Consume the top window from the next Niri column into the focused column |
-| `command expel-window-from-column` | — | niri | Expel the bottom window from the focused Niri column into a new following column |
+| `command expel-window-from-column` | — | niri | Expel the bottom window, or the shown tab of a tabbed column, from the focused Niri column into a new following column |
 
 `command move <direction>` follows the active layout's orientation and configured edge behavior, including optional monitor crossing. The explicit consume-or-expel commands use fixed Niri column order, never wrap or cross monitors, and cannot be assigned as shortcuts.
 
@@ -154,9 +154,9 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-column-to-first` | — | niri | Move the focused Niri column to the first position |
 | `command move-column-to-last` | — | niri | Move the focused Niri column to the last position |
 | `command move-column-to-index` | `<number>` | niri | Move the focused Niri column to a one-based index |
-| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number |
-| `command move-column-to-workspace up` | — | niri | Move focused column to the adjacent workspace above |
-| `command move-column-to-workspace down` | — | niri | Move focused column to the adjacent workspace below |
+| `command move-column-to-workspace` | `<number>` | niri | Move the focused column to a Niri workspace by workspace number. A focused floating window moves on its own, to a workspace of either layout |
+| `command move-column-to-workspace up` | — | niri | Move the focused column, or the focused floating window, to the adjacent workspace above |
+| `command move-column-to-workspace down` | — | niri | Move the focused column, or the focused floating window, to the adjacent workspace below |
 | `command toggle-column-tabbed` | — | niri | Toggle tabbed mode for the focused column |
 | `command toggle-container-full-primary-span` | — | niri | Toggle full-primary-span mode for the focused container |
 | `command expand-container-to-available-primary-span` | — | niri | Expand the focused container into available primary-axis space |

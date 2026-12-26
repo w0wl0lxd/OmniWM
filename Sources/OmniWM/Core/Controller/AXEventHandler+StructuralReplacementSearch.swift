@@ -30,6 +30,15 @@ extension AXEventHandler {
         }
         return search.match
     }
+
+    func pendingReplacementDestroyTokens(pid: pid_t) -> Set<WindowToken> {
+        var tokens: Set<WindowToken> = []
+        _ = visitPendingReplacementDestroys(pid: pid) {
+            tokens.insert($0.token)
+            return true
+        }
+        return tokens
+    }
 }
 
 @MainActor

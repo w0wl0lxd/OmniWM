@@ -13,6 +13,7 @@ final class CommandPaletteFocusSession {
     private(set) var restoreFocusTarget: CommandPaletteFocusTarget?
     private(set) var menuFocusTarget: CommandPaletteFocusTarget?
     private(set) var summonAnchor: CommandPaletteSummonAnchor?
+    private(set) var focusedWindowToken: WindowToken?
     private(set) var workspaceId: WorkspaceDescriptor.ID?
     private var cachedMenuTargetApp: CommandPaletteAppSnapshot?
 
@@ -26,12 +27,14 @@ final class CommandPaletteFocusSession {
         menuFocusTarget = resolveMenuFocusTarget()
         workspaceId = wmController.activeWorkspace()?.id
         summonAnchor = Self.resolveSummonAnchor(for: wmController)
+        focusedWindowToken = wmController.workspaceManager.nativeManagedFocusToken ?? restoreFocusTarget?.windowToken
     }
 
     func clear() {
         restoreFocusTarget = nil
         menuFocusTarget = nil
         summonAnchor = nil
+        focusedWindowToken = nil
         workspaceId = nil
         wmController = nil
     }

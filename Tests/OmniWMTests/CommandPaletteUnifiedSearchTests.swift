@@ -27,6 +27,8 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         var appSubmissions: [AppSubmission] = []
         var openedFiles: [URL] = []
         var openedApplications: [URL] = []
+        var navigatedWindows: [WindowToken] = []
+        var selectionDeadlines: [() -> Void] = []
         var copiedClipboardItems: [UUID] = []
         var onClipboardCopied: (() -> Void)?
     }
@@ -121,6 +123,107 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         _ = try fixture.show()
         XCTAssertEqual(fixture.palette.currentSelectionList(), [])
         XCTAssertFalse(fixture.palette.isExpanded)
+    }
+
+    func testEmptyQueryPreselectsThePreviousWindow() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        let previous = tokens[0]
+        let current = tokens[1]
+        let marks = fixture.controller.windowMarkRegistry
+        XCTAssertEqual(marks.set("work-a", for: current), .inserted)
+        XCTAssertEqual(marks.set("work-b", for: previous), .inserted)
+
+        for mode in [nil, CommandPaletteMode.windows] {
+            try confirmFocus(on: current, controller: fixture.controller)
+            _ = try fixture.show(mode: mode)
+            XCTAssertEqual(fixture.palette.windows.map(\.id), [current, previous])
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+
+            fixture.palette.refreshWindowItems()
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+
+            fixture.palette.searchText = "work"
+            XCTAssertEqual(fixture.palette.currentSelectionList(), [.window(current), .window(previous)])
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+
+            fixture.palette.searchText = ""
+            XCTAssertEqual(fixture.palette.selectedItemID, .window(previous))
+            fixture.palette.dismiss(reason: .cancel)
+        }
+    }
+
+    func testEmptyQueryKeepsTheFirstRowWhenItIsTheBestTarget() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        let previous = tokens[0]
+        let current = tokens[1]
+        let manager = fixture.controller.workspaceManager
+        try confirmFocus(on: current, controller: fixture.controller)
+
+        manager.setAppHidden(true, pid: previous.pid, source: .service)
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.windows.map(\.id), [current, previous])
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+        fixture.palette.dismiss(reason: .cancel)
+
+        manager.setAppHidden(false, pid: previous.pid, source: .service)
+        _ = manager.recordExternalFocus(pid: 94_900, windowId: 94_901)
+        XCTAssertNil(manager.nativeManagedFocusToken)
+        XCTAssertEqual(manager.selectedManagedToken, current)
+        _ = try fixture.show()
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(current))
+    }
+
+    func testEnterActivatesTheHighlightedWindowAfterTheOrderShifts() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let (highlighted, other) = try showMarkedWindowSearch(fixture)
+
+        try confirmFocus(on: other, controller: fixture.controller)
+        XCTAssertEqual(
+            CommandPaletteSearch.buildWindowItems(from: fixture.controller).map(\.id),
+            [other, highlighted]
+        )
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+
+        XCTAssertEqual(recorder.navigatedWindows, [highlighted])
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testMarkActionTargetsTheHighlightedWindowAfterTheOrderShifts() throws {
+        let (fixture, _) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let (highlighted, other) = try showMarkedWindowSearch(fixture)
+
+        try confirmFocus(on: other, controller: fixture.controller)
+        fixture.palette.setMarkOnSelectedWindow()
+
+        XCTAssertEqual(fixture.palette.currentSelectionList(), [.window(other), .window(highlighted)])
+        XCTAssertEqual(fixture.controller.windowMarkRegistry.lookup("review"), .found(highlighted))
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(highlighted))
+    }
+
+    func testEnterRefusesAWindowThatClosedWhileThePaletteWasOpen() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.windows])
+        defer { fixture.cleanup() }
+        let (highlighted, other) = try showMarkedWindowSearch(fixture)
+
+        XCTAssertNotNil(fixture.controller.workspaceManager.removeWindow(
+            pid: highlighted.pid,
+            windowId: highlighted.windowId
+        ))
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+
+        XCTAssertTrue(recorder.navigatedWindows.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(other))
+        XCTAssertEqual(
+            fixture.palette.actionFeedbackText,
+            "This window or mark is no longer available. Search again for a current result."
+        )
     }
 
     func testEnterCannotOpenAFileAfterItsModeIsDisabledDuringUnifiedSearch() async throws {
@@ -384,11 +487,67 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         publishApplications(recorder, [("Replay", "com.example.Replay")])
         XCTAssertEqual(fixture.palette.selectedItemID, replay)
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
-        XCTAssertTrue(recorder.openedApplications.isEmpty)
-
-        publishFiles(recorder, ["Replica.txt"])
         XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Replay.app")])
         XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(recorder.selectionDeadlines.isEmpty)
+    }
+
+    func testEnterRunsAWeakMatchOnceTheDeadlinePasses() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "port"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+
+        recorder.selectionDeadlines[0]()
+        XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Reporter.app")])
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testThePassedDeadlineNeverRunsARowFromThePreviousQuery() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "rep"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        publishFiles(recorder, ["Report.pdf"])
+        fixture.palette.searchText = "repo"
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+
+        recorder.selectionDeadlines[0]()
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
+
+        publishFiles(recorder, ["Report.pdf"])
+        XCTAssertEqual(recorder.openedFiles, [URL(fileURLWithPath: "/tmp/Report.pdf")])
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+    }
+
+    func testEditingTheQueryCancelsAWaitingEnter() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "port"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        fixture.palette.searchText = "porte"
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+
+        XCTAssertEqual(recorder.selectionDeadlines.count, 1)
+        recorder.selectionDeadlines[0]()
+        publishFiles(recorder, ["Report.pdf"])
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertTrue(recorder.openedFiles.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
     }
 
     func testEnterWaitsWhenTheChosenRowDisappearsAndNothingIsLeft() throws {
@@ -464,6 +623,9 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
             environment.stopFileSearch = {}
             environment.stopApplicationSearch = {}
             environment.runningApplicationForResult = { _ in nil }
+            environment.scheduleUnifiedSelectionDeadline = { recorder.selectionDeadlines.append($0) }
+            environment.requestWindowMarkName = { "review" }
+            environment.navigateToWindow = { _, handle in recorder.navigatedWindows.append(handle.id) }
             environment.openFile = { url, completion in
                 recorder.openedFiles.append(url)
                 MainActor.assumeIsolated { completion(nil) }
@@ -515,6 +677,29 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
                 to: workspaceId
             )
         }
+    }
+
+    private func showMarkedWindowSearch(
+        _ fixture: CommandPaletteFocusFixture
+    ) throws -> (highlighted: WindowToken, other: WindowToken) {
+        let tokens = try addWindows(to: fixture.controller, count: 2)
+        let marks = fixture.controller.windowMarkRegistry
+        XCTAssertEqual(marks.set("work-a", for: tokens[1]), .inserted)
+        XCTAssertEqual(marks.set("work-b", for: tokens[0]), .inserted)
+        try confirmFocus(on: tokens[1], controller: fixture.controller)
+        _ = try fixture.show()
+        fixture.palette.searchText = "work"
+        XCTAssertEqual(fixture.palette.currentSelectionList(), [.window(tokens[1]), .window(tokens[0])])
+        XCTAssertEqual(fixture.palette.selectedItemID, .window(tokens[1]))
+        return (tokens[1], tokens[0])
+    }
+
+    private func confirmFocus(on token: WindowToken, controller: WMController) throws {
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspace(for: token))
+        _ = manager.recordReconcileEvent(.managedFocusConfirmed(
+            token: token, workspaceId: workspaceId, monitorId: nil, requestId: nil, source: .workspaceManager
+        ))
     }
 
     private func key(_ keyCode: Int, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {

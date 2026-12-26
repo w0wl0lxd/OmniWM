@@ -100,7 +100,7 @@ final class WMController {
     let eventIntake = EventIntake()
     let factResolver = FactResolver()
     let intentLedger = IntentLedger()
-    let deadlineWheel = DeadlineWheel()
+    let deadlineWheel: DeadlineWheel
     @ObservationIgnored
     private(set) lazy var scratchpadStacking = ScratchpadStackingController(controller: self)
     @ObservationIgnored
@@ -239,7 +239,7 @@ final class WMController {
     @ObservationIgnored
     private(set) lazy var serviceLifecycleManager = ServiceLifecycleManager(controller: self)
     @ObservationIgnored
-    private(set) var windowActionHandlerStorage: WindowActionHandler?
+    var windowActionHandlerStorage: WindowActionHandler?
     var windowActionHandler: WindowActionHandler {
         if let windowActionHandlerStorage {
             return windowActionHandlerStorage
@@ -295,6 +295,7 @@ final class WMController {
         workspaceBarIconResolver: WorkspaceBarIconResolver? = nil
     ) {
         self.settings = settings
+        deadlineWheel = DeadlineWheel(intake: eventIntake)
         presentationShortcutCache = PresentationShortcutCache(bindings: settings.hotkeyBindings)
         appliedBorderLayoutConfig = BorderLayoutConfig(
             enabled: settings.borders.enabled,

@@ -38,7 +38,8 @@ extension WorkspaceManager {
         noteInvalidation(
             workspaceId: workspaceId,
             domains: [.workspace, .layout, .focus],
-            surfaceScope: isLayoutEdge ? .layoutEdge : .full
+            surfaceScope: isLayoutEdge ? .layoutEdge : .full,
+            preservesInventory: isLayoutEdge && windowMode(for: token) == .tiling
         )
     }
 
@@ -99,9 +100,15 @@ extension WorkspaceManager {
             )
 
         case let .floatingStateChanged(_, workspaceId, _, _),
-             let .manualLayoutOverrideChanged(_, workspaceId, _, _),
-             let .layoutOperationPerformed(workspaceId, _, _):
+             let .manualLayoutOverrideChanged(_, workspaceId, _, _):
             noteInvalidation(workspaceId: workspaceId, domains: .layout)
+
+        case let .layoutOperationPerformed(workspaceId, operation, _):
+            noteInvalidation(
+                workspaceId: workspaceId,
+                domains: .layout,
+                preservesInventory: !operation.reassignsWorkspace
+            )
 
         case .niriPlacementsResolved,
              .dwindlePlacementsResolved,
@@ -205,8 +212,8 @@ extension WorkspaceManager {
         event.requiresRuntimeInvalidation
     }
 
-    func invalidateLayout(for ids: Set<WorkspaceDescriptor.ID>) {
-        noteInvalidation(workspaceIds: ids, domains: .layout)
+    func invalidateLayout(for ids: Set<WorkspaceDescriptor.ID>, preservesInventory: Bool = false) {
+        noteInvalidation(workspaceIds: ids, domains: .layout, preservesInventory: preservesInventory)
     }
 
     func invalidateAllLayouts() {

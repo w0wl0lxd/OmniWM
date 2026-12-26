@@ -236,11 +236,11 @@ extension WMController {
         _ = workspaceBarManager.toggleShellSystemStats(preferring: [pointer, main].compactMap(\.self) + monitors)
     }
 
-    func openCommandPalette(mode: CommandPaletteMode? = nil) {
+    func openCommandPalette(mode: CommandPaletteMode? = nil, on monitorId: Monitor.ID? = nil) {
         #if OMNIWM_CONFIG_CALLBACK_TRACE
             ConfigScriptLatencyTrace.mark(.nativeCommand)
         #endif
-        commandPaletteController.toggle(wmController: self, mode: mode)
+        commandPaletteController.toggle(wmController: self, mode: mode, on: monitorId)
     }
 
     func clipboardPaletteItems() -> [ClipboardPaletteItem] {
@@ -309,7 +309,7 @@ extension WMController {
 
     @discardableResult
     func navigateToCommandPaletteWindow(_ handle: WindowHandle) -> Bool {
-        windowActionHandler.navigateToExplicitlySelectedWindow(handle: handle)
+        windowActionHandler.focusWindowFromBar(handle: handle)
     }
 
     func summonCommandPaletteWindowRight(

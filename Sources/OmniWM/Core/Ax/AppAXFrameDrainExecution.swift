@@ -32,12 +32,13 @@ struct AppAXClosingFrameExecution: Sendable {
     func execute(_ drain: AppAXClosingFrameMailbox.Drain, job: RunLoopJob) -> Int {
         AppAXContextRuntimeMetrics.shared.noteClosingStarted(drain.requests.count)
         var cancelledCount = 0
+        var hasTimedOut = false
         for request in drain.requests {
             let outcome = applyClosingFrameWriteRequest(
                 request,
                 generations: generations,
                 isCancelled: {
-                    job.isCancelled || suppression.isHardSuppressed(for: request.target.windowId)
+                    hasTimedOut || job.isCancelled || suppression.isHardSuppressed(for: request.target.windowId)
                 }
             )
             generations.removeIfCurrent(
@@ -48,11 +49,12 @@ struct AppAXClosingFrameExecution: Sendable {
             case .ineligible:
                 cancelledCount += 1
             case let .attempted(result, nanoseconds):
+                hasTimedOut = result.failureReason == .timedOut
                 AXWriteMetrics.shared.record(
                     metricsToken,
                     lane: .closing,
                     nanoseconds: nanoseconds,
-                    succeeded: result.failureReason == nil
+                    failure: result.failureKind
                 )
             }
         }

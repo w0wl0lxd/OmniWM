@@ -35,6 +35,10 @@ struct CommandPaletteEnvironment {
         LauncherEntryRemovalPrompt.confirm($0, clearsShortcut: $1, from: $2, completion: $3)
     }
 
+    var placePanel: (CommandPalettePanel, NSPanel, CGDirectDisplayID?) -> Void = { presentation, panel, display in
+        presentation.position(panel, interactionDisplay: display)
+    }
+
     var requestWindowMarkName: () -> String? = { CommandPaletteMarkNamePrompt.requestName() }
     var chooseWindowMarkNameToRemove: ([String]) -> String? = { markNames in
         CommandPaletteMarkRemovalPrompt.requestName(from: markNames)
@@ -213,6 +217,13 @@ struct CommandPaletteEnvironment {
     var scheduleMenuAction: (@escaping () -> Void) -> Void = { action in
         let box = CommandPaletteActionBox(action)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            box.action()
+        }
+    }
+
+    var scheduleUnifiedSelectionDeadline: (@escaping () -> Void) -> Void = { action in
+        let box = CommandPaletteActionBox(action)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             box.action()
         }
     }

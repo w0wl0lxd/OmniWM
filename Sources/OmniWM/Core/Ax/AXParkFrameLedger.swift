@@ -104,6 +104,10 @@ final class AXParkFrameLedger {
         pendingParkFrameRequestsByWindowId[windowId]?.request
     }
 
+    func parkRetryDelay(for windowId: Int) -> Duration {
+        pendingParkFrameRequestsByWindowId[windowId]?.retryDelay ?? .zero
+    }
+
     func verifiedParkFrame(for windowId: Int) -> CGRect? {
         guard let state = parkFrameTargetStatesByWindowId[windowId],
               state.isVerified
@@ -376,17 +380,17 @@ extension AXParkFrameLedger {
             result.recordParkFailure(failureReason)
             onFailure(result)
             if parkRequestWasSuperseded(result) { continue }
-            guard pending.retriesRemaining > 0,
-                  pendingParkWindowIds.contains(windowId)
+            var retryBudget = pending.retryBudget
+            guard pendingParkWindowIds.contains(windowId),
+                  let retryDelay = retryBudget.nextDelay(after: failureReason)
             else {
-                result.recordParkTerminalFailure(failureReason, retriesRemaining: pending.retriesRemaining)
+                result.recordParkTerminalFailure(failureReason, retriesRemaining: retryBudget.remaining)
                 continue
             }
 
             let retry = pending.retry(requestId: makeNextParkFrameRequestId())
             pendingParkFrameRequestsByWindowId[windowId] = AXPendingParkFrameRequest(
-                request: retry,
-                retriesRemaining: pending.retriesRemaining - 1
+                request: retry, retryBudget: retryBudget, retryDelay: retryDelay
             )
             retry.recordParkRetry(parentTraceId: pending.request.traceRequestId)
             retries.append(retry)
@@ -421,8 +425,7 @@ extension AXParkFrameLedger {
             traceRequestId: traceRequestId
         )
         pendingParkFrameRequestsByWindowId[target.windowId] = AXPendingParkFrameRequest(
-            request: request,
-            retriesRemaining: 1
+            request: request
         )
         return request
     }

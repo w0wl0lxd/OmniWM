@@ -580,6 +580,28 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
     }
 
+    func testBarAndNamedWorkspaceFocusSlideLikeAShortcut() throws {
+        for fromBar in [false, true] {
+            let (controller, swipe, monitor, source) = try fixture()
+            defer { swipe.cancelAll(reason: "test-complete") }
+            controller.settings.slideWorkspaceSwitches = true
+            let manager = controller.workspaceManager
+            let next = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+
+            if fromBar {
+                controller.focusWorkspaceFromBar(id: next.id)
+            } else {
+                XCTAssertTrue(controller.windowActionHandler.focusWorkspaceFromBar(named: next.name))
+            }
+
+            XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, next.id)
+            let flight = try XCTUnwrap(swipe.flights[monitor.id])
+            XCTAssertTrue(flight.isKeyboard)
+            XCTAssertEqual(flight.destination.id, next.id)
+            XCTAssertEqual(flight.focusOrigin, fromBar ? .pointerSelection : .workspaceSwipeHandoff)
+        }
+    }
+
     func testConfirmedSwipeAndKeyboardSlideFadeAfterThePreviewFinishes() throws {
         for keyboard in [false, true] {
             let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { .zero })
@@ -2278,7 +2300,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.cancelAll(reason: "test-complete")
     }
 
-    func testEffectPlanDefersWarmupUntilScrollDwindleAndClosingMotionEnds() async throws {
+    func testEffectPlanDefersWarmupUntilResizeScrollAndDwindleMotionEnds() async throws {
         typealias Change = @MainActor (PreviewFixture, WorkspaceDescriptor.ID) -> Void
         let motions: [(start: Change, stop: Change)] = [
             (
@@ -2292,21 +2314,6 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             (
                 { $0.refresh.dwindleHandler.dwindleAnimationByDisplay[$0.monitor.displayId] = ($1, $0.monitor) },
                 { fixture, _ in fixture.refresh.dwindleHandler.dwindleAnimationByDisplay.removeAll() }
-            ),
-            (
-                { fixture, _ in
-                    fixture.refresh.layoutState.closingAnimationsByDisplay[fixture.monitor.displayId] = [
-                        1: LayoutRefreshState.ClosingAnimation(
-                            pid: 1, windowId: 1,
-                            axRef: AXWindowRef(element: AXUIElementCreateApplication(1), windowId: 1),
-                            fromFrame: .zero, displacement: .zero,
-                            animation: SpringAnimation(from: 0, to: 1, startTime: 0)
-                        )
-                    ]
-                },
-                { fixture, _ in
-                    fixture.refresh.layoutState.closingAnimationsByDisplay[fixture.monitor.displayId] = [:]
-                }
             )
         ]
         for motion in motions {
@@ -2716,7 +2723,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
         let preview = try WorkspaceSwipePreview(
             ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
-            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: captureDisplay
+            backdrop: makeBackdrop(), hasCaptureAccess: { true }, captureDisplay: captureDisplay,
+            snapshotSleep: { _ in throw CancellationError() }
         )
         let (controller, swipe, monitor, source) = try fixture(
             previewSurface: preview,

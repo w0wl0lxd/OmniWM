@@ -59,6 +59,7 @@ public enum IPCRuleApplyTarget: Equatable, Sendable {
     case focused
     case window(windowId: String)
     case pid(Int32)
+    case all
 }
 
 extension IPCRuleApplyTarget: Codable {
@@ -72,6 +73,7 @@ extension IPCRuleApplyTarget: Codable {
         case focused
         case window
         case pid
+        case all
     }
 
     public init(from decoder: Decoder) throws {
@@ -85,6 +87,8 @@ extension IPCRuleApplyTarget: Codable {
             self = .window(windowId: try container.decode(String.self, forKey: .windowId))
         case .pid:
             self = .pid(try container.decode(Int32.self, forKey: .pid))
+        case .all:
+            self = .all
         }
     }
 
@@ -100,6 +104,8 @@ extension IPCRuleApplyTarget: Codable {
         case let .pid(pid):
             try container.encode(Kind.pid, forKey: .kind)
             try container.encode(pid, forKey: .pid)
+        case .all:
+            try container.encode(Kind.all, forKey: .kind)
         }
     }
 }

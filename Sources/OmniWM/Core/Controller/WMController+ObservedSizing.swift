@@ -124,7 +124,7 @@ extension WMController {
         in workspaceId: WorkspaceDescriptor.ID
     ) {
         guard workspaceManager.setObservedSizeEvidence(evidence, for: token) else { return }
-        workspaceManager.invalidateLayout(for: [workspaceId])
+        workspaceManager.invalidateLayout(for: [workspaceId], preservesInventory: true)
         layoutRefreshController.requestRelayout(
             reason: .observedConstraintsChanged,
             affectedWorkspaceIds: [workspaceId]
@@ -180,7 +180,10 @@ extension WMController {
         let currentSize = admissionGeometry?.frame?.size
             ?? AXWindowService.framePreferFast(axRef)?.size
             ?? axManager.lastAppliedFrame(for: token.windowId)?.size
-        let resolved = AXWindowService.sizeConstraints(axRef, currentSize: currentSize)
+        guard let resolved = AXWindowService.sizeConstraints(axRef, currentSize: currentSize) else {
+            workspaceManager.deferConstraintsRefresh(for: token)
+            return workspaceManager.cachedConstraints(for: token, maxAge: .greatestFiniteMagnitude) ?? .unconstrained
+        }
         workspaceManager.setCachedConstraints(resolved, for: token)
         return resolved
     }

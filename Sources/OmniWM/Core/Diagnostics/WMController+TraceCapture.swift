@@ -61,6 +61,7 @@ private struct PerformanceOwnerSnapshots {
             lines.append(
                 "refresh enqueued=\(refresh.refreshesEnqueued) merged=\(refresh.refreshesMerged)"
                     + " started=\(refresh.refreshesStarted) completed=\(refresh.refreshesCompleted)"
+                    + " absorbed=\(refresh.refreshesAbsorbed)"
                     + " incomplete=\(refresh.refreshesIncomplete) lockedDeferrals=\(refresh.lockedRefreshDeferrals)"
                     + " immediateRestarts=\(refresh.immediateRefreshRestarts)"
                     + " maxRequeueStreak=\(refresh.maximumConsecutiveRequeues)"

@@ -25,11 +25,11 @@ The palette has six modes with these default shortcuts.
 Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Enable Unified Search** in **Settings > Command Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
 
 - **Searched modes** decide which modes unified search covers and the order of their groups. The defaults are Windows, Launcher, Commands, and Files. Menu reads the frontmost app's menus each time the palette opens. Clipboard needs clipboard history turned on.
-- Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show Results on Open** on.
+- Before you type, unified search lists windows in focus-history order and preselects the previous window, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show Results on Open** on.
 - Results appear as up to three **Top Hits**, followed by one group per searched mode. Each group shows at most five rows. A **Show all in …** row opens that mode with the same query when it has more results. A top hit does not appear again in its group.
 - Top hits learn from what you pick. Picking a result after typing a query remembers it for that query, and it then ranks first whenever you type the start of that query again. Results you picked more often come first, then the most recent pick. A learned result only appears while its mode still returns it. Any remaining slots go to the closest title matches, with ties broken by your mode order. A remembered window stands for its app and brings back that app's most recently focused window. Apps and files learn from the Launcher's launch history, so a launch from Launcher or Files mode counts too. Clipboard picks are never remembered. **Clear Pick History** in Settings forgets the windows, commands, and menu items unified search learned; Launcher keeps its launch history.
 - `Enter`, `Shift + Enter`, and `Cmd + Enter` do what they do in the selected row's own mode. `Cmd + 1`, `Cmd + 2`, and `Cmd + 3` open the first, second, and third top hit. The window mark chords work only while a window row is selected. `Up` / `Down` move through every row and wrap around, and `Tab` / `Shift + Tab` jump to the next or previous group.
-- Apps and Files results arrive after the other groups. Until you move the selection, it stays on the first row as results arrive, and `Enter` or `Cmd + 1` to `Cmd + 3` pressed before Apps and Files answer runs once they do, unless you move the selection while it waits. After you move the selection, late results leave it where it is, and `Enter` acts right away. If new results drop the row you moved to, the selection goes back to following the first row. While you keep typing, the previous Apps and Files rows stay until the new results replace them.
+- Apps and Files results arrive after the other groups. Until you move the selection, it stays on the first row as results arrive, and `Enter` or `Cmd + 1` to `Cmd + 3` runs at once when late results cannot displace the row you asked for: a learned pick, or a row whose title starts with your query and whose mode comes before Apps and Files in your mode order. Otherwise it waits up to 150 ms for Apps and Files to answer. After that, `Enter` runs the first row that has answered, never a leftover row from the previous query. If nothing has answered yet, it runs as soon as something does. Moving the selection or editing the query cancels the wait. After you move the selection, late results leave it where it is, and `Enter` acts right away. If new results drop the row you moved to, the selection goes back to following the first row. While you keep typing, the previous Apps and Files rows stay until the new results replace them.
 
 ## Palette shortcuts
 
@@ -39,17 +39,18 @@ The palette reserves its configured chords while open. If a global shortcut shar
 
 ## Navigating results
 
-The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
+The palette opens on the display you are working on, the one OmniWM's commands target, even when the pointer is on another display. When you open it from a bar, an island, or another OmniShell surface, it opens on that surface's display. It opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
 
 - `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.
+- Before you type, the window you came from is the first row, and the palette preselects the most recent other window that is neither hidden nor minimized. Pressing `Enter` once to show the results and again to activate, or just once with **Show Results on Open** on, takes you back to it. When there is no other window, or when no managed window had focus, the first row is selected. `Shift + Enter` and the window mark chords act on the selected row, so press `Up` first to mark the window you came from.
 - In Windows mode, `Shift + Enter` summons the selected window to the right of the focused one when available, or moves it into an empty current workspace, including floating windows. Floating windows cannot be summoned right.
 - In Launcher and Files, `Cmd + R`, `Cmd + Return` or `Cmd + Keypad Enter` reveals an app or file target in Finder.
 - When category chips are available, type `/`, choose one with `Left` / `Right`, and press `Tab` or `Enter`. With an empty query, `Backspace` clears the selected category.
 - In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
-Windows from macOS-hidden apps remain searchable and carry a **Hidden** badge; selecting one unhides its app and focuses that exact window. In Menu mode, results always show keyboard shortcuts when available.
+Windows from macOS-hidden apps remain searchable and carry an **App hidden** badge; selecting one unhides its app and focuses that exact window. Minimized windows carry a **Minimized** badge, and selecting one restores and focuses it. Windows in macOS fullscreen carry a **Fullscreen** badge, and selecting one switches to its fullscreen Space. `Shift + Enter` cannot summon or move a hidden, minimized, or fullscreen window, and a fullscreen window cannot be marked. In Menu mode, results always show keyboard shortcuts when available.
 
 ## Window marks
 
@@ -89,7 +90,7 @@ Typed app/file searches use the available macOS Spotlight ranking integration. W
 
 ## How search ranks results
 
-Window search uses substring matching with tiered ranking. Mark-name matches rank first, followed by window title, app name, and workspace name. Typing part of the literal word "hidden" surfaces windows of hidden apps. Title, app, and workspace matches closer to the start rank higher; ties and mark matches retain the window list's order.
+Window search uses substring matching with tiered ranking. Mark-name matches rank first, followed by window title, app name, and workspace. A workspace matches by its display name or by its underlying name, so `ws:chat` and `ws:3` both find the windows of workspace 3 when it is displayed as Chat. Typing part of the literal word "hidden" surfaces windows of hidden apps. Title, app, and workspace matches closer to the start rank higher; ties and mark matches retain the window list's order.
 
 With no search, windows use focus history, then app name and title, with hidden apps last.
 

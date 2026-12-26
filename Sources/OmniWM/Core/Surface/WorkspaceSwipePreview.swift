@@ -11,6 +11,7 @@ final class WorkspaceSwipePreview {
     let hasCaptureAccess: @MainActor () -> Bool
     let backdrop: WorkspaceSwipeBackdrop
     private let captureDisplay: @MainActor (Monitor, CGRect) async -> CGImage?
+    private let snapshotSleep: @MainActor (Duration) async throws -> Void
     let now: () -> TimeInterval
     let freshnessTTL: TimeInterval
     var freshness: [WindowHandle: Freshness] = [:]
@@ -22,8 +23,9 @@ final class WorkspaceSwipePreview {
     private var sourceFallback: Scene?
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
+    private var slowSnapshotTask: Task<Void, Never>?
     private var scene: Scene?
-    private var sessionScale: (display: CGFloat, windows: CGFloat)?
+    private(set) var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
     private(set) var panel: WorkspaceSwipePreviewPanel?
     private(set) var sourceLayer: CALayer?
@@ -32,6 +34,9 @@ final class WorkspaceSwipePreview {
     var destinationRanks: [WindowToken: Int] = [:]
     var trailing: TrailingWorkspace?
     private(set) var isWarming = false
+    var warmedSource: [Item] = []
+    var warmedItems: [Item] = []
+    var onWarmupFinished: @MainActor () -> Void = {}
 
     var isVisible: Bool {
         panel?.isVisible == true
@@ -47,6 +52,7 @@ final class WorkspaceSwipePreview {
         backdrop: WorkspaceSwipeBackdrop = WorkspaceSwipeBackdrop(),
         hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
         captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil,
+        snapshotSleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> TimeInterval = CACurrentMediaTime,
         freshnessTTL: TimeInterval = WorkspaceSwipePreview.defaultFreshnessTTL
     ) {
@@ -55,6 +61,7 @@ final class WorkspaceSwipePreview {
         self.freshnessTTL = freshnessTTL
         self.hasCaptureAccess = hasCaptureAccess
         self.backdrop = backdrop
+        self.snapshotSleep = snapshotSleep
         self.captureDisplay = captureDisplay ?? { [ownedWindowRegistry] monitor, frame in
             await WorkspaceSwipeDisplaySnapshot.capture(monitor: monitor, frame: frame, registry: ownedWindowRegistry)
         }
@@ -291,6 +298,8 @@ final class WorkspaceSwipePreview {
         capture.releaseCache(reason: .shutdown)
         freshness.removeAll()
         requestedSizes.removeAll()
+        warmedSource.removeAll()
+        warmedItems.removeAll()
     }
 }
 
@@ -323,8 +332,10 @@ extension WorkspaceSwipePreview {
         prepareBackdrop(for: monitor)
         dropExpiredIdleSource()
         let snapshotCoversSource = !snapshotState.isIdle && snapshotKey == scene.key
-            && (sourceSnapshotTask != nil || sourceSnapshot != nil)
+            && (sourceSnapshot != nil || sourceSnapshotTask != nil && !snapshotState.isSlow)
         sourceFallback = snapshotCoversSource ? scene : nil
+        warmedSource = scene.source
+        warmedItems = scene.destination + scene.source
         reconcile(scene, includeSource: !snapshotCoversSource, warming: true)
     }
 
@@ -364,6 +375,21 @@ extension WorkspaceSwipePreview {
                 adoptSourceSnapshot(snapshot, for: scene)
             }
         }
+        warmSourceIfSlow(key)
+    }
+
+    private func warmSourceIfSlow(_ key: WorkspaceSwipeDisplaySnapshot.Key) {
+        slowSnapshotTask = Task { [weak self, snapshotSleep] in
+            do {
+                try await snapshotSleep(Self.slowSnapshotDelay)
+                try Task.checkCancellation()
+            } catch {
+                return
+            }
+            guard let self, snapshotKey == key, sourceSnapshotTask != nil else { return }
+            snapshotState.isSlow = true
+            warmSourceFallback()
+        }
     }
 
     private func needsRecapture(for scene: Scene) -> Bool {
@@ -381,6 +407,10 @@ extension WorkspaceSwipePreview {
     private func sourceSnapshotUnavailable(for key: WorkspaceSwipeDisplaySnapshot.Key) {
         guard snapshotKey == key else { return }
         sourceSnapshotTask = nil
+        warmSourceFallback()
+    }
+
+    private func warmSourceFallback() {
         let fallback = sourceFallback
         sourceFallback = nil
         if panel == nil, let fallback {
@@ -391,6 +421,8 @@ extension WorkspaceSwipePreview {
     func freezeSource() {
         sourceSnapshotTask?.cancel()
         sourceSnapshotTask = nil
+        slowSnapshotTask?.cancel()
+        slowSnapshotTask = nil
         sourceFallback = nil
         panel?.cancelPendingReveal()
     }
@@ -466,6 +498,21 @@ extension WorkspaceSwipePreview {
         guard isWarming, !capture.hasPendingFirstFrames else { return }
         isWarming = false
         capture.clear()
+        onWarmupFinished()
+    }
+
+    func captureDistant(_ requests: [OverviewPreviewRequest]) {
+        let handles = Set(requests.map(\.handle))
+        isWarming = true
+        isReconciling = true
+        defer { isReconciling = false }
+        capture.reconcile(
+            represented: handles,
+            visible: requests,
+            retainingUnrepresentedPreviews: true,
+            firstFrameOnly: true,
+            refreshing: handles
+        )
     }
 
     private func readyFrames(for items: [Item], scale: CGFloat) -> [WindowHandle: OverviewPreviewFrame]? {

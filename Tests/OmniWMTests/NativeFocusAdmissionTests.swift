@@ -326,6 +326,7 @@ final class NativeFocusAdmissionTests: XCTestCase {
         XCTAssertTrue(operations.values.isEmpty)
 
         let newToken = WindowToken(pid: 510_015, windowId: 510_016)
+        controller.axEventHandler.frontmostApplicationPIDProvider = { newToken.pid }
         controller.axEventHandler.trackPreparedCreate(
             Self.preparedCreate(token: newToken, workspaceId: workspaceId)
         )
@@ -335,6 +336,133 @@ final class NativeFocusAdmissionTests: XCTestCase {
         XCTAssertEqual(manager.nativeManagedFocusToken, focusedToken)
         XCTAssertEqual(manager.pendingFocusedToken, newToken)
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, newToken)
+    }
+
+    func testBackgroundNiriCreateStaysQuietUntilItsAppActivates() async throws {
+        let operations = FocusOperationRecorder()
+        let focusedToken = WindowToken(pid: 510_021, windowId: 510_022)
+        let (controller, workspaceId) = try await Self.niriController(operations: operations, focusing: focusedToken)
+        defer { Self.stopFocusObservation(controller) }
+        let manager = controller.workspaceManager
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let backgroundToken = WindowToken(pid: 510_023, windowId: 510_024)
+        controller.axEventHandler.frontmostApplicationPIDProvider = { focusedToken.pid }
+
+        controller.axEventHandler.trackPreparedCreate(
+            Self.preparedCreate(token: backgroundToken, workspaceId: workspaceId)
+        )
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertTrue(operations.values.isEmpty, "\(operations.values)")
+        XCTAssertEqual(manager.nativeManagedFocusToken, focusedToken)
+        XCTAssertEqual(manager.selectedManagedToken, focusedToken)
+        XCTAssertNil(manager.pendingFocusedToken)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(engine.columns(in: workspaceId).count, 2)
+        XCTAssertEqual(Self.niriSelection(in: workspaceId, controller: controller), focusedToken)
+        XCTAssertEqual(Self.activeNiriColumn(in: workspaceId, controller: controller), [focusedToken])
+
+        controller.axEventHandler.frontmostApplicationPIDProvider = { backgroundToken.pid }
+        controller.factResolver.factProvider = { _ in Self.focusedFact(for: backgroundToken) }
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+        controller.hasStartedServices = true
+        controller.axEventHandler.handleAppActivation(pid: backgroundToken.pid)
+        controller.eventIntake.drainNow()
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(manager.nativeManagedFocusToken, backgroundToken)
+        XCTAssertEqual(manager.selectedManagedToken, backgroundToken)
+        XCTAssertNil(manager.pendingFocusedToken)
+        XCTAssertEqual(Self.niriSelection(in: workspaceId, controller: controller), backgroundToken)
+        XCTAssertEqual(Self.activeNiriColumn(in: workspaceId, controller: controller), [backgroundToken])
+    }
+
+    func testBackgroundNiriCreateStaysQuietWhileAnUnmanagedWindowIsFocused() async throws {
+        let operations = FocusOperationRecorder()
+        let selectedToken = WindowToken(pid: 510_025, windowId: 510_026)
+        let (controller, workspaceId) = try await Self.niriController(operations: operations, focusing: selectedToken)
+        defer { Self.stopFocusObservation(controller) }
+        let unmanagedPID: pid_t = 510_027
+        XCTAssertTrue(controller.workspaceManager.recordExternalFocus(pid: unmanagedPID))
+        XCTAssertNil(controller.workspaceManager.nativeManagedFocusToken)
+        controller.axEventHandler.frontmostApplicationPIDProvider = { unmanagedPID }
+
+        controller.axEventHandler.trackPreparedCreate(
+            Self.preparedCreate(token: WindowToken(pid: 510_028, windowId: 510_029), workspaceId: workspaceId)
+        )
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertTrue(operations.values.isEmpty, "\(operations.values)")
+        XCTAssertEqual(controller.niriEngine?.columns(in: workspaceId).count, 2)
+        XCTAssertEqual(Self.niriSelection(in: workspaceId, controller: controller), selectedToken)
+        XCTAssertEqual(Self.activeNiriColumn(in: workspaceId, controller: controller), [selectedToken])
+    }
+
+    func testNiriCreateTheUserAskedForIsSelectedOnArrival() async throws {
+        enum Arrival: CaseIterable {
+            case sameApp, requested, launchedFromOmniWM
+        }
+        for arrival in Arrival.allCases {
+            let operations = FocusOperationRecorder()
+            let focusedToken = WindowToken(pid: 510_031, windowId: 510_032)
+            let (controller, workspaceId) = try await Self.niriController(
+                operations: operations,
+                focusing: focusedToken
+            )
+            defer { Self.stopFocusObservation(controller) }
+            let newToken = WindowToken(pid: arrival == .sameApp ? focusedToken.pid : 510_033, windowId: 510_034)
+            let frontmostPID = arrival == .launchedFromOmniWM ? getpid() : focusedToken.pid
+            controller.axEventHandler.frontmostApplicationPIDProvider = { frontmostPID }
+
+            controller.axEventHandler.trackPreparedCreate(
+                Self.preparedCreate(token: newToken, workspaceId: workspaceId)
+            )
+            if arrival == .requested {
+                let request = controller.intentLedger.beginManagedRequest(token: newToken, workspaceId: workspaceId)
+                XCTAssertTrue(controller.workspaceManager.beginManagedFocusRequest(
+                    newToken,
+                    in: workspaceId,
+                    requestId: request.requestId
+                ))
+            }
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(Self.niriSelection(in: workspaceId, controller: controller), newToken, "\(arrival)")
+            XCTAssertEqual(
+                Self.activeNiriColumn(in: workspaceId, controller: controller),
+                [newToken],
+                "\(arrival)"
+            )
+        }
+    }
+
+    func testFrontmostAppWinsWhenTwoNiriCreatesArriveTogether() async throws {
+        let frontmostToken = WindowToken(pid: 510_043, windowId: 510_044)
+        let otherToken = WindowToken(pid: 510_045, windowId: 510_046)
+        for arrivals in [[frontmostToken, otherToken], [otherToken, frontmostToken]] {
+            let operations = FocusOperationRecorder()
+            let (controller, workspaceId) = try await Self.niriController(
+                operations: operations,
+                focusing: WindowToken(pid: 510_041, windowId: 510_042)
+            )
+            defer { Self.stopFocusObservation(controller) }
+            controller.axEventHandler.frontmostApplicationPIDProvider = { frontmostToken.pid }
+
+            for token in arrivals {
+                controller.axEventHandler.trackPreparedCreate(
+                    Self.preparedCreate(token: token, workspaceId: workspaceId)
+                )
+            }
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(operations.values, ["focus", "raise"], "\(arrivals)")
+            XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, frontmostToken, "\(arrivals)")
+            XCTAssertEqual(
+                Self.niriSelection(in: workspaceId, controller: controller),
+                frontmostToken,
+                "\(arrivals)"
+            )
+        }
     }
 
     func testFloatingAdmissionAdoptsFocusWithoutUpdatingTiledHistory() throws {
@@ -661,6 +789,39 @@ final class NativeFocusAdmissionTests: XCTestCase {
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
         controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
         return (controller, workspaceId)
+    }
+
+    private static func niriController(
+        operations: FocusOperationRecorder,
+        focusing token: WindowToken
+    ) async throws -> (controller: WMController, workspaceId: WorkspaceDescriptor.ID) {
+        let (controller, workspaceId) = try await niriController(operations: operations)
+        let manager = controller.workspaceManager
+        XCTAssertTrue(manager.recordExternalFocus(pid: token.pid, windowId: token.windowId))
+        controller.axEventHandler.trackPreparedCreate(preparedCreate(token: token, workspaceId: workspaceId))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.nativeManagedFocusToken, token)
+        XCTAssertEqual(niriSelection(in: workspaceId, controller: controller), token)
+        XCTAssertTrue(operations.values.isEmpty)
+        return (controller, workspaceId)
+    }
+
+    private static func niriSelection(
+        in workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> WindowToken? {
+        guard let selected = controller.workspaceManager.niriViewportState(for: workspaceId).selectedNodeId
+        else { return nil }
+        return (controller.niriEngine?.findNode(by: selected, in: workspaceId) as? NiriWindow)?.token
+    }
+
+    private static func activeNiriColumn(
+        in workspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> [WindowToken]? {
+        guard let columns = controller.niriEngine?.columns(in: workspaceId) else { return nil }
+        let index = controller.workspaceManager.niriViewportState(for: workspaceId).activeColumnIndex
+        return columns.indices.contains(index) ? columns[index].windowNodes.map(\.token) : nil
     }
 
     private static func preparedCreate(

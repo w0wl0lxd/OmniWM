@@ -44,6 +44,10 @@ extension LayoutRefreshController {
         )
         pendingRefresh.reconcilesWorkspaceMonitorState = refresh.reconcilesWorkspaceMonitorState
             || pendingRefresh.reconcilesWorkspaceMonitorState
+        pendingRefresh.absorbsRelayout = pendingRefresh.absorbsRelayout
+            || refresh.absorbsRelayout
+            || pendingRefresh.kind == .relayout
+            || refresh.kind == .relayout
 
         if refresh.kind == .fullRescan {
             if pendingRefresh.kind == .fullRescan {
@@ -201,7 +205,8 @@ extension LayoutRefreshController {
             additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: refresh.suppressesWindowActivation
+            suppressesWindowActivation: refresh.suppressesWindowActivation,
+            absorbsRelayout: refresh.absorbsRelayout
         )
         let cancelledFollowUp = mergeFollowUpRefresh(
             cancelledLayoutFollowUp,

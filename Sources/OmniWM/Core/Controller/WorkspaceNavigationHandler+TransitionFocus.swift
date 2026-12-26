@@ -21,11 +21,20 @@ extension WorkspaceNavigationHandler {
             )
         }
         let focusToken = controller.resolveAndSetWorkspaceFocusToken(for: workspaceId)
-        let shouldClearManagedFocus = focusToken == nil && controller.workspaceManager.entries(in: workspaceId).isEmpty
+        let shouldClearManagedFocus = focusToken == nil && canReleaseManagedFocus(in: workspaceId)
         return WorkspaceTransitionFocusHandoff(
             focusToken: focusToken,
             shouldClearManagedFocus: shouldClearManagedFocus
         )
+    }
+
+    func canReleaseManagedFocus(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        guard let manager = controller?.workspaceManager,
+              !manager.hasPendingNativeFullscreenTransition(in: workspaceId)
+        else { return false }
+        return !manager.entries(in: workspaceId).contains {
+            $0.layoutReason != .standard && !manager.isWindowSuppressedByMacOS($0.token)
+        }
     }
 
     func clearManagedFocusAfterEmptyWorkspaceSwitch() {
@@ -40,6 +49,12 @@ extension WorkspaceNavigationHandler {
             controller.scratchpadStacking.abortScratchpadStacking(matching: canceledRequest.requestId)
             controller.intentLedger.discardPendingFocus(canceledRequest.token)
         }
+        if let selected = controller.workspaceManager.selectedManagedToken,
+           controller.workspaceManager.isOnHiddenWorkspace(selected),
+           let hiddenWorkspaceId = controller.workspaceManager.workspace(for: selected)
+        {
+            controller.workspaceManager.clearWorkspaceFocus(in: hiddenWorkspaceId)
+        }
         _ = controller.workspaceManager.clearNativeFocusOwner()
         controller.windowFocusOperations.activateApp(getpid())
     }
@@ -48,6 +63,7 @@ extension WorkspaceNavigationHandler {
         targetWorkspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor?,
         startScrollAnimation: Bool,
+        focusOrigin: ManagedFocusOrigin? = nil,
         affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [],
         placementSubmitted: LayoutRefreshController.PostLayoutAction? = nil,
         placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil,
@@ -61,7 +77,7 @@ extension WorkspaceNavigationHandler {
         }
         let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        let placedFocusOrigin = ManagedFocusOrigin.workspaceSwipeHandoff
+        let placedFocusOrigin = focusOrigin ?? .workspaceSwipeHandoff
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
             if let focusToken = handoff.focusToken {
@@ -80,7 +96,7 @@ extension WorkspaceNavigationHandler {
                   controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
             else { return }
             WorkspacePostLayoutTrace.recordFallback()
-            handoffAction(.keyboardOrProgrammatic)
+            handoffAction(focusOrigin ?? .keyboardOrProgrammatic)
         }
         let invalidatedAction = traceWorkspaceInvalidation(
             consume invalidated, destination: targetWorkspaceId, target: handoff.focusToken,
@@ -89,7 +105,7 @@ extension WorkspaceNavigationHandler {
         let keyboardFocusTarget = RefreshPostLayoutAction.KeyboardFocusTarget(
             workspaceId: targetWorkspaceId, token: handoff.focusToken, monitorId: monitor?.id,
             flight: startScrollAnimation || placementSubmitted == nil ? nil : keyboardFlight,
-            focusIntent: newestFocusIntentId
+            focusIntent: newestFocusIntentId, origin: placedFocusOrigin
         )
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: affectedWorkspaces,

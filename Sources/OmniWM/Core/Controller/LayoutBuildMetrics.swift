@@ -6,7 +6,20 @@ import Foundation
 struct LayoutBuildMetrics {
     enum Route: String {
         case relayout
+        case visibility
+        case windowRemoval
+        case fullRescan
         case scrollTick
+    }
+
+    struct Counts: Equatable {
+        var relayoutBuilds = 0
+        var onDemandBuilds = 0
+        var completedRelayoutCycles = 0
+
+        var totalBuilds: Int {
+            relayoutBuilds + onDemandBuilds
+        }
     }
 
     private struct Bucket: Hashable {
@@ -24,8 +37,7 @@ struct LayoutBuildMetrics {
     private static let windowLabels = ["0", "1-2", "3-5", "6-10", "11-20", "21+"]
 
     private var statsByBucket: [Bucket: Stat] = [:]
-    private(set) var totalBuilds = 0
-    private(set) var completedRelayoutCycles = 0
+    private(set) var counts = Counts()
 
     mutating func recordBuild(seconds: Double, route: Route, workspaceCount: Int, windowCount: Int) {
         let micros = Int((seconds * 1_000_000).rounded())
@@ -39,16 +51,21 @@ struct LayoutBuildMetrics {
         stat.totalMicros += micros
         stat.maxMicros = max(stat.maxMicros, micros)
         statsByBucket[bucket] = stat
-        totalBuilds += 1
+        if route == .scrollTick {
+            counts.onDemandBuilds += 1
+        } else {
+            counts.relayoutBuilds += 1
+        }
     }
 
     mutating func recordCompletedCycle() {
-        completedRelayoutCycles += 1
+        counts.completedRelayoutCycles += 1
     }
 
     func dump() -> String {
         var lines = [
-            "builds=\(totalBuilds) completedCycles=\(completedRelayoutCycles)"
+            "builds=\(counts.totalBuilds) relayoutBuilds=\(counts.relayoutBuilds)"
+                + " onDemandBuilds=\(counts.onDemandBuilds) completedCycles=\(counts.completedRelayoutCycles)"
         ]
         guard !statsByBucket.isEmpty else {
             lines.append("no build samples")

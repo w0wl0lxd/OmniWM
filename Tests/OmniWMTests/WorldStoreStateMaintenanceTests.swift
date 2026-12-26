@@ -20,6 +20,46 @@ final class WorldStoreStateMaintenanceTests: XCTestCase {
         XCTAssertEqual(world.invalidationMarks(for: workspaceId), InvalidationMarks())
     }
 
+    func testOnlyInventoryPreservingInvalidationsKeepTheInventoryCurrent() {
+        let world = WorldStore()
+        let workspaceId = WorkspaceDescriptor.ID()
+        let start = world.seq
+
+        world.noteInvalidation(workspaceId: workspaceId, domains: .focus)
+        world.noteInvalidation(
+            workspaceId: workspaceId,
+            domains: [.workspace, .layout],
+            preservesInventory: true
+        )
+        world.noteInvalidation(workspaceIds: [workspaceId], domains: .layout, preservesInventory: true)
+        XCTAssertFalse(world.isSeqEpochCurrent(start, domains: .layoutCommit))
+        XCTAssertTrue(world.isInventoryCurrent(since: start))
+
+        world.noteInvalidation(workspaceId: workspaceId, domains: .layout)
+        XCTAssertFalse(world.isInventoryCurrent(since: start))
+
+        let afterLayout = world.seq
+        world.noteInvalidation(workspaceIds: [workspaceId], domains: .fullscreen)
+        XCTAssertFalse(world.isInventoryCurrent(since: afterLayout))
+    }
+
+    func testLayoutOperationsPreserveInventoryButManualOverridesDoNot() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer { controller.layoutRefreshController.resetState() }
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        let token = WindowToken(pid: 2_147_483_494, windowId: 72_396)
+        _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+
+        let beforeColumnMove = manager.worldSeq
+        manager.recordLayoutOperation(.columnMoved, in: workspaceId)
+        XCTAssertFalse(manager.isSeqEpochCurrent(beforeColumnMove, domains: .layoutCommit))
+        XCTAssertTrue(manager.isInventoryCurrent(since: beforeColumnMove))
+
+        manager.setManualLayoutOverride(.forceFloat, for: token)
+        XCTAssertFalse(manager.isInventoryCurrent(since: beforeColumnMove))
+    }
+
     func testScratchpadIndexedLookupAndRekeyMaintainConsistentSlots() throws {
         let world = WorldStore()
         let firstToken = WindowToken(pid: 90, windowId: 101)

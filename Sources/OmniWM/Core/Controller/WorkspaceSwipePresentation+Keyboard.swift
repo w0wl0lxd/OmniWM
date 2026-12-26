@@ -12,7 +12,8 @@ extension WorkspaceSwipePresentation {
     func animateSwitch(
         to targetId: WorkspaceDescriptor.ID,
         on monitorId: Monitor.ID,
-        isNext explicitIsNext: Bool?
+        isNext explicitIsNext: Bool?,
+        focusOrigin: ManagedFocusOrigin = .workspaceSwipeHandoff
     ) -> Bool {
         guard let refreshController, let controller = refreshController.controller,
               canAnimateSwitch(to: targetId, on: monitorId),
@@ -49,6 +50,7 @@ extension WorkspaceSwipePresentation {
             cumulative: 1, isNext: isNext, timestamp: now, recognitionMovement: nil
         )
         flight.isKeyboard = true
+        flight.focusOrigin = focusOrigin
         guard participantsAreCurrent(flight) else {
             if predecessor != nil { stopDetachedPreview(preview, displayId: monitor.displayId) }
             trace("keyboard-fallback-participants")

@@ -27,11 +27,14 @@ final class ObservedMinimumSizeClampTests: XCTestCase {
             target: target,
             observed: CGRect(x: 20, y: 30, width: 520, height: 300)
         )
+        let seqBeforeAdoption = manager.worldSeq
 
         fixture.controller.adoptObservedMinimumAfterStableSizeClamp(result)
 
         XCTAssertEqual(manager.observedSizeEvidence(for: fixture.token)?.minSize, CGSize(width: 520, height: 620))
         XCTAssertEqual(invalidatedWorkspaces, [fixture.workspaceId])
+        XCTAssertFalse(manager.isSeqEpochCurrent(seqBeforeAdoption, domains: .layoutCommit))
+        XCTAssertTrue(manager.isInventoryCurrent(since: seqBeforeAdoption))
         let adoptedSeq = manager.worldSeq
 
         fixture.controller.adoptObservedMinimumAfterStableSizeClamp(result)

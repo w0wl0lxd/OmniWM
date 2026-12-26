@@ -40,7 +40,9 @@ extension NiriLayoutEngine {
         to targetWorkspaceId: WorkspaceDescriptor.ID,
         placement: NiriColumnPlacement? = nil,
         sourceState: inout ViewportState,
-        targetState: inout ViewportState
+        targetState: inout ViewportState,
+        sourceContext: NiriInteractionContext? = nil,
+        targetContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         assertSanctionedMutation()
         guard sourceWorkspaceId != targetWorkspaceId,
@@ -56,7 +58,9 @@ extension NiriLayoutEngine {
         }
         precondition(targetWorkspaceState.nodesByToken[window.token] == nil)
 
-        guard let sizing = detachWindowForTransfer(window, from: sourceWorkspaceId, sourceState: &sourceState) else {
+        guard let sizing = detachWindowForTransfer(
+            window, from: sourceWorkspaceId, sourceState: &sourceState, sourceContext: sourceContext
+        ) else {
             return nil
         }
 
@@ -65,12 +69,19 @@ extension NiriLayoutEngine {
             targetColumn = existingColumn
         } else {
             let newColumn = NiriContainer()
-            insertColumn(newColumn, at: placement ?? .append, in: targetWorkspaceId)
+            if let placement {
+                insertColumn(newColumn, at: placement, in: targetWorkspaceId)
+            } else {
+                insertArrivingColumn(newColumn, in: targetWorkspaceId, state: &targetState)
+            }
             targetColumn = newColumn
         }
         initializeNewContainerSizing(targetColumn, in: targetWorkspaceId, initialState: sizing)
         targetColumn.appendChild(window)
         targetWorkspaceState.index(window)
+        if placement == nil {
+            animateColumnArrival(targetColumn, context: targetContext, state: targetState)
+        }
 
         targetState.selectedNodeId = window.id
 
@@ -86,14 +97,16 @@ extension NiriLayoutEngine {
         from sourceWorkspaceId: WorkspaceDescriptor.ID,
         to destination: NiriWorkspaceDestination,
         sourceState: inout ViewportState,
-        targetState: inout ViewportState
+        targetState: inout ViewportState,
+        sourceContext: NiriInteractionContext? = nil,
+        targetContext: NiriInteractionContext? = nil
     ) -> WorkspaceMoveResult? {
         let targetWorkspaceId = destination.workspaceId
         assertSanctionedMutation()
         guard sourceWorkspaceId != targetWorkspaceId else { return nil }
 
         guard let sourceWorkspaceState = states[sourceWorkspaceId],
-              columnIndex(of: column, in: sourceWorkspaceId) != nil
+              let sourceColumnIndex = columnIndex(of: column, in: sourceWorkspaceId)
         else {
             return nil
         }
@@ -110,27 +123,20 @@ extension NiriLayoutEngine {
 
         removeEmptyColumnsIfWorkspaceEmpty(in: targetRoot)
 
-        let allCols = columns(in: sourceWorkspaceId)
-        let sourceColumnIndex = columnIndex(of: column, in: sourceWorkspaceId)
-        var fallbackSelection: NodeId?
-        if let colIdx = sourceColumnIndex {
-            if colIdx > 0 {
-                fallbackSelection = allCols[colIdx - 1].firstChild()?.id
-            } else if allCols.count > 1 {
-                fallbackSelection = allCols[1].firstChild()?.id
-            }
-        }
+        let sourceSelection = selectionAfterDetachingColumn(
+            at: sourceColumnIndex, selectedNodeId: sourceState.selectedNodeId, in: sourceWorkspaceId
+        )
 
         cancelInteractions(for: Set(movedWindows.map(\.id)), in: sourceWorkspaceId)
 
+        let departure = beginColumnDeparture(at: sourceColumnIndex, context: sourceContext, state: sourceState)
         column.detach()
-        if let sourceColumnIndex {
-            adjustActiveColumnIndexAfterRemoval(
-                of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
-            )
-        }
-        targetRoot.appendChild(column)
+        adjustActiveColumnIndexAfterRemoval(
+            of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
+        )
+        insertArrivingColumn(column, in: targetWorkspaceId, state: &targetState)
         column.invalidateCachedPrimarySpan(orientation: destination.orientation)
+        animateColumnArrival(column, context: targetContext, state: targetState)
 
         for window in movedWindows {
             sourceWorkspaceState.unindex(window)
@@ -138,14 +144,15 @@ extension NiriLayoutEngine {
         }
         clearManualSpanOverridesOnSingleWindowEntry(in: sourceWorkspaceId, wasSingleWindow: wasSingleWindow)
 
-        sourceState.selectedNodeId = fallbackSelection
+        sourceState.selectedNodeId = sourceSelection
+        finishColumnDeparture(departure, state: &sourceState)
 
         targetState.selectedNodeId = column.firstChild()?.id
 
         let firstWindowToken = movedWindows.first?.token
 
         return WorkspaceMoveResult(
-            newFocusNodeId: fallbackSelection,
+            newFocusNodeId: sourceSelection,
             movedToken: firstWindowToken,
             targetWorkspaceId: targetWorkspaceId
         )

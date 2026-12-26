@@ -83,7 +83,7 @@ extension AppRule {
         }
     }
 
-    func savedReport(runtimeRegexError: String?) -> SavedAppRuleReport {
+    func savedReport(runtimeRegexError: String?, workspaceNames: Set<String>? = nil) -> SavedAppRuleReport {
         let rule = normalizedForReporting
         let validation = IPCRuleValidator.validate(
             rule.ipcDefinition, hasShortcutPassThrough: !rule.passThrough.isEmpty
@@ -96,6 +96,7 @@ extension AppRule {
             validation.titleMatcherError,
             validation.initialContainerPrimarySpanError,
             validation.workspaceAssignmentError,
+            workspaceNames.flatMap(missingWorkspaceMessage(in:)),
             validation.scratchpadError,
             validation.effectError,
             validation.minSizeError
@@ -106,6 +107,11 @@ extension AppRule {
             invalidRegexMessage: invalidRegexMessage,
             validationMessages: validationMessages
         )
+    }
+
+    private func missingWorkspaceMessage(in workspaceNames: Set<String>) -> String? {
+        guard let name = assignedWorkspaceName, !workspaceNames.contains(name) else { return nil }
+        return "Workspace \"\(name)\" is not configured"
     }
 
     private static func layoutAction(_ layout: IPCRuleLayout) -> WindowRuleLayoutAction? {

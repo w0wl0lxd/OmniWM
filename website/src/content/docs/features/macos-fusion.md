@@ -82,6 +82,8 @@ Dragging an edge or corner resizes a Niri tile in either orientation. The double
 
 :::note[Unreleased]
 When building from `main`, **Cycle Size** and **Cycle Window Primary Span** can skip horizontal presets that resolve to the current width because of a window's minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.
+
+**Toggle Container Full Primary Span** (`Option + Shift + F`) also leaves a full width that you reached with **Cycle Size** or a title-bar double-click, and goes back to the width before it. A column that opened at full width goes to the default column width.
 :::
 
 ![Widening Editor by its right edge: on release, the windows to its right slide over.](../../../assets/macos-fusion/edge-drag.svg)

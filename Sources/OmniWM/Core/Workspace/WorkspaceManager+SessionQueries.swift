@@ -44,6 +44,22 @@ extension WorkspaceManager {
         focusSessionSnapshot.selectedManagedToken
     }
 
+    var visibleSelectedManagedToken: WindowToken? {
+        selectedManagedToken.flatMap { isOnHiddenWorkspace($0) ? nil : $0 }
+    }
+
+    var moveCommandToken: WindowToken? {
+        (selectedManagedToken ?? pendingFocusedToken).flatMap { isOnHiddenWorkspace($0) ? nil : $0 }
+    }
+
+    func isOnHiddenWorkspace(_ token: WindowToken) -> Bool {
+        guard let workspaceId = entry(for: token)?.workspaceId,
+              let monitorId = monitorId(for: workspaceId),
+              let shownWorkspaceId = visibleWorkspaceId(on: monitorId)
+        else { return false }
+        return shownWorkspaceId != workspaceId
+    }
+
     var nativeFocusOwner: NativeFocusOwner {
         focusSession.nativeFocusOwner
     }
@@ -74,6 +90,7 @@ extension WorkspaceManager {
     func mostRecentlyFocusedTiledToken(excluding token: WindowToken) -> WindowToken? {
         focusSessionSnapshot.tiledFocusHistory.first { candidate in
             candidate != token && (windowMode(for: candidate) ?? .tiling) == .tiling && entry(for: candidate) != nil
+                && !isWindowSuppressedByMacOS(candidate)
         }
     }
 

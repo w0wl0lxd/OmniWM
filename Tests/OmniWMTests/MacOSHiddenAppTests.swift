@@ -493,36 +493,6 @@ final class MacOSHiddenAppTests: XCTestCase {
         XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: token.windowId))
     }
 
-    func testHideCancelsClosingAnimationAfterWindowLeavesWorld() throws {
-        let controller = makeController()
-        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
-        let token = addWindow(pid: 880_023, windowId: 880_123, to: workspaceId, controller: controller)
-        let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
-        let monitor = try XCTUnwrap(controller.workspaceManager.monitor(for: workspaceId))
-        let reference = try XCTUnwrap(entry.axRef)
-        controller.layoutRefreshController.layoutState.closingAnimationsByDisplay[monitor.displayId] = [
-            token.windowId: LayoutRefreshState.ClosingAnimation(
-                pid: token.pid,
-                windowId: token.windowId,
-                axRef: reference,
-                fromFrame: CGRect(x: 0, y: 0, width: 400, height: 300),
-                displacement: CGPoint(x: 0, y: -12),
-                animation: SpringAnimation(
-                    from: 0,
-                    to: 1,
-                    startTime: 0,
-                    config: .balanced,
-                    displayRefreshRate: 60
-                )
-            )
-        ]
-        _ = controller.workspaceManager.removeWindow(pid: token.pid, windowId: token.windowId)
-
-        controller.axEventHandler.handleAppHidden(pid: token.pid)
-
-        XCTAssertNil(controller.layoutRefreshController.layoutState.closingAnimationsByDisplay[monitor.displayId])
-    }
-
     func testHideCancelsDelayedScratchpadRevealWithoutClearingHiddenState() throws {
         let controller = makeController()
         let workspaceId = try XCTUnwrap(

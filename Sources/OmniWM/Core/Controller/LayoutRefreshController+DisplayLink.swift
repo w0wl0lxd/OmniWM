@@ -123,12 +123,6 @@ extension LayoutRefreshController {
         }
         invalidateDisplayLink(for: displayId, reason: .monitorDisconnect)
 
-        if let animations = layoutState.closingAnimationsByDisplay.removeValue(forKey: displayId) {
-            for animation in animations.values {
-                forgetClosingAnimation(animation)
-            }
-        }
-
         if migrateAnimations {
             if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
                 startScrollAnimation(for: workspaceId)
@@ -194,9 +188,8 @@ extension LayoutRefreshController {
                 timing: timing,
                 scrollMs: (phaseTiming.scrollEndTime - entryTime) * 1000,
                 dwindleMs: (phaseTiming.dwindleEndTime - phaseTiming.scrollEndTime) * 1000,
-                closingMs: (phaseTiming.closingEndTime - phaseTiming.dwindleEndTime) * 1000,
-                reconcileMs: (completionTime - phaseTiming.closingEndTime) * 1000,
-                surfaceMs: (phaseTiming.surfaceEndTime - phaseTiming.closingEndTime) * 1000,
+                reconcileMs: (completionTime - phaseTiming.dwindleEndTime) * 1000,
+                surfaceMs: (phaseTiming.surfaceEndTime - phaseTiming.dwindleEndTime) * 1000,
                 transactionScopeMs: (animationApplyEndTime - phaseTiming.surfaceEndTime) * 1000,
                 idleStopMs: (idleStopEndTime - animationApplyEndTime) * 1000,
                 parkAuditMs: (completionTime - idleStopEndTime) * 1000,
@@ -315,28 +308,6 @@ extension LayoutRefreshController {
         }
     }
 
-    func cancelFrameAnimations(forPID pid: pid_t) {
-        let displayIds = Array(layoutState.closingAnimationsByDisplay.keys)
-        for displayId in displayIds {
-            guard var animations = layoutState.closingAnimationsByDisplay.removeValue(forKey: displayId)
-            else { continue }
-            let removedWindowIds = animations.compactMap { windowId, animation in
-                animation.pid == pid ? windowId : nil
-            }
-            for windowId in removedWindowIds {
-                if let animation = animations.removeValue(forKey: windowId) {
-                    forgetClosingAnimation(animation)
-                }
-            }
-            if animations.isEmpty {
-                layoutState.closingAnimationsByDisplay.removeValue(forKey: displayId)
-                stopDisplayLinkIfIdle(for: displayId)
-            } else {
-                layoutState.closingAnimationsByDisplay[displayId] = animations
-            }
-        }
-    }
-
     func stopDwindleAnimation(for displayId: CGDirectDisplayID) {
         for workspaceId in dwindleHandler.removeAnimationState(for: displayId) {
             controller?.dwindleEngine?.cancelAnimations(in: workspaceId)
@@ -377,9 +348,6 @@ extension LayoutRefreshController {
         for workspaceId in removedDwindleState.workspaceIds {
             controller?.dwindleEngine?.cancelAnimations(in: workspaceId)
         }
-        layoutState.closingAnimationsByDisplay.removeAll()
-        closingAnimationIdsByObjectId.removeAll(keepingCapacity: true)
-        lastSubmittedClosingFramesByAnimationId.removeAll(keepingCapacity: true)
     }
 
     func stopDisplayLinkIfIdle(
@@ -389,8 +357,7 @@ extension LayoutRefreshController {
         if layoutState.modifierResizeDisplayId != displayId,
            niriHandler.scrollAnimationByDisplay[displayId] == nil,
            !workspaceSwipe.hasDisplayWork(displayId),
-           dwindleHandler.dwindleAnimationByDisplay[displayId] == nil,
-           layoutState.closingAnimationsByDisplay[displayId].map({ $0.isEmpty }) ?? true
+           dwindleHandler.dwindleAnimationByDisplay[displayId] == nil
         {
             invalidateDisplayLink(for: displayId, reason: reason)
             scheduleTrailingParkAudits(displayId: displayId)
@@ -446,7 +413,6 @@ extension LayoutRefreshController {
         workspaceSwipe.hasDisplayWork(displayId)
             || niriHandler.scrollAnimationByDisplay[displayId] != nil
             || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
-            || !(layoutState.closingAnimationsByDisplay[displayId]?.isEmpty ?? true)
     }
 
     func startModifierResizeDisplayLink(on displayId: CGDirectDisplayID) -> Bool {
@@ -481,7 +447,6 @@ extension LayoutRefreshController {
     private struct DisplayAnimationPhaseTiming {
         let scrollEndTime: CFTimeInterval
         let dwindleEndTime: CFTimeInterval
-        let closingEndTime: CFTimeInterval
         let surfaceEndTime: CFTimeInterval
     }
 
@@ -492,7 +457,6 @@ extension LayoutRefreshController {
     ) -> DisplayAnimationPhaseTiming {
         var scrollEndTime: CFTimeInterval = 0
         var dwindleEndTime: CFTimeInterval = 0
-        var closingEndTime: CFTimeInterval = 0
         var surfaceEndTime: CFTimeInterval = 0
 
         if layoutState.modifierResizeDisplayId == displayId {
@@ -513,32 +477,29 @@ extension LayoutRefreshController {
                     return DisplayAnimationPhaseTiming(
                         scrollEndTime: preSurfaceTime,
                         dwindleEndTime: preSurfaceTime,
-                        closingEndTime: preSurfaceTime,
                         surfaceEndTime: surfaceEndTime
                     )
                 }
                 let endTime = traceActive ? CACurrentMediaTime() : 0
                 return DisplayAnimationPhaseTiming(
-                    scrollEndTime: endTime, dwindleEndTime: endTime, closingEndTime: endTime, surfaceEndTime: endTime
+                    scrollEndTime: endTime, dwindleEndTime: endTime, surfaceEndTime: endTime
                 )
             }
         }
 
         SkyLight.shared.withTransactionScope {
-            workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)
+            let target = displayLink.targetTimestamp
+            workspaceSwipe.tick(displayId: displayId, timestamp: target, frameInterval: target - displayLink.timestamp)
             niriHandler.tickScrollAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
             dwindleHandler.tickDwindleAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
             dwindleEndTime = traceActive ? CACurrentMediaTime() : 0
-            tickClosingAnimations(targetTime: displayLink.targetTimestamp, displayId: displayId)
-            closingEndTime = traceActive ? CACurrentMediaTime() : 0
             controller?.surfaceReconciler.reconcileAnimationTick()
             surfaceEndTime = traceActive ? CACurrentMediaTime() : 0
         }
         return DisplayAnimationPhaseTiming(
             scrollEndTime: scrollEndTime,
             dwindleEndTime: dwindleEndTime,
-            closingEndTime: closingEndTime,
             surfaceEndTime: surfaceEndTime
         )
     }

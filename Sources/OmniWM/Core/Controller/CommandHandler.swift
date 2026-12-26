@@ -120,8 +120,9 @@ final class CommandHandler {
         case let .dwindle(action): return handler.perform(action, controller: controller)
         case .paletteShortcut,
              .overviewShortcut: return .notFound
-        case .openCommandPalette: controller.openCommandPalette()
-        case let .openCommandPaletteMode(mode): controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode))
+        case .openCommandPalette: controller.openCommandPalette(on: source.originatingMonitor)
+        case let .openCommandPaletteMode(mode):
+            controller.openCommandPalette(mode: CommandPaletteMode(ipc: mode), on: source.originatingMonitor)
         case let .windowSwitcher(direction, scope): return advanceWindowSwitcher(direction, scope, controller)
         case .raiseAllFloatingWindows: return controller.raiseAllFloatingWindows()
         case .toggleFloatingFocus: return controller.toggleFloatingFocus()
@@ -212,7 +213,10 @@ extension CommandHandler {
             if controller.niriLayoutHandler.focusNeighbor(direction: direction) != true,
                controller.settings.focus.crossesMonitorAtEdge
             {
-                _ = controller.workspaceNavigationHandler.focusMonitor(direction: direction)
+                _ = controller.workspaceNavigationHandler.focusMonitor(
+                    direction: direction,
+                    allowsEmptyTarget: true
+                )
             }
         }
     }
@@ -274,7 +278,7 @@ extension CommandHandler {
             AXWindowService.isFullscreen(axRef)
         }
 
-        if let token = controller.workspaceManager.selectedManagedToken,
+        if let token = controller.workspaceManager.visibleSelectedManagedToken,
            let entry = controller.workspaceManager.entry(for: token),
            !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)
         {
@@ -303,7 +307,11 @@ extension CommandHandler {
         let frontmostPid = frontmostAppPidProvider?() ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
         let frontmostToken = frontmostFocusedWindowTokenProvider?()
             ?? frontmostPid.flatMap { controller.axEventHandler.focusedWindowToken(for: $0) }
+        let selectionIsHidden = controller.workspaceManager.selectedManagedToken.map {
+            controller.workspaceManager.isOnHiddenWorkspace($0)
+        } ?? false
         guard let token = controller.workspaceManager.nativeFullscreenCommandTarget(frontmostToken: frontmostToken),
+              token == frontmostToken || !selectionIsHidden,
               let entry = controller.workspaceManager.entry(for: token),
               let axRef = entry.axRef,
               !controller.workspaceManager.isWindowSuppressedByMacOS(entry.token)

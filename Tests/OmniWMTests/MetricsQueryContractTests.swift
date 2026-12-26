@@ -35,6 +35,15 @@ final class MetricsQueryContractTests: XCTestCase {
             axWrites: IPCAXWriteMetrics(
                 count: 3,
                 failureCount: 1,
+                failureReasons: IPCAXWriteFailureReasons(
+                    sizeRejected: 0,
+                    positionRejected: 0,
+                    staleElement: 0,
+                    cannotComplete: 1,
+                    readbackFailed: 0,
+                    verificationMismatch: 0,
+                    other: 0
+                ),
                 meanMicroseconds: 4_530.5,
                 maxMicroseconds: 13_600,
                 totalMicroseconds: 13_591.5,
@@ -66,7 +75,9 @@ final class MetricsQueryContractTests: XCTestCase {
                 minEntrySlackMicroseconds: -2_500,
                 minCompletionSlackMicroseconds: -13_000
             ),
-            layoutBuilds: IPCLayoutBuildMetrics(totalBuilds: 7, completedRelayoutCycles: 5),
+            layoutBuilds: IPCLayoutBuildMetrics(
+                totalBuilds: 7, relayoutBuilds: 6, onDemandBuilds: 1, completedRelayoutCycles: 5
+            ),
             process: IPCProcessResourceMetrics(
                 energyNanojoules: 1_234,
                 userTimeNanoseconds: 10,
@@ -87,12 +98,32 @@ final class MetricsQueryContractTests: XCTestCase {
         XCTAssertEqual(object["version"] as? Int, OmniWMIPCProtocol.version)
         let resultObject = try XCTUnwrap(object["result"] as? [String: Any])
         XCTAssertEqual(resultObject["kind"] as? String, "metrics")
+        let payloadObject = try XCTUnwrap(resultObject["payload"] as? [String: Any])
+        let axWrites = try XCTUnwrap(payloadObject["axWrites"] as? [String: Any])
+        let failureReasons = try XCTUnwrap(axWrites["failureReasons"] as? [String: Int])
+        XCTAssertEqual(failureReasons.count, 7)
+        XCTAssertEqual(failureReasons["cannotComplete"], 1)
+        let row = try XCTUnwrap((axWrites["byApp"] as? [[String: Any]])?.first)
+        XCTAssertNil(row["failureReasons"])
 
         let decoded = try IPCWire.decodeResponse(from: encoded)
         guard case let .metrics(payload) = try XCTUnwrap(decoded.result).payload else {
             return XCTFail("Expected a metrics payload")
         }
         XCTAssertEqual(payload, result)
+        XCTAssertTrue(
+            CLIDiagnosticsRenderer.formattedMetrics(payload, format: .text)
+                .contains("failure reasons: cannot-complete 1\n")
+        )
+    }
+
+    func testLayoutBuildMetricsDecodeAPayloadWithoutRouteCounts() throws {
+        let payload = Data(#"{"completedRelayoutCycles":1,"totalBuilds":2}"#.utf8)
+
+        XCTAssertEqual(
+            try JSONDecoder().decode(IPCLayoutBuildMetrics.self, from: payload),
+            IPCLayoutBuildMetrics(totalBuilds: 2, completedRelayoutCycles: 1)
+        )
     }
 
     func testMachTimebaseConversionTruncatesAndSaturates() {
@@ -141,7 +172,9 @@ final class MetricsQueryContractTests: XCTestCase {
         let result = IPCMetricsQueryResult(
             axWrites: .empty,
             displayTicks: DisplayTickMetrics(),
-            layoutBuilds: (totalBuilds: 2, completedRelayoutCycles: 1),
+            layoutBuilds: LayoutBuildMetrics.Counts(
+                relayoutBuilds: 2, onDemandBuilds: 3, completedRelayoutCycles: 1
+            ),
             process: process,
             traceCaptureActive: false,
             timebase: MachTimebase(numerator: 125, denominator: 3)
@@ -159,12 +192,15 @@ final class MetricsQueryContractTests: XCTestCase {
                 physicalFootprintBytes: 19
             )
         )
-        XCTAssertEqual(result.layoutBuilds, IPCLayoutBuildMetrics(totalBuilds: 2, completedRelayoutCycles: 1))
+        XCTAssertEqual(
+            result.layoutBuilds,
+            IPCLayoutBuildMetrics(totalBuilds: 5, relayoutBuilds: 2, onDemandBuilds: 3, completedRelayoutCycles: 1)
+        )
         XCTAssertNil(
             IPCMetricsQueryResult(
                 axWrites: .empty,
                 displayTicks: DisplayTickMetrics(),
-                layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+                layoutBuilds: LayoutBuildMetrics.Counts(),
                 process: nil,
                 traceCaptureActive: true
             ).process
@@ -336,7 +372,7 @@ final class MetricsQueryContractTests: XCTestCase {
         let result = IPCMetricsQueryResult(
             axWrites: .empty,
             displayTicks: ticks,
-            layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+            layoutBuilds: LayoutBuildMetrics.Counts(),
             process: nil,
             traceCaptureActive: false
         )
@@ -363,23 +399,33 @@ final class MetricsQueryContractTests: XCTestCase {
         let metrics = AXWriteMetrics()
         let blender = AXWriteMetrics.ContextToken(pid: 4_242, callbackGeneration: 9)
         metrics.register(blender, app: "Blender", bundleId: "org.blenderfoundation.blender")
-        metrics.record(blender, lane: .ordinary, nanoseconds: 13_600_000, succeeded: true)
-        metrics.record(blender, lane: .ordinary, nanoseconds: 1_400_000, succeeded: false)
+        metrics.record(blender, lane: .ordinary, nanoseconds: 13_600_000, failure: nil)
+        metrics.record(blender, lane: .ordinary, nanoseconds: 1_400_000, failure: .verificationMismatch)
         let retired = AXWriteMetrics.ContextToken(pid: 99, callbackGeneration: 4)
         metrics.register(retired, app: "Gone", bundleId: nil)
-        metrics.record(retired, lane: .park, nanoseconds: 2_000_000, succeeded: true)
+        metrics.record(retired, lane: .park, nanoseconds: 2_000_000, failure: nil)
         metrics.retire(retired)
 
         let result = IPCMetricsQueryResult(
             axWrites: metrics.snapshot(),
             displayTicks: DisplayTickMetrics(),
-            layoutBuilds: (totalBuilds: 0, completedRelayoutCycles: 0),
+            layoutBuilds: LayoutBuildMetrics.Counts(),
             process: nil,
             traceCaptureActive: false
         )
 
         XCTAssertEqual(result.axWrites.count, 3)
         XCTAssertEqual(result.axWrites.failureCount, 1)
+        let verificationMismatchOnly = IPCAXWriteFailureReasons(
+            sizeRejected: 0,
+            positionRejected: 0,
+            staleElement: 0,
+            cannotComplete: 0,
+            readbackFailed: 0,
+            verificationMismatch: 1,
+            other: 0
+        )
+        XCTAssertEqual(result.axWrites.failureReasons, verificationMismatchOnly)
         XCTAssertEqual(result.axWrites.maxMicroseconds, 13_600)
         XCTAssertEqual(result.axWrites.totalMicroseconds, 17_000)
         XCTAssertEqual(
@@ -393,6 +439,7 @@ final class MetricsQueryContractTests: XCTestCase {
                     lane: "ordinary",
                     count: 2,
                     failureCount: 1,
+                    failureReasons: verificationMismatchOnly,
                     meanMicroseconds: 7_500,
                     maxMicroseconds: 13_600,
                     totalMicroseconds: 15_000

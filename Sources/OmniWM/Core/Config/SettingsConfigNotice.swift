@@ -21,18 +21,30 @@ enum SettingsConfigNotice: Equatable {
     case persistenceWriteBlocked(reason: String)
     case invalidRejected(reason: String)
     case tomlImportFailed(reason: String)
+    case workspaceRowsIgnored(reason: String)
 
     var blockingReason: String? {
         switch self {
         case let .persistenceWriteBlocked(reason),
              let .tomlImportFailed(reason): reason
-        case .invalidRejected:
+        case .invalidRejected,
+             .workspaceRowsIgnored:
             nil
         }
     }
 
     var tomlImportFailure: String? {
         if case let .tomlImportFailed(reason) = self { reason } else { nil }
+    }
+
+    var usingLastWorkingSettings: Self {
+        let suffix = " OmniWM started with the last working settings."
+        return switch self {
+        case let .persistenceWriteBlocked(reason): .persistenceWriteBlocked(reason: reason + suffix)
+        case let .invalidRejected(reason): .invalidRejected(reason: reason + suffix)
+        case .tomlImportFailed,
+             .workspaceRowsIgnored: self
+        }
     }
 }
 

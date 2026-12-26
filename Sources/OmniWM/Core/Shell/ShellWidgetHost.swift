@@ -66,6 +66,15 @@ extension ShellRequest {
     var isHiddenBarPanel: Bool {
         self == .command(.init(.presentation(.hiddenBar)))
     }
+
+    var opensCommandPalette: Bool {
+        guard case let .command(request) = self else { return false }
+        switch request.command {
+        case .openCommandPalette,
+             .openCommandPaletteMode: return true
+        default: return false
+        }
+    }
 }
 
 enum ShellSettingsPane: String, Sendable {

@@ -181,4 +181,86 @@ final class SpringAnimationTests: XCTestCase {
         XCTAssertTrue(animation.isComplete(at: 0))
         XCTAssertEqual(animation.value(at: 0), 42)
     }
+
+    private func viewportSpring(
+        distance: Double, velocity: Double = 0, speed: Double = 1.5
+    ) -> SpringAnimation {
+        SpringAnimation(
+            from: 0, to: distance, initialVelocity: velocity, startTime: 0,
+            config: MotionSnapshot(animationsEnabled: true, animationSpeed: speed).scaled(.niriHorizontalViewMovement)
+        )
+    }
+
+    func testLongViewportScrollEndsWithinAQuarterPointOfItsTarget() {
+        for (distance, settleTime, ticks) in [(500.0, 0.2357, 29.0), (1500, 0.2640, 32), (3000, 0.2818, 34)] {
+            let animation = viewportSpring(distance: distance)
+
+            XCTAssertEqual(animation.duration, settleTime, accuracy: 0.0001, "distance=\(distance)")
+            XCTAssertEqual((animation.duration * 120).rounded(.up), ticks, "distance=\(distance)")
+            XCTAssertEqual(
+                animation.value(at: animation.duration - 1e-6), distance, accuracy: 0.2501, "distance=\(distance)"
+            )
+            XCTAssertEqual(animation.value(at: animation.duration), distance, "distance=\(distance)")
+        }
+    }
+
+    func testInterruptedViewportScrollStopsTickingOnceMotionIsBelowAQuarterPoint() {
+        assertTrimsSubpixelTail(distance: 500, velocity: 3000, settleTime: 0.2321, ticks: 28)
+        assertTrimsSubpixelTail(distance: 500, velocity: -3000, settleTime: 0.2388, ticks: 29)
+        assertTrimsSubpixelTail(distance: 1000, velocity: 2000, settleTime: 0.2524, ticks: 31)
+        assertTrimsSubpixelTail(distance: 0, velocity: 500, settleTime: 0.1359, ticks: 17)
+    }
+
+    private func assertTrimsSubpixelTail(
+        distance: Double, velocity: Double, settleTime: Double, ticks: Double, line: UInt = #line
+    ) {
+        let animation = viewportSpring(distance: distance, velocity: velocity)
+        let stiffness = animation.config.stiffness
+        let untrimmed = SpringAnimation(
+            from: 0, to: distance, initialVelocity: velocity, startTime: 0,
+            config: SpringConfig(dampingRatio: 1, stiffness: stiffness, epsilon: 0.0001, velocityEpsilon: 0.01)
+        )
+
+        XCTAssertEqual(animation.duration, settleTime, accuracy: 0.0001, line: line)
+        XCTAssertEqual((animation.duration * 120).rounded(.up), ticks, line: line)
+        XCTAssertGreaterThan(untrimmed.duration, animation.duration + 0.1, line: line)
+        for time in stride(from: animation.duration, to: untrimmed.duration, by: 0.001) {
+            XCTAssertEqual(untrimmed.value(at: time), distance, accuracy: 0.2501, line: line)
+            XCTAssertEqual(untrimmed.velocity(at: time) / stiffness.squareRoot(), 0, accuracy: 0.2501, line: line)
+        }
+    }
+
+    func testViewportSettleDistanceSurvivesSpeedAndToleranceChanges() {
+        XCTAssertEqual(SpringConfig.niriHorizontalViewMovement.settleDistance, 0.25)
+        XCTAssertEqual(viewportSpring(distance: 1, speed: 4).config.settleDistance, 0.25)
+        XCTAssertEqual(
+            SpringConfig.niriHorizontalViewMovement.with(epsilon: 0.01, velocityEpsilon: 0.1).settleDistance, 0.25
+        )
+
+        let animation = viewportSpring(distance: 1500)
+        let duration = animation.duration
+        animation.offsetBy(250)
+        XCTAssertEqual(animation.duration, duration, accuracy: 1e-9)
+    }
+
+    func testViewportMoveBelowTheSettleDistanceEndsAtOnce() {
+        let animation = viewportSpring(distance: 0.1)
+
+        XCTAssertEqual(animation.duration, 0)
+        XCTAssertEqual(animation.value(at: 0), 0.1)
+    }
+
+    func testUnitSpringsKeepTheirRelativeSettleTime() {
+        let configs: [SpringConfig] = [
+            .default, .snappy, .balanced, .niriWindowMovement, .niriWindowResize, WorkspaceSwipeMotion.springConfig
+        ]
+        for config in configs {
+            XCTAssertNil(config.settleDistance)
+        }
+        let animation = SpringAnimation(
+            from: 1, to: 0, startTime: 0,
+            config: MotionSnapshot(animationsEnabled: true, animationSpeed: 1.5).scaled(.default)
+        )
+        XCTAssertEqual(animation.duration, 0.2171, accuracy: 0.0001)
+    }
 }

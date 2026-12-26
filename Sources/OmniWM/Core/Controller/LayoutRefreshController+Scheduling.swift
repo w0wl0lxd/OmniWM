@@ -64,6 +64,10 @@ extension LayoutRefreshController {
         let refreshGeneration = layoutState.refreshGeneration
         layoutState.activeRefreshTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            guard !self.isAbsorbedByPendingLayout(refresh) else {
+                self.finishRefresh(refresh, didComplete: false, wasAbsorbed: true, generation: refreshGeneration)
+                return
+            }
             let didComplete = await self.execute(refresh, generation: refreshGeneration)
             self.finishRefresh(refresh, didComplete: didComplete, generation: refreshGeneration)
         }
@@ -88,7 +92,12 @@ extension LayoutRefreshController {
         startNextRefreshIfNeeded()
     }
 
-    func finishRefresh(_ refresh: ScheduledRefresh, didComplete: Bool, generation: UInt64) {
+    func finishRefresh(
+        _ refresh: ScheduledRefresh,
+        didComplete: Bool,
+        wasAbsorbed: Bool = false,
+        generation: UInt64
+    ) {
         guard generation == layoutState.refreshGeneration else {
             recordVisibilityRefresh(
                 layoutState.activeRefresh ?? refresh,
@@ -99,9 +108,12 @@ extension LayoutRefreshController {
         }
         let completedRefresh = layoutState.activeRefresh ?? refresh
         let didExecuteEffectPlan = layoutState.didExecuteEffectPlan
+        let retriesAfterPendingCommand = !didComplete && canRunPendingCommand(beforeRetrying: completedRefresh)
 
         if !didComplete {
-            if var counters = performanceCounters {
+            if wasAbsorbed {
+                performanceCounters?.refreshesAbsorbed &+= 1
+            } else if var counters = performanceCounters {
                 counters.refreshesIncomplete &+= 1
                 counters.consecutiveRequeues &+= 1
                 counters.maximumConsecutiveRequeues = max(
@@ -110,7 +122,9 @@ extension LayoutRefreshController {
                 )
                 performanceCounters = counters
             }
-            preserveCancelledRefreshState(completedRefresh)
+            if !retriesAfterPendingCommand {
+                preserveCancelledRefreshState(completedRefresh)
+            }
         } else {
             performanceCounters?.refreshesCompleted &+= 1
             performanceCounters?.consecutiveRequeues = 0
@@ -121,7 +135,7 @@ extension LayoutRefreshController {
         layoutState.didExecuteEffectPlan = false
         recordVisibilityRefresh(
             completedRefresh,
-            outcome: didComplete ? .completed : .invalidated
+            outcome: didComplete ? .completed : wasAbsorbed ? .coalesced : .invalidated
         )
 
         if didComplete {
@@ -132,6 +146,24 @@ extension LayoutRefreshController {
 
         controller?.niriLayoutHandler.scheduleOverflowCheck()
         startNextRefreshIfNeeded()
+        if retriesAfterPendingCommand {
+            preserveCancelledRefreshState(completedRefresh)
+        }
+    }
+
+    private func canRunPendingCommand(beforeRetrying rescan: ScheduledRefresh) -> Bool {
+        guard rescan.kind == .fullRescan,
+              let command = layoutState.pendingRefresh,
+              command.kind == .immediateRelayout
+        else {
+            return false
+        }
+        return rescan.postLayoutActions.isEmpty
+            && rescan.followUpRefresh == nil
+            && rescan.windowRemovalPayloads.isEmpty
+            && rescan.workspaceMonitorRelocations.isEmpty
+            && !rescan.reconcilesWorkspaceMonitorState
+            && rescan.suppressesWindowActivation == command.suppressesWindowActivation
     }
 
     func collectUnusedWorkspacesIfIdle() {
@@ -162,7 +194,7 @@ extension LayoutRefreshController {
             let affectedWorkspaceIds = resolvedFollowUpWorkspaceIds(
                 followUpRefresh
             )
-            let refresh = ScheduledRefresh(
+            var refresh = ScheduledRefresh(
                 kind: followUpRefresh.kind,
                 reason: followUpRefresh.reason,
                 affectedWorkspaceIds: affectedWorkspaceIds,
@@ -173,6 +205,7 @@ extension LayoutRefreshController {
                 suppressesWindowActivation: completedRefresh.suppressesWindowActivation
                     || followUpRefresh.suppressesWindowActivation
             )
+            refresh.absorbsRelayout = followUpRefresh.absorbsRelayout
             let newerPendingRefresh = layoutState.pendingRefresh
             layoutState.pendingRefresh = refresh
             if let newerPendingRefresh {

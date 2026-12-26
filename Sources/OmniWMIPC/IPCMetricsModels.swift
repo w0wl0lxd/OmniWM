@@ -3,6 +3,34 @@
 
 import Foundation
 
+public struct IPCAXWriteFailureReasons: Codable, Equatable, Sendable {
+    public let sizeRejected: Int
+    public let positionRejected: Int
+    public let staleElement: Int
+    public let cannotComplete: Int
+    public let readbackFailed: Int
+    public let verificationMismatch: Int
+    public let other: Int
+
+    public init(
+        sizeRejected: Int,
+        positionRejected: Int,
+        staleElement: Int,
+        cannotComplete: Int,
+        readbackFailed: Int,
+        verificationMismatch: Int,
+        other: Int
+    ) {
+        self.sizeRejected = sizeRejected
+        self.positionRejected = positionRejected
+        self.staleElement = staleElement
+        self.cannotComplete = cannotComplete
+        self.readbackFailed = readbackFailed
+        self.verificationMismatch = verificationMismatch
+        self.other = other
+    }
+}
+
 public struct IPCAXWriteMetricsBucket: Codable, Equatable, Sendable {
     public let pid: Int32
     public let context: UInt64
@@ -11,6 +39,7 @@ public struct IPCAXWriteMetricsBucket: Codable, Equatable, Sendable {
     public let lane: String
     public let count: Int
     public let failureCount: Int
+    public let failureReasons: IPCAXWriteFailureReasons?
     public let meanMicroseconds: Double
     public let maxMicroseconds: Double
     public let totalMicroseconds: Double
@@ -23,6 +52,7 @@ public struct IPCAXWriteMetricsBucket: Codable, Equatable, Sendable {
         lane: String,
         count: Int,
         failureCount: Int,
+        failureReasons: IPCAXWriteFailureReasons? = nil,
         meanMicroseconds: Double,
         maxMicroseconds: Double,
         totalMicroseconds: Double
@@ -34,6 +64,7 @@ public struct IPCAXWriteMetricsBucket: Codable, Equatable, Sendable {
         self.lane = lane
         self.count = count
         self.failureCount = failureCount
+        self.failureReasons = failureReasons
         self.meanMicroseconds = meanMicroseconds
         self.maxMicroseconds = maxMicroseconds
         self.totalMicroseconds = totalMicroseconds
@@ -43,6 +74,7 @@ public struct IPCAXWriteMetricsBucket: Codable, Equatable, Sendable {
 public struct IPCAXWriteMetrics: Codable, Equatable, Sendable {
     public let count: Int
     public let failureCount: Int
+    public let failureReasons: IPCAXWriteFailureReasons?
     public let meanMicroseconds: Double
     public let maxMicroseconds: Double
     public let totalMicroseconds: Double
@@ -51,6 +83,7 @@ public struct IPCAXWriteMetrics: Codable, Equatable, Sendable {
     public init(
         count: Int,
         failureCount: Int,
+        failureReasons: IPCAXWriteFailureReasons? = nil,
         meanMicroseconds: Double,
         maxMicroseconds: Double,
         totalMicroseconds: Double,
@@ -58,6 +91,7 @@ public struct IPCAXWriteMetrics: Codable, Equatable, Sendable {
     ) {
         self.count = count
         self.failureCount = failureCount
+        self.failureReasons = failureReasons
         self.meanMicroseconds = meanMicroseconds
         self.maxMicroseconds = maxMicroseconds
         self.totalMicroseconds = totalMicroseconds
@@ -135,10 +169,19 @@ public struct IPCDisplayTickMetrics: Codable, Equatable, Sendable {
 
 public struct IPCLayoutBuildMetrics: Codable, Equatable, Sendable {
     public let totalBuilds: Int
+    public let relayoutBuilds: Int?
+    public let onDemandBuilds: Int?
     public let completedRelayoutCycles: Int
 
-    public init(totalBuilds: Int, completedRelayoutCycles: Int) {
+    public init(
+        totalBuilds: Int,
+        relayoutBuilds: Int? = nil,
+        onDemandBuilds: Int? = nil,
+        completedRelayoutCycles: Int
+    ) {
         self.totalBuilds = totalBuilds
+        self.relayoutBuilds = relayoutBuilds
+        self.onDemandBuilds = onDemandBuilds
         self.completedRelayoutCycles = completedRelayoutCycles
     }
 }

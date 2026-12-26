@@ -9,9 +9,14 @@ Manage persisted window rules that control layout behavior, default workspace pl
 container primary span for matching windows. Primary span is width in horizontal orientation and height in
 vertical orientation.
 Rule add, replace, remove, move, and config reload trigger automatic reevaluation. A valid workspace assignment applies as
-the initial default whenever the matching app currently has no tracked windows. Additional windows use the
-workspace active when creation began. Automatic reevaluation preserves existing managed windows' workspaces, while
+the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a
+floating window whenever it has no tracked windows other than ones that are closing. Floating, scratchpad and minimized
+windows, windows that are closing, and windows the app closed but kept in memory, don't count as open tiled windows.
+Additional windows use the workspace active when creation began. Automatic reevaluation preserves existing managed
+windows' workspaces, while
 readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
+When a window of a restarted app is recognized only by its title, the workspace that a rule assigned wins.
+A window that is still open keeps its workspace when you change a rule and restart OmniWM; apply the rule to move it.
 With **Restore Windows of Reopened Apps** on, that includes
 windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
 the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a
@@ -21,7 +26,7 @@ With `--assign-to-workspace-for-all-windows`, the workspace assignment applies t
 as `assignToWorkspaceForAllWindows`.
 The JSON output also includes `passThrough` for rules with a saved shortcut list.
 Initial container primary span is a one-shot Niri admission hint and never resizes an existing container.
-A scratchpad destination doesn't have the no-tracked-windows limit: it applies to every matching window when OmniWM
+A scratchpad destination doesn't have this limit: it applies to every matching window when OmniWM
 starts managing it.
 
 ```
@@ -39,7 +44,7 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--ax-role` | `<role>` | Match accessibility role |
 | `--ax-subrole` | `<subrole>` | Match accessibility subrole |
 | `--layout` | `<auto\|tile\|float>` | Layout action (`auto` = default behavior) |
-| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default whenever the matching app currently has no tracked windows |
+| `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default for a tiled window whenever the matching app currently has no open tiled windows, and for a floating window whenever it has no tracked windows. The name must be a workspace number. `query rules` marks the rule invalid while that workspace does not exist other than ones that are closing |
 | `--assign-to-workspace-for-all-windows` | — | Apply the workspace assignment to every new matching window. Requires `--assign-to-workspace` |
 | `--initial-container-primary-span` | `<proportion>` | Initial Niri container primary span for a resizable window, from `0.05` through `1.0` inclusive |
 | `--min-width` | `<points>` | Minimum window width in points |
@@ -121,7 +126,7 @@ Moves a rule to a new one-based position in the rule list. For each setting, the
 **Apply rules:**
 
 ```bash
-omniwmctl rule apply [--focused | --window <opaque-id> | --pid <pid>]
+omniwmctl rule apply [--focused | --window <opaque-id> | --pid <pid> | --all]
 ```
 
 Re-evaluates the current rule set against the target. Defaults to `--focused` if no target is specified. This is
@@ -144,6 +149,11 @@ re-evaluated.
 | `--focused` | Apply to the currently focused window (default) |
 | `--window <id>` | Apply to a specific window by opaque ID |
 | `--pid <pid>` | Apply to all managed windows for a process |
+| `--all` | Apply to every managed window. Use it after changing rules to bring open windows in line with them |
+
+`--all` also moves windows that you placed on another workspace by hand when a rule assigns their app to a workspace.
+Use `--pid` or `--window` to leave the others alone. If the layout keeps changing while the rules are applied, no
+window moves and the command fails with `busy`; run it again.
 
 **Examples:**
 
@@ -151,7 +161,7 @@ re-evaluated.
 # Float all Finder windows
 omniwmctl rule add --bundle-id com.apple.finder --layout float
 
-# Tile Safari's first newly admitted window on workspace 2 when Safari has no tracked windows
+# Tile Safari's first newly admitted window on workspace 2 when Safari has no open tiled windows
 omniwmctl rule add --bundle-id com.apple.Safari --layout tile --assign-to-workspace 2
 
 # Route every new VS Code window to workspace 32
@@ -177,4 +187,7 @@ omniwmctl rule remove 550e8400-e29b-41d4-a716-446655440000
 
 # Explicitly reapply rules to all windows of a specific app
 omniwmctl rule apply --pid 12345
+
+# Move every open window to the workspace its rule assigns
+omniwmctl rule apply --all
 ```

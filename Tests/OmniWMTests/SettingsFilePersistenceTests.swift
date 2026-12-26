@@ -346,6 +346,85 @@ extension SettingsFilePersistenceTests {
         }
     }
 
+    @MainActor
+    func testInvalidStartupFileKeepsTheLastWorkingSettings() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        let url = settingsURL(in: fixture)
+        var working = SettingsExport.defaults()
+        working.appRules = [AppRule(bundleId: "com.example.app", assignToWorkspace: "3")]
+        working.gaps.size += 3
+        working.shellPermissions.widgets = [
+            .init(role: .component, name: "ci", source: "/shell/widgets/ci", allowed: ["api.example"])
+        ]
+        try SettingsLuauDocument.initialSource(working).write(to: url)
+        XCTAssertNil(makeStore(in: fixture).configNotice)
+        let invalid = Data("return { unknownSetting = true }".utf8)
+        try invalid.write(to: url, options: .atomic)
+
+        let restarted = makeStore(in: fixture)
+
+        XCTAssertEqual(restarted.appRules, working.appRules)
+        XCTAssertEqual(restarted.gaps.size, working.gaps.size)
+        XCTAssertTrue(restarted.shellPermissions.decisions.widgets.isEmpty)
+        XCTAssertTrue(restarted.settingsWritesBlocked)
+        guard case let .invalidRejected(reason) = restarted.configNotice else {
+            return XCTFail("Expected the invalid startup file to be rejected")
+        }
+        XCTAssertTrue(reason.contains("unknownSetting"), reason)
+        XCTAssertTrue(reason.contains("last working settings"), reason)
+        restarted.flushNow()
+        XCTAssertEqual(try Data(contentsOf: url), invalid)
+    }
+
+    @MainActor
+    func testLastWorkingSettingsIgnoreKeysFromANewerBuild() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        try Data("return { unknownSetting = true }".utf8).write(to: settingsURL(in: fixture))
+        XCTAssertEqual(makeStore(in: fixture).gaps.size, SettingsExport.defaults().gaps.size)
+
+        let size = SettingsExport.defaults().gaps.size + 3
+        let copy = stateDirectory(in: fixture).appendingPathComponent(SettingsFilePersistence.lastWorkingFileName)
+        try FileManager.default.createDirectory(at: stateDirectory(in: fixture), withIntermediateDirectories: true)
+        try Data("return { gaps = { size = \(size), newer = 1 }, unknownSetting = true }".utf8).write(to: copy)
+
+        XCTAssertEqual(makeStore(in: fixture).gaps.size, size)
+    }
+
+    @MainActor
+    func testDanglingSettingsSymlinkStartsWithTheLastSavedSettings() throws {
+        let fixture = try makeFixture()
+        defer { fixture.remove() }
+        let target = fixture.dotfilesDirectory.appendingPathComponent("custom.luau")
+        try SettingsLuauDocument.initialSource(.defaults()).write(to: target)
+        try FileManager.default.createSymbolicLink(at: settingsURL(in: fixture), withDestinationURL: target)
+        let settings = makeStore(in: fixture)
+        settings.gaps.size += 3
+        settings.flushNow()
+        let saved = settings.gaps.size
+        try FileManager.default.removeItem(at: target)
+
+        let restarted = makeStore(in: fixture)
+
+        XCTAssertEqual(restarted.gaps.size, saved)
+        XCTAssertTrue(restarted.settingsWritesBlocked)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
+    @MainActor
+    private func makeStore(in fixture: Fixture) -> SettingsStore {
+        SettingsStore(
+            persistence: makePersistence(in: fixture),
+            runtimeState: RuntimeStateStore(directory: stateDirectory(in: fixture), deferSaves: false),
+            autosaveEnabled: true
+        )
+    }
+
+    private func stateDirectory(in fixture: Fixture) -> URL {
+        fixture.root.appendingPathComponent("state", isDirectory: true)
+    }
+
     private func makeFixture() throws -> Fixture {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMSettingsSymlinkTests-\(UUID().uuidString)", isDirectory: true)

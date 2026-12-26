@@ -23,4 +23,5 @@ struct FullRescanAdmission {
     let managedReplacementMetadata: ManagedReplacementMetadata
     var initialPlacement: InitialWindowPlacement?
     var resolvedMonitorId: Monitor.ID?
+    var workspaceRule: WorkspaceRuleAssignment?
 }

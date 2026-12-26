@@ -86,7 +86,7 @@ extension IPCAutomationManifest {
         .windowMovement(.consumeOrExpelLeft): "Consume the focused Niri window into the column to the left, or expel it left from its column.",
         .windowMovement(.consumeOrExpelRight): "Consume the focused Niri window into the column to the right, or expel it right from its column.",
         .windowMovement(.consumeIntoColumn): "Consume the top window from the next Niri column into the focused column.",
-        .windowMovement(.expelFromColumn): "Expel the bottom window from the focused Niri column into a new following column.",
+        .windowMovement(.expelFromColumn): "Expel the bottom window, or the shown tab of a tabbed column, from the focused Niri column into a new following column.",
         .workspace(.switchTo): "Switch to a workspace by workspace ID on its assigned monitor.",
         .workspace(.next): "Switch to the next workspace on the current monitor.",
         .workspace(.previous): "Switch to the previous workspace on the current monitor.",

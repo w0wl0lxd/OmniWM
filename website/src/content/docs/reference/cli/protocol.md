@@ -342,7 +342,7 @@ This envelope is produced locally by the CLI, so it does not include IPC fields 
 | `wrong_workspace` | A Dwindle tree's `workspaceId` is not the interaction workspace, or that workspace does not use Dwindle |
 | `membership_mismatch` | A Dwindle tree does not list each tiled window of its workspace exactly once |
 | `focus_conflict` | A Dwindle tree would hide the focused window, or one OmniWM is about to focus, behind another tab |
-| `busy` | Dwindle is in a mouse resize or move, or has not laid out the workspace's current windows yet; try again once it settles |
+| `busy` | Dwindle is in a mouse resize or move, or has not laid out the workspace's current windows yet, or the layout kept changing during `rule apply --all`; try again once it settles |
 | `internal_error` | Unexpected server-side error |
 
 Malformed opaque window IDs return `invalid_arguments`, except in a Dwindle tree, where they return `stale_window_id`. For window actions, a valid current-session ID whose window is no longer managed returns `not_found`.

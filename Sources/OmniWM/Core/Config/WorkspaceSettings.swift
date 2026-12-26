@@ -162,10 +162,10 @@ final class WorkspaceSettings {
     }
 
     static func normalizedConfigurations(_ configs: [WorkspaceConfiguration]) -> [WorkspaceConfiguration] {
-        var seen: Set<String> = []
-        let normalized = configs
-            .filter { WorkspaceIDPolicy.normalizeRawID($0.name) != nil }
-            .filter { seen.insert($0.name).inserted }
+        let ignored = Set(ignoredRows(in: configs).map(\.index))
+        let normalized = configs.indices
+            .filter { !ignored.contains($0) }
+            .map { configs[$0] }
             .sorted { WorkspaceIDPolicy.sortsBefore($0.name, $1.name) }
 
         if normalized.isEmpty {
@@ -173,5 +173,20 @@ final class WorkspaceSettings {
         }
 
         return normalized
+    }
+
+    static func ignoredRows(in configs: [WorkspaceConfiguration]) -> [(index: Int, reason: String)] {
+        var seen: Set<String> = []
+        return configs.enumerated().compactMap { index, row in
+            let problem: String
+            if WorkspaceIDPolicy.normalizeRawID(row.name) == nil {
+                problem = "is not a positive whole number."
+            } else if !seen.insert(row.name).inserted {
+                problem = "is already used by an earlier row."
+            } else {
+                return nil
+            }
+            return (index, "Row \(index + 1) (\(row.effectiveDisplayName)): the name \"\(row.name)\" \(problem)")
+        }
     }
 }

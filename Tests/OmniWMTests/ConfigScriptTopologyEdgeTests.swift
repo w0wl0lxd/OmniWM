@@ -80,6 +80,55 @@ final class ConfigScriptTopologyEdgeTests: XCTestCase {
         ])
     }
 
+    func testRenumberingSaveStillPublishesMovesOfHiddenWorkspaces() throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let manager = controller.workspaceManager
+        let (left, right) = monitors()
+        manager.applyMonitorConfigurationChange([left, right])
+        let onLeft = MonitorAssignment.specificDisplay(OutputId(from: left))
+        let onRight = MonitorAssignment.specificDisplay(OutputId(from: right))
+        var first = WorkspaceConfiguration(name: "3", monitorAssignment: onLeft)
+        var middle = WorkspaceConfiguration(name: "5", monitorAssignment: onLeft)
+        var last = WorkspaceConfiguration(name: "9", monitorAssignment: onLeft)
+        let other = WorkspaceConfiguration(name: "10", monitorAssignment: onRight)
+        manager.settings.workspaces.configurations = [first, middle, last, other]
+        manager.applySettings()
+        let firstId = try XCTUnwrap(manager.workspaceId(named: "3"))
+        let middleId = try XCTUnwrap(manager.workspaceId(named: "5"))
+        let lastId = try XCTUnwrap(manager.workspaceId(named: "9"))
+        let otherId = try XCTUnwrap(manager.workspaceId(named: "10"))
+        _ = manager.setActiveWorkspace(firstId, on: left.id)
+        _ = manager.setActiveWorkspace(otherId, on: right.id)
+        XCTAssertNil(manager.monitorIdShowingWorkspace(middleId))
+        XCTAssertNil(manager.monitorIdShowingWorkspace(lastId))
+        var moves: [ConfigScriptEventPayload] = []
+        let observers = ConfigScriptEventObservers(controller: controller, kinds: [.workspaceMoveToMonitor]) {
+            moves.append($1)
+        }
+        defer { observers.stop() }
+
+        first.name = "9"
+        last.name = "3"
+        manager.settings.workspaces.configurations = [last, middle, first, other]
+        manager.applySettings()
+        XCTAssertTrue(moves.isEmpty)
+
+        first.name = "3"
+        last.name = "9"
+        middle.monitorAssignment = onRight
+        last.monitorAssignment = onRight
+        manager.settings.workspaces.configurations = [first, middle, last, other]
+        manager.applySettings()
+        let moved = ConfigScriptEventPayload.Edge.monitor(
+            id: right.id.scriptIdentifier, name: right.name,
+            previousId: left.id.scriptIdentifier, previousName: left.name
+        )
+        XCTAssertEqual(moves, [
+            .init(id: middleId.uuidString, name: "5", edge: moved),
+            .init(id: lastId.uuidString, name: "9", edge: moved)
+        ])
+    }
+
     func testMonitorEdgesIgnoreReorderAndMetadataButIncludeUsableFrameChanges() {
         let controller = InputControllerTestSupport.controller(for: self)
         let manager = controller.workspaceManager

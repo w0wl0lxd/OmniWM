@@ -105,6 +105,15 @@ final class SettingsStore {
         ruleSet.setScriptRules(rules, configured: appRules)
     }
 
+    func savedRuleScriptRows() -> ConfigScriptSnapshotWriter.CachedRows {
+        if let rows = ruleSet.savedScriptRows { return rows }
+        return ruleSet.cacheScriptRows(configured: appRules, workspaceNames: Set(knownWorkspaceNames))
+    }
+
+    func refreshRuleWorkspaceNames() {
+        ruleSet.workspaceNamesChanged()
+    }
+
     var preventSleepEnabled = SettingsStore.defaultExport.preventSleepEnabled {
         didSet { scheduleSave() }
     }
@@ -262,9 +271,13 @@ final class SettingsStore {
         scheduleSaveOnPlainTableChanges()
         lastEffectiveTrackpadAvailability = effectiveTrackpadGesturesEnabled
 
+        persistence.lastWorkingCopyURL = runtimeState.directoryURL
+            .appendingPathComponent(SettingsFilePersistence.lastWorkingFileName, isDirectory: false)
         let outcome = persistence.loadOutcome()
-        transitionConfigNotice(to: outcome.notice)
-        applyExport(outcome.export ?? SettingsExport.defaults())
+        let loaded = outcome.export != nil && !persistence.settingsWritesBlocked
+        let lastWorking = loaded || outcome.notice?.tomlImportFailure != nil ? nil : persistence.loadLastWorkingCopy()
+        transitionConfigNotice(to: lastWorking == nil ? outcome.notice : outcome.notice?.usingLastWorkingSettings)
+        applyExport(lastWorking ?? outcome.export ?? SettingsExport.defaults())
         shellPermissions.loadLocalApprovals(in: runtimeState.directoryURL, matching: outcome.export?.shellPermissions)
         persistence.recordAppliedExport(toExport())
         connectFormulaEdits(to: persistence)
@@ -307,7 +320,7 @@ final class SettingsStore {
         guard changesSettings || verifyUnchanged else { return }
         try persistence.saveImmediately(draft, staged: true)
         guard changesSettings else { return }
-        transitionConfigNotice(to: nil)
+        transitionConfigNotice(to: persistence.documentNotice)
         applyExport(draft)
         persistence.recordAppliedExport(toExport())
         onConfirmedSettingsEdit?()

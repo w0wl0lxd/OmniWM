@@ -58,8 +58,6 @@ import QuartzCore
     private var pendingRevealTransactionsByWindowId: [Int: PendingRevealTransaction] = [:]
     private var pendingRevealVerificationTasksByWindowId: [Int: Task<Void, Never>] = [:]
     private(set) lazy var revealGroups = ScratchpadRevealGroups(controller: controller)
-    var closingAnimationIdsByObjectId: [ObjectIdentifier: UUID] = [:]
-    var lastSubmittedClosingFramesByAnimationId: [UUID: CGRect] = [:]
     var nativeFullscreenRestoredFrameApplyTokens: Set<WindowToken> = []
     var steamBootstrapForPID = SteamUpdaterWindow.bootstrap(for:)
     var steamUpdaterWindow: SteamUpdaterWindow?
@@ -167,8 +165,8 @@ import QuartzCore
         displayTickMetrics
     }
 
-    func layoutBuildMetricsCounts() -> (totalBuilds: Int, completedRelayoutCycles: Int) {
-        (layoutBuildMetrics.totalBuilds, layoutBuildMetrics.completedRelayoutCycles)
+    func layoutBuildMetricsCounts() -> LayoutBuildMetrics.Counts {
+        layoutBuildMetrics.counts
     }
 
     func layoutBuildMetricsDump() -> String {

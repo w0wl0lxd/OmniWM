@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import QuartzCore
 
 extension LayoutRefreshController {
     func buildFullRescanLayoutPlan(
@@ -20,6 +21,7 @@ extension LayoutRefreshController {
         )
         let (niriWorkspaces, dwindleWorkspaces) = partitionWorkspacesByLayoutType(layoutWorkspaceIds)
 
+        let buildStart = CACurrentMediaTime()
         let workspacePlans = buildWorkspacePlansInBatch {
             var plans: [WorkspaceLayoutPlan] = []
             plans.reserveCapacity(niriWorkspaces.count + dwindleWorkspaces.count)
@@ -37,6 +39,9 @@ extension LayoutRefreshController {
             }
             return plans
         }
+        recordRefreshBuild(
+            workspacePlans, since: buildStart, route: .fullRescan, controller: context.controller
+        )
 
         let effects = fullRescanCompletionEffects(context: context)
 

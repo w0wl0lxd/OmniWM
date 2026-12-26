@@ -13,6 +13,7 @@ enum SettingsConfigDiagnostics {
         scriptShortcutConflict: String? = nil
     ) -> [DiagnosticsIssue] {
         var issues: [DiagnosticsIssue] = []
+        var ignoredRows: DiagnosticsIssue?
         if let tomlImport {
             issues.append(DiagnosticsIssue(kind: .tomlImported(tomlImport), configFileURL: tomlImport.file))
         }
@@ -21,9 +22,11 @@ enum SettingsConfigDiagnostics {
             case let .persistenceWriteBlocked(reason): .settingsPersistenceBlocked(reason: reason)
             case let .invalidRejected(reason): .settingsInvalidRejected(reason: reason)
             case let .tomlImportFailed(reason): .settingsTOMLImportFailed(reason: reason)
+            case let .workspaceRowsIgnored(reason): .settingsWorkspaceRowsIgnored(reason: reason)
             }
             let file = if case .tomlImportFailed = notice { "settings.toml" } else { SettingsFilePersistence.fileName }
-            issues.append(DiagnosticsIssue(kind: kind, configFileURL: directoryURL.appendingPathComponent(file)))
+            let issue = DiagnosticsIssue(kind: kind, configFileURL: directoryURL.appendingPathComponent(file))
+            if case .workspaceRowsIgnored = notice { ignoredRows = issue } else { issues.append(issue) }
         }
         for case let message? in [scriptLoadError, scriptCallbackError] {
             let url = directoryURL.appendingPathComponent(ConfigScriptController.fileName, isDirectory: false)
@@ -35,6 +38,7 @@ enum SettingsConfigDiagnostics {
                 kind: .configScriptShortcutConflict(message: scriptShortcutConflict), configFileURL: url
             ))
         }
+        if let ignoredRows { issues.append(ignoredRows) }
         return issues
     }
 }

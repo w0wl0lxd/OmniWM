@@ -105,14 +105,21 @@ extension WMController {
         in workspaceId: WorkspaceDescriptor.ID,
         excluding tokens: Set<WindowToken>,
         on monitorId: Monitor.ID?,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        releasesFocus: Bool = true
     ) {
         if let nextFocusToken = visibleFocusRecoveryToken(in: workspaceId, excluding: tokens) {
             focusWindow(nextFocusToken, origin: focusOrigin)
             return
         }
 
-        _ = workspaceManager.resolveAndSetWorkspaceFocusToken(in: workspaceId, onMonitor: monitorId)
+        guard workspaceManager.resolveAndSetWorkspaceFocusToken(in: workspaceId, onMonitor: monitorId) == nil,
+              releasesFocus,
+              activeWorkspace()?.id == workspaceId,
+              !shouldSuppressManagedFocusRecovery,
+              workspaceNavigationHandler.canReleaseManagedFocus(in: workspaceId)
+        else { return }
+        axEventHandler.releaseManagedFocusFromHiddenWindow()
     }
 
     func cleanupScratchpadWindowResources(for token: WindowToken) {

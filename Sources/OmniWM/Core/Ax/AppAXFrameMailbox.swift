@@ -88,6 +88,7 @@ final class AppAXFrameMailbox {
     private var nextDrainId: UInt64 = 1
     private var submissions: [UInt64: Submission] = [:]
     private var pendingByWindowId: [Int: Item] = [:]
+    var drainOrder = AppAXFrameDrainOrder()
     private var activeDrain: Drain?
     private var isStopped = false
     private let lane: AppAXFrameLane
@@ -283,6 +284,7 @@ final class AppAXFrameMailbox {
             let result = index < results.count
                 ? results[index]
                 : skippedFrameApplyResult(for: items[index].request, reason: .cancelled)
+            drainOrder.noteFinished(windowId: items[index].request.windowId, drainId: drainId, result: result)
             resolve(items[index], result: result, deliveries: &deliveries)
         }
         let nextDrain = startDrainIfIdle()
@@ -316,6 +318,7 @@ final class AppAXFrameMailbox {
         }
         activeDrain = nil
         pendingByWindowId.removeAll(keepingCapacity: false)
+        drainOrder.removeAll()
         submissions.removeAll(keepingCapacity: false)
         AppAXContextRuntimeMetrics.shared.noteDepthChange(
             lane: lane,
@@ -332,9 +335,10 @@ final class AppAXFrameMailbox {
 
     private func startDrainIfIdle() -> Drain? {
         guard !isStopped, activeDrain == nil, !pendingByWindowId.isEmpty else { return nil }
-        let drain = Drain(id: nextDrainId, items: Array(pendingByWindowId.values))
+        let drain = Drain(id: nextDrainId, items: drainOrder.longestWaitingFirst(Array(pendingByWindowId.values)))
         nextDrainId &+= 1
         pendingByWindowId.removeAll(keepingCapacity: true)
+        drainOrder.noteStarted(drain.items)
         activeDrain = drain
         return drain
     }

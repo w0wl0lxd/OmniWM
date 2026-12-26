@@ -202,9 +202,9 @@ extension IPCAutomationManifest {
             arguments: ["rule-id", "position"]
         ),
         .init(
-            path: "rule apply [--focused|--window <opaque-id>|--pid <pid>]",
+            path: "rule apply [--focused|--window <opaque-id>|--pid <pid>|--all]",
             name: .apply,
-            summary: "Reapply the current rule set to a focused window, explicit window id, or process.",
+            summary: "Reapply the current rule set to a focused window, explicit window id, process, or every window.",
             options: [
                 .init(
                     flag: "--focused",
@@ -221,6 +221,11 @@ extension IPCAutomationManifest {
                     flag: "--pid",
                     summary: "Reapply rules to all managed windows for a process id.",
                     valuePlaceholder: "<pid>",
+                    exclusiveGroup: "target"
+                ),
+                .init(
+                    flag: "--all",
+                    summary: "Reapply rules to every managed window.",
                     exclusiveGroup: "target"
                 )
             ]

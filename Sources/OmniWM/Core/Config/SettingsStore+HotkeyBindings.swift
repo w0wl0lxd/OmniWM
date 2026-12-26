@@ -66,7 +66,7 @@ extension SettingsStore {
     }
 
     func withDynamicHotkeys(_ bindings: [HotkeyBinding]) -> [HotkeyBinding] {
-        let workspaceNames = workspaces.configuredNames() + (liveWorkspaceNamesForHotkeys?() ?? [])
+        let workspaceNames = knownWorkspaceNames
         let shellNames = liveShellNamesForHotkeys?() ?? []
         let bundleIDs = launcher.entries.compactMap(\.bundleIdentifier)
         let inputs = DynamicHotkeyInputs(
@@ -93,6 +93,7 @@ extension SettingsStore {
     }
 
     func reconcileDynamicHotkeys() {
+        refreshRuleWorkspaceNames()
         let reconciled = withDynamicHotkeys(hotkeyBindings)
         if reconciled != hotkeyBindings {
             hotkeyBindings = reconciled

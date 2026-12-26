@@ -75,12 +75,16 @@ final class AppAXFrameDelivery {
     func prepareWindowRebind(from oldWindowId: Int, to newWindowId: Int) {
         frameWriteGenerations.invalidateAndMoveValue(from: oldWindowId, to: newWindowId)
         parkFrameWriteGenerations.invalidateAndMoveValue(from: oldWindowId, to: newWindowId)
+        frameMailbox.drainOrder.move(from: oldWindowId, to: newWindowId)
+        parkFrameMailbox.drainOrder.move(from: oldWindowId, to: newWindowId)
         frameWriteSuppression.moveIfPresent(from: oldWindowId, to: newWindowId)
     }
 
     func prepareWindowRemoval(for windowId: Int) {
         frameWriteGenerations.invalidateAndRemove(windowId)
         parkFrameWriteGenerations.invalidateAndRemove(windowId)
+        frameMailbox.drainOrder.remove(windowId)
+        parkFrameMailbox.drainOrder.remove(windowId)
         frameWriteSuppression.remove(windowId)
         frameWriteSuppression.setHardSuppressed(false, for: windowId)
     }
@@ -88,6 +92,8 @@ final class AppAXFrameDelivery {
     func retainFrameState(only windowIds: Set<Int>) {
         frameWriteGenerations.retainOnly(windowIds)
         parkFrameWriteGenerations.retainOnly(windowIds)
+        frameMailbox.drainOrder.retainOnly(windowIds)
+        parkFrameMailbox.drainOrder.retainOnly(windowIds)
         frameWriteSuppression.retainOnly(windowIds)
     }
 

@@ -84,6 +84,7 @@ extension CommandPaletteController {
         launcherRequestGeneration &+= 1
         launcherPublishedGeneration = -1
         pendingLauncherSelection = nil
+        pendingUnifiedSelection = nil
         environment.stopApplicationSearch()
         environment.stopFileSearch()
         LauncherIconStore.shared.cancelAllFileThumbnails()

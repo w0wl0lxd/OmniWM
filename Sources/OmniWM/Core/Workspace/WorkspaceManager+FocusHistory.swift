@@ -149,6 +149,19 @@ extension WorkspaceManager {
         }
     }
 
+    func mostRecentFocusToken(in workspaceId: WorkspaceDescriptor.ID, excludingPID pid: pid_t) -> WindowToken? {
+        for token in focusSessionSnapshot.windowFocusHistory where token.pid != pid {
+            if let mode = windowMode(for: token),
+               let recent = eligibleFocusCandidate(token, in: workspaceId, mode: mode)
+            {
+                return recent
+            }
+        }
+        return windowQueries.firstToken(in: workspaceId, mode: .tiling) {
+            $0.pid != pid && isFocusResolutionEligible($0, in: workspaceId, mode: .tiling)
+        }
+    }
+
     func resolveWorkspaceFocusToken(in workspaceId: WorkspaceDescriptor.ID) -> WindowToken? {
         if let mostRecent = focusSessionSnapshot.lastFocusedByWorkspace[workspaceId],
            let mode = windowMode(for: mostRecent),

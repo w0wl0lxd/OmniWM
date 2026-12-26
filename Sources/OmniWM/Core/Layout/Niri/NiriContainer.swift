@@ -378,7 +378,7 @@ extension NiriContainer {
         )
         let animation = SpringAnimation(
             from: 1, to: 0, initialVelocity: initialVelocity, startTime: now,
-            config: config, displayRefreshRate: displayRefreshRate
+            config: config.settlingInPoints(travel: Double(totalFromOffset)), displayRefreshRate: displayRefreshRate
         )
         moveAnimation = MoveAnimation(animation: animation, fromOffset: totalFromOffset)
         moveAnimationOrientation = orientation
@@ -428,7 +428,9 @@ extension NiriContainer {
             cancelMoveAnimation()
             return true
         }
-        moveAnimation = MoveAnimation(animation: anim.animation, fromOffset: totalFromOffset)
+        let config = anim.animation.config.settlingInPoints(travel: Double(totalFromOffset))
+        let animation = SpringAnimation(from: 1, to: 0, startTime: anim.animation.startTime, config: config)
+        moveAnimation = MoveAnimation(animation: animation, fromOffset: totalFromOffset)
         return true
     }
 

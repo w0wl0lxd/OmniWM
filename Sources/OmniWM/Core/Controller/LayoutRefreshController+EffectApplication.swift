@@ -71,20 +71,22 @@ extension LayoutRefreshController {
         forwardPendingPostLayoutActions(pendingAtEntry, by: acceptedSeqs)
 
         let activeWorkspaceIdsForFocusValidation = currentEffectActiveWorkspaceIds ?? currentActiveWorkspaceIds()
-        if !plan.effects.focusValidationWorkspaceIds.isEmpty, hasKeyboardHandoff(plan.postLayoutActions) {
+        if plan.effects.validatesFocusAfterPostLayoutActions {
+            for action in forwardedPostLayoutActions(acceptedSeqs) {
+                action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
+            }
+            validateWorkspaceFocus(
+                plan.effects, activeWorkspaceIds: currentActiveWorkspaceIds(), controller: controller
+            )
+        } else if !plan.effects.focusValidationWorkspaceIds.isEmpty, hasKeyboardHandoff(plan.postLayoutActions) {
             applyKeyboardHandoffActions(
                 forwardedPostLayoutActions(acceptedSeqs), effects: plan.effects,
                 activeWorkspaceIds: activeWorkspaceIdsForFocusValidation, controller: controller
             )
         } else {
-            for workspaceId in plan.effects.focusValidationWorkspaceIds
-                where activeWorkspaceIdsForFocusValidation.contains(workspaceId)
-            {
-                validateWorkspaceFocus(
-                    in: workspaceId, preferredRecoveryToken: plan.effects.focusValidationPreferredTokens[workspaceId],
-                    controller: controller
-                )
-            }
+            validateWorkspaceFocus(
+                plan.effects, activeWorkspaceIds: activeWorkspaceIdsForFocusValidation, controller: controller
+            )
             for action in forwardedPostLayoutActions(acceptedSeqs) {
                 action.runIfCurrent(using: controller.workspaceManager, keyboardFocusController: controller)
             }
@@ -92,6 +94,19 @@ extension LayoutRefreshController {
         controller.scratchpadStacking.resumeRehomedScratchpadStackingAfterFocusHandoff()
 
         completeEffectPlan(plan, controller: controller)
+    }
+
+    private func validateWorkspaceFocus(
+        _ effects: EffectPlanEffects,
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>,
+        controller: WMController
+    ) {
+        for workspaceId in effects.focusValidationWorkspaceIds where activeWorkspaceIds.contains(workspaceId) {
+            validateWorkspaceFocus(
+                in: workspaceId, preferredRecoveryToken: effects.focusValidationPreferredTokens[workspaceId],
+                controller: controller
+            )
+        }
     }
 
     private nonisolated func hasKeyboardHandoff(_ actions: borrowing [RefreshPostLayoutAction]) -> Bool {
@@ -129,7 +144,7 @@ extension LayoutRefreshController {
                     controller.commitWorkspaceFocusCandidate(target.token, in: target.workspaceId, layout: .niri)
                     if controller.focusWindow(
                         target.token,
-                        origin: .workspaceSwipeHandoff,
+                        origin: target.origin,
                         requiresAppliedFocus: true
                     ) == nil {
                         validateWorkspaceFocus(

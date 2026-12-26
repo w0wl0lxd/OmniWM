@@ -20,7 +20,15 @@ extension WorkspaceSwipePresentation {
                   workingFrame: preparation.frame
               )
         else {
-            return fallBackWithoutAnimation(from: predecessor, swallowsGesture: swallowsGesture)
+            let handled = fallBackWithoutAnimation(from: predecessor, swallowsGesture: swallowsGesture)
+            if !swallowsGesture {
+                preview.warm(
+                    source: preparation.source.items, destination: destination.items,
+                    monitor: preparation.monitor, workingFrame: preparation.frame,
+                    sourceWorkspace: preparation.source.id
+                )
+            }
+            return handled
         }
         if !predecessor.committing { commit(predecessor) }
         guard isCurrent(predecessor), predecessor.committing else { return false }

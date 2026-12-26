@@ -8,17 +8,20 @@ struct SpringConfig: Equatable {
     let stiffness: Double
     let epsilon: Double
     let velocityEpsilon: Double
+    let settleDistance: Double?
 
     init(
         dampingRatio: Double,
         stiffness: Double,
         epsilon: Double,
-        velocityEpsilon: Double = 0.01
+        velocityEpsilon: Double = 0.01,
+        settleDistance: Double? = nil
     ) {
         self.dampingRatio = dampingRatio.isFinite ? max(0, dampingRatio) : dampingRatio
         self.stiffness = stiffness.isFinite ? max(0, stiffness) : stiffness
         self.epsilon = epsilon.isFinite ? max(0, epsilon) : epsilon
         self.velocityEpsilon = velocityEpsilon.isFinite ? max(0, velocityEpsilon) : velocityEpsilon
+        self.settleDistance = settleDistance
     }
 
     init(
@@ -39,11 +42,16 @@ struct SpringConfig: Equatable {
         )
     }
 
+    // Half a Retina pixel.
+    private static let settlePoints = 0.25
+
+    // Runs in points, unlike the presets below.
     static let niriHorizontalViewMovement = SpringConfig(
         dampingRatio: 1.0,
         stiffness: 800.0,
         epsilon: 0.0001,
-        velocityEpsilon: 0.01
+        velocityEpsilon: 0.01,
+        settleDistance: settlePoints
     )
 
     static let niriWindowMovement = SpringConfig(
@@ -60,7 +68,7 @@ struct SpringConfig: Equatable {
         velocityEpsilon: 0.01
     )
 
-    static let snappy = SpringConfig.niriHorizontalViewMovement
+    static let snappy = SpringConfig.niriWindowMovement
     static let balanced = SpringConfig.niriWindowMovement
     static let `default` = SpringConfig.snappy
 
@@ -69,7 +77,16 @@ struct SpringConfig: Equatable {
             dampingRatio: dampingRatio,
             stiffness: stiffness,
             epsilon: epsilon,
-            velocityEpsilon: velocityEpsilon
+            velocityEpsilon: velocityEpsilon,
+            settleDistance: settleDistance
+        )
+    }
+
+    // `travel` is how many points one unit of the spring's value covers.
+    func settlingInPoints(travel: Double = 1) -> SpringConfig {
+        SpringConfig(
+            dampingRatio: dampingRatio, stiffness: stiffness, epsilon: epsilon, velocityEpsilon: velocityEpsilon,
+            settleDistance: Self.settlePoints / abs(travel)
         )
     }
 
@@ -82,6 +99,7 @@ struct SpringConfig: Equatable {
             && epsilon > 0
             && velocityEpsilon.isFinite
             && velocityEpsilon > 0
+            && settleDistance.map { $0.isFinite && $0 > 0 } != false
     }
 }
 
@@ -95,6 +113,7 @@ final class SpringAnimation {
 
     private var displacement: Double
     private(set) var duration: TimeInterval
+    private let settleResidual: Double
 
     init(
         from: Double,
@@ -123,7 +142,7 @@ final class SpringAnimation {
 
         self.config = config
         displacement = finiteTarget - finiteFrom
-        duration = inputsAreFinite && config.isFiniteAndConvergent
+        let settleTime = inputsAreFinite && config.isFiniteAndConvergent
             ? Self.duration(
                 from: finiteFrom,
                 target: finiteTarget,
@@ -131,6 +150,14 @@ final class SpringAnimation {
                 config: config
             )
             : 0
+        duration = settleTime
+        settleResidual = config.settleDistance == nil || settleTime <= 0 ? 0 : Self.oscillate(
+            settleTime,
+            from: finiteFrom - finiteTarget,
+            target: 0,
+            initialVelocity: initialVelocity,
+            config: config
+        )
     }
 
     var startsFromRest: Bool {
@@ -150,7 +177,7 @@ final class SpringAnimation {
             target: target,
             initialVelocity: initialVelocity,
             config: config
-        )
+        ) - settleCorrection(at: elapsed)
         guard value.isFinite else { return target }
         let (_, omega0) = Self.params(config)
         let velocityExcursion = omega0 > Double.ulpOfOne ? abs(initialVelocity) / omega0 : 0
@@ -178,8 +205,15 @@ final class SpringAnimation {
             target: displacement,
             initialVelocity: initialVelocity,
             config: config
-        )
+        ) - 2 * settleCorrection(at: elapsed) / max(elapsed, .leastNormalMagnitude)
         return velocity.isFinite ? velocity : 0
+    }
+
+    // Reaches the target without a last jump, so springs that cancel each other may end at different times.
+    private func settleCorrection(at elapsed: TimeInterval) -> Double {
+        guard settleResidual != 0 else { return 0 }
+        let progress = elapsed / duration
+        return settleResidual * progress * progress
     }
 
     func offsetBy(_ delta: Double) {
@@ -294,6 +328,12 @@ final class SpringAnimation {
             return 0
         }
 
+        if let settleDistance = config.settleDistance, abs(beta - omega0) <= Double(Float.ulpOfOne) {
+            return criticalSettleTime(
+                offset: from - target, velocity: initialVelocity, beta: beta, distance: settleDistance
+            )
+        }
+
         var estimate = -log(epsilon) / beta
         if speed > velocityEpsilon {
             estimate = max(
@@ -328,16 +368,32 @@ final class SpringAnimation {
         }
 
         return overdampedDuration(
-            from: from,
-            target: target,
-            initialVelocity: initialVelocity,
-            config: config,
-            estimate: overdampedEstimate
+            from: from, target: target, initialVelocity: initialVelocity, config: config, estimate: overdampedEstimate
         )
     }
 }
 
 extension SpringAnimation {
+    private static func criticalSettleTime(
+        offset x0: Double,
+        velocity: Double,
+        beta: Double,
+        distance: Double
+    ) -> TimeInterval {
+        // With s = beta * t, offset and velocity / beta both stay within (amplitude + slope * s) * e^(-s).
+        let velocityOffset = velocity / beta
+        let amplitude = max(abs(x0), abs(velocityOffset))
+        let slope = abs(x0 + velocityOffset)
+        let logRatio = log((amplitude + slope) / distance)
+        guard logRatio.isFinite, logRatio > 0 else { return 0 }
+        // The start lies past the last crossing and every step approaches it from above, so stopping early is safe.
+        var scaled = max(1, 2 * logRatio)
+        for _ in 0 ..< 8 {
+            scaled = max(0, log((amplitude + slope * scaled) / distance))
+        }
+        return scaled / beta
+    }
+
     private static func criticalDecayTime(factor: Double, beta: Double) -> TimeInterval {
         guard factor > 1.0 else { return 0 }
         let base = log(factor)

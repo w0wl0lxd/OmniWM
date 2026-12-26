@@ -6,6 +6,7 @@ import Foundation
 
 extension WorkspaceSwipePreview {
     nonisolated static let defaultFreshnessTTL: TimeInterval = 5
+    static let slowSnapshotDelay: Duration = .milliseconds(200)
 
     struct Freshness {
         let token: WindowToken
@@ -20,6 +21,7 @@ extension WorkspaceSwipePreview {
         var capturedAt: TimeInterval?
         var isIdle = false
         var isDirty = false
+        var isSlow = false
     }
 
     func markDirty(handles: some Sequence<WindowHandle>) {

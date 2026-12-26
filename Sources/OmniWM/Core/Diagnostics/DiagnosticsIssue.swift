@@ -50,6 +50,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case settingsPersistenceBlocked(reason: String)
         case settingsInvalidRejected(reason: String)
         case settingsTOMLImportFailed(reason: String)
+        case settingsWorkspaceRowsIgnored(reason: String)
         case tomlImported(TOMLImportNotice)
         case configScriptFailed(message: String)
         case configScriptShortcutConflict(message: String)
@@ -94,6 +95,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .settingsPersistenceBlocked: "settings-persistence-blocked"
         case .settingsInvalidRejected: "settings-invalid-rejected"
         case .settingsTOMLImportFailed: "settings-toml-import-failed"
+        case .settingsWorkspaceRowsIgnored: "settings-workspace-rows-ignored"
         case .tomlImported: "toml-imported"
         case .configScriptFailed: "config-script-failed"
         case .configScriptShortcutConflict: "config-script-shortcut-conflict"
@@ -114,6 +116,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
              .fixedDock,
              .horizontalDisplayArrangement,
              .settingsInvalidRejected,
+             .settingsWorkspaceRowsIgnored,
              .tomlImported,
              .configScriptFailed,
              .configScriptShortcutConflict,
@@ -134,6 +137,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .settingsPersistenceBlocked: "Settings writes blocked"
         case .settingsInvalidRejected: "Invalid settings left untouched"
         case .settingsTOMLImportFailed: "settings.toml couldn't be converted"
+        case .settingsWorkspaceRowsIgnored: "Workspace rows ignored"
         case let .tomlImported(notice):
             notice.shellFailed ? "shell.toml couldn't be converted" : "TOML settings converted to Luau"
         case .configScriptFailed: "init.luau error"
@@ -169,6 +173,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "OmniWM left \(configPath) untouched and blocked configuration writes: \(reason)"
         case let .settingsInvalidRejected(reason):
             "OmniWM could not decode \(configPath) and left the file untouched: \(reason) The active settings were not changed."
+        case let .settingsWorkspaceRowsIgnored(reason):
+            "OmniWM ignored workspace rows in \(configPath): \(reason) The other settings are in use."
         case let .settingsTOMLImportFailed(reason):
             "OmniWM couldn't convert \(configPath) to settings.luau: \(reason) It is using default settings and saves no changes until the conversion succeeds."
         case let .tomlImported(notice):
@@ -208,6 +214,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             "Resolve the reported file problem at \(configPath), then reload or restart OmniWM."
         case .settingsInvalidRejected:
             "Correct the reported value in \(configPath) and save the file to apply your settings."
+        case .settingsWorkspaceRowsIgnored:
+            "Give each reported row its own number in \(configPath) and save the file."
         case let .tomlImported(notice) where !notice.shellFailed:
             "Check the converted files. The TOML files stay where they were."
         case .settingsTOMLImportFailed,
@@ -238,6 +246,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .hotkeySidedHyper,
              .settingsPersistenceBlocked,
              .settingsInvalidRejected,
+             .settingsWorkspaceRowsIgnored,
              .settingsTOMLImportFailed,
              .tomlImported,
              .configScriptFailed,
@@ -252,6 +261,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         switch kind {
         case .settingsPersistenceBlocked,
              .settingsInvalidRejected,
+             .settingsWorkspaceRowsIgnored,
              .settingsTOMLImportFailed,
              .tomlImported,
              .configScriptFailed,
@@ -282,6 +292,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
         case .settingsPersistenceBlocked: "Settings writes blocked"
         case .settingsInvalidRejected: "Invalid settings left untouched"
         case .settingsTOMLImportFailed: "settings.toml couldn't be converted"
+        case .settingsWorkspaceRowsIgnored: "Workspace rows ignored"
         case let .tomlImported(notice):
             if notice.shellFailed {
                 "shell.toml couldn't be converted"
@@ -327,6 +338,8 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             return "OmniWM left \(configPath) untouched and blocked configuration writes: \(reason)"
         case let .settingsInvalidRejected(reason):
             return "OmniWM could not decode \(configPath) and left the file untouched: \(reason) The active settings were not changed."
+        case let .settingsWorkspaceRowsIgnored(reason):
+            return "OmniWM ignored workspace rows in \(configPath): \(reason) The other settings are in use."
         case let .settingsTOMLImportFailed(reason):
             return "OmniWM couldn't convert \(configPath) to settings.luau: \(reason) It is using default settings and saves no changes until the conversion succeeds."
         case let .tomlImported(notice):
@@ -374,6 +387,8 @@ extension DiagnosticsIssue {
             "Resolve the reported file problem at \(configPath), then reload or restart OmniWM."
         case .settingsInvalidRejected:
             "Correct the reported value in \(configPath) and save the file to apply your settings."
+        case .settingsWorkspaceRowsIgnored:
+            "Give each reported row its own number in \(configPath) and save the file."
         case let .tomlImported(notice) where !notice.shellFailed:
             "Check the converted files. The TOML files stay where they were."
         case .settingsTOMLImportFailed,

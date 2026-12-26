@@ -72,8 +72,9 @@ final class AnimationSpeedTests: XCTestCase {
             in: workspace, oldFrames: [token: oldFrame], newFrames: [token: oldFrame.offsetBy(dx: 100, dy: 100)],
             motion: motion
         ))
-        XCTAssertEqual(window.moveXAnimation?.animation.config, motion.scaled(engine.windowMovementAnimationConfig))
-        XCTAssertEqual(window.moveYAnimation?.animation.config, motion.scaled(engine.windowMovementAnimationConfig))
+        let config = motion.scaled(engine.windowMovementAnimationConfig)
+        XCTAssertEqual(window.moveXAnimation?.animation.config, config.settlingInPoints(travel: 100))
+        XCTAssertEqual(window.moveYAnimation?.animation.config, config.settlingInPoints(travel: 100))
 
         column.cachedWidth = 500
         var state = ViewportState()
@@ -84,7 +85,7 @@ final class AnimationSpeedTests: XCTestCase {
                 workingFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), gaps: 12, orientation: .horizontal
             ), state: &state
         )
-        XCTAssertEqual(column.widthAnimation?.config, motion.scaled(engine.windowMovementAnimationConfig))
+        XCTAssertEqual(column.widthAnimation?.config, config.settlingInPoints())
         XCTAssertEqual(column.targetWidth, 700)
     }
 

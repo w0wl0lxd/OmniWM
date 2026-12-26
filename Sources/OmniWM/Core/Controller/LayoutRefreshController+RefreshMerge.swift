@@ -199,6 +199,7 @@ extension LayoutRefreshController.RefreshMerge {
             controller.mergeAbsorbedVisibility(into: &pendingRefresh, from: refresh)
         case .immediateRelayout:
             pendingRefresh.reason = refresh.reason
+            pendingRefresh.absorbsRelayout = pendingRefresh.absorbsRelayout || refresh.absorbsRelayout
             pendingRefresh.postLayoutActions.append(contentsOf: refresh.postLayoutActions)
             pendingRefresh.followUpRefresh = controller.mergeFollowUpRefresh(
                 pendingRefresh.followUpRefresh,
@@ -258,7 +259,8 @@ extension LayoutRefreshController.RefreshMerge {
             additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: refresh.suppressesWindowActivation
+            suppressesWindowActivation: refresh.suppressesWindowActivation,
+            absorbsRelayout: refresh.absorbsRelayout
         )
         workspaceMonitorRelocations = pendingRefresh.workspaceMonitorRelocations
         reconcilesWorkspaceMonitorState =
@@ -276,7 +278,8 @@ extension LayoutRefreshController.RefreshMerge {
             additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
             workspaceMonitorRelocations: refresh.workspaceMonitorRelocations,
             reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: refresh.suppressesWindowActivation
+            suppressesWindowActivation: refresh.suppressesWindowActivation,
+            absorbsRelayout: refresh.absorbsRelayout
         )
         workspaceMonitorRelocations = pendingRefresh.workspaceMonitorRelocations
         reconcilesWorkspaceMonitorState =
@@ -304,14 +307,10 @@ extension LayoutRefreshController.RefreshMerge {
 
     private mutating func mergeImmediateRelayoutWithRelayout() {
         pendingRefresh.postLayoutActions.append(contentsOf: refresh.postLayoutActions)
-        controller.mergeFollowUp(
-            into: &pendingRefresh,
-            kind: .relayout,
-            reason: refresh.reason,
-            affectedWorkspaceIds: refresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds: refresh.additionalAffectedWorkspaceIds,
-            reconcilesWorkspaceMonitorState: refresh.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: refresh.suppressesWindowActivation
+        pendingRefresh.absorbsRelayout = true
+        pendingRefresh.followUpRefresh = controller.mergeFollowUpRefresh(
+            pendingRefresh.followUpRefresh,
+            with: refresh.followUpRefresh
         )
         controller.mergeAbsorbedVisibility(into: &pendingRefresh, from: refresh)
     }
@@ -326,15 +325,7 @@ extension LayoutRefreshController.RefreshMerge {
             pendingRefresh.followUpRefresh,
             with: refresh.followUpRefresh
         )
-        controller.mergeFollowUp(
-            into: &upgradedRefresh,
-            kind: .relayout,
-            reason: pendingRefresh.reason,
-            affectedWorkspaceIds: pendingRefresh.affectedWorkspaceIds,
-            additionalAffectedWorkspaceIds: pendingRefresh.additionalAffectedWorkspaceIds,
-            reconcilesWorkspaceMonitorState: pendingRefresh.reconcilesWorkspaceMonitorState,
-            suppressesWindowActivation: pendingRefresh.suppressesWindowActivation
-        )
+        upgradedRefresh.absorbsRelayout = true
         controller.mergeAbsorbedVisibility(into: &upgradedRefresh, from: pendingRefresh)
         controller.mergeAbsorbedVisibility(into: &upgradedRefresh, from: refresh)
         pendingRefresh = upgradedRefresh

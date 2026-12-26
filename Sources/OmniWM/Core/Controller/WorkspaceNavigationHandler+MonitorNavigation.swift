@@ -35,7 +35,7 @@ extension WorkspaceNavigationHandler {
     }
 
     @discardableResult
-    func focusMonitor(direction: Direction) -> Bool {
+    func focusMonitor(direction: Direction, allowsEmptyTarget: Bool = false) -> Bool {
         guard let controller else { return false }
         guard let currentMonitorId = interactionMonitorId(for: controller) else { return false }
         guard let target = controller.workspaceManager.adjacentMonitor(
@@ -67,7 +67,9 @@ extension WorkspaceNavigationHandler {
             candidates: candidates,
             direction: direction,
             targetFrame: controller.insetWorkingFrame(for: target)
-        ) else { return false }
+        ) else {
+            return allowsEmptyTarget && switchToMonitor(target.id, fromMonitor: currentMonitorId)
+        }
         _ = controller.workspaceManager.rememberFocus(chosen, in: targetWorkspace.id)
         return switchToMonitor(target.id, fromMonitor: currentMonitorId)
     }
@@ -152,15 +154,41 @@ extension WorkspaceNavigationHandler {
             )
         }
 
-        controller.layoutRefreshController.commitWorkspaceTransition(
-            affectedWorkspaces: [targetWorkspace.id],
-            reason: .workspaceTransition
-        ) { [weak controller] in
+        let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
+        let focusEpochSeq = controller.workspaceManager.worldSeq
+        let handoff: LayoutRefreshController.PostLayoutAction = { [weak self, weak controller] in
             if let focusToken {
                 controller?.focusWindow(focusToken)
                 controller?.surfaceReconciler.fadeFocusBorder(afterSwitchTo: targetWorkspace.id)
+            } else {
+                self?.releaseFocusAfterMonitorSwitch(to: targetWorkspace.id, on: targetMonitorId)
             }
         }
+        controller.layoutRefreshController.commitWorkspaceTransition(
+            affectedWorkspaces: [targetWorkspace.id],
+            reason: .workspaceTransition,
+            postLayout: handoff,
+            postLayoutInvalidated: { [weak controller] in
+                guard let controller,
+                      controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
+                      controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
+                else { return }
+                handoff()
+            }
+        )
         return true
+    }
+
+    private func releaseFocusAfterMonitorSwitch(to workspaceId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID) {
+        guard let manager = controller?.workspaceManager,
+              manager.interactionMonitorId == monitorId,
+              manager.activeWorkspaceOrFirst(on: monitorId)?.id == workspaceId,
+              manager.resolveWorkspaceFocusToken(in: workspaceId) == nil,
+              canReleaseManagedFocus(in: workspaceId)
+        else { return }
+        if let selected = manager.selectedManagedToken, let selectedWorkspaceId = manager.workspace(for: selected) {
+            manager.clearWorkspaceFocus(in: selectedWorkspaceId)
+        }
+        clearManagedFocusAfterEmptyWorkspaceSwitch()
     }
 }

@@ -95,7 +95,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `active-workspace` | — | — | Current interaction monitor and active workspace |
 | `focused-monitor` | — | — | Current interaction monitor and its active workspace |
 | `apps` | — | — | Managed app summary |
-| `metrics` | — | — | Always-on runtime metrics: AX frame-write attempts and whole-attempt wall time (the setter plus its ordering/verification reads; enhanced-UI batch work and the retry element refresh are not counted) as since-launch totals plus live rows per app AX context, display tick timing, layout build counts, and process energy/CPU. Populated without an active `capture` session |
+| `metrics` | — | — | Always-on runtime metrics: AX frame-write attempts and whole-attempt wall time (the setter plus its ordering/verification reads; enhanced-UI batch work and the retry element refresh are not counted) as since-launch totals plus live rows per app AX context, display tick timing, layout build counts, and process energy/CPU. `failureReasons` splits each AX failure count into `sizeRejected`, `positionRejected`, `staleElement`, `cannotComplete` (the app did not answer), `readbackFailed`, `verificationMismatch` (the app kept another frame), and `other`. Populated without an active `capture` session |
 | `focused-window` | — | — | Focused managed window snapshot |
 | `windows` | `--window`, `--workspace`, `--display`, `--focused`, `--visible`, `--floating`, `--scratchpad`, `--app`, `--bundle-id` | window fields | Managed windows |
 | `unmanaged-windows` | — | — | Visible windows outside OmniWM’s tracked set, with each window’s disposition and reason |

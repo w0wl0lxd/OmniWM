@@ -4,6 +4,62 @@
 import Foundation
 import os
 
+enum AXWriteFailureKind: Sendable {
+    case sizeRejected
+    case positionRejected
+    case staleElement
+    case cannotComplete
+    case readbackFailed
+    case verificationMismatch
+    case other
+}
+
+struct AXWriteFailureCounts: Equatable, Sendable {
+    private(set) var sizeRejected = 0
+    private(set) var positionRejected = 0
+    private(set) var staleElement = 0
+    private(set) var cannotComplete = 0
+    private(set) var readbackFailed = 0
+    private(set) var verificationMismatch = 0
+    private(set) var other = 0
+
+    var total: Int {
+        sizeRejected + positionRejected + staleElement + cannotComplete
+            + readbackFailed + verificationMismatch + other
+    }
+
+    mutating func add(_ kind: AXWriteFailureKind) {
+        switch kind {
+        case .sizeRejected: sizeRejected += 1
+        case .positionRejected: positionRejected += 1
+        case .staleElement: staleElement += 1
+        case .cannotComplete: cannotComplete += 1
+        case .readbackFailed: readbackFailed += 1
+        case .verificationMismatch: verificationMismatch += 1
+        case .other: other += 1
+        }
+    }
+}
+
+extension AXFrameWriteResult {
+    var failureKind: AXWriteFailureKind? {
+        guard let failureReason else { return nil }
+        if sizeError == .cannotComplete || positionError == .cannotComplete { return .cannotComplete }
+        return switch failureReason {
+        case .sizeWriteFailed: .sizeRejected
+        case .positionWriteFailed: .positionRejected
+        case .staleElement: .staleElement
+        case .timedOut: .cannotComplete
+        case .readbackFailed: .readbackFailed
+        case .verificationMismatch: .verificationMismatch
+        case .valueCreationFailed,
+             .contextUnavailable,
+             .cancelled,
+             .suppressed: .other
+        }
+    }
+}
+
 struct AXWriteMetricsBucket: Equatable, Sendable {
     let pid: pid_t
     let callbackGeneration: UInt64
@@ -11,9 +67,13 @@ struct AXWriteMetricsBucket: Equatable, Sendable {
     let bundleId: String?
     let lane: AppAXFrameLane
     let writeCount: Int
-    let failureCount: Int
+    let failures: AXWriteFailureCounts
     let totalNanoseconds: UInt64
     let maxNanoseconds: UInt64
+
+    var failureCount: Int {
+        failures.total
+    }
 
     var meanNanoseconds: UInt64 {
         writeCount == 0 ? 0 : totalNanoseconds / UInt64(writeCount)
@@ -23,17 +83,21 @@ struct AXWriteMetricsBucket: Equatable, Sendable {
 struct AXWriteMetricsSnapshot: Equatable, Sendable {
     let buckets: [AXWriteMetricsBucket]
     let totalCount: Int
-    let totalFailureCount: Int
+    let totalFailures: AXWriteFailureCounts
     let totalNanoseconds: UInt64
     let maxNanoseconds: UInt64
 
     static let empty = AXWriteMetricsSnapshot(
         buckets: [],
         totalCount: 0,
-        totalFailureCount: 0,
+        totalFailures: AXWriteFailureCounts(),
         totalNanoseconds: 0,
         maxNanoseconds: 0
     )
+
+    var totalFailureCount: Int {
+        totalFailures.total
+    }
 
     var meanNanoseconds: UInt64 {
         totalCount == 0 ? 0 : totalNanoseconds / UInt64(totalCount)
@@ -50,13 +114,13 @@ final class AXWriteMetrics: Sendable {
 
     private struct Stat {
         var count = 0
-        var failureCount = 0
+        var failures = AXWriteFailureCounts()
         var totalNanoseconds: UInt64 = 0
         var maxNanoseconds: UInt64 = 0
 
-        mutating func add(nanoseconds: UInt64, succeeded: Bool) {
+        mutating func add(nanoseconds: UInt64, failure: AXWriteFailureKind?) {
             count += 1
-            if !succeeded { failureCount += 1 }
+            if let failure { failures.add(failure) }
             totalNanoseconds &+= nanoseconds
             maxNanoseconds = max(maxNanoseconds, nanoseconds)
         }
@@ -89,10 +153,10 @@ final class AXWriteMetrics: Sendable {
         state.withLock { _ = $0.live.removeValue(forKey: token) }
     }
 
-    func record(_ token: ContextToken, lane: AppAXFrameLane, nanoseconds: UInt64, succeeded: Bool) {
+    func record(_ token: ContextToken, lane: AppAXFrameLane, nanoseconds: UInt64, failure: AXWriteFailureKind?) {
         state.withLock { state in
-            state.lifetime.add(nanoseconds: nanoseconds, succeeded: succeeded)
-            state.live[token]?.lanes[lane, default: Stat()].add(nanoseconds: nanoseconds, succeeded: succeeded)
+            state.lifetime.add(nanoseconds: nanoseconds, failure: failure)
+            state.live[token]?.lanes[lane, default: Stat()].add(nanoseconds: nanoseconds, failure: failure)
         }
     }
 
@@ -100,7 +164,7 @@ final class AXWriteMetrics: Sendable {
         _ token: ContextToken,
         lane: AppAXFrameLane,
         _ body: () -> Value,
-        succeeded: (Value) -> Bool
+        failure: (Value) -> AXWriteFailureKind?
     ) -> Value {
         let startedNs = DispatchTime.now().uptimeNanoseconds
         let value = body()
@@ -108,7 +172,7 @@ final class AXWriteMetrics: Sendable {
             token,
             lane: lane,
             nanoseconds: DispatchTime.now().uptimeNanoseconds &- startedNs,
-            succeeded: succeeded(value)
+            failure: failure(value)
         )
         return value
     }
@@ -124,7 +188,7 @@ final class AXWriteMetrics: Sendable {
                     bundleId: context.bundleId,
                     lane: lane,
                     writeCount: stat.count,
-                    failureCount: stat.failureCount,
+                    failures: stat.failures,
                     totalNanoseconds: stat.totalNanoseconds,
                     maxNanoseconds: stat.maxNanoseconds
                 )
@@ -143,7 +207,7 @@ final class AXWriteMetrics: Sendable {
         return AXWriteMetricsSnapshot(
             buckets: buckets,
             totalCount: lifetime.count,
-            totalFailureCount: lifetime.failureCount,
+            totalFailures: lifetime.failures,
             totalNanoseconds: lifetime.totalNanoseconds,
             maxNanoseconds: lifetime.maxNanoseconds
         )

@@ -33,6 +33,29 @@ final class NiriLayoutBuildMetricsRegressionTests: XCTestCase {
         XCTAssertGreaterThan(after.plannedSeq, before.plannedSeq)
     }
 
+    func testUnresolvedSnapshotKeepsKnownConstraintsAfterTheyExpire() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let known = WindowSizeConstraints(
+            minSize: CGSize(width: 500, height: 400),
+            maxSize: .zero,
+            isFixed: false
+        )
+        manager.setCachedConstraints(known, for: fixture.token, now: Date().addingTimeInterval(-60))
+        XCTAssertNil(manager.cachedConstraints(for: fixture.token))
+
+        for minimized in [false, true] {
+            manager.setWindowMinimized(minimized, token: fixture.token)
+            let input = try XCTUnwrap(fixture.controller.layoutRefreshController.buildRefreshInput(
+                workspaceId: fixture.workspaceId,
+                monitor: fixture.monitor,
+                resolveConstraints: minimized,
+                isActiveWorkspace: true
+            ))
+            XCTAssertEqual(input.windows.map(\.constraints), [known])
+        }
+    }
+
     private struct Fixture {
         let controller: WMController
         let engine: NiriLayoutEngine

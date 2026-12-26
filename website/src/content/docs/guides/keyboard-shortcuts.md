@@ -77,6 +77,8 @@ When building from `main`, the explanation shows **App reported by macOS** or **
 
 Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Keyboard Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
 
+On a Niri workspace, a moved window or column lands directly after the column that was selected there, as a newly opened window does. **Unreleased** (available when building from `main`); earlier builds make it the last column.
+
 Turn on **Settings > Workspaces > Go Back When Switching to the Current Workspace** ([`workspaceAutoBackAndForth`](/config/settings-reference/#general)) to make pressing the shortcut of the workspace you are on return to the previous one, as i3 and AeroSpace do.
 
 Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`workspaceSwitchWrapAround`](/config/settings-reference/#general)) to stop the sequential shortcuts at the first and last workspace on the current monitor.
@@ -147,7 +149,7 @@ The **Overview** section edits the keys used inside Overview. The defaults are `
 | Pull Top Window from Next Column into Focused Column | `Unassigned` | `Niri` |
 | Push Bottom Window from Focused Column into New Column | `Unassigned` | `Niri` |
 
-The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column. Neither action wraps, and there is no pull-from-previous action.
+The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column; from a tabbed column it moves the shown tab (**Unreleased**, available when building from `main`). Focus stays on the same window. Neither action wraps, and there is no pull-from-previous action.
 
 ## Monitor
 

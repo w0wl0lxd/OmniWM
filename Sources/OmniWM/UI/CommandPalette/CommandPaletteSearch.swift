@@ -56,7 +56,7 @@ enum CommandPaletteSearch {
         if let offset = matchOffset(in: item.appName, query: query) {
             return 1000 + offset
         }
-        if let offset = matchOffset(in: item.workspaceName, query: query) {
+        if let offset = item.workspaceNames.compactMap({ matchOffset(in: $0, query: query) }).min() {
             return 2000 + offset
         }
         if item.isAppHidden,
@@ -285,8 +285,7 @@ enum CommandPaletteSearch {
         items.reserveCapacity(entries.count)
 
         for entry in entries {
-            guard entry.layoutReason == .standard,
-                  let handle = wmController.workspaceManager.handle(for: entry.token) else { continue }
+            guard let handle = wmController.workspaceManager.handle(for: entry.token) else { continue }
 
             let presentation = wmController.appInfoCache.presentation(
                 for: entry, title: AXWindowService.titlePreferFast(windowId: UInt32(entry.windowId))
@@ -304,20 +303,18 @@ enum CommandPaletteSearch {
                 bundleIdentifier: entry.target.hostedMetadata == nil
                     ? wmController.appInfoCache.bundleId(for: entry.pid)
                     : nil,
-                hostedSymbol: entry.target.hostedMetadata?.icon
+                hostedSymbol: entry.target.hostedMetadata?.icon,
+                isMinimized: entry.observedState.isMinimized,
+                isNativeFullscreen: entry.layoutReason == .nativeFullscreen,
+                workspaceDisplayName: wmController.settings.workspaces.displayName(for: workspaceName)
             ))
         }
 
-        let focusedWindowToken = focusedWindow.flatMap { target in
-            target.focusedWindowID.map {
-                WindowToken(pid: target.app.processIdentifier, windowId: Int($0))
-            }
-        }
         return orderWindowItems(
             items,
             focusRecencyOrder: wmController.workspaceManager.windowFocusRecencyOrder,
             confirmedFocusToken: wmController.workspaceManager.selectedManagedToken,
-            focusedWindowToken: focusedWindowToken
+            focusedWindowToken: focusedWindow?.windowToken
         )
     }
 }

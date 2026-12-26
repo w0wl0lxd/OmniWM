@@ -41,14 +41,8 @@ extension LayoutRefreshController {
             recoverFocus: recoverFocus,
             affectedWorkspaceIds: resolvedScheduledWorkspaceIds(refresh)
         )
-        recordLayoutBuild(
-            seconds: CACurrentMediaTime() - buildStart,
-            route: .relayout,
-            workspaceCount: plan.workspacePlans.count,
-            windowCount: plan.workspacePlans.reduce(0) {
-                $0 + controller.workspaceManager.entries(in: $1.workspaceId).count
-            }
-        )
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .relayout, controller: controller)
+        plan.effects.validatesFocusAfterPostLayoutActions = refresh.kind == .immediateRelayout
         applyRefreshMetadata(refresh, includePostLayoutActions: false, to: &plan)
         if !refresh.postLayoutActions.isEmpty || !pendingBeforeBuild.isEmpty {
             let builtSeqs = Dictionary(uniqueKeysWithValues: plan.workspacePlans.map {
@@ -73,11 +67,13 @@ extension LayoutRefreshController {
             return false
         }
 
+        let buildStart = CACurrentMediaTime()
         var plan = buildVisibilityEffectPlan(
             affectedWorkspaceIds: resolvedScheduledWorkspaceIds(refresh)
                 .intersection(currentActiveWorkspaceIds()),
             recoverFocus: refresh.reason.recoversFocusAfterVisibilityChange
         )
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .visibility, controller: controller)
         applyRefreshMetadata(refresh, to: &plan)
         return executeEffectPlan(plan, generation: generation)
     }
@@ -88,8 +84,8 @@ extension LayoutRefreshController {
         defer { layoutState.isImmediateLayoutInProgress = false }
         return executeRelayout(
             refresh: refresh,
-            useScrollAnimationPath: !niriHandler.scrollAnimationByDisplay.isEmpty,
-            recoverFocus: false,
+            useScrollAnimationPath: !refresh.absorbsRelayout && !niriHandler.scrollAnimationByDisplay.isEmpty,
+            recoverFocus: refresh.absorbsRelayout,
             generation: generation
         )
     }
@@ -101,7 +97,9 @@ extension LayoutRefreshController {
             return false
         }
 
+        let buildStart = CACurrentMediaTime()
         var plan = buildWindowRemovalEffectPlan(payloads: payloads)
+        recordRefreshBuild(plan.workspacePlans, since: buildStart, route: .windowRemoval, controller: controller)
         applyRefreshMetadata(refresh, to: &plan)
         return executeEffectPlan(plan, generation: generation)
     }
@@ -140,6 +138,25 @@ extension LayoutRefreshController {
 
     func isCurrentRefreshGeneration(_ generation: UInt64) -> Bool {
         generation == layoutState.refreshGeneration
+    }
+
+    func isAbsorbedByPendingLayout(_ refresh: ScheduledRefresh) -> Bool {
+        guard Task.isCancelled,
+              let pendingRefresh = layoutState.pendingRefresh,
+              pendingRefresh.kind == .immediateRelayout || pendingRefresh.kind == .relayout,
+              pendingRefresh.suppressesWindowActivation == refresh.suppressesWindowActivation
+        else {
+            return false
+        }
+        switch refresh.kind {
+        case .immediateRelayout,
+             .relayout,
+             .visibilityRefresh:
+            return true
+        case .fullRescan,
+             .windowRemoval:
+            return false
+        }
     }
 
     func execute(_ refresh: ScheduledRefresh, generation: UInt64) async -> Bool {

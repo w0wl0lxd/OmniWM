@@ -37,12 +37,20 @@ extension AXWindowService {
         )
     }
 
-    static func resolvedSizeConstraints(_ inputs: AXWindowConstraintInputs) -> WindowSizeConstraints {
+    static func attributeReadWentUnanswered(_ value: CFTypeRef?) -> Bool {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return false }
+        let axValue = unsafeDowncast(value, to: AXValue.self)
+        var error = AXError.success
+        guard AXValueGetType(axValue) == .axError, AXValueGetValue(axValue, .axError, &error) else { return false }
+        return error == .cannotComplete || error == .invalidUIElement
+    }
+
+    static func resolvedSizeConstraints(_ inputs: AXWindowConstraintInputs) -> WindowSizeConstraints? {
         let resizable = inputs.hasGrowArea
             || inputs.hasZoomButton
             || inputs.subrole == (kAXStandardWindowSubrole as String)
         if !resizable {
-            return inputs.currentSize.map(WindowSizeConstraints.fixed(size:)) ?? .unconstrained
+            return inputs.currentSize.map(WindowSizeConstraints.fixed(size:))
         }
         return WindowSizeConstraints(
             minSize: inputs.minSize ?? CGSize(width: 100, height: 100),
@@ -51,7 +59,7 @@ extension AXWindowService {
         )
     }
 
-    static func sizeConstraints(_ window: AXWindowRef, currentSize: CGSize? = nil) -> WindowSizeConstraints {
+    static func sizeConstraints(_ window: AXWindowRef, currentSize: CGSize? = nil) -> WindowSizeConstraints? {
         MainThreadAXSpanTrace.measure(.readSizeConstraints, windowId: window.windowId) {
             fetchSizeConstraintsBatched(window, currentSize: currentSize)
         }
@@ -61,9 +69,13 @@ extension AXWindowService {
         result: AXError,
         values: CFArray?,
         currentSize: () -> CGSize?
-    ) -> WindowSizeConstraints {
-        guard result == .success, let values else {
-            return .unconstrained
+    ) -> WindowSizeConstraints? {
+        guard result == .success, let values,
+              !(0 ..< CFArrayGetCount(values)).contains(where: {
+                  attributeReadWentUnanswered(AXAttributeValue.value(at: $0, in: values))
+              })
+        else {
+            return nil
         }
         return resolvedSizeConstraints(sizeConstraintInputs(from: values, currentSize: currentSize()))
     }
@@ -71,7 +83,7 @@ extension AXWindowService {
     private static func fetchSizeConstraintsBatched(
         _ window: AXWindowRef,
         currentSize: CGSize? = nil
-    ) -> WindowSizeConstraints {
+    ) -> WindowSizeConstraints? {
         let attributes: [CFString] = [
             "AXGrowArea" as CFString,
             kAXZoomButtonAttribute as CFString,

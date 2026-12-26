@@ -179,9 +179,12 @@ extension WMController {
             cancelScratchpadReveals(for: members)
         }
 
+        var parkedFocusWorkspaceId: WorkspaceDescriptor.ID?
         if let revealed = workspaceManager.revealedScratchpadIndex(), revealed != index {
             layoutRefreshController.revealGroups.discardAll()
-            hideRevealedScratchpad(revealed, fallbackMonitor: target.monitor, focusOrigin: focusOrigin)
+            parkedFocusWorkspaceId = hideRevealedScratchpad(
+                revealed, fallbackMonitor: target.monitor, focusOrigin: focusOrigin
+            )
         }
 
         let revealedBeforeAttempt = workspaceManager.revealedScratchpadIndex()
@@ -191,7 +194,8 @@ extension WMController {
             in: index,
             on: target.workspaceId,
             monitor: target.monitor,
-            focusOrigin: focusOrigin
+            focusOrigin: focusOrigin,
+            parkedFocusWorkspaceId: parkedFocusWorkspaceId
         ) else {
             if workspaceManager.revealedScratchpadIndex() == index {
                 workspaceManager.setRevealedScratchpad(revealedBeforeAttempt)
@@ -236,9 +240,12 @@ extension WMController {
                 }
             }
         }
+        var parkedFocusWorkspaceId: WorkspaceDescriptor.ID?
         if let revealed = workspaceManager.revealedScratchpadIndex(), revealed != index {
             layoutRefreshController.revealGroups.discardAll()
-            hideRevealedScratchpad(revealed, fallbackMonitor: target.monitor, focusOrigin: focusOrigin)
+            parkedFocusWorkspaceId = hideRevealedScratchpad(
+                revealed, fallbackMonitor: target.monitor, focusOrigin: focusOrigin
+            )
         }
         let revealedBeforeAttempt = workspaceManager.revealedScratchpadIndex()
         workspaceManager.setRevealedScratchpad(index)
@@ -248,7 +255,8 @@ extension WMController {
             on: target.workspaceId,
             monitor: target.monitor,
             preferring: token,
-            focusOrigin: focusOrigin
+            focusOrigin: focusOrigin,
+            parkedFocusWorkspaceId: parkedFocusWorkspaceId
         ) else {
             if workspaceManager.revealedScratchpadIndex() == index {
                 workspaceManager.setRevealedScratchpad(revealedBeforeAttempt)

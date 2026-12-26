@@ -5,6 +5,53 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCAXWriteMetricsBucket) throws {
+        begin(123)
+        var first = true
+        if let fieldValue = value.app {
+            self.key("app", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.bundleId {
+            self.key("bundleId", &first)
+            try self.value(fieldValue)
+        }
+        self.key("context", &first)
+        try self.value(value.context)
+        self.key("count", &first)
+        try self.value(value.count)
+        self.key("failureCount", &first)
+        try self.value(value.failureCount)
+        if let fieldValue = value.failureReasons {
+            self.key("failureReasons", &first)
+            try self.value(fieldValue)
+        }
+        self.key("lane", &first)
+        try self.value(value.lane)
+        self.key("maxMicroseconds", &first)
+        try self.value(value.maxMicroseconds)
+        self.key("meanMicroseconds", &first)
+        try self.value(value.meanMicroseconds)
+        self.key("pid", &first)
+        try self.value(value.pid)
+        self.key("totalMicroseconds", &first)
+        try self.value(value.totalMicroseconds)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCAXWriteMetricsBucket]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
     mutating func value(_ value: borrowing IPCAXWriteMetrics) throws {
         begin(123)
         var first = true
@@ -14,6 +61,10 @@ extension IPCJSONWriter {
         try self.value(value.count)
         self.key("failureCount", &first)
         try self.value(value.failureCount)
+        if let fieldValue = value.failureReasons {
+            self.key("failureReasons", &first)
+            try self.value(fieldValue)
+        }
         self.key("maxMicroseconds", &first)
         try self.value(value.maxMicroseconds)
         self.key("meanMicroseconds", &first)
@@ -56,6 +107,14 @@ extension IPCJSONWriter {
         var first = true
         self.key("completedRelayoutCycles", &first)
         try self.value(value.completedRelayoutCycles)
+        if let fieldValue = value.onDemandBuilds {
+            self.key("onDemandBuilds", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.relayoutBuilds {
+            self.key("relayoutBuilds", &first)
+            try self.value(fieldValue)
+        }
         self.key("totalBuilds", &first)
         try self.value(value.totalBuilds)
         end(125)
@@ -189,53 +248,5 @@ extension IPCJSONWriter {
 
     mutating func value(_ value: borrowing IPCDirection) throws {
         try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCDwindleTree) throws {
-        begin(123)
-        var first = true
-        self.key("nodes", &first)
-        try self.value(value.nodes)
-        if let fieldValue = value.preselect {
-            self.key("preselect", &first)
-            try self.value(fieldValue)
-        }
-        self.key("revision", &first)
-        try self.value(value.revision)
-        self.key("workspaceId", &first)
-        try self.value(value.workspaceId)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCDwindleTreeQueryResult) throws {
-        begin(123)
-        var first = true
-        self.key("tooLarge", &first)
-        try self.value(value.tooLarge)
-        if let fieldValue = value.tree {
-            self.key("tree", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.workspace {
-            self.key("workspace", &first)
-            try self.value(fieldValue)
-        }
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCInactiveDimmingDirection) throws {
-        try self.value(value.rawValue)
-    }
-
-    mutating func value(_ value: borrowing IPCInactiveDimmingQueryResult) throws {
-        begin(123)
-        var first = true
-        self.key("direction", &first)
-        try self.value(value.direction)
-        self.key("enabled", &first)
-        try self.value(value.enabled)
-        self.key("strength", &first)
-        try self.value(value.strength)
-        end(125)
     }
 }

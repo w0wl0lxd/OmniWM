@@ -82,10 +82,7 @@ extension NiriLayoutHandler {
             guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId) else {
                 return nil
             }
-            guard let movedToken = ctx.engine.projectedWindows(
-                in: column,
-                workspaceId: ctx.wsId
-            ).first?.token else { return nil }
+            guard let movedToken = ctx.engine.windowToExpel(from: column, in: ctx.wsId)?.token else { return nil }
             guard ctx.engine.expelWindowFromColumn(
                 focusedColumn: column,
                 context: .init(

@@ -388,6 +388,7 @@ extension AXManager {
         pendingFrameRetryGenerationByWindowId[windowId] = generation
         pendingFrameRetryRequestsByWindowId[windowId] = retry
         pendingFrameRetryTasksByWindowId[windowId] = Task { @MainActor [weak self] in
+            if retry.delay > .zero { try? await Task.sleep(for: retry.delay) }
             guard let self else { return }
             guard self.pendingFrameRetryGenerationByWindowId[windowId] == generation else { return }
             self.pendingFrameRetryGenerationByWindowId.removeValue(forKey: windowId)

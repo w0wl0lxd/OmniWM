@@ -133,7 +133,7 @@ final class CLIArgumentBoundaryTests: XCTestCase {
     }
 
     func testApplyTargetExcludesAllAlternatives() {
-        for target in [["--focused"], ["--pid", "1"], ["--window", "ow_window"]] {
+        for target in [["--focused"], ["--all"], ["--pid", "1"], ["--window", "ow_window"]] {
             XCTAssertEqual(suggest(["rule", "apply"] + target + [""]), [])
         }
     }

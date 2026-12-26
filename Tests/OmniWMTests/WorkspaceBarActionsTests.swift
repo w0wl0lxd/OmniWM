@@ -403,6 +403,66 @@ final class WorkspaceBarActionsTests: XCTestCase {
         XCTAssertEqual(try columnTokens(in: fixture.ws1, fixture: fixture), [[moved.id], [stayed.id]])
     }
 
+    func testDroppingBeyondTheSelectionOfAnotherNiriRowUsesTheRequestedGap() async throws {
+        for gap in [3, 2] {
+            let fixture = try makeFixture(followsFocus: false)
+            let moved = try addWindow(pid: 700_110, windowId: 110, to: fixture.ws1, fixture: fixture)
+            let stayed = try addWindow(pid: 700_111, windowId: 111, to: fixture.ws1, fixture: fixture)
+            let first = try addWindow(pid: 700_112, windowId: 112, to: fixture.ws3, fixture: fixture)
+            let second = try addWindow(pid: 700_113, windowId: 113, to: fixture.ws3, fixture: fixture)
+            let third = try addWindow(pid: 700_114, windowId: 114, to: fixture.ws3, fixture: fixture)
+            try select(first, in: fixture.ws3, fixture: fixture)
+            try select(stayed, in: fixture.ws1, fixture: fixture)
+            XCTAssertEqual(try columnTokens(in: fixture.ws3, fixture: fixture), [[first.id], [second.id], [third.id]])
+
+            XCTAssertTrue(fixture.controller.commitWorkspaceBarDrop(
+                .niriNewColumn(fixture.ws3, gap: gap),
+                source: .init(tokens: [moved.id], workspaceId: fixture.ws1, isFloating: false)
+            ))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(fixture.controller)
+
+            var expected = [[first.id], [second.id], [third.id]]
+            expected.insert([moved.id], at: gap)
+            XCTAssertEqual(try columnTokens(in: fixture.ws3, fixture: fixture), expected, "gap \(gap)")
+        }
+    }
+
+    func testStackingIntoAnotherVisibleNiriRowLeavesTheOtherColumnsStill() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let moved = try addWindow(pid: 700_115, windowId: 115, to: fixture.ws1, fixture: fixture)
+        let stayed = try addWindow(pid: 700_116, windowId: 116, to: fixture.ws1, fixture: fixture)
+        let first = try addWindow(pid: 700_117, windowId: 117, to: fixture.ws3, fixture: fixture)
+        let second = try addWindow(pid: 700_118, windowId: 118, to: fixture.ws3, fixture: fixture)
+        let third = try addWindow(pid: 700_119, windowId: 119, to: fixture.ws3, fixture: fixture)
+        try select(first, in: fixture.ws3, fixture: fixture)
+        try select(stayed, in: fixture.ws1, fixture: fixture)
+        XCTAssertTrue(controller.workspaceManager.visibleWorkspaceIds().contains(fixture.ws3))
+        controller.motionPolicy.animationsEnabled = true
+        let actions = OverviewStructuralActions(
+            wmController: controller,
+            windowFacts: OverviewWindowFacts(wmController: controller, environment: OverviewEnvironment())
+        )
+
+        let outcome = actions.performDragAction(
+            session: .init(
+                handle: moved,
+                windowId: moved.id.windowId,
+                workspaceId: fixture.ws1,
+                monitorId: fixture.mainMonitor.id,
+                startPoint: .zero
+            ),
+            target: .niriWindowInsert(workspaceId: fixture.ws3, targetHandle: third, position: .before)
+        )
+
+        guard case .changed = outcome else { return XCTFail("Expected the drop to change the layout") }
+        XCTAssertEqual(
+            try columnTokens(in: fixture.ws3, fixture: fixture),
+            [[first.id], [second.id], [third.id, moved.id]]
+        )
+        XCTAssertFalse(try XCTUnwrap(controller.niriEngine).hasAnyColumnAnimationsRunning(in: fixture.ws3))
+    }
+
     func testDroppingADwindleWindowIntoANiriRowWaitsForAdmission() async throws {
         let fixture = try makeFixture(followsFocus: false)
         fixture.controller.performWorkspaceBarMenuAction(

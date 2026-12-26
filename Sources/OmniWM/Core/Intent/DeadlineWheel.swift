@@ -16,12 +16,18 @@ final class DeadlineWheel {
         try await Task.sleep(until: deadline, clock: .continuous)
     }
 
+    private weak var intake: EventIntake?
     private var entries: [Entry] = []
     private var currentGenerationByIntentId: [IntentID: UInt64] = [:]
     private var nextGeneration: UInt64 = 0
     private var timerTask: Task<Void, Never>?
     private var armedDeadline: ContinuousClock.Instant?
     private var timerTaskToken: UInt64 = 0
+
+    // Intent IDs and timer generations are local to one controller.
+    init(intake: EventIntake? = EventIntake.active) {
+        self.intake = intake
+    }
 
     @discardableResult
     func schedule(intentId: IntentID, after duration: Duration) -> UInt64 {
@@ -79,12 +85,12 @@ final class DeadlineWheel {
         }
         let due = Array(entries[..<dueEndIndex])
         entries.removeFirst(dueEndIndex)
-        for entry in due where !EventIntake.post(
+        for entry in due where intake?.enqueue(
             .intentExpired(
                 intentId: entry.intentId,
                 deadlineGeneration: entry.generation
             )
-        ) {
+        ) != true {
             if currentGenerationByIntentId[entry.intentId] == entry.generation {
                 currentGenerationByIntentId.removeValue(forKey: entry.intentId)
             }

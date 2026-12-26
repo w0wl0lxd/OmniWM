@@ -10,12 +10,16 @@ extension LayoutRefreshController {
         guard let controller,
               let workspaceId = controller.workspaceManager.workspace(for: fact.token)
         else { return }
+        guard let constraints = fact.constraints else {
+            controller.workspaceManager.deferConstraintsRefresh(for: fact.token)
+            return
+        }
         let previous = controller.workspaceManager.cachedConstraints(
             for: fact.token,
             maxAge: .greatestFiniteMagnitude
         )
-        controller.workspaceManager.setCachedConstraints(fact.constraints, for: fact.token)
-        if previous != fact.constraints {
+        controller.workspaceManager.setCachedConstraints(constraints, for: fact.token)
+        if previous != constraints {
             controller.workspaceManager.invalidateLayout(for: [workspaceId])
             requestRelayout(reason: .observedConstraintsChanged, affectedWorkspaceIds: [workspaceId])
         }
@@ -33,7 +37,10 @@ extension LayoutRefreshController {
         if let metadata = entry.target.hostedMetadata {
             constraints = WindowSizeConstraints(minSize: metadata.minimumSize, maxSize: .zero, isFixed: false)
         } else if isExcluded || !resolveConstraints || layoutReason == .nativeFullscreen {
-            constraints = controller.workspaceManager.cachedConstraints(for: entry.token) ?? .unconstrained
+            constraints = controller.workspaceManager.cachedConstraints(
+                for: entry.token,
+                maxAge: .greatestFiniteMagnitude
+            ) ?? .unconstrained
         } else if let cached = controller.workspaceManager.cachedConstraints(for: entry.token) {
             constraints = cached
         } else if let axRef = entry.axRef {

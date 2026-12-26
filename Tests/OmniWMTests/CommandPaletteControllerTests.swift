@@ -592,6 +592,28 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertTrue(CommandPaletteSearch.filterWindowItems(items, query: "ws:2 app:Notes").isEmpty)
     }
 
+    func testWindowSearchMatchesWorkspaceDisplayAndRawNames() {
+        let chat = makeWindowItem(windowId: 92_210, workspace: "3", workspaceDisplayName: "Chat")
+        let mail = makeWindowItem(windowId: 92_211, workspace: "4", workspaceDisplayName: "Mail")
+        let items = [mail, chat]
+        for query in ["ws:chat", "ws:3", "chat", "3", "drafts chat", "drafts 3", "ws:Chat quarterly"] {
+            XCTAssertEqual(CommandPaletteSearch.filterWindowItems(items, query: query).map(\.id), [chat.id], query)
+        }
+        XCTAssertTrue(CommandPaletteSearch.filterWindowItems(items, query: "ws:cha").isEmpty)
+    }
+
+    func testWindowRowsShowTheConfiguredWorkspaceDisplayName() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        let workspaces = wmController.settings.workspaces
+        let index = try XCTUnwrap(workspaces.configurations.firstIndex { $0.name == "1" })
+        workspaces.configurations[index].displayName = "Chat"
+        let palette = makeWindowPalette(wmController)
+
+        let item = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertEqual(item.workspaceNames, ["Chat", "1"])
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["Chat"])
+    }
+
     func testWindowFiltersDistinguishHiddenAppsFromTitlesAndLeaveURLsLiteral() {
         let hidden = makeWindowItem(windowId: 92_203, hidden: true)
         let visible = makeWindowItem(windowId: 92_204, title: "Hidden https://example.org")
@@ -652,6 +674,67 @@ final class CommandPaletteControllerTests: XCTestCase {
         }
         XCTAssertTrue(controller === wmController)
         XCTAssertTrue(handle === item.handle)
+    }
+
+    func testMinimizedWindowKeepsItsPrimaryActionButRejectsAnAlternateAction() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        let palette = makeWindowPalette(wmController)
+        palette.selectedItemID = .window(token)
+        let restored = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertTrue(palette.allowsWindowAlternateAction(restored))
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["1"])
+
+        wmController.axEventHandler.updateWindowMinimizedState(true, token: token, requestRefresh: false)
+        palette.refreshWindowItems()
+        palette.selectedItemID = .window(token)
+
+        let item = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["Minimized", "1"])
+        XCTAssertFalse(palette.allowsWindowAlternateAction(item))
+        XCTAssertNil(palette.resolvedSelectionAction(for: .alternate))
+        guard case let .navigateWindow(_, handle)? = palette.resolvedSelectionAction(for: .primary) else {
+            return XCTFail("The minimized row keeps its primary exact-window action")
+        }
+        XCTAssertTrue(handle === item.handle)
+    }
+
+    func testNativeFullscreenWindowIsListedWithOnlyItsPrimaryAction() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        wmController.workspaceManager.setLayoutReason(.nativeFullscreen, for: token)
+        let palette = makeWindowPalette(wmController)
+        palette.selectedItemID = .window(token)
+
+        let item = try XCTUnwrap(palette.windows.first { $0.id == token })
+        XCTAssertEqual(try windowRow(token, in: palette).badges.map(\.text), ["Fullscreen", "1"])
+        guard case let .navigateWindow(_, handle)? = palette.resolvedSelectionAction(for: .primary) else {
+            return XCTFail("The fullscreen row keeps its primary exact-window action")
+        }
+        XCTAssertTrue(handle === item.handle)
+        XCTAssertFalse(palette.allowsWindowAlternateAction(item))
+        XCTAssertNil(palette.resolvedSelectionAction(for: .alternate))
+        XCTAssertEqual(
+            palette.windowSelectionFeedback(for: .alternate, selectedItemID: .window(token)),
+            "This window is in macOS fullscreen. Press Enter to focus it; Shift-Enter cannot summon it."
+        )
+    }
+
+    func testMarkActionsExplainThatAFullscreenWindowCannotBeMarked() throws {
+        let (wmController, token, _) = try makeWindowFixture()
+        XCTAssertEqual(wmController.windowMarkRegistry.set("editor", for: token), .inserted)
+        wmController.workspaceManager.setLayoutReason(.nativeFullscreen, for: token)
+        let palette = makeWindowPalette(wmController)
+
+        for action in [palette.setMarkOnSelectedWindow, palette.removeMarkFromSelectedWindow] {
+            palette.selectedItemID = .window(token)
+            palette.actionFeedbackText = nil
+            action()
+            XCTAssertEqual(
+                palette.actionFeedbackText,
+                "Marks cannot be changed while a window is in macOS fullscreen. Leave fullscreen first."
+            )
+            XCTAssertEqual(palette.selectedItemID, .window(token))
+        }
+        XCTAssertEqual(wmController.windowMarkRegistry.names(for: token), ["editor"])
     }
 
     func testSelectedWindowShellHintTracksTheCapturedSummonAnchor() throws {
@@ -831,6 +914,7 @@ final class CommandPaletteControllerTests: XCTestCase {
         appName: String = "Drafts",
         markNames: [String] = [],
         workspace: String = "Research",
+        workspaceDisplayName: String? = nil,
         hidden: Bool = false
     ) -> CommandPaletteWindowItem {
         let token = WindowToken(pid: 92_010, windowId: windowId)
@@ -841,7 +925,8 @@ final class CommandPaletteControllerTests: XCTestCase {
             appName: appName,
             workspaceName: workspace,
             isAppHidden: hidden,
-            markNames: markNames
+            markNames: markNames,
+            workspaceDisplayName: workspaceDisplayName
         )
     }
 }

@@ -271,6 +271,52 @@ final class NiriProjectionCommandTests: XCTestCase {
         )
     }
 
+    func testExpelFromATabbedColumnTakesTheShownTab() throws {
+        let fixture = try makeMixedColumnFixture()
+        XCTAssertEqual(
+            fixture.column.windowNodes.map(\.token),
+            [fixture.b.token, fixture.hidden.token, fixture.a.token]
+        )
+        fixture.column.displayMode = .tabbed
+        fixture.column.setActiveTileIdx(2)
+        var state = ViewportState(activeColumnIndex: 0, selectedNodeId: fixture.a.id)
+
+        XCTAssertTrue(expelFromColumn(fixture.column, engine: fixture.engine, in: fixture.workspaceId, state: &state))
+
+        XCTAssertEqual(
+            fixture.engine.columns(in: fixture.workspaceId).map { $0.windowNodes.map(\.token) },
+            [[fixture.b.token, fixture.hidden.token], [fixture.a.token]]
+        )
+        XCTAssertFalse(fixture.a.isHiddenInTabbedMode)
+        XCTAssertEqual(state.selectedNodeId, fixture.a.id)
+    }
+
+    func testExpellingTheSelectedBottomTileKeepsItSelected() throws {
+        let fixture = try makeMixedColumnFixture()
+        var state = ViewportState(activeColumnIndex: 0, selectedNodeId: fixture.b.id)
+
+        XCTAssertTrue(expelFromColumn(fixture.column, engine: fixture.engine, in: fixture.workspaceId, state: &state))
+
+        XCTAssertEqual(
+            fixture.engine.columns(in: fixture.workspaceId).last?.windowNodes.map(\.token), [fixture.b.token]
+        )
+        XCTAssertEqual(state.selectedNodeId, fixture.b.id)
+    }
+
+    private func expelFromColumn(
+        _ column: NiriContainer, engine: NiriLayoutEngine, in workspaceId: WorkspaceDescriptor.ID,
+        state: inout ViewportState
+    ) -> Bool {
+        engine.expelWindowFromColumn(
+            focusedColumn: column,
+            context: .init(
+                workspaceId: workspaceId, motion: .disabled, workingFrame: workingFrame,
+                gaps: gap, orientation: .horizontal
+            ),
+            state: &state
+        )
+    }
+
     func testProjectedTransferMatchesEquivalentVisibleViewportAndAnimation() throws {
         let projected = makeColumnFixture(includeHidden: true)
         let baseline = makeColumnFixture(includeHidden: false)

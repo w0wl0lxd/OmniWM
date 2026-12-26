@@ -30,6 +30,7 @@ final class WorkspaceManager {
     var nativeFullscreenTransitionGenerationCounter = 0
     var nativeFullscreenTransitionTimeoutTasks: [WindowToken: Task<Void, Never>] = [:]
     var areNativeFullscreenTransitionTimeoutsSuspended = false
+    var appliedWorkspaceNamesByRowID: [WorkspaceConfiguration.ID: String] = [:]
     var pendingRuntimeMonitorOverrideClearWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
     var isDrainingPendingRuntimeMonitorOverrideClears = false
     var quietArrivalTokens: Set<WindowToken> = []
@@ -191,6 +192,10 @@ final class WorkspaceManager {
 
     func isSeqEpochCurrent(_ plannedSeq: UInt64, domains: InvalidationDomain) -> Bool {
         world.isSeqEpochCurrent(plannedSeq, domains: domains)
+    }
+
+    func isInventoryCurrent(since plannedSeq: UInt64) -> Bool {
+        world.isInventoryCurrent(since: plannedSeq)
     }
 
     func isSeqCurrent(_ plannedSeq: UInt64, for id: WorkspaceDescriptor.ID, domains: InvalidationDomain) -> Bool {
@@ -424,8 +429,12 @@ extension WorkspaceManager {
         onGapsChanged?()
     }
 
-    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken) {
-        world.setCachedConstraints(constraints.normalized(), for: token)
+    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken, now: Date = Date()) {
+        world.setCachedConstraints(constraints.normalized(), for: token, now: now)
+    }
+
+    func deferConstraintsRefresh(for token: WindowToken) {
+        world.deferConstraintsRefresh(for: token)
     }
 
     @discardableResult
@@ -546,18 +555,28 @@ extension WorkspaceManager {
     func noteInvalidation(
         workspaceId: WorkspaceDescriptor.ID?,
         domains: InvalidationDomain,
-        surfaceScope: SessionSurfaceInvalidationScope = .full
+        surfaceScope: SessionSurfaceInvalidationScope = .full,
+        preservesInventory: Bool = false
     ) {
-        world.noteInvalidation(workspaceId: workspaceId, domains: domains)
+        world.noteInvalidation(
+            workspaceId: workspaceId,
+            domains: domains,
+            preservesInventory: preservesInventory
+        )
         onRuntimeInvalidation?(workspaceId, domains, surfaceScope)
     }
 
     func noteInvalidation(
         workspaceIds: Set<WorkspaceDescriptor.ID>,
         domains: InvalidationDomain,
-        surfaceScope: SessionSurfaceInvalidationScope = .full
+        surfaceScope: SessionSurfaceInvalidationScope = .full,
+        preservesInventory: Bool = false
     ) {
-        world.noteInvalidation(workspaceIds: workspaceIds, domains: domains)
+        world.noteInvalidation(
+            workspaceIds: workspaceIds,
+            domains: domains,
+            preservesInventory: preservesInventory
+        )
         for workspaceId in workspaceIds {
             onRuntimeInvalidation?(workspaceId, domains, surfaceScope)
         }

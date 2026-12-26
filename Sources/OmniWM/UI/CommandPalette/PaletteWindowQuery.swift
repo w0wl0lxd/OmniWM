@@ -38,7 +38,9 @@ struct PaletteWindowQuery {
             switch self {
             case let .app(value): item.appName.localizedCaseInsensitiveContains(value)
             case let .title(value): item.title.localizedCaseInsensitiveContains(value)
-            case let .workspace(value): item.workspaceName.caseInsensitiveCompare(value) == .orderedSame
+            case let .workspace(value): item.workspaceNames.contains {
+                    $0.caseInsensitiveCompare(value) == .orderedSame
+                }
             case let .mark(value): item.markNames.contains { $0.localizedCaseInsensitiveContains(value) }
             case .hidden: item.isAppHidden
             case .marked: !item.markNames.isEmpty
@@ -96,7 +98,8 @@ struct PaletteWindowQuery {
                 }
                 return field.localizedCaseInsensitiveContains(word)
             }
-            return containsWord(item.title) || containsWord(item.appName) || containsWord(item.workspaceName)
+            return containsWord(item.title) || containsWord(item.appName)
+                || item.workspaceNames.contains(where: containsWord)
                 || item.markNames.contains(where: containsWord) || (item.isAppHidden && "hidden".contains(word))
         }
     }

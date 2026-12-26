@@ -73,6 +73,194 @@ final class LayoutRefreshSchedulingTests: XCTestCase {
         XCTAssertNil(refreshController.layoutState.pendingRefresh)
     }
 
+    func testImmediateRelayoutAbsorbsRelayoutIntoOneCycleInBothMergeOrders() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer {
+            refreshController.resetState()
+            controller.isLockScreenActive = false
+        }
+        let relayoutWorkspaceId = WorkspaceDescriptor.ID()
+        let commandWorkspaceId = WorkspaceDescriptor.ID()
+        let relayout = LayoutRefreshController.ScheduledRefresh(
+            kind: .relayout,
+            reason: .workspaceConfigChanged,
+            affectedWorkspaceIds: [relayoutWorkspaceId]
+        )
+        let command = LayoutRefreshController.ScheduledRefresh(
+            kind: .immediateRelayout,
+            reason: .layoutCommand,
+            affectedWorkspaceIds: [commandWorkspaceId]
+        )
+
+        for refreshes in [[relayout, command], [command, relayout]] {
+            refreshController.beginPerformanceCapture()
+            controller.isLockScreenActive = true
+            for refresh in refreshes {
+                refreshController.enqueueRefresh(refresh)
+            }
+
+            let pending = try XCTUnwrap(refreshController.layoutState.pendingRefresh)
+            XCTAssertEqual(pending.kind, .immediateRelayout)
+            XCTAssertEqual(pending.reason, .layoutCommand)
+            XCTAssertTrue(pending.absorbsRelayout)
+            XCTAssertTrue(pending.reconcilesWorkspaceMonitorState)
+            XCTAssertEqual(pending.affectedWorkspaceIds, [relayoutWorkspaceId, commandWorkspaceId])
+            XCTAssertNil(pending.followUpRefresh)
+
+            controller.isLockScreenActive = false
+            refreshController.resumeAfterPostUnlockTopologySample()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            let metrics = try XCTUnwrap(refreshController.endPerformanceCapture())
+            XCTAssertEqual(metrics.refreshesStarted, 1)
+            XCTAssertEqual(metrics.refreshesCompleted, 1)
+        }
+    }
+
+    func testAbsorbedRelayoutSurvivesWindowRemovalAndCancellation() throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        let workspaceId = WorkspaceDescriptor.ID()
+        defer { refreshController.resetState() }
+        var absorbing = LayoutRefreshController.ScheduledRefresh(
+            kind: .immediateRelayout,
+            reason: .layoutCommand,
+            affectedWorkspaceIds: [workspaceId]
+        )
+        absorbing.absorbsRelayout = true
+        let removal = LayoutRefreshController.ScheduledRefresh(
+            kind: .windowRemoval,
+            reason: .windowDestroyed,
+            affectedWorkspaceIds: [workspaceId]
+        )
+
+        for refreshes in [[absorbing, removal], [removal, absorbing]] {
+            refreshController.layoutState.pendingRefresh = nil
+            for refresh in refreshes {
+                refreshController.mergePendingRefresh(refresh)
+            }
+            let pending = try XCTUnwrap(refreshController.layoutState.pendingRefresh)
+            XCTAssertEqual(pending.kind, .windowRemoval)
+            XCTAssertEqual(pending.followUpRefresh?.kind, .immediateRelayout)
+            XCTAssertEqual(pending.followUpRefresh?.absorbsRelayout, true)
+        }
+
+        refreshController.layoutState.pendingRefresh = removal
+        refreshController.preserveCancelledRefreshState(absorbing)
+        XCTAssertEqual(refreshController.layoutState.pendingRefresh?.followUpRefresh?.absorbsRelayout, true)
+
+        refreshController.layoutState.pendingRefresh = .init(
+            kind: .immediateRelayout,
+            reason: .layoutCommand,
+            affectedWorkspaceIds: [workspaceId]
+        )
+        refreshController.preserveCancelledRefreshState(.init(
+            kind: .relayout,
+            reason: .layoutConfigChanged,
+            affectedWorkspaceIds: [workspaceId]
+        ))
+        let preserved = try XCTUnwrap(refreshController.layoutState.pendingRefresh)
+        XCTAssertEqual(preserved.kind, .immediateRelayout)
+        XCTAssertTrue(preserved.absorbsRelayout)
+        XCTAssertNil(preserved.followUpRefresh)
+    }
+
+    func testCommandAbsorbsTheSupersededRefreshBeforeItBuilds() async throws {
+        let superseded: [(kind: LayoutRefreshController.ScheduledRefreshKind, reason: RefreshReason)] = [
+            (.relayout, .layoutConfigChanged),
+            (.visibilityRefresh, .appHidden)
+        ]
+        for older in superseded {
+            let controller = WindowAdmissionTestSupport.controller()
+            let refreshController = controller.layoutRefreshController
+            defer { refreshController.resetState() }
+            let olderWorkspaceId = WorkspaceDescriptor.ID()
+            let commandWorkspaceId = WorkspaceDescriptor.ID()
+            var executions: [(action: String, kind: LayoutRefreshController.ScheduledRefreshKind?)] = []
+            let builds = refreshController.layoutBuildMetricsCounts()
+            refreshController.beginPerformanceCapture()
+
+            refreshController.enqueueRefresh(.init(
+                kind: older.kind,
+                reason: older.reason,
+                affectedWorkspaceIds: [olderWorkspaceId],
+                postLayout: RefreshPostLayoutAction(action: {
+                    executions.append(("older", refreshController.layoutState.activeRefresh?.kind))
+                    let active = refreshController.layoutState.activeRefresh
+                    XCTAssertEqual(active?.affectedWorkspaceIds, [olderWorkspaceId, commandWorkspaceId])
+                    XCTAssertEqual(active?.absorbsRelayout, true)
+                    XCTAssertNil(active?.followUpRefresh)
+                })
+            ))
+            refreshController.enqueueRefresh(.init(
+                kind: .immediateRelayout,
+                reason: .layoutCommand,
+                affectedWorkspaceIds: [commandWorkspaceId],
+                postLayout: RefreshPostLayoutAction(action: {
+                    executions.append(("command", refreshController.layoutState.activeRefresh?.kind))
+                })
+            ))
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(executions.map { $0.action }, ["older", "command"])
+            XCTAssertEqual(executions.map { $0.kind }, [.immediateRelayout, .immediateRelayout])
+            XCTAssertEqual(refreshController.layoutBuildMetricsCounts().totalBuilds, builds.totalBuilds + 1)
+            let metrics = try XCTUnwrap(refreshController.endPerformanceCapture())
+            XCTAssertEqual(metrics.refreshesStarted, 2)
+            XCTAssertEqual(metrics.refreshesCompleted, 1)
+            XCTAssertEqual(metrics.refreshesAbsorbed, 1)
+            XCTAssertEqual(metrics.refreshesIncomplete, 0)
+            XCTAssertEqual(metrics.maximumConsecutiveRequeues, 0)
+        }
+    }
+
+    func testEveryLayoutRefreshRecordsOneRelayoutBuildPerCycle() async {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+        let refreshes: [LayoutRefreshController.ScheduledRefresh] = [
+            .init(kind: .relayout, reason: .layoutConfigChanged, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .immediateRelayout, reason: .layoutCommand, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .visibilityRefresh, reason: .appHidden, affectedWorkspaceIds: [WorkspaceDescriptor.ID()]),
+            .init(kind: .windowRemoval, reason: .windowDestroyed)
+        ]
+        for refresh in refreshes {
+            var expected = refreshController.layoutBuildMetricsCounts()
+            expected.relayoutBuilds += 1
+            expected.completedRelayoutCycles += 1
+
+            refreshController.enqueueRefresh(refresh)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertEqual(refreshController.layoutBuildMetricsCounts(), expected, "\(refresh.kind)")
+        }
+    }
+
+    func testSupersededRelayoutStillRunsBeforeAPendingRescan() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        let refreshController = controller.layoutRefreshController
+        defer { refreshController.resetState() }
+        var executedKinds: [LayoutRefreshController.ScheduledRefreshKind?] = []
+
+        refreshController.enqueueRefresh(.init(
+            kind: .immediateRelayout,
+            reason: .layoutCommand,
+            affectedWorkspaceIds: [WorkspaceDescriptor.ID()],
+            postLayout: RefreshPostLayoutAction(action: {
+                executedKinds.append(refreshController.layoutState.activeRefresh?.kind)
+            })
+        ))
+        refreshController.enqueueRefresh(.init(
+            kind: .fullRescan,
+            reason: .appLaunched,
+            rescanScope: .targeted(appPIDs: [902], nativeSpaceIds: [])
+        ))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(executedKinds, [.immediateRelayout])
+    }
+
     func testLockSuspendsAndMergesRefreshesUntilUnlock() throws {
         let controller = WindowAdmissionTestSupport.controller()
         let refreshController = controller.layoutRefreshController

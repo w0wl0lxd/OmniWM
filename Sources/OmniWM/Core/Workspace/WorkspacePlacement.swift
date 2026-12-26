@@ -38,6 +38,11 @@ struct WorkspacePlacementResolution: Equatable {
     var ruleSkipReason: WorkspaceRuleSkipReason?
 }
 
+struct WorkspaceRuleAssignment: Equatable, Sendable {
+    let workspaceId: WorkspaceDescriptor.ID
+    let placedWindow: Bool
+}
+
 struct WorkspacePlacementWindow {
     let axRef: AXWindowRef?
     let pid: pid_t?
@@ -45,6 +50,7 @@ struct WorkspacePlacementWindow {
     let placementMode: TrackedWindowMode
     let appKitFrame: CGRect?
     let existingEntry: WindowState?
+    var closingSiblings: Set<WindowToken> = []
 }
 
 struct WorkspacePlacementRules {

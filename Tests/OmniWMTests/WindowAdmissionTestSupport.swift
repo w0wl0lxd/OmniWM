@@ -60,6 +60,8 @@ enum WindowAdmissionTestSupport {
             ownedWindowRegistry: ownedWindowRegistry
         )
         let handler = controller.axEventHandler
+        // Test process identifiers name no real process, and the default provider reports those as terminated.
+        handler.applicationIsTerminatedProvider = { _ in false }
         handler.lifecycleQueries.query = { [weak handler] in handler?.windowInfoProvider($0) }
         handler.frameObservations.nativeDragQuery = { [weak handler] in handler?.windowInfoProvider($0) }
         return controller

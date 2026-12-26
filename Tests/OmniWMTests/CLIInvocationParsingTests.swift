@@ -137,7 +137,8 @@ final class CLIInvocationParsingTests: XCTestCase {
             (["--window", "window-id"], .window(windowId: "window-id")),
             (["--window", ""], .window(windowId: "")),
             (["--pid", "1"], .pid(1)),
-            (["--pid", String(Int32.max)], .pid(Int32.max))
+            (["--pid", String(Int32.max)], .pid(Int32.max)),
+            (["--all"], .all)
         ]
         for testCase in cases {
             let parsed = try CLIParser.parse(arguments: ["omniwmctl", "rule", "apply"] + testCase.arguments)
@@ -145,6 +146,8 @@ final class CLIInvocationParsingTests: XCTestCase {
                 return XCTFail("Expected a rule request")
             }
             XCTAssertEqual(request, .apply(target: testCase.target))
+            let line = try IPCWire.encodeRequestLine(parsed.request)
+            XCTAssertEqual(try IPCWire.decodeRequest(from: line), parsed.request)
         }
     }
 
@@ -154,6 +157,7 @@ final class CLIInvocationParsingTests: XCTestCase {
             ["--window"], ["--window", "--focused"], ["--window", "window-id", "--focused"],
             ["--pid"], ["--pid", "--focused"], ["--pid", "1", "extra"],
             ["--pid", "0"], ["--pid", "-1"], ["--pid", String(Int32.max) + "0"],
+            ["--all", "extra"], ["--all", "--pid", "1"], ["--pid", "1", "--all"],
             ["window-id"], ["--unknown"]
         ]
         for arguments in cases {

@@ -134,26 +134,33 @@ final class WorldStore {
         return body(commitDepth == 1)
     }
 
-    func noteInvalidation(workspaceId: WorkspaceDescriptor.ID?, domains: InvalidationDomain) {
+    func noteInvalidation(
+        workspaceId: WorkspaceDescriptor.ID?,
+        domains: InvalidationDomain,
+        preservesInventory: Bool = false
+    ) {
         guard !domains.isEmpty else { return }
         seq &+= 1
-        epochMarks.record(seq, domains: domains)
+        epochMarks.record(seq, domains: domains, preservesInventory: preservesInventory)
         if let workspaceId {
-            workspaceMarks[workspaceId, default: InvalidationMarks()].record(seq, domains: domains)
+            workspaceMarks[workspaceId, default: InvalidationMarks()]
+                .record(seq, domains: domains, preservesInventory: preservesInventory)
         } else {
-            broadcastMarks.record(seq, domains: domains)
+            broadcastMarks.record(seq, domains: domains, preservesInventory: preservesInventory)
         }
     }
 
     func noteInvalidation(
         workspaceIds: Set<WorkspaceDescriptor.ID>,
-        domains: InvalidationDomain
+        domains: InvalidationDomain,
+        preservesInventory: Bool = false
     ) {
         guard !workspaceIds.isEmpty, !domains.isEmpty else { return }
         seq &+= 1
-        epochMarks.record(seq, domains: domains)
+        epochMarks.record(seq, domains: domains, preservesInventory: preservesInventory)
         for workspaceId in workspaceIds {
-            workspaceMarks[workspaceId, default: InvalidationMarks()].record(seq, domains: domains)
+            workspaceMarks[workspaceId, default: InvalidationMarks()]
+                .record(seq, domains: domains, preservesInventory: preservesInventory)
         }
     }
 
@@ -490,8 +497,12 @@ extension WorldStore {
         }
     }
 
-    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken) {
-        model.setCachedConstraints(constraints, for: token)
+    func setCachedConstraints(_ constraints: WindowSizeConstraints, for token: WindowToken, now: Date = Date()) {
+        model.setCachedConstraints(constraints, for: token, now: now)
+    }
+
+    func deferConstraintsRefresh(for token: WindowToken) {
+        model.deferConstraintsRefresh(for: token)
     }
 
     @discardableResult

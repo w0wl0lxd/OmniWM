@@ -179,7 +179,7 @@ extension NiriWindow {
                 totalFromOffset: totalFromOffset
             ),
             startTime: startTime,
-            config: config,
+            config: config.settlingInPoints(travel: Double(totalFromOffset)),
             displayRefreshRate: displayRefreshRate
         )
         return MoveAnimation(animation: consume anim, fromOffset: totalFromOffset)

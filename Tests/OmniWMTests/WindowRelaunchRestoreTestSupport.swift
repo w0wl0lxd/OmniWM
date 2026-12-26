@@ -46,14 +46,23 @@ struct RelaunchFixture {
         windowId: Int,
         title: String,
         bundleId: String = "com.example.relaunch",
-        to workspaceId: WorkspaceDescriptor.ID
+        to workspaceId: WorkspaceDescriptor.ID,
+        workspaceRule: WorkspaceRuleAssignment? = nil
     ) -> WindowToken {
         manager.addWindow(
             AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
             pid: pid,
             windowId: windowId,
             to: workspaceId,
-            managedReplacementMetadata: metadata(title: title, bundleId: bundleId, workspaceId: workspaceId)
+            managedReplacementMetadata: metadata(title: title, bundleId: bundleId, workspaceId: workspaceId),
+            workspaceRule: workspaceRule
+        )
+    }
+
+    func admitByRule(pid: pid_t, windowId: Int, title: String, to workspaceId: WorkspaceDescriptor.ID) -> WindowToken {
+        admit(
+            pid: pid, windowId: windowId, title: title, to: workspaceId,
+            workspaceRule: WorkspaceRuleAssignment(workspaceId: workspaceId, placedWindow: true)
         )
     }
 

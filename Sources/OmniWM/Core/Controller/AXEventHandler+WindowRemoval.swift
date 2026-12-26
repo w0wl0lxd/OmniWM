@@ -172,10 +172,7 @@ extension AXEventHandler {
         let shouldRecoverFocus = manager.nativeManagedFocusToken == entry.token
         let closeRecoveryArmed: Bool
         if shouldRecoverFocus {
-            closeRecoveryArmed = beginWindowCloseFocusRecovery(
-                in: entry.workspaceId,
-                closedToken: entry.token
-            )
+            closeRecoveryArmed = beginWindowCloseFocusRecovery(for: entry)
         } else {
             _ = activeWindowCloseFocusRecoveryWorkspaceId()
             closeRecoveryArmed = false
@@ -187,11 +184,6 @@ extension AXEventHandler {
               manager.activeWorkspace(on: monitor.id)?.id == entry.workspaceId
         else {
             return (shouldRecoverFocus, closeRecoveryArmed)
-        }
-        let shouldAnimate = controller.niriEngine?
-            .findNode(for: entry.token, in: entry.workspaceId)?.isHiddenInTabbedMode != true
-        if shouldAnimate {
-            controller.layoutRefreshController.startWindowCloseAnimation(entry: entry, monitor: monitor)
         }
         if closeRecoveryArmed, entry.mode == .tiling,
            let previous = manager.focusSession.windowFocusHistory.first(where: { $0 != entry.token }),

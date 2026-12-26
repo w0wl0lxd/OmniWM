@@ -129,6 +129,69 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
         }
     }
 
+    func testRulesNamingAMissingWorkspaceAreReportedUntilItIsConfigured() async throws {
+        let controller = try scene().controller
+        let missing = "99"
+        let rules = [
+            AppRule(bundleId: "fixture.known", assignToWorkspace: workspaces[0]),
+            AppRule(bundleId: "fixture.missing", assignToWorkspace: missing)
+        ]
+        controller.settings.appRules = rules
+        let before = ruleCapture(rules, from: controller)
+        XCTAssertEqual(before.rows.map(\.isValid), [true, false])
+        XCTAssertEqual(before.rows.last?.validationMessages, ["Workspace \"\(missing)\" is not configured"])
+
+        let manager = controller.workspaceManager
+        let monitor = try XCTUnwrap(manager.monitors.first)
+        let live = try XCTUnwrap(manager.createDynamicWorkspace(named: missing, on: monitor.id))
+        let created = ruleCapture(rules, from: controller)
+        XCTAssertEqual(created.rows.map(\.isValid), [true, true])
+        manager.removeWorkspaces([live.id])
+        let removed = ruleCapture(rules, from: controller)
+        XCTAssertEqual(removed.rows.map(\.isValid), [true, false])
+
+        controller.settings.workspaces.configurations.append(
+            WorkspaceConfiguration(name: missing, monitorAssignment: .main, layoutType: .niri)
+        )
+        let after = ruleCapture(rules, from: controller)
+        XCTAssertEqual(after.rows.map(\.isValid), [true, true])
+        for read in [before, created, removed, after] {
+            try await assertRuleRead(read)
+        }
+    }
+
+    func testRepeatedRuleReadsDoNotGatherWorkspaceNames() throws {
+        let controller = try scene().controller
+        controller.settings.appRules = [AppRule(bundleId: "fixture.known", assignToWorkspace: workspaces[0])]
+        _ = capture(.rules, from: controller)
+        controller.settings.liveWorkspaceNamesForHotkeys = {
+            XCTFail("A repeated rules read should reuse the encoded rows")
+            return []
+        }
+        _ = capture(.rules, from: controller)
+        controller.settings.liveWorkspaceNamesForHotkeys = nil
+    }
+
+    func testRuleAddRejectsImpossibleWorkspaceNamesAndReportsMissingOnes() async throws {
+        let controller = try scene().controller
+        controller.layoutRefreshController.suspendForLockScreen()
+        defer { controller.layoutRefreshController.resetState() }
+        controller.settings.appRules = []
+        let router = IPCRuleRouter(controller: controller, sessionToken: "")
+
+        let rejected = await router.handle(.add(
+            rule: IPCRuleDefinition(bundleId: "fixture.typo", assignToWorkspace: "dev")
+        ))
+        XCTAssertEqual(rejected, .failure(.invalidArguments))
+        XCTAssertTrue(controller.settings.appRules.isEmpty)
+
+        let accepted = try await router.handle(.add(
+            rule: IPCRuleDefinition(bundleId: "fixture.missing", assignToWorkspace: "99")
+        )).get()
+        XCTAssertEqual(accepted.rules.map(\.isValid), [false])
+        XCTAssertEqual(controller.settings.appRules.map(\.assignToWorkspace), ["99"])
+    }
+
     func testWholeReadLimitsDoNotSpillAcrossSectionsOrListeners() async throws {
         let fixture = try scene()
         let controller = fixture.controller
