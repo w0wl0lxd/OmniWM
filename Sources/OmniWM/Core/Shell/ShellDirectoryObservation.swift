@@ -20,6 +20,13 @@ final class ShellDirectoryObservation {
         var entries: Set<SettingsFileObservationDirectories.LinkEntry>
     }
 
+    private struct Targets: Equatable, Sendable {
+        var watchedPaths: Set<String> = []
+        var roots: [String] = []
+        var rootIdentities: [String: FileIdentity] = [:]
+        var directories: [String: LinkDirectory] = [:]
+    }
+
     private struct DirectoryWatch {
         let source: DispatchSourceFileSystemObject
         let directory: LinkDirectory
@@ -51,6 +58,7 @@ final class ShellDirectoryObservation {
     }
 
     private let onChange: @MainActor () -> Void
+    private let settlesOwnWrites: @MainActor ([String]) -> Bool
     private let watchLinks: Bool
     private let excludedRoot: URL
     private let createStream: @MainActor (FSEventStreamContext, [String]) -> FSEventStreamRef?
@@ -62,11 +70,9 @@ final class ShellDirectoryObservation {
     private var retiringGeneration: UInt64?
     private var generation: UInt64 = 0
     private(set) var retryTimer: DispatchSourceTimer?
-    private var paths: [URL] = []
+    private(set) var paths: [URL] = []
     private var recursivePaths: [URL] = []
-    private var watchedPaths: Set<String> = []
-    private var roots: [String] = []
-    private var rootIdentities: [String: FileIdentity] = [:]
+    private var targets = Targets()
     private var directoryWatches: [String: DirectoryWatch] = [:]
     var onNativeObservationReady: (@MainActor () -> Void)?
 
@@ -82,6 +88,7 @@ final class ShellDirectoryObservation {
         startStream: @escaping (FSEventStreamRef) -> Bool = FSEventStreamStart,
         openDirectory: @escaping @MainActor (String) -> Int32 = { open($0, O_EVTONLY | O_CLOEXEC) },
         hasDescriptorReserve: @escaping @MainActor (Int) -> Bool = ShellDirectoryObservation.hasDescriptorReserve,
+        settlesOwnWrites: @escaping @MainActor ([String]) -> Bool = { _ in false },
         onChange: @escaping @MainActor () -> Void
     ) {
         self.watchLinks = watchLinks
@@ -90,6 +97,7 @@ final class ShellDirectoryObservation {
         self.startStream = startStream
         self.openDirectory = openDirectory
         self.hasDescriptorReserve = hasDescriptorReserve
+        self.settlesOwnWrites = settlesOwnWrites
         self.onChange = onChange
     }
 
@@ -105,45 +113,13 @@ final class ShellDirectoryObservation {
         let inputsChanged = self.recursivePaths != recursivePaths
         self.paths = paths
         self.recursivePaths = recursivePaths
-        let parents = watchLinks
-            ? SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths), excludedRoot: excludedRoot)
-            : [:]
-        var canonical = CanonicalPaths()
-        let excludedRootPath = SettingsFileObservationDirectories.canonicalPath(for: excludedRoot)
-        watchedPaths = Self.watchedPaths(
-            for: paths,
-            canonical: &canonical,
-            excludedRootPath: excludedRootPath
+        let next = Self.targets(
+            for: paths, recursivePaths: recursivePaths, watchLinks: watchLinks, excludedRoot: excludedRoot
         )
-        let next = Self.directoryRoots(
-            for: recursivePaths,
-            canonical: &canonical,
-            excludedRootPath: excludedRootPath
-        )
-        let identities = Self.identities(for: next)
-        let directories = shallowDirectories(
-            parents,
-            roots: next,
-            canonical: &canonical,
-            excludedRootPath: excludedRootPath
-        )
-        syncStreamAndWatches(
-            roots: next, identities: identities, directories: directories, inputsChanged: inputsChanged
-        )
-    }
-
-    private func syncStreamAndWatches(
-        roots next: [String],
-        identities: [String: FileIdentity],
-        directories: [String: LinkDirectory],
-        inputsChanged: Bool
-    ) {
-        let rootsChanged = next != roots || identities != rootIdentities
-        if rootsChanged {
-            stopStream()
-            roots = next
-            rootIdentities = identities
-        }
+        let rootsChanged = next.roots != targets.roots || next.rootIdentities != targets.rootIdentities
+        if rootsChanged { stopStream() }
+        targets = next
+        let roots = next.roots, directories = next.directories
         for path in directoryWatches.keys where directories[path] != directoryWatches[path]?.directory {
             directoryWatches.removeValue(forKey: path)?.source.cancel()
         }
@@ -163,7 +139,7 @@ final class ShellDirectoryObservation {
             }
             directoryWatches[path] = watch
         }
-        if !directoryWatches.isEmpty, inputsChanged || rootsChanged || opening > 0 { validateRoots() }
+        if !directoryWatches.isEmpty, inputsChanged || rootsChanged || opening > 0 { validateTargets() }
         if roots.isEmpty {
             if directoryWatches.isEmpty {
                 retry()
@@ -183,9 +159,7 @@ final class ShellDirectoryObservation {
         cancelDirectoryWatches()
         paths = []
         recursivePaths = []
-        watchedPaths = []
-        roots = []
-        rootIdentities = [:]
+        targets = Targets()
     }
 
     private func cancelDirectoryWatches() {
@@ -223,7 +197,7 @@ extension ShellDirectoryObservation {
             }
         })
         let context = Self.makeContext(callback)
-        guard let candidate = withExtendedLifetime(callback, { createStream(context, roots) }) else {
+        guard let candidate = withExtendedLifetime(callback, { createStream(context, targets.roots) }) else {
             retry()
             return
         }
@@ -272,35 +246,60 @@ extension ShellDirectoryObservation {
         )
         guard flags.contains(where: { $0 & rescan != 0 }) || paths.contains(where: {
             let path = $0.hasSuffix("/") && $0 != "/" ? String($0.dropLast()) : $0
-            return watchedPaths.contains(path) || watchedPaths.contains((path as NSString).deletingLastPathComponent)
+            return targets.watchedPaths.contains(path)
+                || targets.watchedPaths.contains((path as NSString).deletingLastPathComponent)
         }) else { return }
-        sync(paths: self.paths, recursivePaths: recursivePaths)
+        let ownFile = UInt32(kFSEventStreamEventFlagOwnEvent | kFSEventStreamEventFlagItemIsFile)
+        if flags.allSatisfy({ $0 & ownFile == ownFile }), settlesOwnWrites(paths) { return }
+        validateTargets()
         onChange()
     }
 }
 
 extension ShellDirectoryObservation {
-    private func validateRoots() {
-        let entries = directoryWatches.values.flatMap { $0.directory.entries }
-        DispatchQueue.global(qos: .utility).async {
-            [weak self, recursivePaths, roots, rootIdentities, excludedRoot, generation] in
-            let entriesMatch = entries.allSatisfy(\.isCurrent)
-            var canonical = CanonicalPaths()
-            let current = Self.directoryRoots(
-                for: recursivePaths,
-                canonical: &canonical,
-                excludedRootPath: SettingsFileObservationDirectories.canonicalPath(for: excludedRoot)
-            )
-            guard !entriesMatch || current != roots || Self.identities(for: current) != rootIdentities else { return }
+    private func validateTargets() {
+        DispatchQueue.global(qos: .utility).async { [
+            weak self,
+            paths,
+            recursivePaths,
+            targets,
+            excludedRoot,
+            watchLinks,
+            generation
+        ] in
+            guard Self.targets(
+                for: paths, recursivePaths: recursivePaths, watchLinks: watchLinks, excludedRoot: excludedRoot
+            ) != targets
+            else { return }
             Task { @MainActor [weak self] in
-                guard let self, self.generation == generation, self.recursivePaths == recursivePaths else { return }
+                guard let self, self.generation == generation, self.paths == paths,
+                      self.recursivePaths == recursivePaths
+                else { return }
                 sync(paths: paths, recursivePaths: recursivePaths)
                 onChange()
             }
         }
     }
 
-    private func shallowDirectories(
+    private nonisolated static func targets(
+        for paths: [URL], recursivePaths: [URL], watchLinks: Bool, excludedRoot: URL
+    ) -> Targets {
+        let parents = watchLinks
+            ? SettingsFileObservationDirectories.linkEntries(for: Set(recursivePaths), excludedRoot: excludedRoot)
+            : [:]
+        var canonical = CanonicalPaths()
+        let excludedRootPath = SettingsFileObservationDirectories.canonicalPath(for: excludedRoot)
+        let watched = watchedPaths(for: paths, canonical: &canonical, excludedRootPath: excludedRootPath)
+        let roots = directoryRoots(for: recursivePaths, canonical: &canonical, excludedRootPath: excludedRootPath)
+        return Targets(
+            watchedPaths: watched, roots: roots, rootIdentities: identities(for: roots),
+            directories: shallowDirectories(
+                parents, roots: roots, canonical: &canonical, excludedRootPath: excludedRootPath
+            )
+        )
+    }
+
+    private nonisolated static func shallowDirectories(
         _ parents: [URL: Set<SettingsFileObservationDirectories.LinkEntry>],
         roots: [String],
         canonical: inout CanonicalPaths,
@@ -406,7 +405,7 @@ extension ShellDirectoryObservation {
         return roots
     }
 
-    private static func watchedPaths(
+    private nonisolated static func watchedPaths(
         for paths: [URL],
         canonical: inout CanonicalPaths,
         excludedRootPath: String
@@ -483,7 +482,7 @@ extension ShellDirectoryObservation {
             0.1,
             UInt32(
                 kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents |
-                    kFSEventStreamCreateFlagWatchRoot
+                    kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagMarkSelf
             )
         )
     }

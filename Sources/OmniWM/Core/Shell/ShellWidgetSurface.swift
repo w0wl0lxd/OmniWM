@@ -14,6 +14,11 @@ final class ShellWidgetSurface {
         reducesTransparencyOverride ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 
+    static var savesPowerOverride: Bool?
+    static var savesPower: Bool {
+        savesPowerOverride ?? ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
     let sourceID = ShellInvocation.next()
     let view: ShellSurfaceView
     var scale: CGFloat
@@ -31,7 +36,12 @@ final class ShellWidgetSurface {
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
+    var onMissingPicture: (@MainActor (String) -> Void)?
+    var onShaderFailureChange: (@MainActor () -> Void)?
+    var programsChanged = false
+    var shaderFailure: ShaderFailure?
     var sequence = 0
+    var drawing = 0
     var resourceImages: [Int32: ResourceImageBinding] = [:]
     var resourceDragBridge: ShellDragOutBridge? {
         didSet { resourceDragTracker?.cancel()
@@ -74,8 +84,8 @@ final class ShellWidgetSurface {
     var animates = false
     var drawsRootMaterial = false
     var glassShapeHandles: [ElementHandle] = []
-    var symbolImages: [SymbolKey: CGImage] = [:]
-    var iconImages: [IconKey: CGImage] = [:]
+    var icons: [IconKey: NSImage] = [:]
+    var colorSpace: CGColorSpace?
     var pointer: CGPoint?
     var restingPointer: CGPoint?
     private(set) var visibleBounds: CGRect?
@@ -147,17 +157,9 @@ final class ShellWidgetSurface {
     var pinnedInputKey: UInt64 = 0
     weak var text: ShellTextStore?
 
-    struct SymbolKey: Hashable {
-        let name: String
-        let color: Color
-        let style: UInt32
-    }
-
     struct IconKey: Hashable {
         let source: IconSource
         let reference: String
-        let pixels: Int
-        let tint: Color
     }
 
     struct ShaderBinding {
@@ -219,13 +221,20 @@ final class ShellWidgetSurface {
         let revealed: @MainActor @Sendable (Int32, UInt64) -> Void = { [weak self] slot, token in
             self?.revealSettled(slot, token: token)
         }
+        let missing: @MainActor @Sendable (String, Int) -> Void = { [weak self] name, drawing in
+            self?.report("There is no symbol named \"\(name)\".", from: drawing)
+        }
         ShellLayerScene.engineQueue.async { [scene] in
             scene.onManipulationSettled = settled
             scene.presence.onRevealSettled = revealed
+            scene.onMissingSymbol = missing
         }
+        colorSpace = Self.drawable(NSScreen.screens.first?.colorSpace?.cgColorSpace)
+        if let colorSpace { scene.colorSpace = colorSpace }
     }
 
     isolated deinit {
+        if shaderFailure != nil { onShaderFailureChange?() }
         onResourceDropInvalidated?()
         dropPreflight?.clear()
         for entry in resourceImages.values {
@@ -330,37 +339,8 @@ extension ShellWidgetSurface {
             revealFollowedTarget()
             onScroll?()
         }
+        noteShaderFailure()
         return true
-    }
-
-    var failedShader: ShellShaderProgram? {
-        shaders.values.lazy.map(\.program).first { $0.failure != nil }
-            ?? effects.values.lazy.map(\.program).first { $0.failure != nil }
-    }
-
-    func refreshShaders(includingAssets: Bool = true) {
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())], animated: false)
-        guard !shaders.isEmpty || !effects.isEmpty else { return }
-        var commands: [ShellLayerCommand] = []
-        for (slot, binding) in shaders where layout.core.contains(binding.handle)
-            && (includingAssets || !binding.source.hasPrefix(ShellAsset.prefix))
-        {
-            let program = resources.shaders.program(
-                source: binding.source,
-                directories: shaderDirectories,
-                packages: assetFolders
-            )
-            shaders[slot]?.program = program
-            shaders[slot]?.assetURL = assetURL(binding.source)
-            commands.append(.shader(
-                slot: slot,
-                program: program,
-                input: shaderInput(layout.core.content(of: binding.handle))
-            ))
-        }
-        if let text { commands += effectCommands(text: text, refresh: true) }
-        commands += effectNeutralCommands()
-        scene.submit(commands, animated: false)
     }
 
     var bridges: Bool {
@@ -414,12 +394,6 @@ extension ShellWidgetSurface {
         revealFollowedTarget()
     }
 
-    var animatesShaders: Bool {
-        effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
-            layout.core.contains(binding.handle) && shaderInput(layout.core.content(of: binding.handle)).rate > 0
-        }
-    }
-
     func setTransition(_ next: ShellShaderTransition) {
         guard transition != next else { return }
         transition = next
@@ -445,6 +419,7 @@ extension ShellWidgetSurface {
     }
 
     func reset(text: ShellTextStore) {
+        drawing += 1
         onResourceDropInvalidated?()
         cancelResourceDrop()
         updateResourceDropRegistration(false)
@@ -467,6 +442,7 @@ extension ShellWidgetSurface {
         gestureTrackRecipes.removeAll(keepingCapacity: true)
         presenceRecipes.removeAll(keepingCapacity: true)
         outsidePressTargets.removeAll(keepingCapacity: true)
+        if !shaders.isEmpty { programsChanged = true }
         shaders.removeAll()
         assetImages.removeAll()
         previewFrame = nil
@@ -474,8 +450,7 @@ extension ShellWidgetSurface {
             previewed = .none
             onPreview?(ShellPreviewEvent(target: 0, anchor: nil))
         }
-        symbolImages.removeAll()
-        iconImages.removeAll()
+        icons.removeAll()
         hovered = []
         focused = .none
         ringed = .none

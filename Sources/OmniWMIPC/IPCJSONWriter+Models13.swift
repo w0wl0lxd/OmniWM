@@ -5,6 +5,27 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing WorkspaceTarget) throws {
+        switch value {
+        case let .rawID(text):
+            begin(123)
+            var first = true
+            self.key("kind", &first)
+            try self.value("raw-id")
+            self.key("value", &first)
+            try self.value(text)
+            end(125)
+        case let .displayName(text):
+            begin(123)
+            var first = true
+            self.key("kind", &first)
+            try self.value("display-name")
+            self.key("value", &first)
+            try self.value(text)
+            end(125)
+        }
+    }
+
     mutating func value(_ value: borrowing IPCWorkspaceRequest) throws {
         switch value {
         case let .focusName(target):
@@ -229,29 +250,6 @@ extension IPCJSONWriter {
         var first = true
         self.key("name", &first)
         try self.value("init")
-        self.key("widget", &first)
-        try self.value(widget)
-        end(125)
-    }
-
-    mutating func shellRequestTrigger(
-        _ widget: borrowing String,
-        _ name: borrowing String,
-        _ text: borrowing String?
-    ) throws {
-        begin(123)
-        var first = true
-        self.key("key", &first)
-        try self.value(name)
-        self.key("name", &first)
-        try self.value("trigger")
-        switch text {
-        case let fieldValue?:
-            self.key("value", &first)
-            try self.value(fieldValue)
-        case nil:
-            break
-        }
         self.key("widget", &first)
         try self.value(widget)
         end(125)

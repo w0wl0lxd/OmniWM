@@ -177,6 +177,8 @@ extension IPCJSONWriter {
         try self.value(value.name)
         self.key("placements", &first)
         try self.value(value.placements)
+        self.key("problems", &first)
+        try self.value(value.problems)
         self.key("source", &first)
         try self.value(value.source)
         self.key("state", &first)
@@ -206,6 +208,26 @@ extension IPCJSONWriter {
         try self.value(value.profile)
         self.key("widgets", &first)
         try self.value(value.widgets)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCShellRenderResult) throws {
+        begin(123)
+        var first = true
+        if let fieldValue = value.error {
+            self.key("error", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.pixels {
+            self.key("pixels", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.points {
+            self.key("points", &first)
+            try self.value(fieldValue)
+        }
+        self.key("problems", &first)
+        try self.value(value.problems)
         end(125)
     }
 
@@ -239,22 +261,5 @@ extension IPCJSONWriter {
             try self.value(fieldValue)
         }
         end(125)
-    }
-
-    mutating func value(_ value: borrowing [IPCDwindleNode]) throws {
-        begin(91)
-        var first = true
-        let span = value.span
-        var index = 0
-        while index < span.count {
-            item(&first)
-            try self.value(span[index])
-            index += 1
-        }
-        end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCDirection) throws {
-        try self.value(value.rawValue)
     }
 }

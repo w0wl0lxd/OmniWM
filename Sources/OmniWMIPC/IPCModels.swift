@@ -116,6 +116,7 @@ public enum IPCErrorCode: String, Codable, Equatable, Sendable, Error {
     case membershipMismatch = "membership_mismatch"
     case focusConflict = "focus_conflict"
     case busy
+    case renderFailed = "render_failed"
     case internalError = "internal_error"
 }
 

@@ -5,6 +5,20 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCResult) throws {
+        begin(123)
+        var first = true
+        self.key("kind", &first)
+        try self.value(value.kind)
+        self.key("payload", &first)
+        try self.value(value.payload)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCResponseStatus) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func value(_ value: borrowing IPCResponse) throws {
         begin(123)
         var first = true
@@ -238,30 +252,5 @@ extension IPCJSONWriter {
         self.key(name, &argumentFirst)
         try self.value(value)
         end(125)
-    }
-
-    mutating func arguments(_ value: borrowing IPCDwindleCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .resize(axis, operation):
-            self.key("arguments", &first)
-            begin(123)
-            var argumentFirst = true
-            self.key("axis", &argumentFirst)
-            try self.value(axis)
-            self.key("operation", &argumentFirst)
-            try self.value(operation)
-            end(125)
-        case let .resizeFocused(operation):
-            try argument("operation", operation, &first)
-        case let .resizeDirection(direction),
-             let .preselect(direction):
-            try argument("direction", direction, &first)
-        case .balanceSizes,
-             .moveToRoot,
-             .toggleSplit,
-             .swapSplit,
-             .preselectClear:
-            break
-        }
     }
 }

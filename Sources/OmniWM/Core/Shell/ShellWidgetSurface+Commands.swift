@@ -61,6 +61,7 @@ extension ShellWidgetSurface {
         }
         if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
             shaders = shaders.filter { layout.core.contains($0.value.handle) }
+            programsChanged = true
         }
         commands += revealCommands(at: revealTime)
         commands += ownedContentCommands(text: text)
@@ -107,7 +108,7 @@ extension ShellWidgetSurface {
         glassShapeHandles.removeAll { !layout.core.contains($0) }
         forgetResourceImage(handle)
         removeTextInput(handle)
-        shaders.removeValue(forKey: handle.slot)
+        if shaders.removeValue(forKey: handle.slot) != nil { programsChanged = true }
         assetImages.removeValue(forKey: handle.slot)
         paths.removeValue(forKey: handle.slot)
         forgetShape(handle)
@@ -123,7 +124,9 @@ extension ShellWidgetSurface {
     private func shaderCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
         let content = layout.core.content(of: handle)
         let source = text.string(content.text)
-        let program = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        let known = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        if known == nil { programsChanged = true }
+        let program = known
             ?? resources.shaders.program(source: source, directories: shaderDirectories, packages: assetFolders)
         shaders[handle.slot] = ShaderBinding(
             handle: handle,
@@ -132,7 +135,9 @@ extension ShellWidgetSurface {
             assetURL: assetURL(source),
             textureURL: textureURL(content)
         )
-        return .shader(slot: handle.slot, program: program, input: shaderInput(content))
+        let input = shaderInput(content)
+        if content.textureRef != 0, input.image == nil { reportMissingPicture(text.string(content.textureRef)) }
+        return .shader(slot: handle.slot, program: program, input: input)
     }
 
     private func glassCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
@@ -186,6 +191,11 @@ extension ShellWidgetSurface {
         try? ShellAsset(source, packages: assetFolders).url
     }
 
+    func replaceAssets(_ folders: [String: URL]) {
+        assetFolders = folders
+        drawing += 1
+    }
+
     func refreshAssets(at url: URL? = nil) {
         var commands: [ShellLayerCommand] = []
         if let text, !effects.isEmpty { commands += effectCommands(text: text, refresh: true) }
@@ -205,6 +215,7 @@ extension ShellWidgetSurface {
             shaders[slot]?.textureURL = textureURL
             guard !program.isCompiling || binding.program.pipeline == nil else { continue }
             shaders[slot]?.program = program
+            programsChanged = true
             commands.append(.shader(
                 slot: slot,
                 program: program,
@@ -217,9 +228,12 @@ extension ShellWidgetSurface {
             let nextURL = assetURL(binding.source)
             guard url != nil || nextURL != binding.url else { continue }
             assetImages[slot]?.url = nextURL
-            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders),
-                  frames !== binding.frames
-            else { continue }
+            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders)
+            else {
+                reportMissingPicture(binding.source)
+                continue
+            }
+            guard frames !== binding.frames else { continue }
             assetImages[slot]?.frames = frames
             commands.append(.image(
                 slot: slot,
@@ -229,6 +243,7 @@ extension ShellWidgetSurface {
             ))
         }
         if !commands.isEmpty { scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) }
+        noteShaderFailure()
     }
 
     private func layerPath(_ content: Content, text: ShellTextStore) -> ShellLayerPath {
@@ -256,8 +271,8 @@ extension ShellWidgetSurface {
         return path
     }
 
-    private var loops: Bool {
-        motionPolicy.animationsEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    var loops: Bool {
+        motionPolicy.animationsEnabled && !Self.savesPower
     }
 
     func shaderInput(_ content: Content) -> ShellShaderInput {
@@ -382,17 +397,13 @@ extension ShellWidgetSurface {
     ) -> ShellLayerCommand? {
         switch layout.core.kind(of: handle) {
         case .symbol:
-            return .image(
+            return .picture(
                 slot: handle.slot,
-                image: symbolImage(string, color: color, style: style),
+                symbolPicture(string, color: color, style: style),
                 animation: animation(for: handle)
             )
         case .image:
-            return .image(
-                slot: handle.slot,
-                image: iconImage(handle, text: text),
-                animation: animation(for: handle)
-            )
+            return .picture(slot: handle.slot, iconPicture(handle, text: text), animation: animation(for: handle))
         case .bitmap:
             let content = layout.core.content(of: handle)
             if content.resourceImageRef != 0 {
@@ -402,6 +413,7 @@ extension ShellWidgetSurface {
             forgetResourceImage(handle)
             if string.hasPrefix(ShellAsset.prefix) {
                 let frames = resources.images.image(string, folders: directories, packages: assetFolders)
+                if frames == nil { reportMissingPicture(string) }
                 let displayed = frames ?? assetImages[handle.slot]?.frames
                 assetImages[handle.slot] = AssetImageBinding(
                     handle: handle,
@@ -421,6 +433,7 @@ extension ShellWidgetSurface {
                 return .image(slot: handle.slot, image: bitmap, animation: animation(for: handle))
             }
             let frames = resources.images.image(string, folders: directories)
+            if frames == nil { reportMissingPicture(string) }
             return .image(
                 slot: handle.slot,
                 image: frames?.frames.first,
@@ -432,58 +445,44 @@ extension ShellWidgetSurface {
         }
     }
 
-    private func iconImage(_ handle: ElementHandle, text: ShellTextStore) -> CGImage? {
-        let content = layout.core.content(of: handle)
-        let frame = layout.core.layoutFrame(of: handle)
-        let side = CGFloat(max(frame.width, frame.height)) * scale
-        guard side.isFinite, side > 0 else { return nil }
-        let reference = text.string(content.iconSource == .bundle ? content.text : content.iconRef)
-        let key = IconKey(
-            source: content.iconSource,
-            reference: reference,
-            pixels: Int(side.rounded(.up)),
-            tint: content.color
-        )
-        if let cached = iconImages[key] {
-            return cached
-        }
-        guard let icon = resources.icon(content.iconSource, reference) else {
-            guard content.placeholder != 0 else { return nil }
-            return symbolImage(text.string(content.placeholder), color: content.color, style: content.style)
-        }
-        var rect = CGRect(x: 0, y: 0, width: key.pixels, height: key.pixels)
-        let tint = palette.color(content.color, default: .foreground)
-        let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-            .map { content.color.isVisible || icon.isTemplate ? tinted($0, tint) : $0 }
-        iconImages[key] = image
-        return image
+    private func reportMissingPicture(_ source: String) {
+        guard onMissingPicture != nil, !source.hasPrefix(MediaController.artworkPrefix),
+              let problem = resources.images.problem(with: source, folders: directories, packages: assetFolders)
+        else { return }
+        DispatchQueue.main.async { [weak self, drawing] in self?.report(problem, from: drawing) }
     }
 
-    private func symbolImage(_ name: String, color: Color, style: UInt32) -> CGImage? {
-        let key = SymbolKey(name: name, color: color, style: style)
-        if let cached = symbolImages[key] {
-            return cached
-        }
-        let tintColor = palette.color(color, default: .foreground)
-        let tint = NSColor(cgColor: tintColor.copy(alpha: 1) ?? tintColor) ?? .labelColor
-        let pointSize = CGFloat(ShellTextStyle.symbolSize(for: style))
-        let configuration = NSImage.SymbolConfiguration(
-            pointSize: pointSize,
-            weight: ShellTextStyle.symbolWeight(for: style)
+    func report(_ problem: String, from source: Int) {
+        if source == drawing { onMissingPicture?(problem) }
+    }
+
+    private func iconPicture(_ handle: ElementHandle, text: ShellTextStore) -> ShellPicture? {
+        let content = layout.core.content(of: handle)
+        let key = IconKey(
+            source: content.iconSource,
+            reference: text.string(content.iconSource == .bundle ? content.text : content.iconRef)
         )
-        .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
-        let resolved: NSImage? = switch name {
-        case "omniwm": OmniWMBrandMark.tintedStatusImage(pointSize: pointSize, tint: tint)
-        case "omniwm.lock": OmniWMBrandMark.secureInputStatusImage(pointSize: pointSize, tint: tint)
-        default: NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
+        guard let icon = icons[key] ?? resources.icon(key.source, key.reference) else {
+            guard content.placeholder != 0 else { return nil }
+            return symbolPicture(text.string(content.placeholder), color: content.color, style: content.style)
         }
-        guard let symbol = resolved else { return nil }
-        var rect = CGRect(
-            origin: .zero,
-            size: CGSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+        icons[key] = icon
+        return ShellPicture(
+            source: .icon(icon, revision: resources.iconRevision),
+            tint: content.color.isVisible || icon.isTemplate
+                ? palette.color(content.color, default: .foreground) : nil
         )
-        let image = symbol.cgImage(forProposedRect: &rect, context: nil, hints: nil).map { faded($0, tintColor.alpha) }
-        symbolImages[key] = image
-        return image
+    }
+
+    private func symbolPicture(_ name: String, color: Color, style: UInt32) -> ShellPicture {
+        let tint = palette.color(color, default: .foreground)
+        switch name {
+        case "omniwm":
+            return ShellPicture(source: .mark(OmniWMBrandMark.statusTemplateSource), tint: tint)
+        case "omniwm.lock":
+            return ShellPicture(source: .lockedMark(OmniWMBrandMark.statusTemplateSource, tint: tint))
+        default:
+            return ShellPicture(source: .symbol(name: name, style: style), tint: tint, drawing: drawing)
+        }
     }
 }

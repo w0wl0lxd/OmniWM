@@ -375,6 +375,13 @@ extension ShellWidgetHost {
                 onDrag(.cancelled)
             }
         }
+        surface.onMissingPicture = { [weak self, weak state] problem in
+            guard let self, let state else { return }
+            receive(missingPicture: problem, of: state)
+        }
+        surface.onShaderFailureChange = { [weak self] in
+            DispatchQueue.main.async { self?.showFailures() }
+        }
         surface.onTooltip = { [weak self] event in
             guard let self else { return }
             if let event {

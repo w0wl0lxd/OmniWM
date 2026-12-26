@@ -29,7 +29,7 @@ function render(ctx: Context)
     glyph.name = locked and "omniwm.lock" or "omniwm"
     glyph.color = iconColor(ctx.select("settings", "iconColor"))
     glyph.w, glyph.h = glyph.size, glyph.size
-    local symbol, name = layoutMark({ layout = ctx.select("bar", "layout") })
+    local symbol, name = layoutMark({ layout = ctx.select("bar", "layout") } :: any)
     local mark = symbol
         and look.barGlyph(ctx, { name = symbol, size = look.px(ctx, "symbol"), help = name })
     local behaviour = { onClick = "shell menu", onRightClick = "shell menu",

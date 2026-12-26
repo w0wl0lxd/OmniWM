@@ -111,7 +111,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `commands` | — | — | Automation action registry for `command`, `workspace`, `window`, `window mark`, `window gather`, `dwindle`, and `shell` surfaces |
 | `subscriptions` | — | — | Subscription registry |
 | `capabilities` | — | — | Full protocol capabilities, including `windowMarkActions`, `windowGatherActions`, `dwindleActions`, and `shellActions` |
-| `shell-widgets` | — | — | Luau shell widgets with their `state` (`loading`, `loaded`, `failed` or `fallback`), `placements`, `source` file and any `error`, plus `problems` found in `shell.luau` and theme files |
+| `shell-widgets` | — | — | Luau shell widgets with their `state` (`loading`, `loaded`, `failed` or `fallback`), `placements`, `source` file, any `error` and the `problems` in its script, plus `problems` found in `shell.luau` and theme files |
 
 Run `omniwmctl query unmanaged-windows --json` to inspect untracked windows without exposing their titles. The query uses the same window-server inventory as a full rescan. It excludes child windows, OmniWM’s own windows and tracked window IDs. Windows on inactive Spaces may be absent.
 

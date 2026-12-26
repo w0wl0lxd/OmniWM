@@ -5,6 +5,23 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing [IPCDwindleNode]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCDirection) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func value(_ value: borrowing IPCDwindleTree) throws {
         begin(123)
         var first = true
@@ -234,23 +251,10 @@ extension IPCJSONWriter {
         case let .windowGather(payload): try self.value(payload)
         case let .metrics(payload): try self.value(payload)
         case let .shellWidgets(payload): try self.value(payload)
+        case let .shellRender(payload): try self.value(payload)
         case let .dwindleTree(payload): try self.value(payload)
         case let .inactiveDimming(payload): try self.value(payload)
         case let .externalClaims(payload): try self.value(payload)
         }
-    }
-
-    mutating func value(_ value: borrowing IPCResult) throws {
-        begin(123)
-        var first = true
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("payload", &first)
-        try self.value(value.payload)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCResponseStatus) throws {
-        try self.value(value.rawValue)
     }
 }

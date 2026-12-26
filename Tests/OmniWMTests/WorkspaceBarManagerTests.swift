@@ -361,10 +361,10 @@ final class WorkspaceBarManagerTests: XCTestCase {
         func width(after bar: DesiredBarSurface, is expected: CGFloat) async throws -> NSRect? {
             manager.apply([bar])
             let model = try XCTUnwrap(manager.barsByMonitor[monitor.id]?.model)
-            while model.snapshot.shellWidgets.first?.size.width != expected {
+            while model.content.shellWidgets.first?.size.width != expected {
                 await withCheckedContinuation { continuation in
                     withObservationTracking {
-                        _ = model.snapshot
+                        _ = model.content
                     } onChange: {
                         continuation.resume()
                     }
@@ -415,6 +415,25 @@ final class WorkspaceBarManagerTests: XCTestCase {
 
         manager.apply(scene)
         XCTAssertEqual(manager.barsByMonitor[monitor.id]?.primary.lastAppliedFrame, originalFrame)
+    }
+
+    func testBarFollowsMonitorScaleWhenTheScreenIsUnavailable() throws {
+        let manager = makeManager()
+        manager.screenProvider = { _ in nil }
+        defer { manager.cleanup() }
+
+        let bar = barSurface(itemCount: 1)
+        manager.apply([bar])
+        let instance = try XCTUnwrap(manager.barsByMonitor[monitor.id])
+        XCTAssertEqual(instance.model.content.scale, monitor.backingScale)
+        let retina = Monitor(
+            id: monitor.id, displayId: monitor.displayId, frame: monitor.frame,
+            visibleFrame: monitor.visibleFrame, hasNotch: false, backingScale: 2, name: monitor.name
+        )
+        manager.apply([DesiredBarSurface(monitor: retina, visible: true, snapshot: bar.snapshot)])
+        XCTAssertTrue(manager.barsByMonitor[monitor.id] === instance)
+        XCTAssertEqual(instance.model.snapshot.backingScale, retina.backingScale)
+        XCTAssertEqual(instance.model.content.scale, retina.backingScale)
     }
 
     func testSavingBelowMenuBarMovesTheExistingPanelWhenTheSystemMenuBarIsHidden() async throws {

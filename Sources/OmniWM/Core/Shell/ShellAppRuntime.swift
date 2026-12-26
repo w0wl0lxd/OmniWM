@@ -14,6 +14,8 @@ final class ShellAppRuntime {
         var context: ShellWindowContext
         var renderedSequence = 0
         var desktopFocus: UInt64?
+        var failure: ShellScriptFailure?
+        var failureLabel: NSTextField?
 
         init(id: UUID, viewName: String, window: NSWindow, resources: ShellResources, folder: URL) {
             let size = window.contentRect(forFrameRect: window.frame).size
@@ -50,7 +52,13 @@ final class ShellAppRuntime {
     weak var desktopPrompts: ShellPermissionPrompts?
     var desktopServices: ShellDesktopServices?
     private(set) var closed = false
-    private(set) var failure: ShellScriptFailure?
+    private(set) var failure: ShellScriptFailure? {
+        didSet {
+            guard let failure, failure != oldValue else { return }
+            Log.shell.error("App \(definition.id): \(failure.message)")
+        }
+    }
+
     var onRender: (() -> Void)?
     var onApprovalsChange: (() -> Void)?
     private(set) var descriptors: [ShellComponentDescriptor] = []
@@ -67,6 +75,7 @@ final class ShellAppRuntime {
     private let ownedResourceDirectory: URL?
     private let ownedResourceImages: ShellResourceImages?
     private let activeResourceImages: ShellResourceImages?
+    var missingPictures: Set<String> = []
     private var text = ShellTextStore()
     private var epoch = 0
     private var snapshot: ShellAppSnapshot?
@@ -143,6 +152,7 @@ final class ShellAppRuntime {
         let rootID = slot.context.id
         let surface = slot.surface
         slots[rootID] = slot
+        surface.onMissingPicture = { [weak self] in self?.note(missingPicture: $0) }
         surface.onAction = { [weak self, weak surface] click in
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
@@ -173,8 +183,7 @@ final class ShellAppRuntime {
         guard loading == nil, mailbox == nil, !closed else { return }
         let source: ShellWidgetSource
         do { source = try definition.source() } catch {
-            failure = ShellScriptFailure(kind: .compile, message: error.localizedDescription)
-            onRender?()
+            stop(ShellScriptFailure(kind: .compile, message: error.localizedDescription))
             return
         }
         descriptors = source.componentDescriptors
@@ -186,13 +195,18 @@ final class ShellAppRuntime {
             }
             loading = nil
             if let failure {
-                self.failure = failure
-                onRender?()
+                stop(failure)
                 return
             }
             mailbox = ShellWidgetHost.connect(package)
             for slot in slots.values { mailbox?.yield(.window(slot.context)) }
         }
+    }
+
+    private func stop(_ failure: ShellScriptFailure) {
+        self.failure = failure
+        for slot in slots.values { slot.failure = failure }
+        finishRender()
     }
 
     func resize(_ size: CGSize, rootID: UUID? = nil) {
@@ -256,24 +270,31 @@ final class ShellAppRuntime {
         providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
     }
 
+    private func ingestText(from delivery: ShellWidgetDelivery) {
+        guard !delivery.trees.isEmpty else { return }
+        if delivery.epoch != epoch {
+            epoch = delivery.epoch
+            text = ShellTextStore()
+            for slot in slots.values { slot.surface.reset(text: text) }
+        }
+        text.ingest(delivery.strings, count: delivery.stringCount)
+    }
+
     func receive(_ delivery: ShellWidgetDelivery) {
         guard !closed, delivery.generation == Self.generation else { return }
         if let effects = delivery.effects, !deliverEffects(effects) { return }
         failure = delivery.failure
-        if delivery.epoch != epoch {
-            epoch = delivery.epoch
-            text = ShellTextStore()
-            for slot in slots.values {
-                slot.surface.reset(text: text)
-            }
-        }
-        text.ingest(delivery.strings, count: delivery.stringCount)
+        ingestText(from: delivery)
         for (key, tree) in delivery.trees {
             guard key.view == .window, case let .window(rootID) = key.instance,
                   let slot = slots[rootID] else { continue }
             slot.surface.sequence = tree.sequence
             _ = slot.surface.apply(tree.nodes, text: text)
-            slots[rootID]?.renderedSequence = tree.sequence
+            slot.renderedSequence = tree.sequence
+            slot.failure = nil
+        }
+        for (key, failed) in delivery.failures?.trees ?? [:] {
+            if case let .window(rootID) = key.instance { slots[rootID]?.failure = failed.failure }
         }
         for request in delivery.windowRequests where package.services.contains(request.id) {
             let error: String?
@@ -284,7 +305,7 @@ final class ShellAppRuntime {
             }
             package.services.complete(ShellWindowRequest.completion(id: request.id, error: error))
         }
-        onRender?()
+        finishRender()
     }
 
     func permissionsChanged() {
