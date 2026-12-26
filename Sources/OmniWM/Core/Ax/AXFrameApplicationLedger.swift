@@ -62,6 +62,10 @@ final class AXFrameApplicationLedger {
         recentFrameWriteFailures[windowId]?.isTerminalRefusal == true
     }
 
+    func recheckDisplayClamp(for token: WindowToken, window: AXWindowRef, minimum: CGSize, display: CGSize) {
+        recentFrameWriteFailures[token.windowId]?.recheckDisplayClamp(token.pid, window, minimum, display)
+    }
+
     func recentFrameWriteFailureComponents(for windowId: Int) -> AXFrameComponents? {
         recentFrameWriteFailures[windowId]?.components
     }
@@ -245,6 +249,7 @@ extension AXFrameApplicationLedger {
         isRetry: Bool,
         verify: Bool = true,
         terminalObserver: AXFrameApplicationTerminalObserver?,
+        pendingRetry: AXFrameRetryRequest? = nil,
         traceOrigin: FrameEffectTraceOrigin = .none,
         parentTraceRequestId: UInt64 = 0
     ) -> AXFrameEnqueueDecision {
@@ -260,6 +265,12 @@ extension AXFrameApplicationLedger {
             cachedState: appliedFrameStates.prepareTarget(target),
             pendingWrite: pendingFrameWrites[target.windowId]
         )
+        if !isRetry, let pendingRetry,
+           pendingRetry.delay > .zero || retryBudgetByWindowId[target.windowId]?.afterNativeFullscreen == true,
+           let decision = preparation.coalescedRetryDecision(pendingRetry, observers: observers)
+        {
+            return decision
+        }
         let shouldForceApply = forceApplyWindowIds.remove(target.windowId) != nil
         if !shouldForceApply, let decision = cachedEnqueueDecision(preparation) {
             return decision
@@ -269,13 +280,12 @@ extension AXFrameApplicationLedger {
             targetFrame: target.frame, components: preparation.components
         ) ? cancelObserver(for: target.windowId) : []
         let existingObserverRequestId = observers.requestId(for: target.windowId)
-        let request = preparation.request(id: makeNextFrameApplicationRequestId())
-        publishPendingFrameWrite(
-            request, preparation: preparation, shouldForceApply: shouldForceApply
-        )
+        let canCheck = verify && !isRetry && !shouldForceApply && recentFrameWriteFailures[target.windowId] == nil
+        let request = preparation.request(id: makeNextFrameApplicationRequestId(), canVerifyFirst: canCheck)
+        publishPendingFrameWrite(request, preparation: preparation, shouldForceApply: shouldForceApply)
         observers.register(for: request, replacing: existingObserverRequestId, terminalObserver: terminalObserver)
         if !isRetry {
-            retryBudgetByWindowId[target.windowId] = AXFrameRetryBudget()
+            retryBudgetByWindowId[target.windowId] = .init(afterNativeFullscreen: target.restoresNativeFullscreen)
         }
         preparation.recordPrepared(requestId: request.requestId)
         return AXFrameEnqueueDecision(request: request, deliveries: deliveries, shouldCancelPendingRetry: !isRetry)
@@ -421,7 +431,7 @@ extension AXFrameApplicationLedger {
     ) -> Bool {
         let windowId = result.windowId
         guard result.shouldRetryFrameWrite(resultResolvedThroughRekey: resultResolvedThroughRekey),
-              let delay = retryBudgetByWindowId[windowId]?.nextDelay(after: result.writeResult.failureReason)
+              let delay = retryBudgetByWindowId[windowId]?.nextDelay(for: result.writeResult.failureReason)
         else { return false }
         forceApplyWindowIds.insert(windowId)
 

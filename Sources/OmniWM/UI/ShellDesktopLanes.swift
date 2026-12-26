@@ -12,7 +12,7 @@ struct ShellDesktopLanes: View {
 
     var body: some View {
         Section {
-            DisclosureGroup("Widget Lanes", isExpanded: $expanded) {
+            SettingsDisclosure("Widget Lanes", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(ShellLane.allCases, id: \.self) { lane in
                         ShellDesktopChipWell(
@@ -30,7 +30,7 @@ struct ShellDesktopLanes: View {
                     }
                 }
             }
-            DisclosureGroup("Priority", isExpanded: $priorityExpanded) {
+            SettingsDisclosure("Priority", isExpanded: $priorityExpanded) {
                 VStack(alignment: .leading, spacing: 6) {
                     ShellDesktopChipWell(
                         label: nil,
@@ -112,7 +112,7 @@ private struct ShellDesktopChipWell<Chip: View>: View {
                     .allowsHitTesting(false)
             }
         }
-        .coordinateSpace(name: space)
+        .coordinateSpace(.named(space))
         .dropDestination(for: String.self) { items, session in
             guard session.localSession != nil, let item = items.first else { return }
             _ = drop(item, insertionIndex(at: session.location))
@@ -156,7 +156,7 @@ private struct ShellDesktopChipLabel: View {
                 if editor.snapshot?.layout.source(of: name) == nil, editor.snapshot?.config.widget(name) == nil {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
-                Text(ShellBarLayout.title(of: name)).lineLimit(1).truncationMode(.tail)
+                Text(editor.displayTitle(for: name)).lineLimit(1).truncationMode(.tail)
             }
             .font(.caption).padding(.horizontal, 8).frame(height: 30)
             .background(
@@ -165,7 +165,7 @@ private struct ShellDesktopChipLabel: View {
             )
         }
         .buttonStyle(.plain)
-        .help(ShellBarLayout.title(of: name))
+        .help(editor.displayTitle(for: name))
     }
 }
 

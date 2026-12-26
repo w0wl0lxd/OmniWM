@@ -29,7 +29,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
         }
 
         $appThreadToken.withValue(AppThreadToken(pid: stale.pid)) {
-            let axApp = ThreadGuardedValue(AXUIElementCreateApplication(stale.pid))
+            let axApp = ThreadGuardedValue(AppAXEnhancedUISession(AXUIElementCreateApplication(stale.pid)))
             defer { axApp.destroy() }
             let execution = AppAXFrameDrainExecution(
                 writer: AppAXFrameBatchWriter(
@@ -179,7 +179,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
         func newerFrames() -> [AppAXFrameWriteRequest] {
             windowIds.map {
                 nextRequestId += 1
-                return request(id: nextRequestId, windowId: $0, generations: generations)
+                return request(id: nextRequestId, windowId: $0, generations: generations, pid: 700_042)
             }
         }
 
@@ -198,7 +198,9 @@ final class AppAXFrameMailboxTests: XCTestCase {
             ).drain)
         }
 
-        XCTAssertEqual(attemptedWindowIds, [42, 43, 44, 42, 43, 44])
+        let first = try XCTUnwrap(attemptedWindowIds.first)
+        let offset = try XCTUnwrap(windowIds.firstIndex(of: first))
+        XCTAssertEqual(attemptedWindowIds, (0 ..< 6).map { windowIds[(offset + $0) % windowIds.count] })
     }
 
     func testAScrollingStripIsWrittenFromItsLeadingColumn() throws {
@@ -253,70 +255,46 @@ final class AppAXFrameMailboxTests: XCTestCase {
         XCTAssertEqual(next.items.map(\.request.windowId), [102, 100, 101])
     }
 
-    func testServedOrderFollowsAReboundWindowId() throws {
+    func testTimeoutFollowsAReboundWindowId() throws {
         let mailbox = AppAXFrameMailbox()
         let generations = LockedWindowGenerationMap()
         let served = request(id: 1, windowId: 42, generations: generations)
         let drain = try XCTUnwrap(mailbox.enqueue([served]) { _ in }.drain)
-        _ = mailbox.enqueue([
-            request(id: 2, windowId: 45, generations: generations),
-            request(id: 3, windowId: 43, generations: generations)
-        ]) { _ in }
-        let afterServing = try XCTUnwrap(mailbox.finish(
-            drainId: drain.id,
-            results: [attemptedResult(for: served)]
-        ).drain)
-        XCTAssertEqual(afterServing.items.map(\.request.windowId), [45, 43])
+        _ = mailbox.finish(drainId: drain.id, results: [attemptedResult(for: served, failure: .timedOut)])
 
-        mailbox.drainOrder.move(from: 42, to: 46)
-        _ = mailbox.enqueue([
-            request(id: 4, windowId: 46, generations: generations),
-            request(id: 5, windowId: 47, generations: generations)
-        ]) { _ in }
-        let afterRebind = try XCTUnwrap(mailbox.finish(
-            drainId: afterServing.id,
-            results: afterServing.items.map { attemptedResult(for: $0.request) }
-        ).drain)
+        mailbox.updateDrainOrder { $0.move(from: 42, to: 46) }
+        let afterRebind = try XCTUnwrap(mailbox.enqueue([
+            request(id: 2, windowId: 46, generations: generations),
+            request(id: 3, windowId: 47, generations: generations)
+        ]) { _ in }.drain)
         XCTAssertEqual(afterRebind.items.map(\.request.windowId), [47, 46])
     }
 
     func testAWindowReboundDuringItsDrainIsCreditedUnderItsNewId() throws {
-        let order = try drainOrder(ofNextWindowIds: [46, 47]) { $0.move(from: 42, to: 46) }
-        XCTAssertEqual(order, [47, 46])
+        XCTAssertEqual(try timeoutsAfterDrain { $0.move(from: 42, to: 46) }, [46])
     }
 
-    func testAWindowRemovedDuringItsDrainLeavesNoServedRecord() throws {
-        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.remove(42) }, [42, 47])
-        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.retainOnly([43]) }, [42, 47])
-        XCTAssertEqual(try drainOrder(ofNextWindowIds: [42, 47]) { $0.retainOnly([42, 43]) }, [47, 42])
+    func testAWindowRemovedDuringItsDrainLeavesNoTimeoutRecord() throws {
+        XCTAssertEqual(try timeoutsAfterDrain { $0.remove(42) }, [])
+        XCTAssertEqual(try timeoutsAfterDrain { $0.retainOnly([43]) }, [])
+        XCTAssertEqual(try timeoutsAfterDrain { $0.retainOnly([42, 43]) }, [42])
     }
 
-    private func drainOrder(
-        ofNextWindowIds nextWindowIds: [Int],
-        changedWhileWindow42Drains change: (inout AppAXFrameDrainOrder) -> Void
-    ) throws -> [Int] {
+    private func timeoutsAfterDrain(_ change: (inout AppAXFrameDrainOrder) -> Void) throws -> [Int] {
         let mailbox = AppAXFrameMailbox()
         let generations = LockedWindowGenerationMap()
         let served = request(id: 1, windowId: 42, generations: generations)
-        let blocker = request(id: 2, windowId: 43, generations: generations)
         let drain = try XCTUnwrap(mailbox.enqueue([served]) { _ in }.drain)
-        _ = mailbox.enqueue([blocker]) { _ in }
-        change(&mailbox.drainOrder)
-        let blockerDrain = try XCTUnwrap(mailbox.finish(
-            drainId: drain.id,
-            results: [attemptedResult(for: served)]
-        ).drain)
-        _ = mailbox.enqueue(nextWindowIds.enumerated().map { index, windowId in
-            request(id: UInt64(index + 3), windowId: windowId, generations: generations)
-        }) { _ in }
-        let next = try XCTUnwrap(mailbox.finish(
-            drainId: blockerDrain.id,
-            results: [attemptedResult(for: blocker)]
-        ).drain)
-        return next.items.map(\.request.windowId)
+        mailbox.updateDrainOrder(change)
+        _ = mailbox.finish(drainId: drain.id, results: [attemptedResult(for: served, failure: .timedOut)])
+        var ids: [Int] = []
+        mailbox.updateDrainOrder { ids = $0.timedOutWindowIds }
+        return ids
     }
 
-    private func attemptedResult(for request: AppAXFrameWriteRequest) -> AXFrameApplyResult {
+    private func attemptedResult(
+        for request: AppAXFrameWriteRequest, failure: AXFrameWriteFailureReason = .cancelled
+    ) -> AXFrameApplyResult {
         AXFrameApplyResult(
             requestId: request.requestId,
             pid: request.pid,
@@ -327,7 +305,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             writeResult: .skipped(
                 targetFrame: request.frame,
                 currentFrameHint: request.currentFrameHint,
-                failureReason: .cancelled
+                failureReason: failure
             ),
             didAttemptWrite: true
         )
@@ -425,7 +403,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid)),
             isCancelled: { false }
         )
         AppAXContextRuntimeMetrics.shared.endCapture()
@@ -461,7 +439,7 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid)
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid))
         ) {
             cancellationChecks += 1
             return cancellationChecks == 2
@@ -478,26 +456,29 @@ final class AppAXFrameMailboxTests: XCTestCase {
     }
 
     func testEnhancedUICacheExpiresAndAFreshProbeReplacesTheEnabledState() {
+        let lifetime = LockedEnhancedUIStateMap.disabledStateLifetime
+        let enabledLifetime = LockedEnhancedUIStateMap.enabledStateLifetime
+        let instant = Duration.nanoseconds(1)
         let initialNow = ContinuousClock.now
         let now = Mutex(initialNow)
         let cache = LockedEnhancedUIStateMap(clock: { now.withLock { $0 } })
         let pid = pid_t(410_203)
         cache.store(false, for: pid)
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(999)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime - instant) }
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(1)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime) }
         XCTAssertNil(cache.state(for: pid))
         XCTAssertNil(cache.state(for: pid))
         cache.store(false, for: pid)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(1_999)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2 - instant) }
         XCTAssertEqual(cache.state(for: pid), false)
-        now.withLock { $0 = initialNow.advanced(by: .seconds(2)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2) }
         XCTAssertNil(cache.state(for: pid))
         cache.store(true, for: pid)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(2_499)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2 + enabledLifetime - instant) }
         XCTAssertEqual(cache.state(for: pid), true)
-        now.withLock { $0 = initialNow.advanced(by: .milliseconds(2_500)) }
+        now.withLock { $0 = initialNow.advanced(by: lifetime * 2 + enabledLifetime) }
         XCTAssertNil(cache.state(for: pid))
         cache.store(true, for: pid)
         cache.store(false, for: pid)
@@ -513,22 +494,22 @@ final class AppAXFrameMailboxTests: XCTestCase {
         let metrics = AppAXContextRuntimeMetrics.shared
         metrics.beginCapture()
         defer { metrics.endCapture() }
+        let operations = AppAXEnhancedUIOperations(read: { _, _ in false }, write: { _, _, _ in .success })
         states.store(true, for: pid)
 
         now.withLock { $0 = initialNow.advanced(by: .milliseconds(400)) }
-        let cached = AppAXEnhancedUIWriteScope(axApp: axApp, pid: pid, tracing: false, states: states)
-        XCTAssertTrue(cached.wasEnabled)
-        _ = cached.restore()
+        let cached = AppAXEnhancedUISession(axApp, cache: states, operations: operations)
+        XCTAssertTrue(cached.acquire(pid: pid, tracing: false).wasEnabled)
+        XCTAssertTrue(cached.restoreNow())
         XCTAssertEqual(metrics.snapshot().enhancedUICalls, 2)
 
         now.withLock { $0 = initialNow.advanced(by: .milliseconds(899)) }
         XCTAssertEqual(states.state(for: pid), true)
         now.withLock { $0 = initialNow.advanced(by: .milliseconds(900)) }
-        let probed = AppAXEnhancedUIWriteScope(axApp: axApp, pid: pid, tracing: false, states: states)
-        XCTAssertFalse(probed.wasEnabled)
-        _ = probed.restore()
+        XCTAssertFalse(cached.acquire(pid: pid, tracing: false).wasEnabled)
+        XCTAssertFalse(cached.restoreNow())
         XCTAssertEqual(metrics.snapshot().enhancedUICalls, 3)
-        XCTAssertNil(states.state(for: pid))
+        XCTAssertEqual(states.state(for: pid), false)
     }
 
     func testEnhancedUICacheInvalidationRestoresProbe() {
@@ -775,19 +756,20 @@ final class AppAXFrameMailboxTests: XCTestCase {
             )
         ).execute(
             [AppAXFrameMailbox.Item(submissionId: 0, index: 0, request: request, enqueuedAt: nil)].span,
-            axApp: AXUIElementCreateApplication(request.pid),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(request.pid)),
             isCancelled: { false }
         )
     }
 
-    private func request(
+    func request(
         id: UInt64,
         windowId: Int,
         generations: LockedWindowGenerationMap,
+        pid sharedPid: pid_t? = nil,
         frame: CGRect = CGRect(x: 10, y: 20, width: 300, height: 200),
         currentFrameHint: CGRect? = nil
     ) -> AppAXFrameWriteRequest {
-        let pid = pid_t(700_000 + windowId)
+        let pid = sharedPid ?? pid_t(700_000 + windowId)
         return AppAXFrameWriteRequest(
             requestId: id,
             pid: pid,

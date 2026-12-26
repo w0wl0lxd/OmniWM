@@ -412,7 +412,7 @@ final class ClipboardHistoryStoreTests: XCTestCase {
 
     private func persistedTitles(at fileURL: URL) throws -> [String] {
         var persistence = ClipboardHistoryPersistence(fileURL: fileURL)
-        return persistence.load().map(\.title)
+        return try persistence.load().map(\.title)
     }
 }
 

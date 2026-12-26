@@ -137,7 +137,7 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         try await quit.value
 
         var persistence = ClipboardHistoryPersistence(fileURL: configuration.storageURL)
-        let persisted = persistence.load()
+        let persisted = try persistence.load()
         XCTAssertEqual(persisted.first?.recognizedText, "Recognized words")
         XCTAssertEqual(persisted.first?.title, "Recognized words")
     }

@@ -49,7 +49,7 @@ enum WelcomeFeature: CaseIterable, Identifiable {
         switch self {
         case .barMenus: "menubar.rectangle"
         case .commandPalette: "magnifyingglass"
-        case .quakeTerminal: "terminal"
+        case .quakeTerminal: "apple.terminal"
         case .widgetPermissions: "network.badge.shield.half.filled"
         }
     }
@@ -412,7 +412,7 @@ struct WelcomeView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            DisclosureGroup("Customise") {
+            SettingsDisclosure("Customise") {
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Primary controls", selection: $setup.preset.mouseFirst) {
                         Text("Mouse first").tag(true)
@@ -426,7 +426,6 @@ struct WelcomeView: View {
                     .pickerStyle(.segmented)
                     Toggle("Enable animations", isOn: $setup.preset.animations)
                 }
-                .padding(.top, 8)
             }
         }
     }
@@ -456,7 +455,7 @@ private struct WelcomeFeatureRow: View {
                             .fixedSize()
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary))
+                            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary) }
                     case let .unassigned(label):
                         Text(label)
                             .font(.callout)

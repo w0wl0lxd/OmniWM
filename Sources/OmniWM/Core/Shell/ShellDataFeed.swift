@@ -18,7 +18,13 @@ final class ShellDataFeed {
         .networkHistory,
         .system
     ]
-    nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys).reduce(0) { $0 | $1.bit }
+    nonisolated static let statsDetailKeys: [ShellDataKey] = [.cpuDetail, .memoryDetail, .diskActivity, .sensors]
+    nonisolated static let statsDetailDemand = statsDetailKeys.reduce(0) { $0 | $1.bit }
+    nonisolated static let timedKeys: UInt64 = ([.seconds, .clock, .date] + sampledKeys + statsDetailKeys)
+        .reduce(0) { $0 | $1.bit }
+    nonisolated static let secondsDemand = ShellDataKey.seconds.bit
+    nonisolated static let clockDemand = ShellDataKey.clock.bit
+    nonisolated static let dateDemand = ShellDataKey.date.bit
 
     struct Cadence: Equatable {
         var tick = 0
@@ -26,7 +32,7 @@ final class ShellDataFeed {
 
         static func of(_ readers: [(deps: UInt64, interval: Double?)]) -> Cadence {
             var cadence = Cadence(tick: .max, sampling: .max)
-            let sampled = sampledKeys.reduce(UInt64(0)) { $0 | $1.bit }
+            let sampled = sampledKeys.reduce(UInt64(0)) { $0 | $1.bit } | statsDetailDemand
             let slow = ShellDataKey.clock.bit | ShellDataKey.date.bit | ShellDataKey.weather.bit
             for reader in readers {
                 let declared = reader.interval.map { max(1, Int($0.rounded(.up))) }
@@ -52,6 +58,7 @@ final class ShellDataFeed {
     let onBadgesDemandChange: @MainActor (Bool) -> Void
     let loadWeather: @Sendable (ShellWeatherLocation) async throws -> ShellWeatherReading
     let permissions: ShellNetworkPermissions
+    let sampler: ShellStatsSampler
     private let clockFormatter: DateFormatter
     private let dateFormatter: DateFormatter
     private var timer: DispatchSourceTimer?
@@ -65,15 +72,20 @@ final class ShellDataFeed {
     var tick = 0
     private var sampledTick = 0
     private var demand: UInt64 = 0
+    private var held: UInt64 = 0
     private var cadence = Cadence()
     var audioListeners: [AudioPropertyListener] = []
     var listenedOutputDevice: AudioObjectID?
-    var previousNetwork: (bytes: (received: UInt64, sent: UInt64), time: TimeInterval)?
     var diskBytes: (used: Int64, total: Int64)?
     var slowSampling = false
+    var pendingSlowRequest: SlowRequest = []
+    var staleMeters: SlowRequest = []
+    var allowedSampling: SlowRequest = []
+    var samplingGeneration: UInt32 = 0
+    var tickChanged = false
+    var onSample: (() -> Void)?
     var diskWanted = false
     var diskSampleNextTime: TimeInterval?
-    var diskSamplePending = false
     lazy var host = SystemStatsSampler.hostInfo()
     var weatherLocation: ShellWeatherLocation?
     var weatherQuery: ShellWeatherLocation?
@@ -93,6 +105,7 @@ final class ShellDataFeed {
 
     init(
         permissions: ShellNetworkPermissions = ShellNetworkPermissions(),
+        stats: ShellStatsReaders = ShellStatsReaders(),
         loadWeather: (@Sendable (ShellWeatherLocation) async throws -> ShellWeatherReading)? = nil,
         appVolumes: AppVolumeMixer? = nil,
         media: MediaController? = nil,
@@ -109,6 +122,7 @@ final class ShellDataFeed {
         self.deliver = deliver
         self.onBadgesDemandChange = onBadgesDemandChange
         self.permissions = permissions
+        sampler = ShellStatsSampler(readers: stats)
         self.loadWeather = loadWeather ?? { try await ShellWeatherClient.forecast($0, permissions: permissions) }
         self.appVolumes = appVolumes
         self.media = media
@@ -156,6 +170,11 @@ final class ShellDataFeed {
         publish()
     }
 
+    func setStatusItemsRevision(_ revision: UInt64) {
+        data.statusItemsRevision = revision
+        publish()
+    }
+
     func setBadges(_ labels: [String: String]) {
         guard labels != data.badges else { return }
         data.badges = labels
@@ -179,14 +198,16 @@ final class ShellDataFeed {
         started = true
         updateProviders()
         refresh()
-        deliver(data)
+        send()
     }
 
     func stop() {
         started = false
+        allowSampling()
         listenToBadges()
         cancelTimer()
         removeAudioListeners()
+        pendingSlowRequest = []
         listenToAwake(false)
         listenToMicrophone(false)
         listAudioApps(false)
@@ -200,7 +221,6 @@ final class ShellDataFeed {
         weatherTask = nil
         diskWanted = false
         diskSampleNextTime = nil
-        diskSamplePending = false
         removePowerSource()
     }
 
@@ -210,11 +230,16 @@ final class ShellDataFeed {
         updateProviders()
         guard !paused, started else { return }
         refresh()
-        deliver(data)
+        send()
     }
 
     func publish() {
         guard !paused else { return }
+        send()
+    }
+
+    private func send() {
+        tickChanged = false
         deliver(data)
     }
 
@@ -251,20 +276,32 @@ final class ShellDataFeed {
         interval = 0
     }
 
-    private func fire() {
+    func fire() {
         guard let timer else { return }
         let previous = data
         tick += interval
+        var sampling = false
         if cadence.sampling > 0, tick - sampledTick >= cadence.sampling {
             sampledTick = tick
-            sampleSystem()
+            sampling = sampleSystem()
         }
         updateWeather()
         refresh()
         arm(timer)
-        if data != previous {
-            deliver(data)
+        guard data != previous else { return }
+        if sampling, !showsClockChange(since: previous) {
+            tickChanged = true
+        } else {
+            send()
         }
+    }
+
+    private func showsClockChange(since previous: ShellWidgetData) -> Bool {
+        var changed: UInt64 = 0
+        if data.seconds != previous.seconds { changed |= Self.secondsDemand }
+        if data.clock != previous.clock { changed |= Self.clockDemand }
+        if data.date != previous.date { changed |= Self.dateDemand }
+        return demands(any: changed)
     }
 
     private func refresh() {
@@ -274,18 +311,36 @@ final class ShellDataFeed {
         if demands(.date) { data.date = dateFormatter.string(from: now) }
         if demands(.seconds) { data.seconds = now.timeIntervalSince1970.rounded(.down) }
     }
+}
 
-    func setDemand(_ deps: UInt64, cadence: Cadence) {
-        guard deps != demand || cadence != self.cadence else { return }
-        let changed = deps != demand
+extension ShellDataFeed {
+    func setDemand(_ deps: UInt64, held: UInt64 = 0, cadence: Cadence) {
+        guard deps != demand || held != self.held || cadence != self.cadence else { return }
+        let changed = deps | held != demand | self.held
         demand = deps
+        self.held = held
         self.cadence = cadence
-        if started && !paused { refresh() }
+        let previous = data
+        if started, !paused { refresh() }
         updateProviders()
-        if changed { publish() }
+        if changed || showsClockChange(since: previous) {
+            publish()
+        }
     }
 
     func demands(_ key: ShellDataKey) -> Bool {
         demand & key.bit != 0
+    }
+
+    func holds(_ key: ShellDataKey) -> Bool {
+        (demand | held) & key.bit != 0
+    }
+
+    func demands(any keys: UInt64) -> Bool {
+        demand & keys != 0
+    }
+
+    func holds(any keys: UInt64) -> Bool {
+        (demand | held) & keys != 0
     }
 }

@@ -96,22 +96,13 @@ final class WorkspaceSwipePictureLookTests: XCTestCase {
         XCTAssertEqual(silhouette.sublayers?.map { $0.backgroundColor?.alpha }, [1, 1])
     }
 
-    func testDisplayPictureExcludesEveryDesktopLevelAndDisplaySizedOverlays() {
-        let desktop = Int(CGWindowLevelForKey(.desktopWindow))
-        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
-        let normal = Int(CGWindowLevelForKey(.normalWindow))
+    func testDisplayPictureExcludesEveryDesktopLevel() {
+        let desktop = CGWindowLevelForKey(.desktopWindow)
+        let icons = CGWindowLevelForKey(.desktopIconWindow)
+        let normal = CGWindowLevelForKey(.normalWindow)
         XCTAssertEqual(
-            [desktop, icons, icons + 2, -1, normal, 3].map(WorkspaceSwipeDisplaySnapshot.isAboveDesktop),
+            [desktop, icons, icons + 2, -1, normal, 3].map(SkyLightSwipeCapture.includesLayer),
             [false, false, false, false, true, true]
-        )
-
-        let display = CGRect(x: 0, y: 0, width: 1200, height: 800)
-        let area = CGRect(x: 0, y: 30, width: 1200, height: 750)
-        let window = CGRect(x: 20, y: 50, width: 560, height: 700)
-        let elsewhere = window.offsetBy(dx: 0, dy: 900)
-        XCTAssertEqual(
-            WorkspaceSwipeDisplaySnapshot.maskedFrames([display, window, elsewhere, area], in: area, display: display),
-            [window, area]
         )
     }
 
@@ -163,7 +154,7 @@ final class WorkspaceSwipePictureLookTests: XCTestCase {
         context.fill(area)
         let snapshot = try WorkspaceSwipePreview.SourceSnapshot(
             key: .init(monitor: monitor, frame: nil, workspace: nil), image: XCTUnwrap(context.makeImage()),
-            windowFrames: [], reservation: XCTUnwrap(preview.capture.reserveSnapshot(bytes: 1))
+            reservation: XCTUnwrap(preview.capture.reserveSnapshot(bytes: 1))
         )
         let shown = WorkspaceSwipePreview.Item(
             handle: WindowHandle(id: WindowToken(pid: 7, windowId: 1)), frame: window

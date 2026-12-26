@@ -45,6 +45,9 @@ extension CommandPaletteController {
 
     private func decorateUnifiedRow(_ row: inout ShellCommandPaletteData.Row, line: UnifiedSearchResults.Line) {
         if case let .row(selection) = line {
+            if row.selected, case .application = selection, !unifiedPendingSearches.contains(.applications) {
+                addApplicationActionsHint(to: &row)
+            }
             if row.selected, case let .window(token) = selection, isSummonRightAvailable,
                let item = windows.first(where: { $0.id == token }), allowsWindowAlternateAction(item)
             {
@@ -53,6 +56,9 @@ extension CommandPaletteController {
                 )
                 row.hint = hint?.title
                 row.hintShortcut = hint?.shortcut
+            }
+            if row.selected, case let .window(token) = selection {
+                addWindowApplicationActionsHint(for: token, to: &row)
             }
             if let hit = unifiedResults.topHits.firstIndex(of: selection) {
                 let shortcut = shortcuts.paletteLabel(for: .topHit(hit))
@@ -133,7 +139,7 @@ extension CommandPaletteController {
                 kind: .file,
                 title: item.displayName,
                 subtitle: item.fileURL.deletingLastPathComponent().path,
-                symbol: item.isDirectory ? "folder.fill" : "doc.fill"
+                symbol: item.isDirectory ? "folder.fill" : "document.fill"
             )
         case let .launcherEntry(id):
             guard let entry = launcherSavedEntries.first(where: { $0.id == id }) else { return nil }

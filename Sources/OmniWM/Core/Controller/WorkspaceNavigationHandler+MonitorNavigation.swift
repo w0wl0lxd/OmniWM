@@ -158,7 +158,7 @@ extension WorkspaceNavigationHandler {
         let focusEpochSeq = controller.workspaceManager.worldSeq
         let handoff: LayoutRefreshController.PostLayoutAction = { [weak self, weak controller] in
             if let focusToken {
-                controller?.focusWindow(focusToken)
+                controller?.focusWindow(focusToken, isFocusRestoration: true)
                 controller?.surfaceReconciler.fadeFocusBorder(afterSwitchTo: targetWorkspace.id)
             } else {
                 self?.releaseFocusAfterMonitorSwitch(to: targetWorkspace.id, on: targetMonitorId)

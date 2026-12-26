@@ -171,9 +171,11 @@ final class NiriGestureLandingTests: XCTestCase {
             gap: 5, viewportSpan: 30, orientation: .horizontal, scale: 2,
             edgePeeks: EdgePeekSpans(leading: 16, trailing: 11)
         ))
-        XCTAssertEqual(areas.nearestViewStartShowingEdgePeeks(
-            0, spans: [18.5, 7.5], gap: 5, within: 0.5 ... 0.5
-        ), 0.5)
+        let spans: [CGFloat] = [18.5, 7.5]
+        let viewStart = areas.nearestViewStartShowingEdgePeeks(
+            0, count: spans.count, gap: 5, within: 0.5 ... 0.5
+        ) { spans[$0] }
+        XCTAssertEqual(viewStart, 0.5)
     }
 
     func testDisabledPeekSidesDoNotRequireRestoration() {

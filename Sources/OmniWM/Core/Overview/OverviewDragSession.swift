@@ -157,7 +157,7 @@ final class OverviewDragSession {
             autoScroll.stop()
             return
         }
-        let panned = projection.panStrip(workspaceId, by: -delta, on: monitorId)
+        let panned = projection.panStrip(workspaceId, by: -delta, on: monitorId, dragging: true)
         guard panned else {
             autoScroll.horizontalVelocity = 0
             if autoScroll.velocity == 0 {

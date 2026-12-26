@@ -20,7 +20,7 @@ struct AppAXWindowEnumerationOperation: Sendable {
     }
 
     let pid: pid_t
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
     let state: AppAXWindowOperationState
     let retryRaiseBinding: AppAXRetryRaiseBinding
     let inspectionContext: AXWindowInspectionContext
@@ -35,7 +35,9 @@ struct AppAXWindowEnumerationOperation: Sendable {
         else { throw CancellationError() }
         try drainRemovalsIfNeeded(observer: observer, job: job)
         let windowElements = try AXWindowEnumerationInspector.applicationWindowElements(
-            axAppElement, deadline: deadline, checkCancellation: { try job.checkCancellation() }
+            axAppElement.element,
+            deadline: deadline,
+            checkCancellation: { try job.checkCancellation() }
         )
         if windowElements.isEmpty {
             WindowAdmissionTrace.record(

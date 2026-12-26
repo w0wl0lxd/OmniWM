@@ -7,43 +7,6 @@ import XCTest
 
 @MainActor
 final class ClipboardHistoryPersistenceTests: XCTestCase {
-    func testMetadataOnlyChangeRewritesOnlyTheIndex() async throws {
-        let fixture = try makeFixture(maxItems: 200)
-        var firstID: UUID?
-        for number in 0 ..< 200 {
-            let snapshots = await fixture.store.handleCapture(capture("item-\(number)", padding: 20_000))
-            firstID = firstID ?? snapshots.first?.id
-        }
-        try await fixture.store.flush()
-        let payloadBytes = 200 * 20_000
-        XCTAssertGreaterThan(fixture.writes.total, payloadBytes)
-
-        fixture.writes.reset()
-        let used = await fixture.store.itemForUse(id: try XCTUnwrap(firstID))
-        XCTAssertNotNil(used)
-        try await fixture.store.flush()
-
-        XCTAssertEqual(fixture.writes.sizes.count, 1)
-        XCTAssertGreaterThan(fixture.writes.total, 0)
-        XCTAssertLessThan(fixture.writes.total, 1_000_000)
-        XCTAssertEqual(try blobCount(fixture), 200)
-    }
-
-    func testNewCopyWritesOneBlobAndTheIndex() async throws {
-        let fixture = try makeFixture(maxItems: 50)
-        for number in 0 ..< 50 {
-            _ = await fixture.store.handleCapture(capture("item-\(number)", padding: 10_000))
-        }
-        try await fixture.store.flush()
-
-        fixture.writes.reset()
-        _ = await fixture.store.handleCapture(capture("fresh", padding: 10_000))
-        try await fixture.store.flush()
-
-        XCTAssertEqual(fixture.writes.sizes.count, 2)
-        XCTAssertLessThan(fixture.writes.total, 200_000)
-    }
-
     func testRecencyOnlyChangeWaitsLongerAndNeverLengthensPendingSave() async throws {
         let sleeper = RecordingSleeper()
         var requests = sleeper.requests.makeAsyncIterator()
@@ -79,174 +42,90 @@ final class ClipboardHistoryPersistenceTests: XCTestCase {
         try await fixture.store.flush()
 
         var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(persistence.load().map(\.title), ["first", "second"])
+        XCTAssertEqual(try persistence.load().map(\.title), ["first", "second"])
     }
 
-    func testLegacySingleFileMigratesWithoutLosingItems() throws {
+    func testForkBlobIndexSurvivesLoadAndMigratesOnSave() throws {
         let fixture = try makeFixture(maxItems: 10)
-        let legacy = [
-            item("one", pinned: true),
-            item("two", recognizedText: "scanned"),
-            item("three", padding: 5_000)
-        ]
-        try JSONEncoder().encode(legacy).write(to: fixture.fileURL)
-
+        let items = [item("one", pinned: true), item("two", recognizedText: "scanned"), item("three", padding: 5000)]
+        let blobs = try writeBlobHistory(items, to: fixture.fileURL)
+        let original = try Data(contentsOf: fixture.fileURL)
         var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        let loaded = persistence.load()
+        XCTAssertEqual(try persistence.load(), items)
+        XCTAssertEqual(try Data(contentsOf: fixture.fileURL), original)
+        for entry in items {
+            let data = try Data(contentsOf: blobs.appendingPathComponent("\(entry.digest).json"))
+            XCTAssertEqual(try JSONDecoder().decode([ClipboardHistoryContent].self, from: data), entry.contents)
+        }
 
-        XCTAssertEqual(loaded, legacy)
-        let migratedData = try Data(contentsOf: fixture.fileURL)
-        XCTAssertNil(try? JSONDecoder().decode([ClipboardHistoryItem].self, from: migratedData))
-        XCTAssertEqual(try blobCount(fixture), 3)
-        let stagingPath = fixture.fileURL.appendingPathExtension("migrating").path
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stagingPath))
+        try persistence.save(items)
+        let saved = try Data(contentsOf: fixture.fileURL)
+        XCTAssertEqual(saved.first, UInt8(ascii: "["))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: blobs.path))
         var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(reopened.load(), legacy)
+        XCTAssertEqual(try reopened.load(), items)
     }
 
-    func testMigratedHistoryLoadsThroughStoreAndKeepsWorking() async throws {
+    func testFailedSaveKeepsTheOldIndexAndBlobs() throws {
         let fixture = try makeFixture(maxItems: 10)
-        let legacy = [item("one"), item("two")]
-        try JSONEncoder().encode(legacy).write(to: fixture.fileURL)
-
-        let loaded = await fixture.store.load()
-        XCTAssertEqual(loaded.map(\.title), ["one", "two"])
-        _ = await fixture.store.handleCapture(capture("three"))
-        try await fixture.store.flush()
-
+        let items = [item("large", padding: 5000)]
+        let blobs = try writeBlobHistory(items, to: fixture.fileURL)
+        let original = try Data(contentsOf: fixture.fileURL)
         var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(persistence.load().map(\.title), ["three", "one", "two"])
-    }
-
-    func testFailedMigrationLeavesLegacyFileIntactAndItemsAvailable() throws {
-        let fixture = try makeFixture(maxItems: 10)
-        let legacy = [item("one"), item("two")]
-        try JSONEncoder().encode(legacy).write(to: fixture.fileURL)
-        let originalData = try Data(contentsOf: fixture.fileURL)
-        var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        try Data("not a directory".utf8).write(to: persistence.blobDirectoryURL)
-
-        let loaded = persistence.load()
-
-        XCTAssertEqual(loaded, legacy)
-        XCTAssertEqual(try Data(contentsOf: fixture.fileURL), originalData)
-    }
-
-    func testInterruptedMigrationLeavesLegacyFileAndRetriesCleanly() throws {
-        let fixture = try makeFixture(maxItems: 10)
-        let legacy = [item("one"), item("two")]
-        try JSONEncoder().encode(legacy).write(to: fixture.fileURL)
-        let originalData = try Data(contentsOf: fixture.fileURL)
-        let stagingURL = fixture.fileURL.appendingPathExtension("migrating")
-        try Data("{ truncated".utf8).write(to: stagingURL)
-        let blobDirectory = ClipboardHistoryPersistence(fileURL: fixture.fileURL).blobDirectoryURL
-        try FileManager.default.createDirectory(at: blobDirectory, withIntermediateDirectories: true)
-        let stray = try XCTUnwrap(ClipboardHistoryPersistence.blobFileName(digest: legacy[0].digest))
-        try JSONEncoder().encode(legacy[0].contents).write(to: blobDirectory.appendingPathComponent(stray))
-
-        XCTAssertEqual(try Data(contentsOf: fixture.fileURL), originalData)
-        var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        let loaded = persistence.load()
-
-        XCTAssertEqual(loaded, legacy)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stagingURL.path))
-        let migratedData = try Data(contentsOf: fixture.fileURL)
-        XCTAssertNil(try? JSONDecoder().decode([ClipboardHistoryItem].self, from: migratedData))
-        XCTAssertEqual(try blobCount(fixture), 2)
-    }
-
-    func testPruningAndDeletionRemoveOrphanBlobs() async throws {
-        let fixture = try makeFixture(maxItems: 2)
-        let first = await fixture.store.handleCapture(capture("a"))
-        let firstID = try XCTUnwrap(first.first?.id)
-        _ = await fixture.store.handleCapture(capture("b"))
-        _ = await fixture.store.handleCapture(capture("c"))
-        try await fixture.store.flush()
-        XCTAssertEqual(try blobCount(fixture), 2)
-        let retained = await fixture.store.item(id: firstID)
-        XCTAssertNil(retained)
-
-        let remaining = await fixture.store.paletteItems()
-        let newestID = try XCTUnwrap(remaining.first?.id)
-        _ = await fixture.store.delete(id: newestID)
-        try await fixture.store.flush()
-        XCTAssertEqual(try blobCount(fixture), 1)
-
-        _ = try await fixture.store.clear(epoch: 1)
-        XCTAssertEqual(try blobCount(fixture), 0)
-    }
-
-    func testSharedDigestBlobSurvivesUntilLastReferenceIsRemoved() throws {
-        let fixture = try makeFixture(maxItems: 10)
-        let original = item("same")
-        let duplicate = item("same")
-        XCTAssertEqual(original.digest, duplicate.digest)
-        var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-
-        try persistence.save([original, duplicate])
-        XCTAssertEqual(try blobCount(fixture), 1)
-        try persistence.save([duplicate])
-        XCTAssertEqual(try blobCount(fixture), 1)
-        try persistence.save([])
-        XCTAssertEqual(try blobCount(fixture), 0)
-    }
-
-    func testIndexEntryWithUnsafeDigestIsDropped() throws {
-        let fixture = try makeFixture(maxItems: 10)
-        var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        try persistence.save([item("kept")])
-        var index = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(contentsOf: fixture.fileURL)) as? [String: Any]
-        )
-        var entries = try XCTUnwrap(index["items"] as? [[String: Any]])
-        var tampered = entries[0]
-        tampered["digest"] = "../../escape"
-        entries.append(tampered)
-        index["items"] = entries
-        try JSONSerialization.data(withJSONObject: index).write(to: fixture.fileURL)
-
+        XCTAssertEqual(try persistence.load(), items)
+        let blocker = blobs.deletingLastPathComponent().appendingPathComponent("clipboard-history-items")
+        try Data().write(to: blocker)
+        XCTAssertThrowsError(try persistence.save(items))
+        XCTAssertEqual(try Data(contentsOf: fixture.fileURL), original)
         var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(reopened.load().map(\.title), ["kept"])
+        XCTAssertEqual(try reopened.load(), items)
     }
 
-    func testUnrecognizedIndexIsMovedAsideAndItsBlobsSurviveLaterSaves() throws {
+    func testInvalidDigestOrMissingBlobDropsOnlyTheAffectedEntry() throws {
         let fixture = try makeFixture(maxItems: 10)
-        var writer = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        try writer.save([item("kept")])
-        var index = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(contentsOf: fixture.fileURL)) as? [String: Any]
-        )
-        index["version"] = ClipboardHistoryPersistence.indexVersion + 1
-        let newerData = try JSONSerialization.data(withJSONObject: index)
-        try newerData.write(to: fixture.fileURL)
-
-        var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(reopened.load(), [])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.fileURL.path))
-        try reopened.save([item("fresh")])
-
-        let directory = fixture.fileURL.deletingLastPathComponent()
-        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        let backup = try XCTUnwrap(names.first { $0.hasPrefix("\(fixture.fileURL.lastPathComponent).unreadable-") })
-        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(backup)), newerData)
-        XCTAssertEqual(try blobCount(fixture), 2)
-    }
-
-    func testCorruptIndexIsMovedAsideInsteadOfOverwritten() throws {
-        let fixture = try makeFixture(maxItems: 10)
-        let corrupt = Data("{ not json".utf8)
-        try corrupt.write(to: fixture.fileURL)
-
+        let kept = item("kept")
+        let missing = item("missing")
+        var unsafe = item("unsafe")
+        let blobs = try writeBlobHistory([kept, missing, unsafe], to: fixture.fileURL)
+        let path = blobs.appendingPathComponent("\(unsafe.digest).json")
+        let sibling = blobs.deletingLastPathComponent().appendingPathComponent("sibling.json")
+        try FileManager.default.moveItem(at: path, to: sibling)
+        try FileManager.default.removeItem(at: blobs.appendingPathComponent("\(missing.digest).json"))
+        unsafe.digest = "../sibling"
+        try writeIndex([kept, missing, unsafe], to: fixture.fileURL)
         var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(persistence.load(), [])
-        try persistence.save([item("fresh")])
+        XCTAssertEqual(try persistence.load(), [kept])
+    }
 
-        let directory = fixture.fileURL.deletingLastPathComponent()
-        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        let backup = try XCTUnwrap(names.first { $0.hasPrefix("\(fixture.fileURL.lastPathComponent).unreadable-") })
-        XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent(backup)), corrupt)
-        var reopened = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
-        XCTAssertEqual(reopened.load().map(\.title), ["fresh"])
+    func testUnknownAndCorruptIndexesFailWithoutChangingTheFile() throws {
+        let fixture = try makeFixture(maxItems: 10)
+        for bytes in [Data(#"{"version":3,"items":[]}"#.utf8), Data("{".utf8)] {
+            try bytes.write(to: fixture.fileURL)
+            var persistence = ClipboardHistoryPersistence(fileURL: fixture.fileURL)
+            XCTAssertThrowsError(try persistence.load())
+            XCTAssertEqual(try Data(contentsOf: fixture.fileURL), bytes)
+        }
+    }
+
+    private func writeBlobHistory(_ items: [ClipboardHistoryItem], to url: URL) throws -> URL {
+        let blobs = url.deletingLastPathComponent().appendingPathComponent("clipboard-history-blobs", isDirectory: true)
+        try FileManager.default.createDirectory(at: blobs, withIntermediateDirectories: true)
+        for entry in items {
+            try JSONEncoder().encode(entry.contents).write(to: blobs.appendingPathComponent("\(entry.digest).json"))
+        }
+        try writeIndex(items, to: url)
+        return blobs
+    }
+
+    private func writeIndex(_ items: [ClipboardHistoryItem], to url: URL) throws {
+        let rows = try items.map { entry in
+            let data = try JSONEncoder().encode(entry)
+            var row = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            row.removeValue(forKey: "contents")
+            return row
+        }
+        let index: [String: Any] = ["version": 2, "items": rows]
+        try JSONSerialization.data(withJSONObject: index).write(to: url)
     }
 
     // MARK: - Helpers
@@ -254,7 +133,6 @@ final class ClipboardHistoryPersistenceTests: XCTestCase {
     private struct Fixture {
         let store: ClipboardHistoryStore
         let fileURL: URL
-        let writes: WriteCounter
     }
 
     private func makeFixture(maxItems: Int, sleeper: RecordingSleeper = RecordingSleeper()) throws -> Fixture {
@@ -271,19 +149,11 @@ final class ClipboardHistoryPersistenceTests: XCTestCase {
             maxTotalBytes: 64_000_000,
             storageDirectory: directory
         )
-        let writes = WriteCounter()
         let store = ClipboardHistoryStore(
             configuration: configuration,
-            sleep: { try await sleeper.sleep(for: $0) },
-            persistenceWriteObserver: { writes.record($0) }
+            sleep: { try await sleeper.sleep(for: $0) }
         )
-        return Fixture(store: store, fileURL: configuration.storageURL, writes: writes)
-    }
-
-    private func blobCount(_ fixture: Fixture) throws -> Int {
-        let directory = ClipboardHistoryPersistence(fileURL: fixture.fileURL).blobDirectoryURL
-        guard FileManager.default.fileExists(atPath: directory.path) else { return 0 }
-        return try FileManager.default.contentsOfDirectory(atPath: directory.path).count
+        return Fixture(store: store, fileURL: configuration.storageURL)
     }
 
     private func capture(_ text: String, padding: Int = 0) -> ClipboardPasteboardCapture {
@@ -324,33 +194,6 @@ final class ClipboardHistoryPersistenceTests: XCTestCase {
             derivedText: nil,
             recognizedText: recognizedText
         )
-    }
-}
-
-private final class WriteCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [Int] = []
-
-    var sizes: [Int] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
-    }
-
-    var total: Int {
-        sizes.reduce(0, +)
-    }
-
-    func record(_ byteCount: Int) {
-        lock.lock()
-        recorded.append(byteCount)
-        lock.unlock()
-    }
-
-    func reset() {
-        lock.lock()
-        recorded.removeAll()
-        lock.unlock()
     }
 }
 

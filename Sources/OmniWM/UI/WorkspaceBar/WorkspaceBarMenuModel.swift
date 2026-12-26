@@ -7,6 +7,7 @@ import Foundation
 enum WorkspaceBarMenuAction: Equatable {
     case focusWorkspace(WorkspaceDescriptor.ID)
     case moveFocusedWindow(toWorkspace: WorkspaceDescriptor.ID)
+    case moveAllWindows(from: WorkspaceDescriptor.ID, to: WorkspaceDescriptor.ID)
     case renameWorkspace(WorkspaceDescriptor.ID)
     case setLayout(WorkspaceDescriptor.ID, LayoutType)
     case moveWorkspaceToMonitor(WorkspaceDescriptor.ID, Monitor.ID)
@@ -120,6 +121,7 @@ struct WorkspaceBarWorkspaceMenuTarget: Equatable {
     let id: WorkspaceDescriptor.ID
     let monitorId: Monitor.ID
     let isConfigured: Bool
+    let hasWindows: Bool
     let layout: ActiveLayoutKind
 }
 
@@ -190,12 +192,19 @@ enum WorkspaceBarMenuBuilder {
         windows: [WorkspaceBarWorkspaceWindowEntry] = []
     ) -> [WorkspaceBarMenuItem] {
         let canMoveFocusedWindow = facts.focusedWindowWorkspaceId.map { $0 != target.id } ?? false
+        let destinations = target.hasWindows ? workspaceTargetItems(excluding: target.id, facts: facts) {
+            .moveAllWindows(from: target.id, to: $0)
+        } : []
         var items: [WorkspaceBarMenuItem] = [
             .action("Focus Workspace", .focusWorkspace(target.id)),
             .action(
                 "Move Focused Window Here",
                 .moveFocusedWindow(toWorkspace: target.id),
                 isEnabled: canMoveFocusedWindow
+            ),
+            .submenu(
+                "Move All Windows to Workspace", destinations,
+                isEnabled: !destinations.isEmpty
             )
         ]
         if !windows.isEmpty {
@@ -346,11 +355,9 @@ enum WorkspaceBarMenuBuilder {
         workspaceTitle: String,
         monitorTitle: String
     ) -> [WorkspaceBarMenuItem] {
-        let workspaceTargets = workspaceTargetItems(
-            tokens: tokens,
-            excluding: sourceWorkspaceId,
-            facts: facts
-        )
+        let workspaceTargets = workspaceTargetItems(excluding: sourceWorkspaceId, facts: facts) {
+            .moveWindowsToWorkspace(tokens, $0)
+        }
         let monitorTargets = facts.displays.filter { display in
             !display.workspaces.contains { $0.id == sourceWorkspaceId }
         }
@@ -369,14 +376,14 @@ enum WorkspaceBarMenuBuilder {
     }
 
     private static func workspaceTargetItems(
-        tokens: [WindowToken],
         excluding sourceWorkspaceId: WorkspaceDescriptor.ID,
-        facts: WorkspaceBarMenuFacts
+        facts: WorkspaceBarMenuFacts,
+        action: (WorkspaceDescriptor.ID) -> WorkspaceBarMenuAction
     ) -> [WorkspaceBarMenuItem] {
         let sections = facts.displays.compactMap { display -> (String, [WorkspaceBarMenuItem])? in
             let items = display.workspaces
                 .filter { $0.id != sourceWorkspaceId }
-                .map { WorkspaceBarMenuItem.action($0.name, .moveWindowsToWorkspace(tokens, $0.id)) }
+                .map { WorkspaceBarMenuItem.action($0.name, action($0.id)) }
             return items.isEmpty ? nil : (display.name, items)
         }
         guard facts.displays.count > 1 else { return sections.flatMap(\.1) }

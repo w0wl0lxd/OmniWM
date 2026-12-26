@@ -15,7 +15,8 @@ swiftc_flags=(-O -whole-module-optimization -swift-version 6 -warnings-as-errors
     -target arm64-apple-macos26.0 -module-cache-path "$scratch/module-cache")
 cd "$root"
 
-export LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}"
+LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export LIBRARY_PATH
 "$swiftly_bin/swift" build -c release --arch arm64 --scratch-path "$scratch/products"
 for product in OmniWM omniwmctl libOmniWMNowPlaying.dylib OmniWMIPC.o OmniWMAutomation.o; do
     [[ -e "$products/$product" ]] || { echo "missing $products/$product" >&2; exit 1; }

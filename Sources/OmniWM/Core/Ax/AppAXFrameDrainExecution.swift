@@ -8,7 +8,9 @@ import Foundation
 
 struct AppAXFrameDrainExecution: Sendable {
     let writer: AppAXFrameBatchWriter
-    let axApp: ThreadGuardedValue<AXUIElement>
+    let axApp: ThreadGuardedValue<AppAXEnhancedUISession>
+
+    var holdEnhancedUI = false
 
     func execute(_ drain: AppAXFrameMailbox.Drain, job: RunLoopJob) -> [AXFrameApplyResult] {
         guard let axApp = axApp.valueIfExists else {
@@ -16,7 +18,12 @@ struct AppAXFrameDrainExecution: Sendable {
                 skippedFrameApplyResult(for: $0.request, reason: .cancelled)
             }
         }
-        let results = writer.execute(drain.items.span, axApp: axApp, isCancelled: { job.isCancelled })
+        let results = writer.execute(
+            drain.items.span,
+            axApp: axApp,
+            holdEnhancedUI: holdEnhancedUI,
+            isCancelled: { job.isCancelled }
+        )
         if job.isCancelled, let pid = drain.items.first?.request.pid {
             LockedEnhancedUIStateMap.shared.invalidate(pid)
         }

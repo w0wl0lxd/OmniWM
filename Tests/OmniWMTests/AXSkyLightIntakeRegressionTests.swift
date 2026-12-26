@@ -323,8 +323,8 @@ final class AXManagerIntakeRegressionTests: XCTestCase {
 final class AppAXShutdownRaceRegressionTests: XCTestCase {
     private nonisolated static func makeDestroyedState(
         pid: pid_t
-    ) -> (axApp: ThreadGuardedValue<AXUIElement>, state: AppAXWindowOperationState) {
-        let axApp = ThreadGuardedValue(AXUIElementCreateApplication(pid))
+    ) -> (axApp: ThreadGuardedValue<AppAXEnhancedUISession>, state: AppAXWindowOperationState) {
+        let axApp = ThreadGuardedValue(AppAXEnhancedUISession(AXUIElementCreateApplication(pid)))
         let state = AppAXWindowOperationState(
             windows: ThreadGuardedValue([Int: AXUIElement]()),
             windowBindingEpoch: LockedGenerationEpoch(),

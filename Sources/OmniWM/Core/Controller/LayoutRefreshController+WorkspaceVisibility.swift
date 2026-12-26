@@ -196,7 +196,6 @@ extension LayoutRefreshController {
         )
 
         var inactiveWindowJobs: [(pid: pid_t, windowId: Int)] = []
-        let hiddenPlacementMonitors = controller.workspaceManager.monitors.map(HiddenPlacementMonitorContext.init)
         for snapshot in workspaceEntries where !activeWorkspaceIds.contains(snapshot.workspace.id) {
             for entry in snapshot.entries where entry.axRef != nil {
                 inactiveWindowJobs.append((entry.pid, entry.windowId))
@@ -208,11 +207,10 @@ extension LayoutRefreshController {
 
         let hides = inactiveHides(in: workspaceEntries, activeWorkspaceIds: activeWorkspaceIds, controller: controller)
         // Only windows that leave the screen in a switch must cover it until the revealed windows are resized.
-        applyHides(hides.arrivals, reason: .workspaceInactive, hiddenPlacementMonitors: hiddenPlacementMonitors)
+        applyHides(hides.arrivals, reason: .workspaceInactive)
         applyHides(
             hides.targets,
             reason: .workspaceInactive,
-            hiddenPlacementMonitors: hiddenPlacementMonitors,
             afterFrameWritesOf: hides.activeWindowIds
         )
     }

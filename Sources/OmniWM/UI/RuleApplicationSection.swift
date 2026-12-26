@@ -28,7 +28,7 @@ struct RuleApplicationSection: View {
                 isPickerPresented = true
             }
             .buttonStyle(.bordered)
-            .popover(isPresented: $isPickerPresented, arrowEdge: .bottom) {
+            .popover(isPresented: $isPickerPresented, arrowEdge: .bottom) { [runningApps] in
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Running Apps")
                         .font(.headline)
@@ -67,7 +67,7 @@ struct RuleApplicationSection: View {
                 } label: {
                     Label(
                         "Use current size: \(Int(windowSize.width)) × \(Int(windowSize.height)) px",
-                        systemImage: "arrow.down.doc"
+                        systemImage: "arrow.down.document"
                     )
                 }
                 .buttonStyle(.bordered)

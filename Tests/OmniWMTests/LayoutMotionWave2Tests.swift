@@ -71,45 +71,31 @@ final class LayoutMotionWave2Tests: XCTestCase {
 
     // MARK: - W2-W2-LAYOUT-MOTION-RACES-19
 
-    func testOffsetMoveAnimCurrentRejectsNearCompleteSpringAndUsesClock() throws {
+    func testShiftingAnExpiringOrFinishedSpringStartsANewMoveOnTheSameClock() throws {
         let clock = AnimationClock()
-        let container = NiriContainer()
+        let column = NiriContainer()
         let config = SpringConfig(dampingRatio: 1.0, stiffness: 800.0, epsilon: 0.0001, velocityEpsilon: 0.01)
-        container.animateMoveFrom(
-            displacement: CGPoint(x: 200, y: 0),
-            clock: clock,
-            config: config,
-            displayRefreshRate: 60.0,
-            animated: true
-        )
+        column.animateMoveFrom(displacement: CGPoint(x: 200, y: 0), clock: clock, config: config, animated: true)
+        let start = try XCTUnwrap(column.moveAnimation?.animation.startTime)
+        column.shift(by: 100, orientation: .horizontal, timing: .init(startTime: start, config: config))
+        let running = try XCTUnwrap(column.moveAnimation)
+        XCTAssertEqual(running.fromOffset, 300, accuracy: 0.5)
 
-        XCTAssertTrue(container.offsetMoveAnimCurrent(100, orientation: .horizontal, at: clock.now()))
-        XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
+        let deadline = start + running.animation.duration
+        let now = deadline - 0.01
+        let drawn = column.renderOffset(at: now).x
+        column.shift(by: 150, orientation: .horizontal, timing: .init(startTime: now, config: config))
+        let restarted = try XCTUnwrap(column.moveAnimation)
+        XCTAssertEqual(restarted.fromOffset, 150 + drawn, accuracy: 1e-6)
+        XCTAssertEqual(restarted.animation.startTime, now)
+        XCTAssertFalse(restarted.animation.isComplete(at: deadline))
 
-        let animation = try XCTUnwrap(container.moveAnimation?.animation)
-        let nearEndAnimation = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: 0,
-            startTime: clock.now() - animation.duration + 0.01,
-            config: config,
-            displayRefreshRate: 60.0
-        )
-        container.moveAnimation = MoveAnimation(animation: nearEndAnimation, fromOffset: 300)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, at: clock.now()))
-        XCTAssertEqual(container.moveAnimation?.fromOffset ?? 0, 300, accuracy: 0.5)
-
-        let finishedAnimation = SpringAnimation(
-            from: 1,
-            to: 0,
-            initialVelocity: 0,
-            startTime: clock.now() - animation.duration - 0.5,
-            config: config,
-            displayRefreshRate: 60.0
-        )
-        container.moveAnimation = MoveAnimation(animation: finishedAnimation, fromOffset: 300)
-        XCTAssertFalse(container.offsetMoveAnimCurrent(150, orientation: .horizontal, at: clock.now()))
-        XCTAssertNil(container.moveAnimation)
+        let later = now + restarted.animation.duration + 0.5
+        column.shift(by: 150, orientation: .horizontal, timing: .init(startTime: later, config: config))
+        let fresh = try XCTUnwrap(column.moveAnimation)
+        XCTAssertEqual(fresh.fromOffset, 150)
+        XCTAssertEqual(fresh.animation.startTime, later)
+        XCTAssertEqual(fresh.speed(at: later), 0, accuracy: 1e-6)
     }
 
     // MARK: - W2-W2-LAYOUT-MOTION-RACES-13

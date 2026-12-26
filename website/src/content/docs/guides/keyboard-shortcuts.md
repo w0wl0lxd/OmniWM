@@ -48,9 +48,7 @@ Confirm the binding and any registration warning in **Settings > Keyboard Shortc
 
 When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Choose **Secure Input is on** from the OmniWM status menu while the indicator is visible to open the explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
 
-:::note[Unreleased]
-When building from `main`, the explanation shows **App reported by macOS** or **unknown** when OmniWM cannot resolve a name. macOS may name the app that was in front when Secure Input started.
-:::
+The explanation shows **App reported by macOS** or **unknown** when OmniWM cannot resolve a name. macOS may name the app that was in front when Secure Input started.
 
 ## Layout legend
 
@@ -100,11 +98,11 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Focus Window 1-9 in Column | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
-| Open Settings | `Hyper + Comma` in v0.9.0. **Unreleased** (when building from `main`) this starts unassigned. | `Shared` |
+| Open Settings | `Unassigned` | `Shared` |
 | Set Mark on Focused Window | `Unassigned` | `Shared` |
 | Remove Mark from Focused Window | `Unassigned` | `Shared` |
 | Close Focused Window | `Unassigned` | `Shared` |
-| Toggle Dim Inactive Windows | `Unassigned`. **Unreleased** (when building from `main`). | `Shared` |
+| Toggle Dim Inactive Windows | `Unassigned` | `Shared` |
 | Toggle Workspace Bar | `Unassigned` | `Shared` |
 | Toggle Hidden Icons Panel | `Unassigned` | `Shared` |
 | Toggle Quake Terminal | `` Option + ` `` | `Shared` |
@@ -212,10 +210,13 @@ The directional window-to-monitor actions send the focused window directly to th
 | Center Focused Column | `Unassigned` | `Niri` |
 | Align Focused Column Left / Right | `Unassigned` | `Niri` |
 | Center Visible Columns | `Unassigned` | `Niri` |
+| Center Focused Column: Never / Always / On Overflow | `Unassigned` | `Shared` |
 
 The Align Focused Column shortcuts move the selected column once. They work with **Center Focused Column** set to **Always**. In a vertical strip, left aligns to the bottom and right aligns to the top.
 
-Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `niri.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
+The three mode shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
+
+Niri and Dwindle grow/shrink actions default to 5% per step. Change **Resize Increment** in the layout’s settings or set `niri.resizeStepPercent` or `dwindle.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
 
 `Consume or Expel Window Left / Right` exist as automation-only actions. They are reachable from `omniwmctl` but never appear in Settings > Keyboard Shortcuts, because they intentionally cannot be bound to a shortcut.
 

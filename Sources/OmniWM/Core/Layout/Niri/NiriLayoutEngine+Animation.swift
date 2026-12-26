@@ -88,7 +88,7 @@ extension NiriLayoutEngine {
             displacement = -offset
         }
 
-        animateShiftedColumns(animatedColumns, displacement: displacement, context: context)
+        shiftColumns(animatedColumns, by: displacement, context: context)
     }
 
     func animateColumnsForAddition(
@@ -121,31 +121,21 @@ extension NiriLayoutEngine {
             animatedColumns = cols[..<addedIdx]
             displacement = offset
         }
-        animateShiftedColumns(consume animatedColumns, displacement: displacement, context: context)
+        shiftColumns(animatedColumns, by: displacement, context: context)
     }
 
-    private func animateShiftedColumns(
-        _ columns: consuming ArraySlice<NiriContainer>,
-        displacement: CGFloat,
+    private func shiftColumns(
+        _ columns: borrowing ArraySlice<NiriContainer>,
+        by displacement: CGFloat,
         context: NiriInteractionContext
     ) {
-        let movement = switch context.orientation {
-        case .horizontal: CGPoint(x: displacement, y: 0)
-        case .vertical: CGPoint(x: 0, y: displacement)
-        }
-        let time = sampleTime(in: context.workspaceId)
-        for col in consume columns where !col.offsetMoveAnimCurrent(
-            displacement,
-            orientation: context.orientation,
-            at: time
-        ) {
-            col.animateMoveFrom(
-                displacement: movement,
-                clock: animationClock,
-                config: context.motion.scaled(windowMovementAnimationConfig),
-                displayRefreshRate: displayRefreshRate(in: context.workspaceId),
-                animated: context.motion.animationsEnabled
-            )
+        guard !columns.isEmpty else { return }
+        let timing = SpringAnimation.UnitDecay(
+            startTime: animationTime(in: context.workspaceId),
+            config: context.motion.scaled(windowMovementAnimationConfig).settlingInPoints()
+        )
+        for index in columns.indices {
+            columns[index].shift(by: displacement, orientation: context.orientation, timing: timing)
         }
     }
 
@@ -162,7 +152,11 @@ extension NiriLayoutEngine {
             return addedCol.cachedWidth
         case .vertical:
             if addedCol.cachedHeight <= 0 {
-                addedCol.resolveAndCacheHeight(workingAreaHeight: context.workingFrame.height, gaps: context.gaps)
+                addedCol.resolveAndCacheHeight(
+                    workingAreaHeight: context.workingFrame.height,
+                    gaps: context.gaps,
+                    contentInset: tabHeightInset(for: addedCol)
+                )
             }
             return addedCol.cachedHeight
         }
@@ -272,6 +266,7 @@ extension NiriLayoutEngine {
         workingArea: WorkingAreaContext? = nil,
         animationTime: TimeInterval? = nil,
         sampleTime: TimeInterval? = nil,
+        fitSpans: Bool = false,
         viewOffsetOverride: CGFloat? = nil,
         settledVisibilityOffset: CGFloat? = nil,
         isSettled: Bool = false,
@@ -302,11 +297,12 @@ extension NiriLayoutEngine {
             geometry: NiriLayoutGeometry(workingArea: area, gaps: gaps, orientation: orientation),
             animationTime: animationTime,
             sampleTime: sampleTime,
+            fitSpans: fitSpans,
             hiddenPlacementMonitor: hiddenPlacementMonitor,
             hiddenPlacementMonitors: hiddenPlacementMonitors,
             viewOffsetOverride: viewOffsetOverride,
             settledVisibilityOffset: settledVisibilityOffset,
-            isSettled: isSettled, tucksStationaryEdges: edgeTuck.permitsTuck(orientation: orientation),
+            isSettled: isSettled, edgeTuck: edgeTuck,
             excludedTokens: excludedTokens, edgePictures: edgePictures,
             recordsPresentationGeometry: recordsPresentationGeometry,
             projection: consume projection
@@ -401,24 +397,6 @@ extension NiriLayoutEngine {
             }
         }
         return anyAnimationStarted
-    }
-
-    func framesIncludingSizeAnimations(
-        _ frames: [WindowToken: CGRect],
-        in workspaceId: WorkspaceDescriptor.ID,
-        at time: TimeInterval
-    ) -> [WindowToken: CGRect] {
-        var drawn = frames
-        for (token, frame) in frames {
-            guard let window = findNode(for: token, in: workspaceId) else { continue }
-            if window.heightAnimation != nil {
-                drawn[token]?.size.height = max(1, frame.height + window.renderHeightOffset(at: time))
-            }
-            if window.widthAnimation != nil {
-                drawn[token]?.size.width = max(1, frame.width + window.renderWidthOffset(at: time))
-            }
-        }
-        return drawn
     }
 
     func hasAnyWindowAnimationsRunning(in workspaceId: WorkspaceDescriptor.ID) -> Bool {

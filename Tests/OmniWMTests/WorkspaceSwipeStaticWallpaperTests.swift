@@ -2,9 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import CoreVideo
 @testable import OmniWM
-import ScreenCaptureKit
 import XCTest
 
 @MainActor
@@ -103,75 +101,21 @@ final class WorkspaceSwipeStaticWallpaperTests: XCTestCase {
         XCTAssertNil(preview.sourceLayer?.animationKeys())
     }
 
-    func testSourceSnapshotDropsWallpaperWidgetsAndExcludedOwnedWindows() {
-        let registry = OwnedWindowRegistry()
-        let panel = NSPanel(
-            contentRect: CGRect(x: 0, y: 0, width: 80, height: 80),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        defer { panel.close() }
-        panel.orderFrontRegardless()
-        let excludedNumber = panel.windowNumber
-        registry.register(
-            panel,
-            surfaceId: "test-excluded-surface",
-            policy: SurfacePolicy(
-                kind: .workspaceSwipe,
-                hitTestPolicy: .passthrough,
-                capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
-            )
-        )
-
-        let desktopLayer = Int(CGWindowLevelForKey(.desktopWindow))
-        let iconLayer = Int(CGWindowLevelForKey(.desktopIconWindow))
-        let normalLayer = Int(CGWindowLevelForKey(.normalWindow))
-        let floatingLayer = Int(CGWindowLevelForKey(.floatingWindow))
-
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: desktopLayer - 1, windowNumber: 1, registry: registry
-        ))
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: desktopLayer, windowNumber: 2, registry: registry
-        ))
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: iconLayer + 2, windowNumber: 4, registry: registry
-        ))
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: iconLayer, windowNumber: 3, registry: registry
-        ))
-        XCTAssertFalse(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: normalLayer, windowNumber: excludedNumber, registry: registry
-        ))
-        XCTAssertTrue(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: normalLayer, windowNumber: 999_001, registry: registry
-        ))
-        XCTAssertTrue(WorkspaceSwipeDisplaySnapshot.shouldIncludeWindow(
-            layer: floatingLayer, windowNumber: 999_002, registry: registry
-        ))
+    func testSourceSnapshotCaptureExcludesDesktopLayers() {
+        let desktop = CGWindowLevelForKey(.desktopWindow)
+        XCTAssertFalse(SkyLightSwipeCapture.includesLayer(desktop - 1))
+        XCTAssertFalse(SkyLightSwipeCapture.includesLayer(desktop))
+        XCTAssertFalse(SkyLightSwipeCapture.includesLayer(CGWindowLevelForKey(.desktopIconWindow)))
+        XCTAssertFalse(SkyLightSwipeCapture.includesLayer(CGWindowLevelForKey(.desktopIconWindow) + 2))
+        XCTAssertTrue(SkyLightSwipeCapture.includesLayer(CGWindowLevelForKey(.normalWindow)))
+        XCTAssertTrue(SkyLightSwipeCapture.includesLayer(CGWindowLevelForKey(.floatingWindow)))
     }
 
-    func testSourceSnapshotConfigurationUsesTransparentBackground() throws {
-        let config = try XCTUnwrap(WorkspaceSwipeDisplaySnapshot.makeConfiguration(
-            frame: frame, displayFrame: frame, backingScale: 2
-        ))
-        let window = SCStreamConfiguration()
-        PreviewCaptureFormat.configure(window)
-        for format in [config, window] {
-            XCTAssertEqual(format.colorSpaceName as String, CGColorSpace.sRGB as String)
-            XCTAssertEqual(format.pixelFormat, kCVPixelFormatType_32BGRA)
-            XCTAssertEqual(format.captureDynamicRange, .SDR)
-            XCTAssertFalse(format.shouldBeOpaque)
-            XCTAssertEqual(format.backgroundColor.alpha, 0)
-        }
-        XCTAssertFalse(config.ignoreShadowsDisplay)
-        XCTAssertFalse(config.shouldBeOpaque)
-        XCTAssertEqual(config.width, Int(frame.width * 2))
-        XCTAssertEqual(config.height, Int(frame.height * 2))
-        XCTAssertFalse(config.showsCursor)
-        XCTAssertFalse(config.capturesAudio)
+    func testSourceSnapshotDimensionsUseDisplayScale() {
+        let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(of: frame, scale: 2)
+        XCTAssertEqual(pixels.width, Int(frame.width * 2))
+        XCTAssertEqual(pixels.height, Int(frame.height * 2))
+        XCTAssertEqual(WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: frame, scale: 2), 640 * 400 * 4)
     }
 
     private func movingLayers(_ preview: WorkspaceSwipePreview) throws -> [CALayer] {

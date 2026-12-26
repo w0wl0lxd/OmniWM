@@ -252,7 +252,6 @@ final class WorkspaceBarModel {
 
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
-    var clampsOverflowSlices: Set<WorkspaceBarIslandSlice> = []
 
     init(snapshot: WorkspaceBarSnapshot) {
         currentSnapshot = snapshot

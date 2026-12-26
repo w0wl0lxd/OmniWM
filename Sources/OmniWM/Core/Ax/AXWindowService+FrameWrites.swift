@@ -25,9 +25,16 @@ extension AXWindowService {
         case position
     }
 
-    static func frameWriteOrder(currentFrame: CGRect?, targetFrame: CGRect) -> AXFrameWriteOrder {
+    static func frameWriteOrder(
+        currentFrame: CGRect?,
+        targetFrame: CGRect,
+        canSkipMatchingSize: Bool = false
+    ) -> AXFrameWriteOrder {
         guard let currentFrame else {
             return .sizeThenPosition
+        }
+        if canSkipMatchingSize, currentFrame.size == targetFrame.size {
+            return .positionWithMatchingSize
         }
         if targetFrame.width > currentFrame.width + 0.5 || targetFrame.height > currentFrame.height + 0.5 {
             return .positionThenSize
@@ -69,16 +76,18 @@ extension AXWindowService {
             guard !preRead.timedOut else { return timedOutBeforeWrite }
             currentFrame = preRead.value
         }
+        let canSkipMatchingSize = !options.verify && options.currentFrameHint == nil
         let writeOrder = components == .all
-            ? frameWriteOrder(currentFrame: currentFrame, targetFrame: frame)
+            ? frameWriteOrder(currentFrame: currentFrame, targetFrame: frame, canSkipMatchingSize: canSkipMatchingSize)
             : .sizeThenPosition
         let axFrame = convertToAX(frame)
         var position = CGPoint(x: axFrame.origin.x, y: axFrame.origin.y)
         var size = CGSize(width: axFrame.size.width, height: axFrame.size.height)
         let positionValue = components.contains(.position) ? AXValueCreate(.cgPoint, &position) : nil
-        let sizeValue = components.contains(.size) ? AXValueCreate(.cgSize, &size) : nil
+        let writesSize = components.contains(.size) && writeOrder != .positionWithMatchingSize
+        let sizeValue = writesSize ? AXValueCreate(.cgSize, &size) : nil
         guard !components.contains(.position) || positionValue != nil,
-              !components.contains(.size) || sizeValue != nil
+              !writesSize || sizeValue != nil
         else {
             return .skipped(
                 targetFrame: frame,
@@ -115,7 +124,7 @@ extension AXWindowService {
         )
     }
 
-    private static let timedOutBeforeWrite = AXFrameWriteResult(
+    static let timedOutBeforeWrite = AXFrameWriteResult(
         observedFrame: nil,
         writeOrder: .sizeThenPosition,
         sizeError: .cannotComplete,
@@ -196,6 +205,8 @@ extension AXWindowService {
         }
 
         switch order {
+        case .positionWithMatchingSize:
+            setPosition()
         case .sizeThenPosition:
             setSize()
             if !isFatalWriteError(writes.sizeError) {

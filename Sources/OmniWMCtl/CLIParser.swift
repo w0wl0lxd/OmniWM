@@ -353,7 +353,8 @@ extension CLIParser {
                 remaining: remaining,
                 endOfOptionsIndex: endOfOptionsIndex
             )
-        case .rename:
+        case .moveWindows,
+             .rename:
             guard remaining.count == descriptor.arguments.count else { return nil }
             let hasUnescapedOptionToken = remaining.indices.contains { offset in
                 let argumentIndex = descriptor.actionWords.count + offset
@@ -361,7 +362,10 @@ extension CLIParser {
                 return !isLiteral && remaining[offset].hasPrefix("--")
             }
             guard !hasUnescapedOptionToken else { return nil }
-            return .rename(target: WorkspaceTarget(resolvingInput: remaining[0]), displayName: remaining[1])
+            let target = WorkspaceTarget(resolvingInput: remaining[0])
+            return descriptor.name == .moveWindows
+                ? .moveWindows(target: target, destination: WorkspaceTarget(resolvingInput: remaining[1]))
+                : .rename(target: target, displayName: remaining[1])
         }
     }
 

@@ -5,11 +5,12 @@ import AppKit
 import Foundation
 
 extension AXEventHandler {
-    func handleCGSEvent(_ event: CGSWindowEvent) {
+    func handleCGSEvent(_ event: CGSWindowEvent, sequence: UInt64 = 0) {
         guard let controller else { return }
 
         switch event {
         case let .created(windowId, spaceId):
+            CGSEventObserver.shared.windowEventObserver?(event, sequence)
             beginWindowSubscriptionIdentityTransition()
             WindowAdmissionTrace.record(
                 .init(action: .cgsCreated, windowId: Int(windowId))
@@ -19,6 +20,7 @@ extension AXEventHandler {
             refreshWindowSubscriptions()
 
         case let .destroyed(windowId, _):
+            CGSEventObserver.shared.windowEventObserver?(event, sequence)
             beginWindowSubscriptionIdentityTransition()
             WindowAdmissionTrace.record(
                 .init(action: .cgsDestroyed, windowId: Int(windowId), reason: "destroyed")
@@ -27,33 +29,25 @@ extension AXEventHandler {
             refreshWindowSubscriptions()
 
         case let .closed(windowId):
+            CGSEventObserver.shared.windowEventObserver?(event, sequence)
             handleCGSWindowClosed(windowId: windowId)
 
         case let .frameChanged(windowId):
             handleFrameChanged(windowId: windowId)
-
-        case let .frontAppChanged(pid):
-            if WindowAdmissionTrace.shared.isActive, !isOwnProcessPid(pid) {
-                WindowAdmissionTrace.record(
-                    .init(
-                        action: .frontmostObserved,
-                        pid: pid,
-                        bundleId: resolveBundleId(pid)
-                    )
-                )
-            }
-            handleAppActivation(pid: pid, source: .cgsFrontAppChanged)
 
         case let .orderChanged(windowId):
             noteHostedWindowRestack(windowId: windowId)
             enqueueLifecycleQuery(windowId: windowId, kind: .orderChanged)
 
         case let .visibilityChanged(windowId, orderedIn):
+            CGSEventObserver.shared.windowEventObserver?(event, sequence)
             handleWindowVisibilityChanged(windowId: windowId, orderedIn: orderedIn)
-
-        case let .titleChanged(windowId):
-            handleWindowTitleChanged(windowId: windowId)
         }
+    }
+
+    func traceFrontmostApplication(pid: pid_t) {
+        guard !isOwnProcessPid(pid) else { return }
+        WindowAdmissionTrace.record(.init(action: .frontmostObserved, pid: pid, bundleId: resolveBundleId(pid)))
     }
 
     private func handleCGSWindowClosed(windowId: UInt32) {

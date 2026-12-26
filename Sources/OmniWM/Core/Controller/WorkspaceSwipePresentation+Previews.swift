@@ -15,6 +15,7 @@ extension WorkspaceSwipePresentation {
     func cancelFlights(onDisplay displayId: CGDirectDisplayID, reason: String) {
         if chainMonitorId?.displayId == displayId { chainMonitorId = nil }
         if preparation?.monitor.displayId == displayId { preparation = nil }
+        if pendingFlight?.preparation.monitor.displayId == displayId { pendingFlight = nil }
         for monitorId in Array(pendingSwitches.keys) where monitorId.displayId == displayId {
             dropPendingSwitch(on: monitorId)
         }
@@ -79,6 +80,7 @@ extension WorkspaceSwipePresentation {
         guard let controller else { return }
         controller.syncWorkspaceSlideIntentMonitor()
         let swipes = controller.settings.gestures.workspaceSwipeEnabled
+        if !swipes { pendingFlight = nil }
         let slides = controller.settings.slideWorkspaceSwitchesUntracked
         for flight in Array(flights.values) where !(flight.isKeyboard ? slides : swipes) {
             cancel(flight, reason: "disabled", settlingFocus: false)
@@ -108,6 +110,31 @@ extension WorkspaceSwipePresentation {
         preview.onWarmupFinished = { [weak self] in self?.scheduleDistantWarm(on: monitorId) }
         previews[monitorId] = preview
         return preview
+    }
+
+    func awaitPreview(_ preview: WorkspaceSwipePreview, for flight: Flight) {
+        guard preview.isWarming || preview.sourceSnapshotTask != nil else {
+            trace("fallback-preview-unavailable")
+            return
+        }
+        pendingFlight = flight
+        preview.onFrameAvailable = { [weak self, weak flight] in
+            guard let self, let flight, pendingFlight === flight else { return }
+            startPendingFlight(flight)
+        }
+    }
+
+    private func startPendingFlight(_ flight: Flight) {
+        let monitorId = flight.preparation.monitor.id
+        guard let controller, controller.motionPolicy.animationsEnabled, flights[monitorId] == nil,
+              let preview = previews[monitorId], currentPreparation()?.monitor.id == monitorId,
+              participantsAreCurrent(flight)
+        else {
+            pendingFlight = nil
+            return
+        }
+        guard show(preview, for: flight) else { return }
+        startTracking(flight, after: nil, controller: controller)
     }
 
     func sample(_ flight: Flight, at timestamp: TimeInterval) {

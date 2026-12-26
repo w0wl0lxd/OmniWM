@@ -62,7 +62,7 @@ struct WorkspacesSettingsTab: View {
     @State private var editingConfig: WorkspaceConfiguration?
     @State private var isAddingNew = false
     @State private var pendingDeleteConfig: WorkspaceConfiguration?
-    @State private var connectedMonitors: [Monitor]
+    @State private var connectedMonitors: [Monitor] = []
 
     init(
         settings: SettingsStore,
@@ -72,7 +72,6 @@ struct WorkspacesSettingsTab: View {
         self.settings = settings
         self.controller = controller
         self.monitorProvider = monitorProvider
-        _connectedMonitors = State(initialValue: Monitor.sortedByPosition(monitorProvider()))
     }
 
     var body: some View {
@@ -118,18 +117,29 @@ struct WorkspacesSettingsTab: View {
                 )
             }
 
+            Section("Scratchpads") {
+                Toggle("Hide Scratchpad When I Focus Another Window", isOn: $settings.scratchpadAutoHide)
+                    .id("Hide Scratchpad When I Focus Another Window")
+                    .settingsField(.scratchpadsAutoHide)
+                SettingsCaption(
+                    "The revealed scratchpad is parked when a window outside it takes focus, and that window keeps focus. Moving between the scratchpad’s own windows, hovering, scrolling and switching workspaces leave it open. An app that brings its own window forward also hides it."
+                )
+            }
+
             Section {
                 if settings.workspaces.configurations.isEmpty {
                     Text("No workspaces configured")
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                         .italic()
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 8)
                 } else {
+                    let labels = MonitorSettingsTabModel.displayLabels(for: connectedMonitors)
                     ForEach(sortedConfigurations) { config in
+                        let home = WorkspaceHomeSelection(config.monitorAssignment, monitors: connectedMonitors)
                         WorkspaceConfigurationRow(
                             configuration: config,
-                            connectedMonitors: connectedMonitors,
+                            homeMonitorName: home.displayName(labels: labels),
                             canDelete: canDeleteConfiguration(config),
                             deleteHelp: deleteConfigurationHelp(config),
                             onEdit: { editingConfig = config },
@@ -153,10 +163,17 @@ struct WorkspacesSettingsTab: View {
             } footer: {
                 Text(WorkspaceConfigurationAddPolicy.footerText)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: refreshConnectedMonitors)
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: NSApplication.didChangeScreenParametersNotification)
+        ) { _ in
+            refreshConnectedMonitors()
+        }
         .sheet(item: $editingConfig) { config in
             WorkspaceEditSheet(
                 configuration: config,
@@ -198,15 +215,6 @@ struct WorkspacesSettingsTab: View {
                 .id("Cancel")
         } message: { config in
             Text(deleteConfirmationMessage(for: config))
-        }
-        .onAppear {
-            refreshConnectedMonitors()
-        }
-        .onReceive(
-            NotificationCenter.default
-                .publisher(for: NSApplication.didChangeScreenParametersNotification)
-        ) { _ in
-            refreshConnectedMonitors()
         }
     }
 
@@ -290,7 +298,7 @@ struct WorkspacesSettingsTab: View {
 
 struct WorkspaceConfigurationRow: View {
     let configuration: WorkspaceConfiguration
-    let connectedMonitors: [Monitor]
+    let homeMonitorName: String
     let canDelete: Bool
     let deleteHelp: String
     let onEdit: () -> Void
@@ -302,7 +310,7 @@ struct WorkspaceConfigurationRow: View {
                 HStack(spacing: 6) {
                     Text("WS \(configuration.name)")
                         .font(.caption.monospaced())
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                     Text(configuration.effectiveDisplayName)
                         .font(.body.weight(.medium))
                 }
@@ -312,9 +320,9 @@ struct WorkspaceConfigurationRow: View {
             Divider()
                 .frame(height: 24)
 
-            Text(monitorDisplayName(configuration.monitorAssignment))
+            Text(homeMonitorName)
                 .font(.system(.caption, design: .monospaced))
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .frame(minWidth: 70, alignment: .leading)
 
             Divider()
@@ -324,8 +332,7 @@ struct WorkspaceConfigurationRow: View {
                 .font(.caption)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Color.accentColor.opacity(0.1))
-                .cornerRadius(4)
+                .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: 4))
 
             Spacer()
 
@@ -340,7 +347,7 @@ struct WorkspaceConfigurationRow: View {
             Button(action: onDelete) {
                 Label("Delete \(configuration.effectiveDisplayName)", systemImage: "trash.circle")
                     .labelStyle(.iconOnly)
-                    .foregroundColor(.red)
+                    .foregroundStyle(.red)
             }
             .buttonStyle(.plain)
             .help(deleteHelp)
@@ -348,21 +355,29 @@ struct WorkspaceConfigurationRow: View {
         }
         .padding(.vertical, 4)
     }
+}
 
-    private func monitorDisplayName(_ assignment: MonitorAssignment) -> String {
-        switch assignment {
-        case .main:
-            return "Main"
-        case .secondary:
-            return "Secondary"
-        case .tertiary:
-            return "Tertiary"
-        case let .specificDisplay(output):
-            if let monitor = output.resolveMonitor(in: connectedMonitors) {
-                return monitor.name
-            }
-            return "\(output.name) (Disconnected)"
+struct WorkspaceHomeSelection {
+    let assignment: MonitorAssignment
+    let monitor: Monitor?
+
+    init(_ assignment: MonitorAssignment, monitors: [Monitor]) {
+        self.assignment = assignment
+        if case let .specificDisplay(output) = assignment {
+            monitor = output.resolveMonitor(in: monitors)
+        } else {
+            monitor = nil
         }
+    }
+
+    func displayName(labels: [Monitor.ID: MonitorDisplayLabel]) -> String {
+        guard case let .specificDisplay(output) = assignment else { return assignment.displayName }
+        guard let monitor else { return "\(output.name) (Disconnected)" }
+        return labels[monitor.id]?.numberedName ?? monitor.name
+    }
+
+    func tag(for choice: Monitor) -> MonitorAssignment {
+        choice.id == monitor?.id ? assignment : .specificDisplay(OutputId(from: choice))
     }
 }
 
@@ -400,7 +415,7 @@ struct WorkspaceEditSheet: View {
                 LabeledContent("Workspace ID") {
                     Text(configuration.name)
                         .font(.system(.body, design: .monospaced))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
 
                 TextField("Display Name (optional)", text: Binding(
@@ -421,7 +436,7 @@ struct WorkspaceEditSheet: View {
                     "Main, Secondary, and Tertiary follow the Monitor Roles order in Settings > Monitors; without a ranking, Main is the macOS main display and the others follow arrangement order. Specific Display pins this workspace to the selected monitor when available."
                 )
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
 
                 Picker("Layout", selection: $configuration.layoutType) {
                     ForEach(LayoutType.allCases) { layout in
@@ -456,21 +471,21 @@ struct WorkspaceHomeMonitorPicker: View {
     let connectedMonitors: [Monitor]
 
     var body: some View {
+        let home = WorkspaceHomeSelection(selection, monitors: connectedMonitors)
+        let labels = MonitorSettingsTabModel.displayLabels(for: connectedMonitors)
         Picker("Home Monitor", selection: $selection) {
             Text("Main").tag(MonitorAssignment.main)
             Text("Secondary").tag(MonitorAssignment.secondary)
             Text("Tertiary").tag(MonitorAssignment.tertiary)
             Divider()
-            if case let .specificDisplay(output) = selection,
-               output.resolveMonitor(in: connectedMonitors) == nil
-            {
-                Text("Unavailable: \(output.name)")
+            if case .specificDisplay = selection, home.monitor == nil {
+                Text(home.displayName(labels: labels))
                     .tag(selection)
                 Divider()
             }
             ForEach(connectedMonitors, id: \.id) { monitor in
                 HStack {
-                    Text(monitor.name)
+                    Text(labels[monitor.id]?.numberedName ?? monitor.name)
                     if monitor.isMain {
                         Text("(Main)")
                             .foregroundStyle(.secondary)
@@ -480,7 +495,7 @@ struct WorkspaceHomeMonitorPicker: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .tag(MonitorAssignment.specificDisplay(OutputId(from: monitor)))
+                .tag(home.tag(for: monitor))
             }
         }
         .id("Home Monitor")

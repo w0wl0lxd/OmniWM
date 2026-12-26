@@ -31,9 +31,8 @@ enum StatusItemPersistence {
 
     private static let preferredPositionKeyPrefix = "NSStatusItem Preferred Position"
     private static let visibilityKeyPrefixes = [
-        "NSStatusItem Visible",
-        "NSStatusItem Visible Preference",
-        "NSStatusItem Visibility"
+        "NSStatusItem VisibleCC",
+        "NSStatusItem Visible"
     ]
 
     @MainActor

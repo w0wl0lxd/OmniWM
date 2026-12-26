@@ -37,6 +37,7 @@ enum ShellSettingsPreviewSamples {
             "bluetooth": .object(["power": .bool(true), "access": .text("allowed"), "devices": .array([])]),
             "user": .object(["name": .text("Alex"), "account": .text("alex"), "avatar": .null]),
             "hiddenBar": .object(["items": .array([]), "hidden": .array([]), "visible": .bool(false)]),
+            "statusItems": statusItems,
             "workspaces": .array(["1", "2", "3"].map { .object([
                 "id": .text($0), "name": .text($0), "focused": .bool($0 == "1"), "visible": .bool($0 == "1"),
                 "windows": .number($0 == "1" ? 2 : $0 == "2" ? 1 : 0)
@@ -51,7 +52,7 @@ enum ShellSettingsPreviewSamples {
             return writer.bytes
         }
         var writer = ShellValueWriter()
-        bar(style: style).write(to: &writer)
+        bar(style: style, scale: surface?.scale ?? scale).write(to: &writer)
         encoded["bar"] = writer.bytes
         if let surface {
             var writer = ShellValueWriter()
@@ -59,6 +60,16 @@ enum ShellSettingsPreviewSamples {
             encoded["island"] = writer.bytes
         }
         return encoded
+    }
+
+    private static var statusItems: ShellServiceValue {
+        .object(["items": .array([
+            .object([
+                "id": .text("com.apple.Safari#0"), "bundle": .text("com.apple.Safari"), "ordinal": .number(0),
+                "name": .text("App"), "identifier": .text(""), "title": .text("Ready"), "detail": .text(""),
+                "image": .null, "w": .number(18), "h": .number(18), "running": .bool(true)
+            ])
+        ])])
     }
 
     private static var windows: [ShellServiceValue] {
@@ -165,7 +176,7 @@ enum ShellSettingsPreviewSamples {
         ])
     }
 
-    static func bar(style: ShellBarStyle) -> ShellBarData {
+    private static func bar(style: ShellBarStyle, scale: CGFloat) -> ShellBarData {
         let items = [
             ShellBarItem(
                 id: "sample-safari",
@@ -195,7 +206,7 @@ enum ShellSettingsPreviewSamples {
                 windows: [.init(id: "sample-terminal", title: "Projects", focused: false, hidden: false)]
             )
         ]
-        return ShellBarData(monitor: "Sample display", style: style, workspaces: [
+        return ShellBarData(monitor: "Sample display", scale: scale, style: style, workspaces: [
             .init(id: "1", name: "1", focused: true, windows: Array(items.prefix(2))),
             .init(id: "2", name: "2", focused: false, windows: Array(items.suffix(1))),
             .init(id: "3", name: "3", focused: false, windows: [])

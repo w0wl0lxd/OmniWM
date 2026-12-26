@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ApplicationServices
 import Foundation
 
 @MainActor
@@ -22,7 +21,7 @@ final class AccessibilityPermissionMonitor {
     private(set) var isGranted: Bool
 
     init(
-        isTrusted: @escaping @MainActor () -> Bool = { AXIsProcessTrusted() },
+        isTrusted: @escaping @MainActor () -> Bool = { AccessibilityAccess.isGranted },
         deniedPollInterval: Duration = AccessibilityPermissionMonitor.deniedPollInterval,
         grantedPollInterval: Duration = AccessibilityPermissionMonitor.grantedPollInterval,
         sleep: @escaping @Sendable (Duration) async -> Void = { interval in

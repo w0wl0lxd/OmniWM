@@ -253,6 +253,6 @@ enum CLIWatchChild {
             message = "omniwmctl watch: child terminated unexpectedly: \(commandText)\n"
         }
 
-        FileHandle.standardError.write(Data(message.utf8))
+        try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
     }
 }

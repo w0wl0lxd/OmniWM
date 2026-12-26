@@ -6,6 +6,7 @@ import Foundation
 
 extension NiriLayoutEngine {
     struct InteractiveResizeTarget {
+        let workspaceId: WorkspaceDescriptor.ID
         let window: NiriWindow
         let column: NiriContainer
         let columnIndex: Int
@@ -95,6 +96,7 @@ extension NiriLayoutEngine {
         }
         if let width = window.frame?.width, width > 0 {
             let tabOffset = projectedWindows(in: column, workspaceId: workspaceId).count > 1
+                && renderStyle.tabIndicatorEdge == .left
                 ? renderStyle.tabIndicatorWidth
                 : 0
             return width + tabOffset
@@ -117,7 +119,7 @@ extension NiriLayoutEngine {
             return height
         }
         if let height = window.frame?.height, height > 0 {
-            return height
+            return height + tabHeightInset(for: column)
         }
         return projectedHeightBounds(for: column, workspaceId: workspaceId).min
     }
@@ -134,7 +136,7 @@ extension NiriLayoutEngine {
         let totalWeight = windows.reduce(CGFloat(0)) { $0 + $1.widthWeight }
         guard totalWeight > 0 else { return 0 }
 
-        let tabOffset = column.isTabbed && windows.count > 1 ? renderStyle.tabIndicatorWidth : 0
+        let tabOffset = windows.count > 1 ? tabContentInset(for: column) : 0
         let totalGaps = CGFloat(windows.count + 1) * gaps.horizontal
         let usableWidth = monitorFrame.width - tabOffset - totalGaps
 
@@ -153,7 +155,9 @@ extension NiriLayoutEngine {
               let columnIndex = columnIndex(of: column, in: workspaceId)
         else { return nil }
 
-        return InteractiveResizeTarget(window: window, column: column, columnIndex: columnIndex)
+        return InteractiveResizeTarget(
+            workspaceId: workspaceId, window: window, column: column, columnIndex: columnIndex
+        )
     }
 
     func interactiveResizeBegin(
@@ -165,6 +169,19 @@ extension NiriLayoutEngine {
         viewOffset: CGFloat? = nil
     ) -> Bool {
         guard let target = interactiveResizeTarget(windowId: windowId, in: workspaceId) else { return false }
+        beginInteractiveResize(
+            target: target, edges: edges, startLocation: startLocation,
+            orientation: orientation, viewOffset: viewOffset
+        )
+        return true
+    }
+
+    func beginInteractiveResize(
+        target: borrowing InteractiveResizeTarget, edges: ResizeEdge, startLocation: CGPoint,
+        orientation: Monitor.Orientation, viewOffset: CGFloat?
+    ) {
+        let workspaceId = target.workspaceId
+        let columnIndex = target.columnIndex
         let windowNode = target.window
         let column = target.column
 
@@ -176,13 +193,13 @@ extension NiriLayoutEngine {
             orientation: orientation
         )
         interactiveResize = InteractiveResize(
-            windowId: windowId,
+            windowId: windowNode.id,
             workspaceId: workspaceId,
             originalContainerSpan: baseline.containerSpan,
             originalWindowBaseline: baseline.window,
             edges: edges,
             startMouseLocation: startLocation,
-            columnIndex: target.columnIndex,
+            columnIndex: columnIndex,
             orientation: orientation,
             originalViewOffset: viewOffset
         )
@@ -190,9 +207,8 @@ extension NiriLayoutEngine {
         NiriLayoutTrace.record(
             .resize,
             workspaceId: workspaceId,
-            "begin win=\(windowId) col=\(target.columnIndex) edges=\(String(describing: edges))"
+            "begin win=\(windowNode.id) col=\(columnIndex) edges=\(String(describing: edges))"
         )
-        return true
     }
 
     private func interactiveResizeBaseline(
@@ -306,7 +322,11 @@ extension NiriLayoutEngine {
                 maximum = min(maximum ?? constraints.maxSize.height, constraints.maxSize.height)
             }
         }
-        return (minimum, maximum.map { max($0, minimum) })
+        let contentInset = column.isTabbed && windows.count > 1 ? tabHeightInset(for: column) : 0
+        return (
+            minimum + contentInset,
+            maximum.map { max($0, minimum) + contentInset }
+        )
     }
 
     func clearInteractiveResize() {

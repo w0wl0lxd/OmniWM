@@ -4,7 +4,7 @@
 import Foundation
 
 extension AXEventHandler {
-    func handleWindowTitleChanged(windowId: UInt32, pid: pid_t? = nil) {
+    func handleWindowTitleChanged(windowId: UInt32, pid: pid_t) {
         guard let controller else { return }
         guard let resolved = resolveTitleEventTarget(windowId: windowId, pid: pid, controller: controller) else {
             return
@@ -58,12 +58,11 @@ extension AXEventHandler {
 
     private func resolveTitleEventTarget(
         windowId: UInt32,
-        pid: pid_t?,
+        pid: pid_t,
         controller: WMController
     ) -> ResolvedTitleTarget? {
-        if let axToken = pid.map({ WindowToken(pid: $0, windowId: Int(windowId)) }),
-           let scope = Self.titleSurfaceScope(for: axToken, controller: controller)
-        {
+        let axToken = WindowToken(pid: pid, windowId: Int(windowId))
+        if let scope = Self.titleSurfaceScope(for: axToken, controller: controller) {
             return ResolvedTitleTarget(token: axToken, windowServerTitle: nil, surfaceScope: scope)
         }
         guard case let .exact(resolvedToken, windowInfo) = resolveWindowServerIdentity(windowId),

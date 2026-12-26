@@ -292,6 +292,9 @@ final class MenuExtractor {
 
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.representedObject = snapshot.element
+        if let identifier = itemData["AXIdentifier"] as? String, !identifier.isEmpty {
+            item.identifier = NSUserInterfaceItemIdentifier(identifier)
+        }
 
         item.isEnabled = itemData["AXEnabled"] as? Bool ?? false
 

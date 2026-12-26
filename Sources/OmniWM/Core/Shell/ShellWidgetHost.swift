@@ -28,6 +28,11 @@ struct ShellCommandOrigin {
     var report: (@MainActor @Sendable (String) -> Void)?
 }
 
+enum StatusItemClickMode: String, Sendable {
+    case menu
+    case native
+}
+
 enum ShellRequest: Equatable, Sendable {
     static let statusMenuCommand = "shell menu"
     static let hiddenBarPanelCommand = "hidden-bar panel"
@@ -38,6 +43,7 @@ enum ShellRequest: Equatable, Sendable {
     case menu(MenuContent)
     case moveFocusedWindow(target: String)
     case hiddenBarActivate(item: String)
+    case statusItemActivate(target: String, mode: StatusItemClickMode, reanchor: Bool)
 
     init?(words: [String]) {
         if words == ["shell", "menu"] {
@@ -48,6 +54,16 @@ enum ShellRequest: Equatable, Sendable {
             self = .menu(.application)
         } else if words.count == 3, words[0] == "hidden-bar", words[1] == "activate" {
             self = .hiddenBarActivate(item: words[2])
+        } else if words.count >= 3, words.count <= 5, words[0] == "status-item", words[1] == "activate" {
+            let mode: StatusItemClickMode
+            if words.count >= 4 {
+                guard let choice = StatusItemClickMode(rawValue: words[3]) else { return nil }
+                mode = choice
+            } else {
+                mode = .menu
+            }
+            let reanchor = words.count >= 5 ? words[4] != "0" : true
+            self = .statusItemActivate(target: words[2], mode: mode, reanchor: reanchor)
         } else if words.first == "window" {
             guard let request = IPCWindowRequest(actionWords: Array(words.dropFirst())) else { return nil }
             self = .window(request)
@@ -147,6 +163,10 @@ enum ShellAction: Equatable, Sendable {
     ]
 
     init?(_ text: String) {
+        if text == ShellRequest.statusMenuCommand {
+            self = .wm(.statusMenu)
+            return
+        }
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         if words.count == 3, words[0] == "shell", words[1] == "toggle" {
             self = .toggle(widget: words[2])
@@ -365,6 +385,7 @@ final class ShellWidgetHost {
     var demandsWindowTitles = false
     var demandsBarWindowLayout = false
     var demandsVisibleContainers = false
+    var shownStatusItems: Set<String> = []
     var layoutGeneration: UInt64 = 0
     var widgets: [String: WidgetState] = [:]
     var trips: [String: Trip] = [:]
@@ -387,10 +408,13 @@ final class ShellWidgetHost {
     let latestData = ShellLatestWidgetData()
     var outbox: ShellWidgetOutbox?
     var bars: [ShellBarKey: ShellBarData] = [:]
+    var displayScaleRevision: UInt64?
+    var displayScales: [Monitor.ID: CGFloat] = [:]
     var hasBarComponentPackages = false
     var barShaderViews: [ShellBarKey: ShellBarShaderView] = [:]
     var desiredIslands: [DesiredIslandSurface] = []
     var islandData: [ShellBarKey: ShellBarData] = [:]
+    var hiddenBars: Set<Monitor.ID> = []
     var pickerFocus: ShellPickerFocus?
     weak var focusedSurface: ShellWidgetSurface?
     weak var focusedWindow: NSWindow?
@@ -418,6 +442,7 @@ final class ShellWidgetHost {
     var onBarWindowLayoutDemandChange: (@MainActor (Bool) -> Void)?
     var onVisibleContainersDemandChange: (@MainActor (Bool) -> Void)?
     var onSourceFilesChanged: (@MainActor () -> Void)?
+    var onStatusItemsDemandChange: (@MainActor (Set<String>) -> Void)?
     var onConfigChange: (@MainActor (ShellConfig) -> Void)?
     var onPaletteChange: (@MainActor (ShellTheme) -> Void)?
     var onWidgetMenu: (@MainActor (ShellWidgetMenuRequest) -> Void)?

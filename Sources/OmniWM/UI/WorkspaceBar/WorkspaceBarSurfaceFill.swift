@@ -23,7 +23,7 @@ struct WorkspaceBarSurfaceFill<Surface: Shape>: View {
             shape.fill(Color.black)
         case .material:
             if reduceTransparency {
-                shape.fill(Color(NSColor.windowBackgroundColor))
+                shape.fill(Color(nsColor: .windowBackgroundColor))
             } else {
                 Color.clear.omniGlassSurface(
                     in: shape,

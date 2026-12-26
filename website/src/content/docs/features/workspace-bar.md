@@ -18,6 +18,8 @@ Open **Settings > Styles & Widgets > Bar** to arrange widgets, select a widget f
 ## Clicking the bar
 
 - Click a workspace chip to switch to that workspace.
+- With the OmniWM menu closed, roll the mouse wheel over the **OmniWM** logo or the **Workspaces** strip to switch workspaces on that display. Roll down for the next workspace or up for the previous one. Widgets with their own scroll actions keep them.
+- Right-click a workspace chip and choose **Move All Windows to Workspace** to send its windows to another workspace. Choose the destination under its display name. You can also [move the windows from the CLI](/reference/cli/actions/#workspace-actions).
 - Click an app icon to focus that window directly.
 - When the bar covers the macOS menus, use the **App Menu** widget to open the focused app’s menu. In JetBrains IDEs such as PhpStorm, selecting a heading such as **File** opens the IDE’s native menu.
 - When **Deduplicate App Icons** is enabled, multiple windows from one app share a single grouped icon with a count badge; click a grouped icon to open their window list, while a single-window icon focuses that window directly.
@@ -26,13 +28,15 @@ Open **Settings > Styles & Widgets > Bar** to arrange widgets, select a widget f
 
 In **Settings > Styles & Widgets > Bar**, select **Workspaces** and turn on **Show Niri column groups**. The bundled Workspaces widget outlines icons that share a stacked or tabbed Niri column and marks the visible tab. Each group member has its own icon, so you can click it to focus that exact window. **Deduplicate App Icons** still applies to windows outside the column groups. The option is off by default.
 
+To save space, turn on **Hide icons on inactive workspaces** in the same widget. Every workspace except the one showing on that display shrinks to its label and keeps its click, menu and drop actions. A label appears even when **Show Labels** is off. App badges are hidden with the icons. A style that draws workspaces with its own widget may not use this option. It is off by default.
+
 ## System Stats
 
 Optionally show a System Stats button that opens a CPU, memory, GPU, disk, and uptime popup. The `Toggle System Stats` hotkey and `omniwmctl command toggle-system-stats` drive the same popup. They do nothing while the bar holding that button is hidden; if the widget isn't in the bar, as in Vitreus, the popup opens at the screen edge. See the [CLI reference](/reference/cli/overview/). The button is the shell's `system-stats` widget, so it must stay in one of the bar's groups (`trailing` by default).
 
 ## Notifications
 
-The `notifications` widget shows retained macOS notifications. If your style does not already show it, use **Settings > Styles & Widgets > Bar > Add Widget…** to add **Notifications**. To have a click open macOS's own Notification Center instead, turn on **Click opens Notification Center** in the widget's **Options**; a right-click then opens the retained list. That click is currently unavailable on macOS 26. This is separate from the Dock badges described below.
+The `notifications` widget shows retained macOS notifications. If your style does not already show it, use **Settings > Styles & Widgets > Bar > Add Widget…** to add **Notifications**. To have a click open macOS's own Notification Center instead, turn on **Click opens Notification Center** in the widget's **Options**; a right-click then opens the retained list. This is separate from the Dock badges described below.
 
 Grant OmniWM **Full Disk Access** in **System Settings > Privacy & Security**, then quit and reopen it. The widget's **Settings** button opens that pane. The feed reads Notification Center's database when it changes; native persistence can delay updates by several seconds. With readable notification settings, the widget leaves out apps with notifications or **Notification Center** turned off, macOS's internal system-center sources, and apps that are in neither those settings nor macOS's list of installed apps. Storage errors and incomplete snapshots appear in the widget. **Details** shows participants, attachments, action definitions and native metadata.
 
@@ -40,9 +44,7 @@ Use a notification's close button to request dismissal, or **Clear All** to proc
 
 “Reply submitted to Notification Center” confirms dispatch of the native action, not delivery to the recipient. If Notification Center remains open after an action, the widget asks you to close it. Custom widgets can use the same [notification data and commands](/omnishell/reference/context-data/#notification-snapshots).
 
-:::note[Unreleased]
-When building from `main`, a native macOS notification banner that overlaps the workspace bar can receive clicks. OmniWM temporarily places the affected bar panel behind the banner and restores its normal level when the banner goes away.
-:::
+A native macOS notification banner that overlaps the workspace bar can receive clicks. OmniWM temporarily places the affected bar panel behind the banner and restores its normal level when the banner goes away.
 
 ## Notification badges
 
@@ -111,6 +113,8 @@ return {
 
 The bar appears when the pointer touches the edge along its span, not anywhere along the display edge. Once visible, it stays up while the pointer moves along that edge on the same display. It hides when the pointer moves inward beyond the bar's thickness (height for horizontal bars, width for side bars) and interactions end. Menus, popups, previews, renaming, and sheets retain their display's bar; dragging can retain visible bars across displays.
 
+When **Mouse Warp** routes the same edge to another display, pause over the bar to reveal it. Keep pushing toward the other display to cross. You can also cross through the gap between split panels.
+
 The reveal edge follows the bar's placement and offsets. With no vertical offset, top bars reveal at the screen edge; below-menu-bar placement retains the path across the menu bar to the bar itself. There is no extra activation or retention padding and no animation.
 
 **Auto-Hide Reveal Delay** is how long the pointer must stay at the edge before the bar appears; leaving the edge sooner cancels the reveal. **Auto-Hide Hide Delay** is how long the bar stays after the pointer moves inward past it and interactions end; returning to the bar sooner cancels the hide. Both default to 0 ms, apply to every display that auto-hides, and accept up to 1000 ms.
@@ -146,7 +150,11 @@ return {
 
 These options also support per-monitor overrides. See the [Settings Reference](/config/settings-reference/#workspacebar) for keys and defaults.
 
-### Keep your macOS menu bar icons
+### Show an app’s menu bar item in the workspace bar
+
+Open **Settings > Styles & Widgets > Bar > Add Widget…** and choose a running app under **Menu Bar Apps**. Select the new item to change how it appears or opens, then choose **Save**. See [Menu bar apps](/omnishell/configuration/bars-drawers/#menu-bar-apps) for snapshots, click behavior and separate options for each item.
+
+## Keep your macOS menu bar icons
 
 To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like Stats, live and clickable next to OmniShell's bar:
 
@@ -156,9 +164,7 @@ To keep the real macOS menu bar icons, such as Wi-Fi, the clock or an app like S
 
 The bar covers the app menus on the left, and the macOS icons stay on the right. On a display without a notch, it covers the left half of the menu bar. For one even strip, turn on **Solid Black Background**, and turn off the menu bar background in macOS's Menu Bar settings.
 
-:::note[Unreleased]
-When building from `main`, use **Fill Width > Custom** to choose a narrower width in points for the style or display. App menus wider than the bar remain visible to its right. See [`fillLeftOfNotchWidth`](/config/settings-reference/#workspacebar).
-:::
+Use **Fill Width > Custom** to choose a narrower width in points for the style or display. App menus wider than the bar remain visible to its right. See [`fillLeftOfNotchWidth`](/config/settings-reference/#workspacebar).
 
 ## Excluding apps and overriding icons
 

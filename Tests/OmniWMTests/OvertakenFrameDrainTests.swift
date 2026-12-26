@@ -143,7 +143,7 @@ final class OvertakenFrameDrainTests: XCTestCase {
 
     private func executed(_ drain: AppAXFrameMailbox.Drain, delivery: AppAXFrameDelivery) -> [Bool] {
         delivery.writer(trace: trace).execute(
-            drain.items.span, axApp: AXUIElementCreateApplication(pid), isCancelled: { false }
+            drain.items.span, axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(pid)), isCancelled: { false }
         ).map(\.didAttemptWrite)
     }
 
@@ -160,7 +160,7 @@ final class OvertakenFrameDrainTests: XCTestCase {
         return AppAXFrameBatchWriter(
             generations: generations, suppression: nil, hardSuppression: nil,
             trace: trace, messenger: app.messenger()
-        ).execute(items.span, axApp: AXUIElementCreateApplication(pid), isCancelled: { false })
+        ).execute(items.span, axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(pid)), isCancelled: { false })
     }
 
     private var trace: AppAXFrameWriteTrace {

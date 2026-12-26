@@ -18,12 +18,4 @@ extension SettingsStore {
             return error
         }
     }
-
-    func loadPersistedWindowRestoreCatalog() -> PersistedWindowRestoreCatalog {
-        runtimeState.windowRestoreCatalog ?? .empty
-    }
-
-    func savePersistedWindowRestoreCatalog(_ catalog: PersistedWindowRestoreCatalog) {
-        runtimeState.windowRestoreCatalog = catalog.entries.isEmpty ? nil : catalog
-    }
 }

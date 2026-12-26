@@ -35,7 +35,7 @@ Use the active profile’s name instead of `default`. In that profile folder’s
 
 ### Component buttons
 
-A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>` (**Unreleased**, available when building from `main`). Select the component in **Settings > Styles & Widgets > Bar** to edit these options; changes apply together when you choose **Save** (**Unreleased**, available when building from `main`). An existing widget entry point (`init.luau`) takes precedence for the same name.
+A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>`. Select the component in **Settings > Styles & Widgets > Bar** to edit these options. Choose **Save** to apply the changes together. An existing widget entry point (`init.luau`) takes precedence for the same name.
 
 All displays share the component instance and its optional [provider](/omnishell/reference/providers/). Removing the component from the lanes or disabling the last workspace bar retires the instance and stops its provider. Adding it back uses the existing approval for the same program.
 
@@ -65,7 +65,9 @@ For your own widgets, place `settings.luau` beside the effective `init.luau` to 
 
 ## Popouts
 
-An element with `onClick = ui.popout` opens its widget’s `popout(ctx)`. You can also use `popout = true`, or run `omniwmctl shell toggle <widget>`. On the focused display, the panel opens beneath the bar slot; a widget with no visible slot uses the top-right edge. Only one popout or drawer is open at a time.
+Use `onClick = ui.popout` or `popout = true` to open a widget’s own `popout(ctx)`. To open another widget’s panel, set `onClick = "shell toggle <widget>"` on a bar or island element. The panel opens beside the clicked element, follows it as it moves, and closes when you click it again or remove the bar or island.
+
+A toggle from a popout, a script using `omniwm.run`, or `omniwmctl shell toggle <widget>` opens the panel at the target widget’s bar slot. If the widget has no visible slot, the panel opens at the top-right edge of the display. Only one popout or drawer can be open at a time.
 
 Use stable element keys for interactive controls. The [UI elements](/omnishell/reference/ui-elements/) and [input reference](/omnishell/reference/input-motion/) describe callbacks and native controls. The [menu tutorial](/omnishell/guides/menus/) builds a popout with action rows and a submenu.
 
@@ -100,9 +102,7 @@ In a profile folder’s `shell.luau`, use `drawer.controls`. A drawer widget sup
 
 Hidden Bar app menus use the `hidden-bar-menu` widget, which opens beneath the clicked icon while the icon strip stays visible. Its `ctx.data.hiddenBar.menu` contains the current menu's `title`, optional `backID`, and `rows` with `id`, `title`, `enabled`, `mark`, `shortcut`, `submenu`, and `separator`. The widget sends `hidden-bar-menu <id>` to enter a submenu, go back, or execute a command. IDs are valid only for the displayed page. OmniWM temporarily exposes the selected native status item while acquiring and using its menu, then conceals it again when the menu ends. Like other widgets, its appearance can be customized in the selected profile’s `widgets/hidden-bar-menu/init.luau`.
 
-:::note[Unreleased]
-When building from `main`, you can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward a secondary click to the native status item, as the bundled `hidden-bar` widget does.
-:::
+You can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward a secondary click to the native status item, as the bundled `hidden-bar` widget does.
 
 `ctx.data.hiddenBar.items` stays current while the drawer is closed, so a bar widget can put hidden apps inline, beside the system controls:
 
@@ -121,3 +121,32 @@ end
 ```
 
 See [Hidden Bar](/features/hidden-bar/) for concealment setup and Full Disk Access requirements, and the [context and data reference](/omnishell/reference/context-data/) for menu field types.
+
+## Menu bar apps
+
+In **Settings > Styles & Widgets > Bar**, choose **Add Widget…** and pick a running app under **Menu Bar Apps**. Choose a lane for its item. You can add more items from the same app or different apps. Each **Menu Bar Item** gets its own slot and settings. Select the item in the bar editor, change its **Options**, then choose **Save**.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `bundleID` | `""` | The app whose item to show |
+| `ordinal` | `0` | Which of the app's items to show, counting from 0 |
+| `identifier` | `""` | The item's identifier. When set, it selects the item instead of `ordinal`. |
+| `display` | `"themed"` | `"themed"` shows the app icon and the item's title in your style. `"mirror"` shows a snapshot of the item. `"icon_only"` and `"text_only"` show one of the two. |
+| `label` | `""` | Text to show in place of the item's title |
+| `clickMode` | `"menu"` | **OmniWM** shows the app’s commands in the bar or displays **Unavailable** if the app exposes no menu. **Native** (`"native"`) forwards the click directly to the app. Right-clicks always go to the app. |
+| `reanchorPopover` | `true` | Asks OmniWM to move a recognized popover to the bar item |
+| `hideWhenInactive` | `false` | Hides the item while its app isn't running |
+
+Mirrors use snapshots and need Screen Recording permission. OmniWM refreshes them on events and when a hidden bar or closed drawer becomes visible again. A constantly changing meter can show an older value between refreshes. Without a snapshot, the widget falls back to the app icon and any available title. An inactive app's icon appears dimmed unless you hide it.
+
+For apps that use a custom popover or only sometimes expose their menu, choose **Native** under **On click**. This choice applies to one bar item. Set the same app’s [Hidden Bar](/features/hidden-bar/) behavior separately.
+
+This example uses the app’s own click behavior for CleanShot X and Stats. Put the following entries inside the active profile in `shell.luau`.
+
+```luau
+trailing = { "status-item@1", "status-item@2", "clock" },
+widgets = {
+    ["status-item@1"] = { bundleID = "pl.maketheweb.cleanshotx", display = "themed", clickMode = "native" },
+    ["status-item@2"] = { bundleID = "eu.exelban.Stats", display = "mirror", clickMode = "native" },
+},
+```

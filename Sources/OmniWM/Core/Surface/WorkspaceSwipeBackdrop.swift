@@ -296,16 +296,25 @@ enum WorkspaceSwipeDesktopCapture {
         }
         guard let content = WorkspaceSwipeDisplaySnapshot.value(of: contentOutcome), !Task.isCancelled,
               let display = content.displays.first(where: { $0.displayID == monitor.displayId }),
-              display.frame.size == monitor.frame.size,
-              let config = WorkspaceSwipeDisplaySnapshot.makeConfiguration(
-                  frame: monitor.frame, displayFrame: display.frame, backingScale: monitor.backingScale
-              )
+              display.frame.size == monitor.frame.size, request.pixelWidth > 0, request.pixelHeight > 0
         else { return nil }
         let desktop = content.windows.filter {
             SkyLight.isDesktopLevel($0.windowLayer) && $0.frame.intersects(display.frame)
         }
         guard desktop.contains(where: { SkyLight.isWallpaperLevel($0.windowLayer) }) else { return nil }
         let filter = SCContentFilter(display: display, including: desktop)
+        let config = SCStreamConfiguration()
+        config.sourceRect = CGRect(origin: .zero, size: display.frame.size)
+        config.width = request.pixelWidth
+        config.height = request.pixelHeight
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.captureDynamicRange = .SDR
+        config.colorSpaceName = CGColorSpace.sRGB
+        config.backgroundColor = .clear
+        config.shouldBeOpaque = false
+        config.showsCursor = false
+        config.capturesAudio = false
+        config.captureMicrophone = false
         let imageOutcome = await WorkspaceSwipeSnapshotReply<CGImage>.outcome(until: deadline) { reply in
             SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { @Sendable image, error in
                 reply(image, error)

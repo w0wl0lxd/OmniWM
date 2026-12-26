@@ -23,8 +23,8 @@ final class SettingsWatchBoundaryTests: XCTestCase {
         let blocked = root.appendingPathComponent("modules")
         try Data().write(to: blocked)
         let missing = blocked.appendingPathComponent("helper.luau")
-        XCTAssertTrue(SettingsFileObservationDirectories.linkParents(for: [missing]).contains(root))
-        XCTAssertFalse(SettingsFileObservationDirectories.linkParents(for: [blocked]).contains(root))
+        XCTAssertNotNil(SettingsFileObservationDirectories.linkEntries(for: [missing])[root])
+        XCTAssertNil(SettingsFileObservationDirectories.linkEntries(for: [blocked])[root])
     }
 
     func testFinalLinkParentRemainsObservableWhenTheLinkBudgetRunsOut() throws {

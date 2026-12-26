@@ -44,6 +44,7 @@ func applyFrameWriteRequest(
             $0, frame: $1, currentFrameHint: $2, components: $3, verify: $4, messenger: .bounded
         )
     },
+    readFrame: (AXWindowRef) -> (value: CGRect?, timedOut: Bool) = { AXFrameMessenger.bounded.frame(of: $0) },
     refreshWindow: (UInt32, pid_t) -> AXWindowRef? = {
         AXWindowService.axWindowRef(for: $0, pid: $1)
     },
@@ -71,8 +72,8 @@ func applyFrameWriteRequest(
     }
 
     let expectedWindow = request.expectedWindow
-    guard generations.isValid(request.generation, for: windowId) else {
-        return cancelledFrameApplyResult(for: request)
+    if let result = write.resultBeforeWrite(generations: generations, readFrame: readFrame, trace: traceAttempt) {
+        return result
     }
     let initialResult = performWrite(expectedWindow, attempt: 1)
     guard generations.isCurrent(request.generation, for: windowId) else {
@@ -213,6 +214,47 @@ private struct AppAXFrameTraceContext {
 }
 
 extension AppAXFrameWriteRequest {
+    fileprivate borrowing func resultBeforeWrite(
+        generations: LockedWindowGenerationMap,
+        readFrame: (AXWindowRef) -> (value: CGRect?, timedOut: Bool),
+        trace: ((AppAXFrameWriteAttempt) -> Void)?
+    ) -> AXFrameApplyResult? {
+        guard generations.isValid(generation, for: windowId) else { return cancelledFrameApplyResult(for: self) }
+        guard verifyBeforeWrite else { return nil }
+        let start = trace == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        let read = readFrame(expectedWindow)
+        guard generations.isCurrent(generation, for: windowId) else {
+            return cancelledFrameApplyResult(
+                for: self,
+                didAttemptWrite: read.timedOut,
+                supersededWriteResult: read.timedOut ? AXWindowService.timedOutBeforeWrite : nil
+            )
+        }
+        let result: AXFrameApplyResult
+        if read.timedOut {
+            result = applyResult(
+                pid: pid,
+                writeResult: AXWindowService.timedOutBeforeWrite,
+                didAttemptWrite: true
+            )
+        } else if let observed = read.value, observed == frame {
+            result = AXFrameApplyResult.successfulNoOpFrameApplyResult(
+                requestId: requestId,
+                target: .init(pid: pid, window: expectedWindow, frame: frame),
+                observedFrame: observed,
+                components: components,
+                traceRequestId: traceRequestId
+            )
+        } else {
+            return nil
+        }
+        if let trace {
+            let timing = AXFrameSetterTiming(verificationNs: DispatchTime.now().uptimeNanoseconds &- start)
+            trace(.init(number: 1, startedNs: start, timing: timing, result: result.writeResult))
+        }
+        return result
+    }
+
     fileprivate func applyResult(
         pid: pid_t,
         writeResult: AXFrameWriteResult,

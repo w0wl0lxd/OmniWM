@@ -74,6 +74,10 @@ final class TabRailManager {
         railWindows[key]
     }
 
+    func rail(orderedAbove target: Int, at location: CGPoint?) -> TabRailWindow? {
+        railWindows.values.first { $0.isOrderedAbove(target, at: location) }
+    }
+
     func dragTarget(at point: CGPoint) -> TabRailDropTarget? {
         for index in railWindows.indices {
             guard let hit = railWindows[index].value.dragTarget(at: point) else { continue }
@@ -85,11 +89,22 @@ final class TabRailManager {
         return nil
     }
 
+    func isPoint(_ point: CGPoint, overRailFor key: TabRailKey) -> Bool {
+        railWindows[key]?.covers(point) == true
+    }
+
+    func isPoint(
+        _ point: CGPoint, levelWithRailAtTopOf frame: CGRect, in workspaceId: WorkspaceDescriptor.ID
+    ) -> Bool {
+        railWindows.contains { $0.key.workspaceId == workspaceId && $0.value.isLevel(with: point, atTopOf: frame) }
+    }
+
     private func updateRail(_ info: TabRailInfo, forceOrdering: Bool) {
         let key = info.key
         let window = railWindows[key] ?? {
             let window = TabRailWindow(
-                owner: info.owner, workspaceId: info.workspaceId, motionPolicy: motionPolicy, appInfoCache: appInfoCache
+                owner: info.owner, workspaceId: info.workspaceId, motionPolicy: motionPolicy,
+                appInfoCache: appInfoCache, style: style
             )
             window.onSelect = { [weak self] info, visualIndex, token in
                 self?.onSelect?(info, visualIndex, token)

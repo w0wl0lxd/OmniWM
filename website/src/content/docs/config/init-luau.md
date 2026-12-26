@@ -183,7 +183,7 @@ A callback sees a snapshot of the lists it declares. Shortcuts and palette comma
 | `rules` | Saved window rules in Settings order, with validation results |
 | `workspaceBar` | The workspace bar's displays, workspaces, scratchpads and app pills: one record |
 | `shell` | The published OmniShell report |
-| `inactiveDimming` | **Unreleased.** [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`"dark"` or `"light"`) and `strength` (`0` to `1`): one record |
+| `inactiveDimming` | [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`"dark"` or `"light"`) and `strength` (`0` to `1`): one record |
 | `placement` | Where the focused window sits: one record, not a list |
 | `focusTarget` | The window the callback's workspace focuses: one record |
 | `dwindle` | The callback's workspace's Dwindle tree: one record |
@@ -442,7 +442,7 @@ Hand-edited rules and one shortcut per action live in `settings.luau` and the Se
 
 `omniwm.rule { … }` takes the same fields as [`appRules`](/config/settings-reference/#apprules) in `settings.luau`.
 - **Matchers:** `bundleId`, `appNameSubstring`, `titleSubstring`, `titleRegex`, `axRole` and `axSubrole`.
-- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `borderPlacement` (`"above"` or `"below"`), `exemptFromInactiveDimming` (**Unreleased**), `scratchpad` and `passThrough`.
+- **Effects:** `layout` (`"auto"`, `"tile"` or `"float"`), `assignToWorkspace`, `assignToWorkspaceForAllWindows`, `initialContainerPrimarySpan`, `minWidth`, `minHeight`, `borderPlacement` (`"above"` or `"below"`), `exemptFromInactiveDimming`, `scratchpad` and `passThrough`.
 - **`id`:** optional, but it must not repeat an ID from Settings.
 
 A title rule is checked again when a window's title changes.
@@ -652,6 +652,19 @@ wm.keymap.set("Control+Option+Shift+A", wm.cmd.alignColumn("left"))
 wm.keymap.set("Control+Option+Shift+D", wm.cmd.alignColumn("right"))
 wm.keymap.set("Control+Option+Shift+C", wm.cmd.alignColumn("center"))
 ```
+
+**Keep two columns side by side.** If you normally use **Always**, use these bindings in place of the ones above. Control + Option + Shift + A switches to **On Overflow** and aligns the focused column left. You can then move focus between it and its right neighbor while both fit, including gaps and edge peeks. Control + Option + Shift + C restores **Always**.
+
+```lua
+local wm = omniwm
+wm.keymap.set("Control+Option+Shift+A", function()
+    wm.dispatch(wm.cmd.setCenterFocusedColumn("on-overflow"))
+    wm.dispatch(wm.cmd.alignColumn("left"))
+end)
+wm.keymap.set("Control+Option+Shift+C", wm.cmd.setCenterFocusedColumn("always"))
+```
+
+`setCenterFocusedColumn` accepts `"never"`, `"always"`, or `"on-overflow"`. It changes the global setting even outside Niri. The choice survives restarts. A display with its own **Center Focused Column** override keeps that value.
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 

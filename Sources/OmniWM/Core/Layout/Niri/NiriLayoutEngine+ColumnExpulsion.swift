@@ -30,8 +30,8 @@ extension NiriLayoutEngine {
         let snapshot = prepareColumnMutation(context: context)
         let now = animationTime(in: context.workspaceId)
         let cols = columns(in: context.workspaceId)
-        let sourceSample = sampleTransferredWindow(
-            window, in: (sourceColumn, sourceColumnIdx), columns: cols, state: state,
+        let sourceSample = sampleColumnPosition(
+            in: (sourceColumn, sourceColumnIdx), columns: cols, state: state,
             sampling: ColumnRenderSampling(geometry: snapshot.geometry, time: now, context: context)
         )
 
@@ -50,7 +50,7 @@ extension NiriLayoutEngine {
 
         let currentGeometry = completeColumnMutation(from: snapshot, context: context)
         animateExpelledWindow(
-            window, into: newColumn,
+            window, from: sourceColumn, into: newColumn,
             sample: WindowTransferAnimationSample(
                 source: sourceSample, geometry: currentGeometry, time: now, context: context
             ), state: state
@@ -104,8 +104,8 @@ extension NiriLayoutEngine {
         let now = animationTime(in: context.workspaceId)
         let cols = columns(in: context.workspaceId)
 
-        let sourceSample = sampleTransferredWindow(
-            window, in: (currentColumn, currentColIdx), columns: cols, state: state,
+        let sourceSample = sampleColumnPosition(
+            in: (currentColumn, currentColIdx), columns: cols, state: state,
             sampling: ColumnRenderSampling(geometry: snapshot.geometry, time: now, context: context)
         )
 
@@ -125,7 +125,7 @@ extension NiriLayoutEngine {
 
         let currentGeometry = completeColumnMutation(from: snapshot, context: context)
         animateExpelledWindow(
-            window, into: newColumn,
+            window, from: currentColumn, into: newColumn,
             sample: WindowTransferAnimationSample(
                 source: sourceSample, geometry: currentGeometry, time: now, context: context
             ), state: state

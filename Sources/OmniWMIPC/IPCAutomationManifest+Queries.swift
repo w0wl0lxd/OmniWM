@@ -62,7 +62,8 @@ extension IPCAutomationManifest {
         "notch",
         "menu-bar-height",
         "bar-frames",
-        "reserved-insets"
+        "reserved-insets",
+        "externally-claimed"
     ]
 
     public static let queryDescriptors: [IPCQueryDescriptor] = [
@@ -131,7 +132,8 @@ extension IPCAutomationManifest {
             selectors: [
                 .init(name: .display, summary: "Filter by display name or display id."),
                 .init(name: .main, summary: "Only include the main display."),
-                .init(name: .current, summary: "Only include the interaction display.")
+                .init(name: .current, summary: "Only include the interaction display."),
+                .init(name: .managed, summary: "Leave out displays another tool has claimed.")
             ],
             fields: displayFieldCatalog
         ),
@@ -142,6 +144,10 @@ extension IPCAutomationManifest {
         IPCQueryDescriptor(
             name: .inactiveDimming,
             summary: "Read whether Dim Inactive Windows is on, its direction and its strength."
+        ),
+        IPCQueryDescriptor(
+            name: .externalClaims,
+            summary: "Read whether External Claims is on and how many displays and windows other tools hold."
         ),
         IPCQueryDescriptor(
             name: .rules,

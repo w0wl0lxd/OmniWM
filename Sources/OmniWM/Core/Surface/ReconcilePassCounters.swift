@@ -79,16 +79,17 @@ extension SurfaceReconciler {
         }
     }
 
-    func runBarsAndIslandsReconcile() {
+    func runBarsAndIslandsReconcile(refreshStatusBarBadges: Bool = false) {
         guard let controller else { return }
         let world = WorldView(controller: controller)
-        var desired = appliedScene
-        desired.bars = world.hasStartedServices ? world.barSurfaces() : []
-        desired.islands = world.hasStartedServices ? world.islandSurfaces() : []
-        controller.workspaceBarManager.apply(desired.bars)
-        controller.workspaceBarManager.applyIslands(desired.islands)
-        controller.publishWorkspaceDataChanges(from: appliedScene, to: desired)
-        updateAppliedBarsAndIslands(bars: desired.bars, islands: desired.islands)
+        let bars = world.hasStartedServices ? world.barSurfaces() : []
+        let islands = world.hasStartedServices ? world.islandSurfaces() : []
+        controller.workspaceBarManager.apply(bars)
+        controller.workspaceBarManager.applyIslands(islands)
+        controller.publishWorkspaceBarDataChanges(
+            from: appliedScene.bars, to: bars, refreshStatusBarBadges: refreshStatusBarBadges
+        )
+        updateAppliedBarsAndIslands(bars: bars, islands: islands)
     }
 
     func publishFullSceneWorkspaceDataChanges(

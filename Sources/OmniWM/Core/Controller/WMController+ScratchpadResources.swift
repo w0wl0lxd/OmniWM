@@ -109,7 +109,7 @@ extension WMController {
         releasesFocus: Bool = true
     ) {
         if let nextFocusToken = visibleFocusRecoveryToken(in: workspaceId, excluding: tokens) {
-            focusWindow(nextFocusToken, origin: focusOrigin)
+            focusWindow(nextFocusToken, origin: focusOrigin, isFocusRestoration: true)
             return
         }
 

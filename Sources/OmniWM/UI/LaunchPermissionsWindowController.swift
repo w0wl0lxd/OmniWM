@@ -32,14 +32,14 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
         switch self {
         case .accessibility: "macwindow"
         case .inputMonitoring: "keyboard"
-        case .screenRecording: "rectangle.inset.filled"
+        case .screenRecording: "inset.filled.rectangle"
         }
     }
 
     var detail: String {
         switch self {
         case .accessibility:
-            "Lets OmniWM inspect, focus, move, and resize windows. Window management cannot start without it."
+            "Lets OmniWM inspect, focus, move, and resize windows. Window management cannot start until OmniWM may control all apps."
         case .inputMonitoring:
             "Lets OmniWM receive global keyboard, mouse, and trackpad input. Window management cannot start without it."
         case .screenRecording:
@@ -94,11 +94,8 @@ struct LaunchPermissionEnvironment {
     @MainActor
     static var live: Self {
         Self(
-            accessibilityGranted: AXIsProcessTrusted,
-            requestAccessibility: {
-                let options: NSDictionary = [axTrustedCheckOptionPrompt as NSString: true]
-                _ = AXIsProcessTrustedWithOptions(options)
-            },
+            accessibilityGranted: { AccessibilityAccess.isGranted },
+            requestAccessibility: AccessibilityAccess.request,
             inputMonitoringGranted: HotkeyCenter.inputMonitoringAccessGranted,
             requestInputMonitoring: { _ = HotkeyCenter.requestInputMonitoringAccess() },
             screenRecordingGranted: { ScreenCapturePermissionMonitor.shared.refresh() },

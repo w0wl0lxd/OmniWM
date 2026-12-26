@@ -69,16 +69,21 @@ final class NiriPointSettleTests: XCTestCase {
                 let window = NiriWindow(token: WindowToken(pid: 77_300, windowId: 1))
                 window.animateMoveFrom(displacement: displacement, clock: nil, config: config, animated: true)
 
-                let moves = try [XCTUnwrap(column.moveAnimation), XCTUnwrap(window.moveXAnimation)]
-                for move in moves {
-                    let start = move.animation.startTime
+                let columnTiming = try XCTUnwrap(column.moveAnimation?.animation)
+                let windowMove = try XCTUnwrap(window.moveXAnimation)
+                let moves: [(SpringAnimation.UnitDecay, (TimeInterval) -> CGFloat)] = [
+                    (columnTiming, { column.renderOffset(at: $0).x }),
+                    (.init(windowMove.animation), { windowMove.currentOffset(at: $0) })
+                ]
+                for (timing, offset) in moves {
+                    let start = timing.startTime
                     let viewport = SpringAnimation(
                         from: 0, to: distance, startTime: start, config: motion.scaled(.niriHorizontalViewMovement)
                     )
-                    XCTAssertEqual(move.animation.duration, viewport.duration, accuracy: 1e-9, label)
+                    XCTAssertEqual(timing.duration, viewport.duration, accuracy: 1e-9, label)
                     for tick in 0 ... 60 {
                         let time = start + Double(tick) / 120
-                        let drift = distance + Double(move.currentOffset(at: time)) - viewport.value(at: time)
+                        let drift = distance + Double(offset(time)) - viewport.value(at: time)
                         XCTAssertEqual(drift, 0, accuracy: 0.001, "\(label) tick=\(tick)")
                     }
                 }
@@ -102,7 +107,7 @@ final class NiriPointSettleTests: XCTestCase {
             var furthest = -Double.infinity
             for step in 0 ... 5000 {
                 let time = start + Double(step) / 10000
-                let position = direction * (Double(move.currentOffset(at: time)) - viewport.value(at: time))
+                let position = direction * (Double(column.renderOffset(at: time).x) - viewport.value(at: time))
                 XCTAssertGreaterThanOrEqual(position, furthest - 0.001, "\(label) step=\(step)")
                 furthest = max(furthest, position)
             }
@@ -114,7 +119,11 @@ final class NiriPointSettleTests: XCTestCase {
         column.animateMoveFrom(displacement: CGPoint(x: 310, y: 0), clock: nil, animated: true)
         let original = try XCTUnwrap(column.moveAnimation?.animation)
 
-        XCTAssertTrue(column.offsetMoveAnimCurrent(-300, orientation: .horizontal, at: original.startTime))
+        column.shift(
+            by: -300,
+            orientation: .horizontal,
+            timing: .init(startTime: original.startTime, config: SpringConfig.niriWindowMovement.settlingInPoints())
+        )
 
         let shifted = try XCTUnwrap(column.moveAnimation)
         let viewport = SpringAnimation(from: 0, to: 10, startTime: 0, config: .niriHorizontalViewMovement)

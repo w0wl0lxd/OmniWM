@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
-import Foundation
 
 enum SkyLightWindowOrder: Int32 {
     case below = -1
@@ -35,13 +34,7 @@ struct WindowCornerRadii: Equatable, Sendable {
 
     static let zero = WindowCornerRadii(uniform: 0)
 
-    static let systemDefault: WindowCornerRadii = {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            WindowCornerRadii(uniform: 16.0)
-        } else {
-            WindowCornerRadii(uniform: 9.0)
-        }
-    }()
+    static let systemDefault = WindowCornerRadii(uniform: 16)
 
     var isAllZero: Bool {
         topLeft == 0 && topRight == 0 && bottomLeft == 0 && bottomRight == 0
@@ -119,11 +112,8 @@ enum CGSEventType: UInt32 {
     case windowOrderChanged = 808
     case windowOrderedIn = 815
     case windowOrderedOut = 816
-    case windowTitleChanged = 1322
     case spaceWindowCreated = 1325
     case spaceWindowDestroyed = 1326
-    case frontmostApplicationChanged = 1508
-    case all = 0xFFFF_FFFF
 }
 
 struct WindowServerInfo: Equatable, Sendable {
@@ -149,6 +139,14 @@ struct WindowServerInfo: Equatable, Sendable {
         (tags & 0x8000_0000) != 0
     }
 
+    static func hasPreventsActivationTag(_ tags: UInt64) -> Bool {
+        (tags & 0x1_0000) != 0
+    }
+
+    static func hasVisibleAttribute(_ attributes: UInt32) -> Bool {
+        (attributes & 0x2) != 0
+    }
+
     var hasDocumentTag: Bool {
         Self.hasDocumentTag(tags)
     }
@@ -159,6 +157,14 @@ struct WindowServerInfo: Equatable, Sendable {
 
     var hasModalTag: Bool {
         Self.hasModalTag(tags)
+    }
+
+    var hasPreventsActivationTag: Bool {
+        Self.hasPreventsActivationTag(tags)
+    }
+
+    var hasVisibleAttribute: Bool {
+        Self.hasVisibleAttribute(attributes)
     }
 
     var hasParentWindow: Bool {

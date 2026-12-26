@@ -5,7 +5,7 @@ import AppKit
 
 extension WorkspaceBarManager {
     var needsAutoHideMouseMoves: Bool {
-        !autoHideTargets.isEmpty
+        !autoHideState.targets.isEmpty
     }
 
     func isPointerRevealed(on monitorId: Monitor.ID) -> Bool {
@@ -16,7 +16,7 @@ extension WorkspaceBarManager {
         handleShellEdgeHover(at: pointer)
         guard needsAutoHideMouseMoves || !autoHideState.revealed.isEmpty || !autoHideDelays.pendingIds.isEmpty
         else { return }
-        let desired = autoHideState.desired(targets: autoHideTargets, pointer: pointer)
+        let desired = autoHideState.desired(pointer: pointer)
         var changed = false
         for id in desired.union(autoHideState.revealed).union(autoHideDelays.pendingIds) {
             let reveals = desired.contains(id)
@@ -42,15 +42,15 @@ extension WorkspaceBarManager {
 
     private func autoHideDelayMilliseconds(revealing: Bool, for id: Monitor.ID) -> Double {
         guard let settings = controller?.settings.workspaceBar,
-              let target = autoHideTargets.first(where: { $0.id == id })
+              let isVisible = autoHideState.isVisible(on: id)
         else { return 0 }
         guard revealing else { return settings.resolvedAutoHideHideDelayMilliseconds }
-        return target.isVisible ? 0 : settings.resolvedAutoHideRevealDelayMilliseconds
+        return isVisible ? 0 : settings.resolvedAutoHideRevealDelayMilliseconds
     }
 
     private func completeAutoHideDelay(for id: Monitor.ID) {
         guard let controller else { return }
-        let reveals = autoHideState.desired(targets: autoHideTargets, pointer: controller.currentMouseLocation())
+        let reveals = autoHideState.desired(pointer: controller.currentMouseLocation())
             .contains(id)
         guard reveals != autoHideState.revealed.contains(id) else { return }
         autoHideState.setRevealed(reveals, for: id)
@@ -64,23 +64,24 @@ extension WorkspaceBarManager {
         }.compactMap(\.frame)
         let popoutMonitorId = shellHost?.popout?.key.placement == .bar ? shellHost?.popout?.key.monitor : nil
         let popoutFrame = shellHost?.popout?.panel.isVisible == true ? shellHost?.popout?.panel.frame : nil
-        for index in autoHideTargets.indices {
-            guard let instance = barsByMonitor[autoHideTargets[index].id] else { continue }
-            autoHideTargets[index].isVisible = instance.primary.panel.isVisible
-            autoHideTargets[index].isPinned = dragController.isDragging
+        for index in autoHideState.targets.indices {
+            guard let instance = barsByMonitor[autoHideState.targets[index].id] else { continue }
+            let isPinned = dragController.isDragging
                 || menuMonitorId == instance.monitorId
                 || (renamePanel?.isVisible == true && renameMonitorId == instance.monitorId)
                 || hoverPreview?.visibleTarget.map { instance.monitor.frame.contains($0.attachment.anchor) } == true
                 || popupFrames.contains { instance.monitor.frame.contains($0.center) }
                 || popoutMonitorId == instance.monitorId
                 || popoutFrame.map { instance.monitor.frame.contains($0.center) } == true
+            autoHideState.setPresentation(at: index, isVisible: instance.primary.panel.isVisible, isPinned: isPinned)
         }
         handleAutoHideMouseMoved(at: controller.currentMouseLocation())
     }
 
     func rebuildAutoHideTargets() {
         guard let controller else { return }
-        autoHideTargets = barsByMonitor.values.compactMap { instance in
+        let hadTargets = !autoHideState.targets.isEmpty
+        let targets = barsByMonitor.values.compactMap { instance -> WorkspaceBarAutoHideTarget? in
             let resolved = controller.settings.workspaceBar.resolved(for: instance.monitor)
             guard resolved.edgeReveal, controller.canAutoHideWorkspaceBar(on: instance.monitor, resolved: resolved)
             else { return nil }
@@ -88,10 +89,12 @@ extension WorkspaceBarManager {
             return WorkspaceBarAutoHideTarget(
                 monitor: instance.monitor,
                 frames: panels.map(\.frame),
-                resolved: resolved,
-                isVisible: instance.primary.panel.isVisible,
-                isPinned: false
+                resolved: resolved
             )
+        }
+        autoHideState.replaceTargets(targets)
+        if hadTargets || !targets.isEmpty {
+            controller.pointerEdgeBarrier.publishBarRevealTargets(targets)
         }
         controller.mouseEventHandler.reconcileMouseMoveSubscription()
         if needsAutoHideMouseMoves {
@@ -112,7 +115,10 @@ extension WorkspaceBarManager {
 
     func resetAutoHideForCleanup() {
         autoHideDelays.cancelAll()
-        autoHideTargets = []
+        if !autoHideState.targets.isEmpty {
+            autoHideState.replaceTargets([])
+            controller?.pointerEdgeBarrier.publishBarRevealTargets([])
+        }
         autoHideState.reset()
         handleAutoHideMouseMoved(at: .zero)
     }
@@ -127,6 +133,7 @@ extension WorkspaceBarManager {
             _ = Self.order(compact.panel, visible: visible && instance.compactAppleMenuActive)
         }
         if !visible { closeShellSystemStats(on: monitorId) }
+        shellHost?.setBar(on: monitorId, hidden: !visible)
     }
 
     private static func order(_ panel: WorkspaceBarPanel, visible: Bool) -> CGRect? {

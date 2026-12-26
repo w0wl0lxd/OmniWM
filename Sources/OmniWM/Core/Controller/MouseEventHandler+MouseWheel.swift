@@ -125,8 +125,7 @@ extension MouseEventHandler {
                 in: wsId,
                 raisesWindow: false,
                 defersRetryRaise: true,
-                queuesCoveredFocus: true,
-                checksLandingCoverage: true
+                queuesCoveredFocus: true
             )
             if shouldStartAnimation {
                 controller.layoutRefreshController.startScrollAnimation(for: wsId)

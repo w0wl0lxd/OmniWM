@@ -243,11 +243,11 @@ final class WorkspaceBarOverflowTests: XCTestCase {
             ]
         ))
         XCTAssertNil(model.zones)
-        model.clampsOverflowSlices = [.active]
         let host = NSHostingView(rootView: WorkspaceBarView(
             model: model,
             slice: .active,
             motionPolicy: MotionPolicy(animationsEnabled: false),
+            fitsOverflow: true,
             shellSurface: { $0 == "workspaces" ? surface.view : stats }
         ))
         host.frame = CGRect(x: 0, y: 0, width: pillWidth, height: 33)

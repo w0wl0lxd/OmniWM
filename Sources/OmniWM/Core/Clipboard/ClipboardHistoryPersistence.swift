@@ -4,224 +4,218 @@
 import Darwin
 import Foundation
 
-// Layout: a small metadata index at fileURL plus one payload blob per content digest in a sibling
-// directory. Metadata-only changes rewrite only the index; a new copy writes one blob plus the index.
-// The index replaces the legacy single-file format (a JSON array of full items) at the same path.
-// A legacy file is migrated by writing every blob, staging and verifying the new index, and only
-// then renaming it over the legacy file, so an interrupted migration leaves the legacy file intact.
 struct ClipboardHistoryPersistence: Sendable {
-    static let blobDirectoryName = "clipboard-history-blobs"
-    static let blobExtension = "json"
-    static let indexVersion = 2
+    static let externalThreshold = 4 * 1024
 
     let fileURL: URL
-    private let writeObserver: (@Sendable (Int) -> Void)?
-    private var knownBlobs: Set<String> = []
-    private var isWriteProtected = false
+    private var externalIDs: Set<UUID> = []
+    private var hasBlobHistory = false
 
-    init(fileURL: URL, writeObserver: (@Sendable (Int) -> Void)? = nil) {
+    init(fileURL: URL) {
         self.fileURL = fileURL
-        self.writeObserver = writeObserver
     }
 
-    var blobDirectoryURL: URL {
-        fileURL.deletingLastPathComponent().appendingPathComponent(Self.blobDirectoryName, isDirectory: true)
+    private var payloadURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("clipboard-history-items", isDirectory: true)
     }
 
-    private var stagingURL: URL {
-        fileURL.appendingPathExtension("migrating")
+    private var blobURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("clipboard-history-blobs", isDirectory: true)
     }
 
-    mutating func load() -> [ClipboardHistoryItem] {
-        knownBlobs = listBlobs()
-        guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else { return [] }
-        if let items = readItems(fromIndex: data, blobsAt: blobDirectoryURL) {
-            return items
-        }
-        guard let legacy = try? JSONDecoder().decode([ClipboardHistoryItem].self, from: data) else {
-            quarantineUnrecognizedFile()
+    mutating func load() throws -> [ClipboardHistoryItem] {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue
+        else {
+            externalIDs.removeAll()
             return []
         }
-        let items = legacy.map(Self.withValidDigest)
-        do {
-            try migrate(items)
-        } catch {
-            Log.clipboard.error("Failed to migrate clipboard history: \(error.localizedDescription)")
+        let data = try Data(contentsOf: fileURL)
+        if data.first == UInt8(ascii: "{") {
+            let items = try ClipboardBlobHistory.items(in: data, blobsAt: blobURL)
+            hasBlobHistory = true
+            externalIDs.removeAll()
+            return items
         }
+        var items = try JSONDecoder().decode([ClipboardHistoryItem].self, from: data)
+        hasBlobHistory = FileManager.default.fileExists(atPath: blobURL.path)
+        let url = payloadURL
+        let references = items.indices.filter { Self.isReference(items[$0]) }
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            if !references.isEmpty {
+                Log.clipboard.error("Clipboard history item directory is missing")
+                items.removeAll { Self.isReference($0) }
+            }
+            externalIDs.removeAll()
+            return items
+        }
+        let folder = try ClipboardHistoryDirectory(url)
+        var loaded = Set<UUID>(minimumCapacity: references.count)
+        for index in references.reversed() {
+            do {
+                try Self.restore(&items[index], from: folder)
+                loaded.insert(items[index].id)
+            } catch let error as POSIXError where error.code == .ENOENT {
+                Log.clipboard.error("Clipboard history item file is missing")
+                items.remove(at: index)
+            }
+        }
+        try folder.removeUnreferenced(keeping: loaded)
+        externalIDs = loaded
         return items
     }
 
+    private static func isReference(_ item: borrowing ClipboardHistoryItem) -> Bool {
+        guard item.byteCount > 0 else { return false }
+        if item.contents.isEmpty { return true }
+        guard item.contents.count == 1 else { return false }
+        return item.contents[0].data.isEmpty
+    }
+
+    private static func restore(
+        _ item: inout ClipboardHistoryItem,
+        from directory: borrowing ClipboardHistoryDirectory
+    ) throws {
+        if item.contents.isEmpty {
+            let data = try directory.read(item.id, expectedSize: nil)
+            let parts = try PropertyListDecoder().decode([ClipboardHistoryContent].self, from: data)
+            guard parts.count > 1, parts.reduce(0, { $0 + $1.data.count }) == item.byteCount
+            else { throw CocoaError(.fileReadCorruptFile) }
+            item.contents = parts
+        } else {
+            item.contents[0].data = try directory.read(item.id, expectedSize: item.byteCount)
+        }
+    }
+
     mutating func save(_ items: [ClipboardHistoryItem]) throws {
-        guard !isWriteProtected else { throw CocoaError(.fileWriteVolumeReadOnly) }
-        try prepareDirectories()
-        try writeMissingBlobs(for: items)
-        try write(encodedIndex(for: items), to: fileURL)
-        removeUnreferencedBlobs(keeping: items)
-    }
-
-    static func blobFileName(digest: String) -> String? {
-        guard !digest.isEmpty, digest.count <= 128, digest.allSatisfy(\.isHexDigit) else { return nil }
-        return "\(digest).\(blobExtension)"
-    }
-
-    private static func withValidDigest(_ item: ClipboardHistoryItem) -> ClipboardHistoryItem {
-        guard blobFileName(digest: item.digest) == nil else { return item }
-        var item = item
-        item.digest = ClipboardHistoryStore.digest(for: item.contents)
-        return item
-    }
-
-    private func prepareDirectories() throws {
-        let directory = fileURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: S_IRWXU]
-        )
-        chmod(directory.path, S_IRWXU)
-        try FileManager.default.createDirectory(
-            at: blobDirectoryURL,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: S_IRWXU]
-        )
-        chmod(blobDirectoryURL.path, S_IRWXU)
-    }
-
-    private func write(_ data: Data, to url: URL) throws {
-        try SettingsFileAccess.replacePrivately(data, at: url)
-        writeObserver?(data.count)
-    }
-
-    private func encodedIndex(for items: [ClipboardHistoryItem]) throws -> Data {
-        try JSONEncoder().encode(Index(version: Self.indexVersion, items: items.map(IndexEntry.init)))
-    }
-
-    private mutating func writeMissingBlobs(for items: [ClipboardHistoryItem]) throws {
-        for item in items {
-            guard let name = Self.blobFileName(digest: item.digest) else {
-                throw CocoaError(.fileWriteInvalidFileName)
+        let parent = fileURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        guard chmod(parent.path, S_IRWXU) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var next = Set<UUID>()
+        for index in items.indices where items[index].byteCount >= Self.externalThreshold {
+            if next.isEmpty { next.reserveCapacity(externalIDs.count) }
+            next.insert(items[index].id)
+        }
+        let encoder = JSONEncoder()
+        let index: Data
+        if next.isEmpty {
+            index = try encoder.encode(items)
+        } else {
+            encoder.dataEncodingStrategy = .custom { data, encoder in
+                var value = encoder.singleValueContainer()
+                try value.encode(data.count >= Self.externalThreshold ? "" : data.base64EncodedString())
             }
-            guard !knownBlobs.contains(name) else { continue }
-            try write(
-                JSONEncoder().encode(item.contents),
-                to: blobDirectoryURL.appendingPathComponent(name, isDirectory: false)
-            )
-            knownBlobs.insert(name)
+            index = try encoder.encode(Index(items: items))
         }
+        if next == externalIDs {
+            try writeIndex(index)
+        } else {
+            try storeChanges(items, next: next, index: index)
+            externalIDs = next
+        }
+        if hasBlobHistory { removeBlobHistory() }
     }
 
-    private mutating func removeUnreferencedBlobs(keeping items: [ClipboardHistoryItem]) {
-        let referenced = Set(items.compactMap { Self.blobFileName(digest: $0.digest) })
-        for name in knownBlobs.subtracting(referenced) {
-            let url = blobDirectoryURL.appendingPathComponent(name, isDirectory: false)
-            do {
-                try FileManager.default.removeItem(at: url)
-                knownBlobs.remove(name)
-            } catch CocoaError.fileNoSuchFile {
-                knownBlobs.remove(name)
-            } catch {
-                Log.clipboard.error("Failed to remove clipboard blob: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private func listBlobs() -> Set<String> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: blobDirectoryURL.path)) ?? []
-        return Set(names.filter { name in
-            name.hasSuffix(".\(Self.blobExtension)")
-                && Self.blobFileName(digest: String(name.dropLast(Self.blobExtension.count + 1))) == name
-        })
-    }
-
-    private func readItems(fromIndex data: Data, blobsAt directory: URL) -> [ClipboardHistoryItem]? {
-        guard let index = try? JSONDecoder().decode(Index.self, from: data),
-              index.version == Self.indexVersion
-        else {
-            return nil
-        }
-        return index.items.compactMap { entry in
-            guard let name = Self.blobFileName(digest: entry.digest),
-                  let blob = try? Data(contentsOf: directory.appendingPathComponent(name, isDirectory: false)),
-                  let contents = try? JSONDecoder().decode([ClipboardHistoryContent].self, from: blob)
-            else {
-                Log.clipboard.error("Dropping clipboard history item with unreadable payload")
-                return nil
-            }
-            return entry.makeItem(contents: contents)
-        }
-    }
-
-    // A non-empty file that is neither a version-2 index nor a legacy array (a newer or corrupt index)
-    // must not be overwritten, and its blobs must not be swept as unreferenced. Move it aside and stop
-    // tracking the existing blobs so a later save neither replaces the file nor deletes them. When the
-    // move fails, refuse every save instead.
-    private mutating func quarantineUnrecognizedFile() {
-        let stamp = Int(Date().timeIntervalSince1970)
-        let aside = fileURL.appendingPathExtension("unreadable-\(stamp)")
-        Log.clipboard.errorPrivate(
-            "Failed to load clipboard history; moving unrecognized file aside",
-            detail: aside.lastPathComponent
-        )
-        knownBlobs = []
-        if rename(fileURL.path, aside.path) != 0 {
-            isWriteProtected = true
-        }
-    }
-
-    private mutating func migrate(_ items: [ClipboardHistoryItem]) throws {
-        try prepareDirectories()
-        try writeMissingBlobs(for: items)
+    private mutating func removeBlobHistory() {
         do {
-            try write(encodedIndex(for: items), to: stagingURL)
-            guard let data = try? Data(contentsOf: stagingURL),
-                  readItems(fromIndex: data, blobsAt: blobDirectoryURL) == items
-            else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            guard rename(stagingURL.path, fileURL.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try FileManager.default.removeItem(at: blobURL)
+            hasBlobHistory = false
+        } catch CocoaError.fileNoSuchFile {
+            hasBlobHistory = false
         } catch {
-            try? FileManager.default.removeItem(at: stagingURL)
+            Log.clipboard.error("Failed to remove replaced clipboard data: \(error.localizedDescription)")
+        }
+    }
+
+    private func writeIndex(_ data: Data) throws {
+        try data.write(to: fileURL, options: .atomic)
+        if chmod(fileURL.path, S_IRUSR | S_IWUSR) != 0 {
+            Log.clipboard.error("Failed to restrict clipboard history index permissions")
+        }
+    }
+
+    private func storeChanges(_ items: [ClipboardHistoryItem], next: Set<UUID>, index: Data) throws {
+        let url = payloadURL
+        if mkdir(url.path, S_IRWXU) != 0, errno != EEXIST {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        let folder = try ClipboardHistoryDirectory(url)
+        do {
+            for position in items.indices where items[position].byteCount >= Self.externalThreshold {
+                let id = items[position].id
+                if externalIDs.contains(id) { continue }
+                let parts = items[position].contents
+                let data = parts.count == 1 ? parts[0].data : try PropertyListEncoder().encode(parts)
+                try folder.replace(id.uuidString, with: data)
+            }
+            try writeIndex(index)
+        } catch {
+            for id in next where !externalIDs.contains(id) { folder.remove(id.uuidString) }
             throw error
         }
+        for id in externalIDs where !next.contains(id) { folder.remove(id.uuidString) }
     }
 
-    private struct Index: Codable {
-        var version: Int
-        var items: [IndexEntry]
-    }
+    private struct Index: Encodable {
+        let items: [ClipboardHistoryItem]
 
-    private struct IndexEntry: Codable {
-        var id: UUID
-        var title: String
-        var sourceBundleIdentifier: String?
-        var firstCopiedAt: Date
-        var lastCopiedAt: Date
-        var numberOfCopies: Int
-        var digest: String
-        var byteCount: Int
-        var kind: ClipboardContentKind
-        var pinnedAt: Date?
-        var derivedText: String?
-        var recognizedText: String?
-
-        init(_ item: ClipboardHistoryItem) {
-            id = item.id
-            title = item.title
-            sourceBundleIdentifier = item.sourceBundleIdentifier
-            firstCopiedAt = item.firstCopiedAt
-            lastCopiedAt = item.lastCopiedAt
-            numberOfCopies = item.numberOfCopies
-            digest = item.digest
-            byteCount = item.byteCount
-            kind = item.kind
-            pinnedAt = item.pinnedAt
-            derivedText = item.derivedText
-            recognizedText = item.recognizedText
+        func encode(to encoder: Encoder) throws {
+            var rows = encoder.unkeyedContainer()
+            for index in items.indices {
+                if items[index].byteCount >= externalThreshold, items[index].contents.count > 1 {
+                    var metadata = items[index]
+                    metadata.contents = []
+                    try rows.encode(metadata)
+                } else {
+                    try rows.encode(items[index])
+                }
+            }
         }
+    }
+}
 
-        func makeItem(contents: [ClipboardHistoryContent]) -> ClipboardHistoryItem {
+// Reads the version 2 index that earlier builds of this fork wrote. The next save replaces it.
+private struct ClipboardBlobHistory: Decodable {
+    let version: Int
+    let items: [Entry]
+
+    static func items(in data: Data, blobsAt directory: URL) throws -> [ClipboardHistoryItem] {
+        let history = try JSONDecoder().decode(Self.self, from: data)
+        guard history.version == 2 else { throw CocoaError(.fileReadCorruptFile) }
+        return try history.items.compactMap { entry -> ClipboardHistoryItem? in
+            guard !entry.digest.isEmpty, entry.digest.allSatisfy(\.isHexDigit) else {
+                Log.clipboard.error("Clipboard history item has an invalid digest")
+                return nil
+            }
+            do {
+                let blob = try Data(contentsOf: directory.appendingPathComponent("\(entry.digest).json"))
+                return try entry.item(contents: JSONDecoder().decode([ClipboardHistoryContent].self, from: blob))
+            } catch CocoaError.fileReadNoSuchFile {
+                Log.clipboard.error("Clipboard history item file is missing")
+                return nil
+            } catch is DecodingError {
+                Log.clipboard.error("Clipboard history item file is unreadable")
+                return nil
+            }
+        }
+    }
+
+    struct Entry: Decodable {
+        let id: UUID
+        let title: String
+        let sourceBundleIdentifier: String?
+        let firstCopiedAt: Date
+        let lastCopiedAt: Date
+        let numberOfCopies: Int
+        let digest: String
+        let byteCount: Int
+        let kind: ClipboardContentKind
+        let pinnedAt: Date?
+        let derivedText: String?
+        let recognizedText: String?
+
+        func item(contents: [ClipboardHistoryContent]) -> ClipboardHistoryItem {
             ClipboardHistoryItem(
                 id: id,
                 contents: contents,

@@ -10,7 +10,7 @@ extension HotkeyCenter {
             || !keyboardModeTable.isEmpty
             || !namedKeyModes.isEmpty
             || heldTapKeys.hasSuppressedKeys
-            || registrationFailures.values.contains(.requiresInputMonitoring)
+            || registrationFailures.values.contains(.eventTapUnavailable)
         guard isRunning, hyperTriggerTap == nil, tapWanted, inputMonitoringGranted() else { return false }
         refreshCommandHotkeyRegistrations()
         return true

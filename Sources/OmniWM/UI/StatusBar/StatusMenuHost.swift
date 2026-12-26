@@ -228,6 +228,7 @@ final class StatusMenuHost {
             if pendingHoverPage == target { cancelHover() }
             return
         }
+        guard pendingHoverPage != target else { return }
         cancelHover()
         guard isVisible else { return }
         let expandedPage = presentation.expandedPage
@@ -252,6 +253,7 @@ final class StatusMenuHost {
 
     func submenuEntered() {
         cancelHover()
+        presentation.notePointerUse()
         presentation.highlightedBranch = presentation.expandedPage
     }
 

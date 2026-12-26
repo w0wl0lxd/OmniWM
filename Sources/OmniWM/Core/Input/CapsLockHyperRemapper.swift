@@ -67,6 +67,10 @@ final class CapsLockHyperRemapper {
     private let writeUserKeyMapping: (CFArray) -> Bool
     private var originalMappings: [HIDKeyboardModifierMapping]?
 
+    var hasPendingRestore: Bool {
+        originalMappings != nil
+    }
+
     convenience init(
         readUserKeyMapping: @escaping () -> Any?,
         writeUserKeyMapping: @escaping (CFArray) -> Bool
@@ -105,7 +109,7 @@ final class CapsLockHyperRemapper {
     }
 
     func apply() -> Bool {
-        if originalMappings != nil { return true }
+        if hasPendingRestore { return true }
         guard let currentMappings = readMappings(),
               writeMappings(CapsLockHyperMapping.applying(to: currentMappings))
         else { return false }

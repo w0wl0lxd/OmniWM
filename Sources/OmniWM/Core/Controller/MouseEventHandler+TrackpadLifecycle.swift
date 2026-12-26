@@ -145,7 +145,10 @@ extension MouseEventHandler {
         if controller.layoutRefreshController.workspaceSwipe.update(
             cumulative: cumulative,
             timestamp: timestamp
-        ) { return }
+        ) {
+            state.workspaceSwipePresented = true
+            return
+        }
         if state.workspaceSwipePresented {
             MouseTrace.record("gesture: workspace swipe flight lost, using the instant switch")
             state.workspaceSwipePresented = false

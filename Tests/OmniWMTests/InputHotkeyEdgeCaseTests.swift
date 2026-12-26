@@ -68,7 +68,7 @@ final class InputHotkeyEdgeCaseTests: XCTestCase {
             setEnabled: { _, value in enabled = value }
         )
 
-        let center = HotkeyCenter(tapOverride: tapOverride, capsLockHyperRemapper: remapper)
+        let center = HotkeyCenter(capsLockHyperRemapper: remapper, tapOverride: tapOverride)
         center.updateBindings([], systemHyperTrigger: .key(UInt32(kVK_CapsLock)))
         center.start()
 

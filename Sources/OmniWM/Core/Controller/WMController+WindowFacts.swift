@@ -25,6 +25,7 @@ extension WMController {
         applyingManualOverride: Bool = true,
         windowInfo: WindowServerInfo? = nil,
         windowServerLookupAttempted: Bool = false,
+        preparedFacts: AXWindowService.CollectedFacts? = nil,
         admissionGeometry: WindowAdmissionGeometryEvidence? = nil
     ) -> WindowDecisionEvaluation {
         let token = WindowToken(pid: pid, windowId: axRef.windowId)
@@ -36,7 +37,9 @@ extension WMController {
         }
         AXUIElementSetMessagingTimeout(axRef.element, AXWindowService.synchronousReadMessagingTimeout)
         defer { AXUIElementSetMessagingTimeout(axRef.element, 0) }
-        let collected = collectDispositionRuleFacts(for: token, axRef: axRef, admissionGeometry: admissionGeometry)
+        let collected = collectDispositionRuleFacts(
+            for: token, axRef: axRef, preparedFacts: preparedFacts, admissionGeometry: admissionGeometry
+        )
         let baseFacts = collected.facts
         let fullscreen = appFullscreen ?? collected.fullscreenAttribute.map {
             AXWindowService.isFullscreen(
@@ -208,6 +211,7 @@ extension WMController {
     private func collectDispositionRuleFacts(
         for token: WindowToken,
         axRef: AXWindowRef,
+        preparedFacts: AXWindowService.CollectedFacts?,
         admissionGeometry: WindowAdmissionGeometryEvidence?
     ) -> (facts: WindowRuleFacts, fullscreenAttribute: Bool??) {
         let pid = token.pid
@@ -217,7 +221,7 @@ extension WMController {
             admissionGeometry: admissionGeometry
         )
         let appInfo = resolvedAppInfo(for: pid)
-        let collected = AXWindowService.collectWindowFacts(
+        let collected = preparedFacts ?? AXWindowService.collectWindowFacts(
             axRef,
             appPolicy: appInfo?.activationPolicy,
             bundleId: appInfo?.bundleId,

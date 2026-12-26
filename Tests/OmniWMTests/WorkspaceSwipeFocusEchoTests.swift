@@ -130,6 +130,8 @@ final class WorkspaceSwipeFocusEchoTests: XCTestCase {
             (.primaryNavigation, .workspaceSwipeHandoff, .primaryNavigation),
             (.workspaceSwipeHandoff, .pointerSelection, .workspaceSwipeHandoff),
             (.pointerSelection, .workspaceSwipeHandoff, .workspaceSwipeHandoff),
+            (.workspaceSwipeHandoff, .viewportGesture, .workspaceSwipeHandoff),
+            (.viewportGesture, .workspaceSwipeHandoff, .workspaceSwipeHandoff),
             (.workspaceSwipeHandoff, .pointerHover, .workspaceSwipeHandoff),
             (.pointerHover, .workspaceSwipeHandoff, .workspaceSwipeHandoff),
             (.workspaceSwipeHandoff, .focusFollowsMouse, .workspaceSwipeHandoff),
@@ -157,6 +159,7 @@ final class WorkspaceSwipeFocusEchoTests: XCTestCase {
             .keyboardOrProgrammatic,
             .primaryNavigation,
             .pointerSelection,
+            .viewportGesture,
             .pointerHover,
             .focusFollowsMouse
         ] {

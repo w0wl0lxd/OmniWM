@@ -120,13 +120,13 @@ final class OverviewThumbnailCapture {
     }
 
     func reconcile(
-        represented: Set<WindowHandle>,
-        visible: [OverviewPreviewRequest],
+        represented: Set<WindowHandle>, visible: [OverviewPreviewRequest],
         prioritizing selectedHandle: WindowHandle? = nil,
         retainingUnrepresentedPreviews: Bool = false,
         firstFrameOnly: Bool = false,
         firstFrameHandles: Set<WindowHandle> = [],
-        refreshing: Set<WindowHandle> = []
+        refreshing: Set<WindowHandle> = [],
+        requiresFreshFrames: Bool = false
     ) {
         let wasPresenting = isPresenting
         isPresenting = true
@@ -140,8 +140,10 @@ final class OverviewThumbnailCapture {
             represented: represented, visible: visible, selectedHandle: selectedHandle, sourceOrder: &sourceOrder
         )
         if usesStrictCoverage { discardInsufficientPreviews(for: requests.values) }
-        adoptSharedPreviews(for: &requests) {
-            (firstFrameOnly || firstFrameHandles.contains($0)) && !refreshing.contains($0)
+        if !requiresFreshFrames {
+            adoptSharedPreviews(for: &requests) {
+                (firstFrameOnly || firstFrameHandles.contains($0)) && !refreshing.contains($0)
+            }
         }
         retireStaleSources(
             for: requests, firstFrameOnly: firstFrameOnly, firstFrameHandles: firstFrameHandles, refreshing: refreshing
@@ -237,6 +239,12 @@ final class OverviewThumbnailCapture {
 
 extension OverviewThumbnailCapture {
     private func startQueuedSources() {
+        guard hasCaptureAccess() else {
+            let refused = sources.values.filter { $0.status == .queued }
+            for source in refused { source.status = .failed }
+            if !refused.isEmpty { onReadinessChange() }
+            return
+        }
         var occupied = starts.count
         if usesStrictCoverage {
             for source in sources.values
@@ -338,6 +346,7 @@ extension OverviewThumbnailCapture {
         control: (any OverviewPreviewStreamControl)?,
         error: (any Error)?
     ) {
+        if let error { ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error) }
         guard starts[source.id] != nil else {
             if let control {
                 if source.control === control { source.control = nil }
@@ -346,8 +355,7 @@ extension OverviewThumbnailCapture {
             return
         }
         if let error {
-            if !(error is CancellationError) {
-                ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
+            if !(error is CancellationError), error as? SkyLightWindowStream.StartFailure != .windowUnavailable {
                 FallbackFiringRecorder.shared.note(.capture, "overviewStreamStartException")
             }
             finishStarting(source, failed: true)
@@ -474,21 +482,12 @@ extension OverviewThumbnailCapture {
         output: OverviewPreviewStream
     ) async throws -> any OverviewPreviewStreamControl {
         if let streamFactory { return try await streamFactory(request, output) }
-        let startedAt = CACurrentMediaTime()
-        let discovery = await coordinator.window(for: request.token)
-        if let discoveredCount = discovery.discoveredCount {
-            traceRecorder.record(record(
-                .previewDiscovery,
-                sourceId: generation,
-                requestedAt: startedAt,
-                sequence: UInt64(discoveredCount)
-            ))
-        }
-        try Task.checkCancellation()
-        guard let window = discovery.window, request.token == request.handle.token else {
+        guard request.token == request.handle.token, coordinator.isCaptureEligible(request.token) else {
             throw CancellationError()
         }
-        return try OverviewNativePreviewStream(window: window, request: request, output: output)
+        return OverviewNativePreviewStream(
+            token: request.token, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output
+        )
     }
 
     func notePreviewUse(_ handle: WindowHandle, use: UInt64) {

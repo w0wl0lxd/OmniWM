@@ -8,24 +8,22 @@ extension NiriLayoutEngine {
     struct ColumnRenderPosition {
         let primaryPosition: CGFloat
         let renderOffset: CGPoint
+        let renderVelocity: CGVector
 
-        func displacement(
-            to target: Self,
-            secondary: CGFloat,
-            orientation: Monitor.Orientation
-        ) -> CGPoint {
-            let sourceRender = switch orientation {
-            case .horizontal: renderOffset.x
-            case .vertical: renderOffset.y
+        func displacement(to target: Self, orientation: Monitor.Orientation) -> CGPoint {
+            let shift = primaryPosition - target.primaryPosition
+            switch orientation {
+            case .horizontal:
+                return CGPoint(x: shift + renderOffset.x - target.renderOffset.x, y: 0)
+            case .vertical:
+                return CGPoint(x: 0, y: shift + renderOffset.y - target.renderOffset.y)
             }
-            let targetRender = switch orientation {
-            case .horizontal: target.renderOffset.x
-            case .vertical: target.renderOffset.y
-            }
-            let primary = primaryPosition + sourceRender - target.primaryPosition - targetRender
-            return switch orientation {
-            case .horizontal: CGPoint(x: primary, y: secondary)
-            case .vertical: CGPoint(x: secondary, y: primary)
+        }
+
+        func velocity(relativeTo target: Self, orientation: Monitor.Orientation) -> CGVector {
+            switch orientation {
+            case .horizontal: CGVector(dx: renderVelocity.dx - target.renderVelocity.dx, dy: 0)
+            case .vertical: CGVector(dx: 0, dy: renderVelocity.dy - target.renderVelocity.dy)
             }
         }
     }
@@ -88,21 +86,25 @@ extension NiriLayoutEngine {
         _ window: NiriWindow,
         from source: ColumnRenderPosition,
         to target: ColumnRenderPosition,
-        secondary: CGFloat,
+        startTime: TimeInterval? = nil,
         context: NiriInteractionContext
     ) {
-        let displacement = source.displacement(
-            to: target,
-            secondary: secondary,
-            orientation: context.orientation
-        )
+        guard context.motion.animationsEnabled else {
+            window.stopMoveAnimations()
+            return
+        }
+        let displacement = source.displacement(to: target, orientation: context.orientation)
         if displacement.x != 0 || displacement.y != 0 {
+            let monitor = monitorForWorkspace(context.workspaceId)
             window.animateMoveFrom(
                 displacement: displacement,
+                yContainmentFrame: context.predictsVerticalTransfer ? monitor?.frame : nil,
+                carriedVelocity: source.velocity(relativeTo: target, orientation: context.orientation),
                 clock: animationClock,
+                startTime: startTime,
                 config: context.motion.scaled(windowMovementAnimationConfig),
-                displayRefreshRate: displayRefreshRate(in: context.workspaceId),
-                animated: context.motion.animationsEnabled
+                displayRefreshRate: monitor?.refreshRate ?? Self.fallbackDisplayRefreshRate,
+                animated: true
             )
         }
     }

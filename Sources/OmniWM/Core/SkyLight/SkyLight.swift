@@ -33,6 +33,9 @@ final class SkyLight {
 
     private var deferredWindowInfoConnection: WindowInfoConnection?
     private var immediateWindowInfoConnection: WindowInfoConnection?
+    private var deferredCaptureConnection: WindowInfoConnection?
+    private var deferredPictureConnection: WindowInfoConnection?
+    private var swipeCapture: SkyLightSwipeCapture?
 
     private let capabilitySymbols: [String]
     let screencaptureSelectionExclusionKey = "IgnoreForScreencaptureWindowSelection" as CFString
@@ -94,11 +97,35 @@ final class SkyLight {
         return immediateWindowInfoConnection
     }
 
-    private func makeWindowInfoConnection() -> WindowInfoConnection? {
+    func captureConnection() -> WindowInfoConnection? {
+        if deferredCaptureConnection == nil {
+            deferredCaptureConnection = makeWindowInfoConnection()
+        }
+        return deferredCaptureConnection
+    }
+
+    func pictureConnection() -> WindowInfoConnection? {
+        if deferredPictureConnection == nil {
+            deferredPictureConnection = makeWindowInfoConnection(queue: Self.windowPictureQueue)
+        }
+        return deferredPictureConnection
+    }
+
+    func workspaceSwipeCapture() -> SkyLightSwipeCapture? {
+        if let swipeCapture { return swipeCapture }
+        guard let connection = makeWindowInfoConnection(), let capture = surfaces.captureWindowListInRect
+        else { return nil }
+        let worker = SkyLightSwipeCapture(connection: connection, queries: queries, capture: capture)
+        swipeCapture = worker
+        return worker
+    }
+
+    private func makeWindowInfoConnection(queue: DispatchQueue = windowInfoQueue) -> WindowInfoConnection? {
         guard let newConnection = connections.newConnection,
               let releaseConnection = connections.releaseConnection else { return nil }
         return WindowInfoConnection(
             mainConnectionId: getMainConnectionID(),
+            queue: queue,
             create: {
                 var cid: Int32 = 0
                 let error = newConnection(0, &cid)
@@ -111,20 +138,26 @@ final class SkyLight {
     func stopWindowInfoQueries() {
         deferredWindowInfoConnection = nil
         immediateWindowInfoConnection = nil
+        deferredCaptureConnection = nil
+        deferredPictureConnection = nil
+        swipeCapture = nil
     }
 
     final class WindowInfoConnection: Sendable {
         private let mainConnectionId: Int32
+        private let queue: DispatchQueue
         private let create: @Sendable () -> (CGError, Int32)
         private let release: @Sendable (Int32) -> Void
         private let connectionId = Mutex<Int32?>(nil)
 
         nonisolated init(
             mainConnectionId: Int32,
+            queue: DispatchQueue = windowInfoQueue,
             create: @escaping @Sendable () -> (CGError, Int32),
             release: @escaping @Sendable (Int32) -> Void
         ) {
             self.mainConnectionId = mainConnectionId
+            self.queue = queue
             self.create = create
             self.release = release
         }
@@ -132,7 +165,7 @@ final class SkyLight {
         deinit {
             guard let cid = connectionId.withLock({ $0 }) else { return }
             let release = release
-            windowInfoQueue.async {
+            queue.async {
                 release(cid)
             }
         }
@@ -140,7 +173,7 @@ final class SkyLight {
         nonisolated func perform<Result: Sendable>(
             _ read: @escaping @Sendable (Int32) -> Result?
         ) async throws -> Result? {
-            try await SkyLight.performWindowInfoQuery { [self] in
+            try await SkyLight.performWindowInfoQuery(on: queue) { [self] in
                 performNow(read)
             }
         }
@@ -162,14 +195,19 @@ final class SkyLight {
         label: "OmniWM-WindowServerMetadata", qos: .userInteractive
     )
 
+    private nonisolated static let windowPictureQueue = DispatchQueue(
+        label: "OmniWM-WindowPictures", qos: .userInitiated
+    )
+
     nonisolated static func performWindowInfoQuery<Result: Sendable>(
+        on queue: DispatchQueue = windowInfoQueue,
         _ read: @escaping @Sendable () -> Result?
     ) async throws -> Result? {
         try Task.checkCancellation()
         let job = RunLoopJob()
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                windowInfoQueue.async {
+                queue.async {
                     let result = job.isCancelled ? nil : autoreleasepool(invoking: read)
                     continuation.resume(returning: result)
                 }

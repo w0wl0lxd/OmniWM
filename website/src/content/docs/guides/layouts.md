@@ -31,7 +31,9 @@ A binary space partition layout that recursively divides screen space. New windo
 
 Both layouts show a tab rail at the leading edge of grouped windows. Click a tab to reveal and focus that window without changing the group order. Hovering a tab also shows its window title, app, and position in the group.
 
-Enable **Settings → Appearance → App & Motion → Show app icons in tab rails** to replace compact markers with icons; crowded icon rails scroll vertically. The rail sits beside the windows by default. **Unreleased** (available when building from `main`): set **Tab Rails** to **Over Windows** to draw it over their leading edge, or to **Hidden** to draw no rail; both give the rail's width to the windows. See the [appearance reference](/config/settings-reference/#appearance).
+Enable **Settings → Appearance → App & Motion → Show app icons in tab rails** to replace compact markers with icons; crowded icon rails scroll vertically. The rail sits beside the windows by default. Set **Tab Rails** to **Over Windows** to draw it over their leading edge, or to **Hidden** to draw no rail; both give the rail's width to the windows. See the [appearance reference](/config/settings-reference/#appearance).
+
+Set **Tab Rail Position** to **Top** to show grouped windows as tabs across the top of the group instead, each with its app icon and window title. Click a tab to switch to it. The tabs share the bar's width; when they get too narrow for titles, they show only app icons. Titles need the optional Screen Recording permission; without it, a tab shows the app name unless OmniWM already read the title for an app rule. The bar takes 32 points above the windows, including a small gap. It never covers them, so **Over Windows** looks the same as **Beside Windows** here. The bar hides while the active tab is fullscreen, or maximized in Niri. The hover card appears only for a tab whose title doesn't fit or is cut off at the screen edge. App icons in tab rails apply only to the left rail.
 
 ## Floating windows
 
@@ -43,9 +45,7 @@ Windows can also float above the tiled layout in either engine:
 - `Toggle Floating/Tiled Focus` (unassigned) jumps focus between the floating and tiled windows of the active workspace, raising the floating windows when moving to them.
 - [Scratchpads](/features/scratchpads/) hold floating windows in ten toggleable slots.
 
-:::note[Unreleased]
-When building from `main`, a floating window stays above a Niri tile when keyboard focus scrolls the tile underneath it. The tiled window can still receive keyboard input.
-:::
+A floating window stays above a Niri tile when keyboard focus scrolls the tile underneath it. The tiled window can still receive keyboard input.
 
 ## Fullscreen: OmniWM vs native
 

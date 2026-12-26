@@ -63,7 +63,7 @@ extension WorkspaceNavigationHandler {
         targetWorkspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor?,
         startScrollAnimation: Bool,
-        focusOrigin: ManagedFocusOrigin? = nil,
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
         affectedWorkspaces: Set<WorkspaceDescriptor.ID> = [],
         placementSubmitted: LayoutRefreshController.PostLayoutAction? = nil,
         placementInvalidated: LayoutRefreshController.PostLayoutAction? = nil,
@@ -75,11 +75,17 @@ extension WorkspaceNavigationHandler {
         if let monitor {
             controller.layoutRefreshController.stopScrollAnimation(for: monitor.displayId)
         }
-        let newestFocusIntentId = controller.intentLedger.newestFocusIntentId()
+        let focusGeneration = controller.intentLedger.focusIssuanceGeneration
         let focusEpochSeq = controller.workspaceManager.worldSeq
-        let placedFocusOrigin = focusOrigin ?? .workspaceSwipeHandoff
+        let placedFocusOrigin: ManagedFocusOrigin = focusOrigin == .keyboardOrProgrammatic
+            ? .workspaceSwipeHandoff : focusOrigin
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
+            if focusOrigin == .pointerSelection {
+                guard controller.activeWorkspace()?.id == targetWorkspaceId,
+                      controller.intentLedger.focusIssuanceGeneration == focusGeneration
+                else { return }
+            }
             if let focusToken = handoff.focusToken {
                 controller.focusWorkspaceHandoffTarget(focusToken, origin: focusOrigin)
             } else if handoff.shouldClearManagedFocus {
@@ -92,11 +98,11 @@ extension WorkspaceNavigationHandler {
         let invalidated: LayoutRefreshController.PostLayoutAction = { [weak controller] in
             placementInvalidated?()
             guard let controller,
-                  controller.intentLedger.newestFocusIntentId() == newestFocusIntentId,
+                  controller.intentLedger.focusIssuanceGeneration == focusGeneration,
                   controller.workspaceManager.isSeqEpochCurrent(focusEpochSeq, domains: .focus)
             else { return }
             WorkspacePostLayoutTrace.recordFallback()
-            handoffAction(focusOrigin ?? .keyboardOrProgrammatic)
+            handoffAction(focusOrigin)
         }
         let invalidatedAction = traceWorkspaceInvalidation(
             consume invalidated, destination: targetWorkspaceId, target: handoff.focusToken,
@@ -105,15 +111,13 @@ extension WorkspaceNavigationHandler {
         let keyboardFocusTarget = RefreshPostLayoutAction.KeyboardFocusTarget(
             workspaceId: targetWorkspaceId, token: handoff.focusToken, monitorId: monitor?.id,
             flight: startScrollAnimation || placementSubmitted == nil ? nil : keyboardFlight,
-            focusIntent: newestFocusIntentId, origin: placedFocusOrigin
+            focusIntent: controller.intentLedger.newestFocusIntentId(), origin: placedFocusOrigin
         )
         controller.layoutRefreshController.commitWorkspaceTransition(
             affectedWorkspaces: affectedWorkspaces,
-            reason: .workspaceTransition,
+            postLayoutGateWorkspaceIds: focusOrigin == .pointerSelection ? [targetWorkspaceId] : nil,
             postLayout: workspacePlacementAction(
-                { handoffAction(placedFocusOrigin) },
-                placementSubmitted,
-                keyboardFocusTarget: keyboardFocusTarget
+                { handoffAction(placedFocusOrigin) }, placementSubmitted, keyboardFocusTarget: keyboardFocusTarget
             ),
             postLayoutInvalidated: invalidatedAction,
             keyboardFocusTarget: keyboardFocusTarget
