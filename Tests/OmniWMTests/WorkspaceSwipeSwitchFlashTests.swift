@@ -261,9 +261,17 @@ final class WorkspaceSwipeSwitchFlashTests: XCTestCase {
         XCTAssertNil(content.layer.animation(forKey: fadeKey))
 
         now = 60
+        // Inspect the transition during publication, before a slow test runner can outlive the fade.
+        let onPreview = capture.onPreview
+        capture.onPreview = { handle, frame in
+            CATransaction.begin()
+            defer { CATransaction.commit() }
+            onPreview(handle, frame)
+            XCTAssertNotNil(content.layer.animation(forKey: fadeKey))
+        }
+        defer { capture.onPreview = onPreview }
         let renewed = try await publishWorkspaceSwipeTestFrame(through: driver.streams[1], into: capture)
         XCTAssertTrue(content.preview === renewed)
-        XCTAssertNotNil(content.layer.animation(forKey: fadeKey))
     }
 
     func testSwipeShowsAnOutdatedDestinationPictureAfterTheWaitLimit() async throws {
