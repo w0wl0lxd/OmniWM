@@ -94,7 +94,11 @@ struct AXAppliedFrameHistory: ~Copyable {
             nil
         }
         if target == nil { reversions.removeValue(forKey: id) }
-        if result.attemptedWriteResult?.didWriteSize == true { acceptedSizes[id] = result.targetFrame.size }
+        if result.writeResult.observedFrame != nil {
+            acceptedSizes.removeValue(forKey: id)
+        } else if result.attemptedWriteResult?.didWriteSize == true {
+            acceptedSizes[id] = result.targetFrame.size
+        }
         frames[id] = AXAppliedFrameState.accepting(
             frame, writeResult: result.writeResult, priorState: frames[id], target: target
         )

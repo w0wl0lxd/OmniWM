@@ -8,6 +8,16 @@ import XCTest
 
 @MainActor
 final class AXPostConfirmationReversionTests: XCTestCase {
+    func testARevertedWindowNeedsANewSizeWriteDuringMotion() throws {
+        let scene = Scene()
+        try scene.confirmWrite(to: scene.target)
+        XCTAssertEqual(scene.ledger.animationSize(for: scene.window.windowId), scene.target.size)
+
+        XCTAssertFalse(scene.observe(scene.reverted))
+
+        XCTAssertNil(scene.ledger.animationSize(for: scene.window.windowId))
+    }
+
     func testRepeatedVerifiedWritesSettleAtTheRevertedFrameWithoutReplayingSuccess() throws {
         let scene = Scene()
         let requiredCount = AXAppliedFrameHistory.requiredReversionCount

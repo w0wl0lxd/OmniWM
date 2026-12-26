@@ -27,9 +27,13 @@ struct AXPendingFrameWrite {
 
     mutating func noteSupersededResult(_ result: AXFrameApplyResult) -> Bool {
         guard sameAXWindowIdentity(expectedWindow, result.expectedWindow),
-              result.attemptedWriteResult?.didWriteSize == true,
+              let write = result.attemptedWriteResult,
+              write.didWriteSize,
               axFrameMatches(result.targetFrame, target: frame, components: .size)
         else { return false }
+        if let observed = write.observedFrame, !axFrameMatches(observed, target: frame, components: .size) {
+            return false
+        }
         hasWrittenSize = true
         return true
     }

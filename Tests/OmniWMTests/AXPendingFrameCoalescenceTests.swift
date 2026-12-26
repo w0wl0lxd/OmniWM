@@ -170,6 +170,26 @@ final class AXPendingFrameCoalescenceTests: XCTestCase {
         XCTAssertNil(scene.ledger.trustedVerifiedSize(for: scene.window.windowId))
     }
 
+    func testAnOvertakenWriteWithAContradictoryReadbackStillNeedsAResize() throws {
+        let scene = Scene(isApplied: false)
+        let first = try XCTUnwrap(scene.settle(at: scene.frame))
+        _ = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 20, dy: 0)))
+        let mismatch = AXFrameWriteResult(
+            observedFrame: scene.resizedFrame,
+            writeOrder: .sizeThenPosition,
+            sizeError: .success,
+            positionError: .success,
+            failureReason: .verificationMismatch
+        )
+
+        _ = scene.ledger.handleFrameApplyResults([scene.result(for: first, write: mismatch)])
+
+        XCTAssertNil(scene.ledger.animationSize(for: scene.window.windowId))
+        let tick = try XCTUnwrap(scene.tick(at: scene.frame.offsetBy(dx: 40, dy: 0)))
+        XCTAssertEqual(tick.components, .all)
+        XCTAssertTrue(tick.verify)
+    }
+
     func testAnInvalidatedWindowWritesItsSizeAgain() throws {
         let scene = Scene(isApplied: false)
         scene.deliver(try XCTUnwrap(scene.tick(at: scene.frame)))
