@@ -201,6 +201,58 @@ final class AppAXFrameMailboxTests: XCTestCase {
         XCTAssertEqual(attemptedWindowIds, [42, 43, 44, 42, 43, 44])
     }
 
+    func testAScrollingStripIsWrittenFromItsLeadingColumn() throws {
+        let submitted = [103, 100, 105, 101, 104, 102]
+        for step: CGFloat in [-40, 40] {
+            let expected = step < 0 ? Array(100 ... 105) : Array((100 ... 105).reversed())
+            let mailbox = AppAXFrameMailbox()
+            let generations = LockedWindowGenerationMap()
+            func tick(_ number: Int) -> [AppAXFrameWriteRequest] {
+                submitted.map { windowId in
+                    let settled = CGRect(x: CGFloat(windowId - 100) * 700, y: 20, width: 690, height: 900)
+                    return request(
+                        id: UInt64(number * 10 + windowId), windowId: windowId, generations: generations,
+                        frame: settled.offsetBy(dx: step * CGFloat(number), dy: 0), currentFrameHint: settled
+                    )
+                }
+            }
+
+            let first = try XCTUnwrap(mailbox.enqueue(tick(3)) { _ in }.drain)
+            XCTAssertEqual(first.items.map(\.request.windowId), expected)
+            _ = mailbox.enqueue(tick(2)) { _ in }
+            let reversed = try XCTUnwrap(mailbox.finish(
+                drainId: first.id, results: first.items.map { attemptedResult(for: $0.request) }
+            ).drain)
+            XCTAssertEqual(reversed.items.map(\.request.windowId), Array(expected.reversed()))
+        }
+    }
+
+    func testASkippedColumnIsWrittenBeforeTheLeadingColumn() throws {
+        let mailbox = AppAXFrameMailbox()
+        let generations = LockedWindowGenerationMap()
+        func tick(_ number: Int) -> [AppAXFrameWriteRequest] {
+            (100 ... 102).map { windowId in
+                let settled = CGRect(x: CGFloat(windowId - 100) * 700, y: 20, width: 690, height: 900)
+                return request(
+                    id: UInt64(number * 10 + windowId), windowId: windowId, generations: generations,
+                    frame: settled.offsetBy(dx: CGFloat(number) * -40, dy: 0), currentFrameHint: settled
+                )
+            }
+        }
+        let first = try XCTUnwrap(mailbox.enqueue(tick(1)) { _ in }.drain)
+        _ = mailbox.enqueue(tick(2)) { _ in }
+        let next = try XCTUnwrap(mailbox.finish(
+            drainId: first.id,
+            results: first.items.map {
+                $0.request.windowId == 102
+                    ? skippedFrameApplyResult(for: $0.request, reason: .timedOut)
+                    : attemptedResult(for: $0.request)
+            }
+        ).drain)
+
+        XCTAssertEqual(next.items.map(\.request.windowId), [102, 100, 101])
+    }
+
     func testServedOrderFollowsAReboundWindowId() throws {
         let mailbox = AppAXFrameMailbox()
         let generations = LockedWindowGenerationMap()
@@ -731,7 +783,9 @@ final class AppAXFrameMailboxTests: XCTestCase {
     private func request(
         id: UInt64,
         windowId: Int,
-        generations: LockedWindowGenerationMap
+        generations: LockedWindowGenerationMap,
+        frame: CGRect = CGRect(x: 10, y: 20, width: 300, height: 200),
+        currentFrameHint: CGRect? = nil
     ) -> AppAXFrameWriteRequest {
         let pid = pid_t(700_000 + windowId)
         return AppAXFrameWriteRequest(
@@ -742,8 +796,8 @@ final class AppAXFrameMailboxTests: XCTestCase {
                 element: AXUIElementCreateApplication(pid),
                 windowId: windowId
             ),
-            frame: CGRect(x: 10, y: 20, width: 300, height: 200),
-            currentFrameHint: nil,
+            frame: frame,
+            currentFrameHint: currentFrameHint,
             generation: generations.nextGeneration(for: windowId),
             verify: true
         )

@@ -32,12 +32,29 @@ extension AXManager {
     }
 
     func animationFrameComponents(for windowId: Int, targetFrame: CGRect) -> FrameMutationComponents {
-        guard let trustedSize = frameLedger.trustedVerifiedSize(for: windowId),
-              Self.frameSizesMatch(trustedSize, targetFrame.size)
+        guard let size = frameLedger.animationSize(for: windowId),
+              Self.frameSizesMatch(size, targetFrame.size)
         else {
             return .all
         }
         return .position
+    }
+
+    func hasVerifiedSize(for windowId: Int, targetFrame: CGRect) -> Bool {
+        frameLedger.trustedVerifiedSize(for: windowId).map { Self.frameSizesMatch($0, targetFrame.size) } ?? false
+    }
+
+    func movingRelayoutFrameChange(_ change: LayoutFrameChange) -> LayoutFrameChange {
+        guard change.components == .all,
+              !change.forceApply,
+              !change.allowsTerminalRecovery,
+              change.widthPresetGeneration == .none,
+              !frameLedger.forceApplyWindowIds.contains(change.token.windowId),
+              hasVerifiedSize(for: change.token.windowId, targetFrame: change.frame)
+        else {
+            return change
+        }
+        return change.writing(change.frame, components: .position)
     }
 
     func animationFrameChange(_ change: LayoutFrameChange) -> LayoutFrameChange {

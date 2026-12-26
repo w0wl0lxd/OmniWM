@@ -202,7 +202,8 @@ final class AppAXFrameDelivery {
         forceVerification: Bool
     ) -> [AppAXFrameWriteRequest] {
         frames.map {
-            AppAXFrameWriteRequest(
+            let isSample = $0.isAnimationSample && !forceVerification
+            return AppAXFrameWriteRequest(
                 requestId: $0.requestId,
                 pid: $0.pid,
                 windowId: $0.windowId,
@@ -210,7 +211,9 @@ final class AppAXFrameDelivery {
                 frame: $0.frame,
                 currentFrameHint: $0.currentFrameHint,
                 components: $0.components,
-                generation: generations.nextGeneration(for: $0.windowId),
+                generation: isSample
+                    ? generations.nextSampleGeneration(for: $0.windowId)
+                    : generations.nextGeneration(for: $0.windowId),
                 verify: forceVerification || $0.verify,
                 traceRequestId: $0.traceRequestId
             )

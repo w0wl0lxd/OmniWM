@@ -64,6 +64,41 @@ final class NiriInteractiveResizeWriteTests: XCTestCase {
         }
     }
 
+    func testARelayoutDuringAScrollMovesVerifiedColumnsWithPositionOnlyWrites() throws {
+        let fixture = try makeFixture(windowCount: 3)
+        let manager = fixture.controller.workspaceManager
+        let axManager = fixture.controller.axManager
+        for token in fixture.tokens {
+            manager.setCachedConstraints(.unconstrained, for: token)
+        }
+        func relayout() throws -> WorkspaceLayoutPlan {
+            try XCTUnwrap(manager.withBatchedLayoutBuild {
+                fixture.controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [fixture.workspaceId])
+            }.first)
+        }
+        let settledFrames = try relayout().diff.frameChanges
+        for change in settledFrames {
+            axManager.confirmFrameWrite(for: change.token.windowId, frame: change.frame)
+        }
+        manager.withNiriViewportState(for: fixture.workspaceId) { state in
+            state.animateViewOffsetRestore(state.viewOffset + 200, motion: MotionSnapshot(animationsEnabled: true))
+        }
+
+        let moving = try relayout()
+        XCTAssertTrue(moving.isSlideInFlight)
+        let verified = Set(settledFrames.map(\.token))
+        let moved = moving.diff.frameChanges.filter { verified.contains($0.token) }
+        XCTAssertFalse(moved.isEmpty)
+        for change in moved {
+            XCTAssertEqual(change.components, .position)
+        }
+
+        let forced = try XCTUnwrap(moved.first?.token)
+        axManager.forceApplyNextFrame(for: forced.windowId)
+        let rewritten = try XCTUnwrap(relayout().diff.frameChanges.first { $0.token == forced })
+        XCTAssertEqual(rewritten.components, .all)
+    }
+
     func testRelayoutSnapshotPreservesFocusAndQuietArrivalDuringScrollPath() throws {
         let fixture = try makeFixture(windowCount: 2)
         let manager = fixture.controller.workspaceManager

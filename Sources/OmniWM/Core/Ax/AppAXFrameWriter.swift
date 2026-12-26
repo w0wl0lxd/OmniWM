@@ -54,15 +54,16 @@ func applyFrameWriteRequest(
 
     let metricsToken = AXWriteMetrics.ContextToken(pid: pid, callbackGeneration: callbackGeneration)
     var didAttemptWrite = false
+    let write = generations.isCurrent(request.generation, for: windowId) ? request : request.overtakenBySample()
 
     func performWrite(_ window: AXWindowRef, attempt: UInt8) -> AXFrameWriteResult {
         let result: AXFrameWriteResult
         if let traceAttempt {
-            result = AppAXFrameTraceContext(request: request, metricsToken: metricsToken, lane: traceLane)
+            result = AppAXFrameTraceContext(request: write, metricsToken: metricsToken, lane: traceLane)
                 .write(window, attempt: attempt, traceAttempt: traceAttempt)
         } else {
             result = AXWriteMetrics.shared.measure(metricsToken, lane: traceLane) {
-                writeFrame(window, request.frame, request.currentFrameHint, request.components, request.verify)
+                writeFrame(window, write.frame, write.currentFrameHint, write.components, write.verify)
             } failure: { $0.failureKind }
         }
         didAttemptWrite = didAttemptWrite || result.failureReason != .valueCreationFailed
@@ -70,7 +71,7 @@ func applyFrameWriteRequest(
     }
 
     let expectedWindow = request.expectedWindow
-    guard generations.isCurrent(request.generation, for: windowId) else {
+    guard generations.isValid(request.generation, for: windowId) else {
         return cancelledFrameApplyResult(for: request)
     }
     let initialResult = performWrite(expectedWindow, attempt: 1)

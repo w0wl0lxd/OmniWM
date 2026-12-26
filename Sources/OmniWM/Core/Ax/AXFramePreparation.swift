@@ -116,6 +116,7 @@ struct AXFramePreparation {
             currentFrameHint: cachedState?.frame,
             components: components,
             verify: verify,
+            isAnimationSample: !options.verify,
             traceRequestId: traceRequestId
         )
     }

@@ -25,12 +25,13 @@ struct AXPendingFrameWrite {
         return (components.subtracting(.size), false)
     }
 
-    mutating func noteSupersededResult(_ result: AXFrameApplyResult) {
+    mutating func noteSupersededResult(_ result: AXFrameApplyResult) -> Bool {
         guard sameAXWindowIdentity(expectedWindow, result.expectedWindow),
               result.attemptedWriteResult?.didWriteSize == true,
               axFrameMatches(result.targetFrame, target: frame, components: .size)
-        else { return }
+        else { return false }
         hasWrittenSize = true
+        return true
     }
 
     func matches(
