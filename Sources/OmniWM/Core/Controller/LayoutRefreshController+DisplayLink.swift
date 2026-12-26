@@ -198,6 +198,19 @@ extension LayoutRefreshController {
         )
     }
 
+    func frameAnimationDisplay(
+        on displayId: CGDirectDisplayID,
+        in workspaceId: WorkspaceDescriptor.ID?,
+        isAnimationTick: Bool
+    ) -> CGDirectDisplayID? {
+        guard layoutState.displayLinksByDisplay.index(forKey: displayId) != nil else { return nil }
+        if isAnimationTick { return displayId }
+        guard let workspaceId, niriHandler.scrollAnimationByDisplay[displayId] == workspaceId,
+              controller?.workspaceManager.animationDriver.hasMotion(in: workspaceId) == true
+        else { return nil }
+        return displayId
+    }
+
     func startScrollAnimation(for workspaceId: WorkspaceDescriptor.ID, forGesture: Bool = false) {
         guard forGesture || controller?.motionPolicy.animationsEnabled != false else { return }
         guard let controller else { return }
@@ -370,6 +383,9 @@ extension LayoutRefreshController {
     ) {
         guard let link = layoutState.displayLinksByDisplay.removeValue(forKey: displayId) else { return }
         link.invalidate()
+        for context in AppAXContextRegistry.contexts.values {
+            context.endAnimation(on: displayId)
+        }
         layoutState.lastTickTimestampByDisplay.removeValue(forKey: displayId)
         performanceCounters?.displayLinksInvalidated &+= 1
         performanceCounters?.activeDisplayLinks = layoutState.displayLinksByDisplay.count
@@ -484,13 +500,14 @@ extension LayoutRefreshController {
         var scrollEndTime: CFTimeInterval = 0
         var dwindleEndTime: CFTimeInterval = 0
         var surfaceEndTime: CFTimeInterval = 0
+        var didApplyModifierResize = false
 
         if layoutState.modifierResizeDisplayId == displayId {
             let previousAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
             let hadPendingLocation = controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation != nil
             controller?.mouseEventHandler.tickModifierMouseResize(on: displayId)
             let updatedAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
-            let didApplyModifierResize = hadPendingLocation
+            didApplyModifierResize = hadPendingLocation
                 && (updatedAppliedLocation != previousAppliedLocation || updatedAppliedLocation == nil)
             pauseModifierResizeDisplayLinkIfIdle(on: displayId)
             if !hasDisplayAnimationWork(for: displayId) {
@@ -515,12 +532,20 @@ extension LayoutRefreshController {
 
         SkyLight.shared.withTransactionScope {
             let time = Self.tickSampleTime(target: target, now: CACurrentMediaTime())
+            let hadSwipe = workspaceSwipe.hasPresentation
             workspaceSwipe.tick(displayId: displayId, timestamp: time, frameInterval: frameInterval)
-            niriHandler.tickScrollAnimation(targetTime: time, displayId: displayId, frameInterval: frameInterval)
+            let scroll = niriHandler.tickScrollAnimation(
+                targetTime: time,
+                displayId: displayId,
+                frameInterval: frameInterval
+            )
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
+            let reconcileSurfaces = scroll == .reconcileSurfaces || hadSwipe || didApplyModifierResize
+                || layoutState.modifierResizeDisplayId == displayId
+                || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
             dwindleHandler.tickDwindleAnimation(targetTime: time, displayId: displayId)
             dwindleEndTime = traceActive ? CACurrentMediaTime() : 0
-            controller?.surfaceReconciler.reconcileAnimationTick()
+            if reconcileSurfaces { controller?.surfaceReconciler.reconcileAnimationTick() }
             surfaceEndTime = traceActive ? CACurrentMediaTime() : 0
         }
         return DisplayAnimationPhaseTiming(

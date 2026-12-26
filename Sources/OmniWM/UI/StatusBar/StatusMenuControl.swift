@@ -45,7 +45,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
         case .preventSleepEnabled:
             "moon.zzz"
         case .focusFollowsMouse:
-            "cursorarrow.motionlines"
+            "pointer.arrow.motionlines"
         case .focusCrossesMonitorAtEdge:
             "display.2"
         case .moveMouseToFocusedWindow:

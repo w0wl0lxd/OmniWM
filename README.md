@@ -10,7 +10,9 @@
 
 # OmniWM
 
-OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling window manager for Apple Silicon Macs running macOS 26 or later. It combines Niri-style orientation-aware scrolling containers and Hyprland-style Dwindle BSP layouts, selectable per workspace, with multi-monitor routing and optional local CLI/IPC automation.
+> This fork retains macOS 26 support on Apple Silicon. The installation instructions below describe upstream builds.
+
+OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling window manager for Apple Silicon Macs running macOS 27 or later. It combines Niri-style orientation-aware scrolling containers and Hyprland-style Dwindle BSP layouts, selectable per workspace, with multi-monitor routing and optional local CLI/IPC automation.
 
 **[Website](https://omniwm.app)** · **[Documentation](https://omniwm.app/guides/quick-start/)** · **[Install](https://omniwm.app/guides/install/)** · **[Compatibility](https://omniwm.app/help/known-limitations/)** · **[Fluxer](https://fluxer.gg/EzdHp3aE)**
 
@@ -21,7 +23,7 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/macOS-26.0%2B-green?logo=apple&logoColor=white" alt="macOS">
+  <img src="https://img.shields.io/badge/macOS-27.0%2B-green?logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Apple%20Silicon-supported-green?logo=apple&logoColor=white" alt="Apple Silicon">
   <img src="https://custom-icon-badges.demolab.com/badge/OpenAI-Assisted-green?logo=openai&logoColor=white" alt="OpenAI Assisted">
 </p>
@@ -36,6 +38,12 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 ## Demo Video
 
 [![Watch the demo](https://img.youtube.com/vi/SWzGMEKtdbI/maxresdefault.jpg)](https://www.youtube.com/watch?v=SWzGMEKtdbI)
+
+Thank you to these creators for showing OmniWM in action.
+
+- [Goodbye AeroSpace... OmniWM Is My New macOS Tiling Window Manager](https://www.youtube.com/watch?v=KbRA6kLAexo) by [Seth Phaeno](https://www.youtube.com/@sethyedw) (English) · [@Sin-cy](https://github.com/Sin-cy)
+- [Tiling window manager en Mac: por qué me quedé con OmniWM](https://www.youtube.com/watch?v=1FFBG9pWlHg) by [Gentleman Programming](https://www.youtube.com/@gentlemanprogramming) (Spanish) · [@Gentleman-Programming](https://github.com/Gentleman-Programming)
+- [The MacBook Window Management Iceberg](https://youtu.be/q7lsxyZriuU?t=483) by [Wesley Power](https://www.youtube.com/@wespowa) (English) · OmniWM and AeroSpace at 8:03
 
 <!-- contributors:start -->
 ## Contributors
@@ -57,7 +65,7 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
         <strong>Blacksmith.sh</strong>
       </a>
       <br>
-      <sub>All of OmniWM's CI runs on Blacksmith. On their smallest runners (6 vCPU Mac, 2 vCPU Linux), a full CI run finishes 44% faster than on GitHub-hosted macOS runners, and signed, notarized builds take half the time. Their larger runners, up to 12 vCPU on Mac and 32 on Linux, can go faster still.</sub>
+      <sub>Thank you to Blacksmith for sponsoring OmniWM’s 12-vCPU macOS and 4-vCPU Linux runners. In December 2026, our first two successful full CI runs on the new runners took <a href="https://github.com/OmniNull/OmniWM/actions/runs/50455729768">11m 01s</a> and <a href="https://github.com/OmniNull/OmniWM/actions/runs/50449981264">11m 06s</a>, over 70% less time than the <a href="https://github.com/OmniNull/OmniWM/actions/runs/50220824940">41m 49s median</a> of the previous five successful GitHub-hosted runs.</sub>
     </td>
     <td align="center">
       <a href="https://www.coderabbit.ai/oss">
@@ -105,6 +113,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 
 <table align="center">
   <tr>
+    <td align="center" valign="top">
+      <a href="https://4mdg.com.br/">
+        <img src="https://4mdg.com.br/icon.svg" width="72" alt="4MDG">
+      </a>
+      <br>
+      <a href="https://4mdg.com.br/"><strong>4MDG</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
+        <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
+      </a>
+      <br>
+      <a href="https://github.com/Rarasinhoo"><strong>Raul Roberto da Silva</strong></a>
+      <br>
+      <sub>@Rarasinhoo</sub>
+    </td>
     <td align="center" valign="top">
       <a href="https://github.com/atlassian">
         <img src="https://avatars.githubusercontent.com/u/168166?v=4" width="72" alt="Atlassian">
@@ -293,6 +318,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@MuhammadKh</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://github.com/hxhq">
+        <img src="https://avatars.githubusercontent.com/u/334592515?v=4" width="72" alt="hxhq">
+      </a>
+      <br>
+      <a href="https://github.com/hxhq"><strong>hxhq</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/ab-dauletkhan" title="Dauletkhan Assanov">
+        <img src="https://github.com/ab-dauletkhan.png?size=96" width="72" alt="Dauletkhan Assanov">
+      </a>
+      <br>
+      <a href="https://github.com/ab-dauletkhan"><strong>Dauletkhan Assanov</strong></a>
+      <br>
+      <sub>@ab-dauletkhan</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://github.com/inDriver">
         <img src="https://avatars.githubusercontent.com/u/22284207?v=4" width="72" alt="inDrive">
       </a>
@@ -308,6 +350,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/dappermint"><strong>millia ampora</strong></a>
       <br>
       <sub>@dappermint</sub>
+    </td>
+    <td align="center" valign="top">
+      <a href="https://infinum.com">
+        <img src="https://avatars.githubusercontent.com/u/97652?v=4" width="72" alt="Infinum">
+      </a>
+      <br>
+      <a href="https://infinum.com"><strong>Infinum</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/piqusy" title="Ivan Ramljak">
+        <img src="https://github.com/piqusy.png?size=96" width="72" alt="Ivan Ramljak">
+      </a>
+      <br>
+      <a href="https://github.com/piqusy"><strong>Ivan Ramljak</strong></a>
+      <br>
+      <sub>@piqusy</sub>
     </td>
     <td align="center" valign="top">
       <a href="https://www.learninghubz.com">
@@ -624,6 +683,23 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <sub>@cypressf</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://www.rit.edu/">
+        <img src="https://www.rit.edu/brandportal/sites/rit.edu.brandportal/files/2020-04/RIT_RGB_hor.png" width="72" alt="Rochester Institute of Technology">
+      </a>
+      <br>
+      <a href="https://www.rit.edu/"><strong>Rochester Institute of Technology</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/csavur" title="Celal Savur">
+        <img src="https://github.com/csavur.png?size=96" width="72" alt="Celal Savur">
+      </a>
+      <br>
+      <a href="https://github.com/csavur"><strong>Celal Savur</strong></a>
+      <br>
+      <sub>@csavur</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://www.sustech.edu.cn/en/">
         <img src="https://www.google.com/s2/favicons?domain=www.sustech.edu.cn&sz=96" width="72" alt="SUSTech">
       </a>
@@ -676,6 +752,12 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/pltanton" title="Anton Plotnikov">
         <img src="https://github.com/pltanton.png?size=96" width="72" alt="Anton Plotnikov">
       </a>
+      <a href="https://github.com/peridot-augustus" title="Augustus">
+        <img src="https://github.com/peridot-augustus.png?size=96" width="72" alt="Augustus">
+      </a>
+      <a href="https://github.com/axl-devhub" title="Axel Cuevas">
+        <img src="https://github.com/axl-devhub.png?size=96" width="72" alt="Axel Cuevas">
+      </a>
       <a href="https://github.com/gloomy-breaker" title="Ayaan Sandhu">
         <img src="https://github.com/gloomy-breaker.png?size=96" width="72" alt="Ayaan Sandhu">
       </a>
@@ -697,8 +779,11 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/CarlitoGrey" title="CarlitoGrey">
         <img src="https://github.com/CarlitoGrey.png?size=96" width="72" alt="CarlitoGrey">
       </a>
-      <a href="https://github.com/chanatundev" title="Chanatun Kohsuwan">
-        <img src="https://github.com/chanatundev.png?size=96" width="72" alt="Chanatun Kohsuwan">
+      <a href="https://github.com/csavur" title="Celal Savur">
+        <img src="https://github.com/csavur.png?size=96" width="72" alt="Celal Savur">
+      </a>
+      <a href="https://github.com/chanatunbuilds" title="Chanatun Kohsuwan">
+        <img src="https://github.com/chanatunbuilds.png?size=96" width="72" alt="Chanatun Kohsuwan">
       </a>
       <a href="https://github.com/chen259456754" title="chen259456754">
         <img src="https://github.com/chen259456754.png?size=96" width="72" alt="chen259456754">
@@ -711,6 +796,12 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/danieltsam" title="Daniel">
         <img src="https://github.com/danieltsam.png?size=96" width="72" alt="Daniel">
+      </a>
+      <a href="https://github.com/datarip" title="Datarip">
+        <img src="https://github.com/datarip.png?size=96" width="72" alt="Datarip">
+      </a>
+      <a href="https://github.com/ab-dauletkhan" title="Dauletkhan Assanov">
+        <img src="https://github.com/ab-dauletkhan.png?size=96" width="72" alt="Dauletkhan Assanov">
       </a>
       <a href="https://github.com/DereckAn" title="Dereck Angeles">
         <img src="https://github.com/DereckAn.png?size=96" width="72" alt="Dereck Angeles">
@@ -739,6 +830,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/megafloras" title="Imogen Reveck">
         <img src="https://github.com/megafloras.png?size=96" width="72" alt="Imogen Reveck">
       </a>
+      <a href="https://github.com/piqusy" title="Ivan Ramljak">
+        <img src="https://github.com/piqusy.png?size=96" width="72" alt="Ivan Ramljak">
+      </a>
       <a href="https://github.com/Jamie-505" title="Jamie-505">
         <img src="https://github.com/Jamie-505.png?size=96" width="72" alt="Jamie-505">
       </a>
@@ -759,6 +853,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/joshbtay" title="Josh Taylor">
         <img src="https://github.com/joshbtay.png?size=96" width="72" alt="Josh Taylor">
+      </a>
+      <a href="https://github.com/kvndrsslr" title="Kevin Dreßler">
+        <img src="https://github.com/kvndrsslr.png?size=96" width="72" alt="Kevin Dreßler">
       </a>
       <a href="https://github.com/kieled" title="Kiel Ed">
         <img src="https://github.com/kieled.png?size=96" width="72" alt="Kiel Ed">
@@ -814,6 +911,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       <a href="https://github.com/mssxmt" title="mssxmt">
         <img src="https://github.com/mssxmt.png?size=96" width="72" alt="mssxmt">
       </a>
+      <a href="https://github.com/mtixt" title="mtixt">
+        <img src="https://github.com/mtixt.png?size=96" width="72" alt="mtixt">
+      </a>
       <a href="https://github.com/MuhammadKh" title="muhammadkh">
         <img src="https://github.com/MuhammadKh.png?size=96" width="72" alt="muhammadkh">
       </a>
@@ -837,6 +937,15 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/t1dotdev" title="Panuphong Burakitphachai">
         <img src="https://github.com/t1dotdev.png?size=96" width="72" alt="Panuphong Burakitphachai">
+      </a>
+      <a href="https://github.com/leue21" title="Philipp Leuenberger">
+        <img src="https://github.com/leue21.png?size=96" width="72" alt="Philipp Leuenberger">
+      </a>
+      <a href="https://github.com/QuantumKuba" title="QuantumKuba">
+        <img src="https://github.com/QuantumKuba.png?size=96" width="72" alt="QuantumKuba">
+      </a>
+      <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
+        <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
       </a>
       <a href="https://github.com/georgebastille" title="Rich Hanes">
         <img src="https://github.com/georgebastille.png?size=96" width="72" alt="Rich Hanes">
@@ -867,6 +976,9 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
       </a>
       <a href="https://github.com/Wladimir17" title="Wladimir Krämer">
         <img src="https://github.com/Wladimir17.png?size=96" width="72" alt="Wladimir Krämer">
+      </a>
+      <a href="https://github.com/xhugoliu" title="xhugoliu">
+        <img src="https://github.com/xhugoliu.png?size=96" width="72" alt="xhugoliu">
       </a>
       <a href="https://github.com/Yang-Yiming" title="Yang-Yiming">
         <img src="https://github.com/Yang-Yiming.png?size=96" width="72" alt="Yang-Yiming">
@@ -901,6 +1013,8 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 - Ghostty-powered quake/sticky terminal
 - Optional [app theming](website/src/content/docs/features/app-theming.md) that colors Ghostty, kitty, Neovim and your own templates from the palette in light and dark
 - Native macOS window-tab support
+- [OmniShell](https://omniwm.app/features/luau-shell/) for custom bars, widgets and apps
+- [OmniFlex](https://omniwm.app/config/init-luau/) for shortcuts, commands and event handlers in Luau
 - Local IPC and `omniwmctl` automation
 - Scratchpads and sticky windows for any app
 - Overview
@@ -908,13 +1022,13 @@ OmniWM is a free, open-source, Developer ID-signed and Apple-notarized tiling wi
 - Menu Anywhere
 - Niri-style tabbed containers and Dwindle tile groups
 - Niri-style scrolling and Hyprland-style Dwindle BSP layouts
-- Status-bar icon concealment (similar to Ice)
+- [Hidden Bar](https://omniwm.app/features/hidden-bar/) for concealing menu-bar icons with Full Disk Access
 - Keep Awake (similar to Caffeine)
 - Interactive workspace and app-icon bar
 
 ## Requirements
 
-- macOS 26+ (Tahoe) on Apple Silicon, SIP stays on
+- macOS 27+ on Apple Silicon, SIP stays on
 - Accessibility and Input Monitoring
 - `Displays have separate Spaces` turned on in System Settings > Desktop & Dock > Mission Control
 - Optional: Screen Recording (Overview thumbnails, drag previews) and Full Disk Access (Hidden Bar, Notifications widget)
@@ -934,8 +1048,8 @@ OmniWM checks for new releases once a day and never installs anything on its own
 ## Quick Start
 
 1. Turn on `Displays have separate Spaces` and log out and back in if it was off
-2. Launch OmniWM, grant Accessibility and Input Monitoring (Screen Recording is optional), then click **Start OmniWM**
-3. Windows tile into Niri scrolling containers; switch a workspace to Dwindle BSP with `Toggle Workspace Layout`
+2. Launch OmniWM and grant Accessibility and Input Monitoring. Click **Start OmniWM** or **Continue Without Screen Recording**.
+3. Choose a Welcome preset or click **Skip Setup** to keep the defaults on a fresh install. Use `Toggle Workspace Layout` to switch between Niri and Dwindle.
 4. `Option + 1-9` switches workspaces and `Option + Shift + 1-9` moves the focused window; the rest is in [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/)
 
 Settings live in `~/.config/omniwm/settings.luau` and reload when you save it. More in the [full quick start](https://omniwm.app/guides/quick-start/).
@@ -948,6 +1062,7 @@ Everything lives at [omniwm.app](https://omniwm.app) and follows current `main`.
 - [Layout Modes](https://omniwm.app/guides/layouts/) · [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/) · [Multi-Monitor](https://omniwm.app/guides/multi-monitor/) · [Tips](https://omniwm.app/guides/tips/)
 - [Configuration](https://omniwm.app/config/configuration/) · [Settings Reference](https://omniwm.app/config/settings-reference/) · [App Rules](https://omniwm.app/features/app-rules/) · [Scratchpads](https://omniwm.app/features/scratchpads/)
 - [Quake Terminal](https://omniwm.app/features/quake-terminal/) · [Command Palette](https://omniwm.app/features/command-palette/) · [Overview](https://omniwm.app/features/overview/) · [Workspace Bar](https://omniwm.app/features/workspace-bar/) · [Hidden Bar](https://omniwm.app/features/hidden-bar/) · [OmniShell](https://omniwm.app/features/luau-shell/) · [App Theming](https://omniwm.app/features/app-theming/)
+- [OmniFlex scripting](https://omniwm.app/config/init-luau/) · [Build an OmniShell app](https://omniwm.app/omnishell/guides/apps/) · [Publish to Community](https://omniwm.app/omnishell/guides/publish/)
 - [IPC & CLI Reference](https://omniwm.app/reference/cli/overview/) (`omniwmctl`, IPC is off until you enable it) · [Architecture Guide](https://omniwm.app/developers/architecture/)
 
 ## Community
@@ -960,7 +1075,9 @@ Use the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose
 
 ## Contributing
 
-Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the docs sources live in [`website/src/content/docs`](website/src/content/docs).
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Open a draft against `main` and click **Ready for review** when your changes are complete. Please pause pushes during review unless a reviewer requests changes.
+
+The [documentation sources](website/src/content/docs) live alongside the [website development guide](website/README.md).
 
 ### Building from Source
 

@@ -3,7 +3,6 @@
 
 import AppKit
 import CoreGraphics
-import CoreVideo
 import Foundation
 @testable import OmniWM
 import QuartzCore
@@ -458,18 +457,7 @@ final class OverviewRendererTests: XCTestCase {
         defer { panel.close() }
         let fixture = makeAnimationFixture()
         view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil)
-        var pixelBuffer: CVPixelBuffer?
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
-        XCTAssertEqual(CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            160,
-            120,
-            kCVPixelFormatType_32BGRA,
-            attributes,
-            &pixelBuffer
-        ), kCVReturnSuccess)
-        let buffer = try XCTUnwrap(pixelBuffer)
-        let frame = try XCTUnwrap(OverviewPreviewFrame(pixelBuffer: buffer))
+        let frame = try makeOverviewPreviewFrame(width: 160, height: 120)
         view.updatePreview(frame, for: item.handle)
         let card = try XCTUnwrap(view.layerRenderer.windowLayers[item.handle])
 
@@ -535,7 +523,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testCaretUsesIndependentAnimationAndStopsForEmptySearchOrDisabledMotion() {
+    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() {
         let renderer = OverviewLayerRenderer()
         var layout = OverviewLayout()
         layout.searchBarFrame = CGRect(x: 20, y: 400, width: 400, height: 44)
@@ -559,8 +547,9 @@ final class OverviewRendererTests: XCTestCase {
         XCTAssertEqual(renderer.caret.opacity, 1)
 
         renderer.updateLayout(layout, state: state(""), caretAnimated: true)
-        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
-        XCTAssertTrue(renderer.caret.isHidden)
+        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
+        XCTAssertFalse(renderer.caret.isHidden)
+        XCTAssertLessThan(renderer.caret.frame.maxX, renderer.searchText.frame.minX)
     }
 
     @MainActor
@@ -732,8 +721,7 @@ final class OverviewRendererTests: XCTestCase {
     private func makeAnimationFixture(
         installer: OverviewAnimator.AnimationInstaller? = nil
     ) -> (controller: WMController, overview: OverviewController, animator: OverviewAnimator) {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMOverviewRendererTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMOverviewRendererTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

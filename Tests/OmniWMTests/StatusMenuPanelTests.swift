@@ -402,9 +402,11 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(presentation.expandedPage, .advanced)
         XCTAssertFalse(presentation.showsBranchHighlight(.advanced))
         XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+        presentation.noteKeyboardUse()
         fixture.host.submenuEntered()
         await crossedDwell.value
 
+        XCTAssertFalse(presentation.showsFocusRing)
         XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
         fixture.host.hoverSubmenu(.help, hovered: true)
         let helpDwell = try XCTUnwrap(fixture.host.hoverTask)
@@ -453,9 +455,12 @@ final class StatusMenuPanelTests: XCTestCase {
     func testHardwareArrowKeyMovesMenuFocus() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
+        let expectsKey = try fixture.sessionAllowsKeyWindow
         fixture.show()
         let root = try XCTUnwrap(fixture.host.panel)
-        XCTAssertTrue(root.isKeyWindow)
+        XCTAssertTrue(root.canBecomeKey)
+        XCTAssertTrue(root.isVisible)
+        XCTAssertEqual(root.isKeyWindow, expectsKey)
         XCTAssertFalse(fixture.host.presentation.showsFocusRing)
         try fixture.pressDownArrow(in: root)
 
@@ -465,6 +470,7 @@ final class StatusMenuPanelTests: XCTestCase {
     func testPointerFocusSwitchesLevelsWithoutMovingKeyStatus() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
+        let expectsKey = try fixture.sessionAllowsKeyWindow
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: false)
@@ -472,7 +478,7 @@ final class StatusMenuPanelTests: XCTestCase {
         let root = try XCTUnwrap(fixture.host.rootScrollView)
         let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
         fixture.flush()
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
         XCTAssertTrue(fixture.keyboardIsIn(root))
 
         let presentation = fixture.host.presentation
@@ -485,7 +491,7 @@ final class StatusMenuPanelTests: XCTestCase {
 
         for page: StatusMenuPage in [.advanced, .root] {
             fixture.host.focusHoveredPanel(page)
-            XCTAssertTrue(panel.isKeyWindow)
+            XCTAssertEqual(panel.isKeyWindow, expectsKey)
             XCTAssertTrue(presentation.hasKeyboard(page))
             XCTAssertFalse(presentation.hasKeyboard(page == .root ? .advanced : .root))
             XCTAssertEqual(StatusMenuRowCue(
@@ -507,7 +513,7 @@ final class StatusMenuPanelTests: XCTestCase {
             ), .none)
         }
 
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
         XCTAssertFalse(submenu.isHidden)
         let levels = try XCTUnwrap(panel.contentView?.subviews)
         XCTAssertLessThan(
@@ -520,6 +526,7 @@ final class StatusMenuPanelTests: XCTestCase {
     func testArrowKeysMoveTheKeyboardBetweenLevelsOfTheKeyPanel() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
+        let expectsKey = try fixture.sessionAllowsKeyWindow
         let presentation = fixture.host.presentation
         fixture.show()
         fixture.seedSubmenuRows()
@@ -541,7 +548,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertEqual(presentation.expandedPage, .advanced)
         XCTAssertTrue(presentation.hasKeyboard(.advanced))
         XCTAssertTrue(fixture.keyboardIsIn(submenu))
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
         XCTAssertEqual(statusPanels(), [panel as NSWindow])
         try fixture.pressDownArrow(in: panel)
         XCTAssertTrue(fixture.keyboardIsIn(submenu))
@@ -552,7 +559,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertTrue(presentation.hasKeyboard(.root))
         XCTAssertEqual(presentation.rootFocusRequest, .advanced)
         XCTAssertTrue(fixture.keyboardIsIn(root))
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
         XCTAssertEqual(panel.frame, rootFrame)
         XCTAssertEqual(statusPanels(), [panel as NSWindow])
     }
@@ -591,7 +598,7 @@ final class StatusMenuPanelTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
-    func testAnExpandedBranchDrawsOnlyOneCue() {
+    func testOpenBranchYieldsItsHighlightToKeyboardNavigationInTheRootMenu() {
         let presentation = StatusMenuPresentation()
         let expandedPage = StatusMenuPage.advanced
         presentation.highlightedBranch = expandedPage
@@ -603,6 +610,14 @@ final class StatusMenuPanelTests: XCTestCase {
             isHovered: false,
             isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
         ), .highlight)
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing,
+            isFocused: false,
+            isHovered: true,
+            isBranchHighlighted: presentation.showsBranchHighlight(expandedPage)
+        ), .none)
+
+        presentation.moveKeyboard(to: expandedPage)
         XCTAssertEqual(StatusMenuRowCue(
             showsFocusRing: presentation.showsFocusRing,
             isFocused: false,
@@ -661,12 +676,14 @@ final class StatusMenuPanelTests: XCTestCase {
     func testFirstDownOrTabSelectsTheFirstItemAndUpOrShiftTabTheLast() throws {
         let down = String(Character(try XCTUnwrap(UnicodeScalar(NSDownArrowFunctionKey))))
         let up = String(Character(try XCTUnwrap(UnicodeScalar(NSUpArrowFunctionKey))))
+        let backTab = String(Character(try XCTUnwrap(UnicodeScalar(NSBackTabCharacter))))
         let arrowFlags: NSEvent.ModifierFlags = [.function, .numericPad]
         let keys: [(characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, fromEnd: Bool)] = [
             (down, UInt16(kVK_DownArrow), arrowFlags, false),
             ("\t", UInt16(kVK_Tab), [], false),
             (up, UInt16(kVK_UpArrow), arrowFlags, true),
-            ("\t", UInt16(kVK_Tab), [.shift], true)
+            ("\t", UInt16(kVK_Tab), [.shift], true),
+            (backTab, UInt16(kVK_Tab), [.shift], true)
         ]
         for key in keys {
             let fixture = makeFixture()
@@ -679,6 +696,7 @@ final class StatusMenuPanelTests: XCTestCase {
             let presses = key.fromEnd ? fixture.trailingRowCount + 1 : fixture.leadingRowCount + 1
             for _ in 0 ..< presses {
                 try fixture.pressKey(key.keyCode, characters: key.characters, modifiers: key.modifiers, in: panel)
+                XCTAssertTrue(fixture.host.presentation.showsFocusRing)
             }
             try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
 
@@ -735,6 +753,86 @@ final class StatusMenuPanelTests: XCTestCase {
                 keyboardOwnsSelection: false
             ), remaining)
         }
+    }
+
+    func testPointerMotionSwitchesBackToTheHoveredBranchAfterKeyboardNavigation() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.showOnlyBranchRows()
+        fixture.show()
+        let row = try XCTUnwrap(fixture.seedSubmenuRows()[.advanced])
+        fixture.flush()
+        let host = fixture.host
+        let panel = try XCTUnwrap(host.panel)
+        let presentation = host.presentation
+        let hover = { (hovered: Bool) in host.hoverSubmenu(.advanced, hovered: hovered) }
+        hover(true)
+        try await fixture.elapseHoverDwell()
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        for _ in 0 ... (fixture.leadingRowCount + 1) {
+            try fixture.pressDownArrow(in: panel)
+        }
+        try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
+        XCTAssertEqual(presentation.expandedPage, .diagnostics)
+        XCTAssertTrue(presentation.showsBranchHighlight(.diagnostics))
+
+        let focus = StatusMenuHoverFocusAction { _, _ in host.focusHoveredPanel(.root) }
+        let showsFocusRing = presentation.showsFocusRing
+        func move(_ x: CGFloat) {
+            focus.resumePointerFocus(
+                .active(CGPoint(x: x, y: row.height / 2)), over: .action(StatusMenuPage.advanced.title),
+                isEnabled: true,
+                keyboardOwnsSelection: showsFocusRing, onHover: hover
+            )
+        }
+
+        move(row.width / 4)
+        XCTAssertFalse(presentation.showsFocusRing)
+        XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+        XCTAssertEqual(StatusMenuRowCue(
+            showsFocusRing: presentation.showsFocusRing, isFocused: false, isHovered: true,
+            isBranchHighlighted: presentation.showsBranchHighlight(.advanced)
+        ), .highlight)
+        let dwell = try XCTUnwrap(host.hoverTask)
+        move(row.width / 2)
+        XCTAssertEqual(host.hoverTask, dwell)
+        try await fixture.elapseHoverDwell()
+        XCTAssertEqual(presentation.expandedPage, .advanced)
+        XCTAssertTrue(presentation.showsBranchHighlight(.advanced))
+        XCTAssertFalse(presentation.showsBranchHighlight(.diagnostics))
+    }
+
+    func testMotionWithinAHoveredRowReclaimsKeyboardFocusOnlyOnce() {
+        let presentation = StatusMenuPresentation()
+        let row = StatusMenuFocusItem.action("App Rules")
+        var selections: [StatusMenuFocusItem] = []
+        let focus = StatusMenuHoverFocusAction { item, hovered in
+            XCTAssertTrue(hovered)
+            selections.append(item)
+            presentation.notePointerUse()
+        }
+        var hovers: [Bool] = []
+        let hover = { (hovered: Bool) in hovers.append(hovered) }
+        presentation.noteKeyboardUse()
+        focus.resumePointerFocus(
+            .ended, over: row, isEnabled: true, keyboardOwnsSelection: presentation.showsFocusRing, onHover: hover
+        )
+        focus.resumePointerFocus(
+            .active(.zero), over: row, isEnabled: false, keyboardOwnsSelection: presentation.showsFocusRing,
+            onHover: hover
+        )
+        XCTAssertTrue(selections.isEmpty)
+
+        let onePointRight = CGPoint(x: 1, y: 0)
+        for point in [CGPoint.zero, onePointRight] {
+            focus.resumePointerFocus(
+                .active(point), over: row, isEnabled: true,
+                keyboardOwnsSelection: presentation.showsFocusRing, onHover: hover
+            )
+        }
+        XCTAssertEqual(selections, [row])
+        XCTAssertEqual(hovers, [true])
+        XCTAssertFalse(presentation.showsFocusRing)
     }
 
     func testPointerLeavingAKeyboardSelectionKeepsIt() {
@@ -811,31 +909,42 @@ final class StatusMenuPanelTests: XCTestCase {
         await fulfillment(of: [activated], timeout: failureBound)
     }
 
-    func testEscapeFromAClickedSubmenuShowsTheFocusRing() throws {
+    func testEscapeFromAClickedSubmenuRestoresFocusOnlyWhenKey() throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }
+        let expectsKey = try fixture.sessionAllowsKeyWindow
         let presentation = fixture.host.presentation
+        if !expectsKey { fixture.showOnlyBranchRows() }
         fixture.show()
         fixture.seedSubmenuRows()
         fixture.host.openSubmenu(.advanced, enterKeyboard: true)
         let panel = try XCTUnwrap(fixture.host.panel)
         let submenu = try XCTUnwrap(fixture.host.submenuScrollView)
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
         XCTAssertTrue(presentation.hasKeyboard(.advanced))
         XCTAssertFalse(presentation.showsFocusRing)
+        let generation = presentation.focusGeneration
 
         fixture.host.handleEscape()
 
         XCTAssertTrue(submenu.isHidden)
         XCTAssertNil(presentation.expandedPage)
-        XCTAssertTrue(presentation.showsFocusRing)
-        XCTAssertTrue(panel.isKeyWindow)
-        XCTAssertEqual(presentation.rootFocusRequest, .advanced)
+        XCTAssertEqual(presentation.showsFocusRing, expectsKey)
+        XCTAssertEqual(panel.isKeyWindow, expectsKey)
+        XCTAssertEqual(presentation.rootFocusRequest, expectsKey ? .advanced : nil)
+        XCTAssertEqual(presentation.focusGeneration, expectsKey ? generation &+ 1 : generation)
         XCTAssertTrue(fixture.keyboardIsIn(try XCTUnwrap(fixture.host.rootScrollView)))
+        if !expectsKey {
+            for _ in 0 ... fixture.leadingRowCount {
+                try fixture.pressDownArrow(in: panel)
+            }
+            XCTAssertTrue(presentation.showsFocusRing)
+        }
         try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: UInt16(kVK_RightArrow), in: panel)
 
         XCTAssertEqual(presentation.expandedPage, .advanced)
         XCTAssertTrue(fixture.keyboardIsIn(submenu))
+        print("Status menu reentry after Escape, session allows key window=\(expectsKey)")
     }
 
     func testEscapeClosesChildFirstWithoutReclaimingLostKeyFocus() throws {
@@ -922,6 +1031,10 @@ private final class StatusMenuPanelFixture {
     func show(visibleFrame: CGRect? = nil) {
         let frame = visibleFrame ?? NSScreen.main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
         host.show(attachment: PopupAttachment(anchor: CGPoint(x: frame.maxX - 160, y: frame.maxY)), visibleFrame: frame)
+    }
+
+    var sessionAllowsKeyWindow: Bool {
+        get throws { try !XCTUnwrap(LockScreenObserver.currentSessionScreenIsLocked()) }
     }
 
     func pressDownArrow(in panel: NSPanel) throws {

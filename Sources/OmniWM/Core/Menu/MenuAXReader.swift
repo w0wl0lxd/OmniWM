@@ -35,11 +35,10 @@ struct MenuAXDeadline {
     }
 }
 
-@MainActor
 struct MenuExtractorEnvironment {
-    var now: @MainActor () -> TimeInterval
-    var readAttribute: @MainActor (AXUIElement, CFString, Float) throws -> Any?
-    var readAttributes: @MainActor (AXUIElement, CFArray, Float) throws -> [Any]
+    var now: () -> TimeInterval
+    var readAttribute: (AXUIElement, CFString, Float) throws -> Any?
+    var readAttributes: (AXUIElement, CFArray, Float) throws -> [Any]
 
     static var live: MenuExtractorEnvironment {
         MenuExtractorEnvironment(
@@ -56,12 +55,12 @@ struct MenuItemSnapshot {
     let submenuRoot: AXUIElement?
 }
 
-@MainActor
 struct MenuAXReader {
-    static let itemAttributeKeys = [
+    static let paletteAttributeKeys = [
         "AXTitle", "AXRole", "AXRoleDescription", "AXEnabled",
         "AXMenuItemMarkChar", "AXMenuItemCmdChar", "AXMenuItemCmdModifiers", "AXChildren"
     ]
+    static let itemAttributeKeys = paletteAttributeKeys + ["AXIdentifier"]
     static let flattenDefaultTimeout: TimeInterval = 0.75
     static let flattenMaxDepth = 8
     static let flattenMaxItems = 2000
@@ -91,7 +90,11 @@ struct MenuAXReader {
         var failure: (any Error)?
         for child in children {
             do {
-                let attributes = try readItemAttributes(from: child, deadline: deadline)
+                let attributes = try readItemAttributes(
+                    from: child,
+                    names: Self.itemAttributeKeys,
+                    deadline: deadline
+                )
                 let submenuRoot = try readSubmenuRootLenient(from: attributes, deadline: deadline)
                 results.append(MenuItemSnapshot(element: child, attributes: attributes, submenuRoot: submenuRoot))
             } catch {
@@ -125,13 +128,17 @@ struct MenuAXReader {
         return children
     }
 
-    func readItemAttributes(from element: AXUIElement, deadline: MenuAXDeadline) throws -> [String: Any] {
+    func readItemAttributes(
+        from element: AXUIElement,
+        names: [String] = MenuAXReader.paletteAttributeKeys,
+        deadline: MenuAXDeadline
+    ) throws -> [String: Any] {
         let values = try environment.readAttributes(
             element,
-            Self.itemAttributeKeys as CFArray,
+            names as CFArray,
             deadline.remaining(at: environment.now())
         )
-        return try Self.decodeAttributeValues(names: Self.itemAttributeKeys, values: values)
+        return try Self.decodeAttributeValues(names: names, values: values)
     }
 
     func readSubmenuRootLenient(from attributes: [String: Any], deadline: MenuAXDeadline) throws -> AXUIElement? {
@@ -319,7 +326,6 @@ struct MenuAXReader {
     }
 }
 
-@MainActor
 private func readMenuAttribute(
     _ element: AXUIElement,
     _ attribute: CFString,
@@ -333,7 +339,6 @@ private func readMenuAttribute(
     }
 }
 
-@MainActor
 private func readMenuAttributes(
     _ element: AXUIElement,
     _ attributes: CFArray,
@@ -355,7 +360,6 @@ private func readMenuAttributes(
     }
 }
 
-@MainActor
 extension MenuAXReader {
     static func withMessagingTimeout<T>(
         on element: AXUIElement,

@@ -15,7 +15,7 @@ extension ViewportState {
         centerMode: CenterFocusedColumn = .never,
         alwaysCenterSingleColumn: Bool = false
     ) {
-        explicitlyAlignedNodeId = nil
+        explicitAlignment = nil
         let fallback = viewOffset.isFinite ? Double(viewOffset) : 0
         let currentOffset = currentOffset.isFinite ? currentOffset : fallback
         let projectedOffset = projectedOffset.isFinite ? projectedOffset : currentOffset
@@ -100,12 +100,9 @@ extension ViewportState {
         let restoresEdgePeeks = geometry.areas.edgePeeks != nil
             && columns.indices.contains(result.columnIndex)
             && columns[result.columnIndex].effectiveSizingMode == .normal
-        let targetOffset = !restoresEdgePeeks ? snappedOffset : Double(viewStartRestoringEdgePeeks(
+        let targetOffset = !restoresEdgePeeks ? snappedOffset : Double(geometry.areas.gestureViewStart(
             newContainerPosition + CGFloat(snappedOffset),
-            columns: columns,
-            areas: geometry.areas,
-            gap: geometry.gap,
-            sizeKeyPath: geometry.sizeKeyPath
+            focusedIndex: result.columnIndex, columns: columns, gap: geometry.gap
         ) - newContainerPosition)
 
         guard motion.animationsEnabled else {

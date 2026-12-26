@@ -91,7 +91,7 @@ final class QuakeTerminalTabBar: NSView {
             height: textSize.height
         )
         if textRect.width > 0 {
-            attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+            attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], context: nil)
         }
 
         if isHovered || isSelected {

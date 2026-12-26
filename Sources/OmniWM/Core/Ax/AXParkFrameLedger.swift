@@ -382,7 +382,7 @@ extension AXParkFrameLedger {
             if parkRequestWasSuperseded(result) { continue }
             var retryBudget = pending.retryBudget
             guard pendingParkWindowIds.contains(windowId),
-                  let retryDelay = retryBudget.nextDelay(after: failureReason)
+                  let retryDelay = retryBudget.nextDelay(for: failureReason)
             else {
                 result.recordParkTerminalFailure(failureReason, retriesRemaining: retryBudget.remaining)
                 continue

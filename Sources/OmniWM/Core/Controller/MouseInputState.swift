@@ -76,6 +76,7 @@ struct MouseInputState {
         var adoptionStartFrame: CGRect?
         var pendingWriteStartFrame: CGRect?
         var lateResize = false
+        var pressFrame: CGRect?
         var liveStartFrame: CGRect?
         var dwindleResizeWorkspaceId: WorkspaceDescriptor.ID?
         var liveDrag = false
@@ -194,6 +195,7 @@ struct MouseInputState {
     var resizeLayout: LayoutType?
     var modifierMouseResize: ModifierMouseResize?
     var moveLayout: LayoutType?
+    var modifierDropFrame: CGRect?
     var awaitsNativeTitleBarDragTarget = false
     var nativeTitleBarDragPressTimestamp: CGEventTimestamp?
     var nativeTitleBarDragFallbackToken: WindowToken?

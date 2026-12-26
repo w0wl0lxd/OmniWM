@@ -191,6 +191,51 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         XCTAssertEqual(island.lastAppliedFrame, retargeted)
     }
 
+    func testCrowdedSplitPanelStaysInsideItsAssignedFrame() throws {
+        guard let screen = NSScreen.screens.first else {
+            throw MissingTestPrerequisite("Requires an NSScreen to check the actual panel frame")
+        }
+        let fixture = makeFixture()
+        let instance = fixture.instance
+        let island = instance.primary
+        let panel = island.panel
+        defer { panel.close() }
+        panel.targetScreen = screen
+        let slot = WorkspaceBarShellWidget(
+            id: "workspaces", size: CGSize(width: 1400, height: 20), lane: .leading, island: .secondary
+        )
+        let content = NSView()
+        island.hostingView.rootView = WorkspaceBarView(
+            model: instance.model, slice: .secondary, motionPolicy: MotionPolicy(animationsEnabled: false),
+            shellSurface: { _ in content }
+        )
+        let zones = WorkspaceBarZones(notch: nil, mode: .off)
+        let edgeInsets = 2 * WorkspaceBarZoneLayout(zones: zones, vertical: false).inset
+        let panelSize = CGSize(width: 320, height: 24)
+        let frame = CGRect(
+            x: screen.frame.midX + edgeInsets,
+            y: screen.visibleFrame.maxY - panelSize.height,
+            width: panelSize.width,
+            height: panelSize.height
+        )
+        island.applyFrame(frame) { $0.setFrame($1, display: true) }
+        instance.updateSnapshot(instance.model.snapshot.replacingShellWidgets([slot]))
+        island.applyFrame(frame, fittingWidth: slot.size.width + edgeInsets) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        panel.layoutIfNeeded()
+        island.hostingView.layoutSubtreeIfNeeded()
+        XCTAssertEqual(panel.frame, frame)
+        XCTAssertEqual(island.hostingView.frame.width, frame.width)
+        let clip = try XCTUnwrap(content.superview as? ShellWidgetClipView)
+        XCTAssertEqual(clip.bounds.width, frame.width - edgeInsets)
+        XCTAssertEqual(content.frame.width, slot.size.width)
+        island.applyFrame(frame, fittingWidth: frame.width) { _, _ in
+            XCTFail("The panel frame did not change")
+        }
+        XCTAssertFalse(island.hostingView.rootView.fitsOverflow)
+    }
+
     func testFrameApplicationAllowsSynchronousIslandRead() {
         let fixture = makeFixture()
         let instance = fixture.instance
@@ -383,27 +428,26 @@ final class WorkspaceBarInstanceTests: XCTestCase {
         }
     }
 
-    func testOnlyHorizontalIslandsNarrowerThanTheirWidgetsClampOverflow() {
+    func testOnlyHorizontalIslandsNarrowerThanTheirWidgetsFitOverflow() {
         let fixture = makeFixture()
         let instance = fixture.instance
-        let snapshot = instance.model.snapshot
-        defer { instance.primary.panel.close() }
+        let island = instance.primary
+        defer { island.panel.close() }
+        let length = instance.measuredLength(for: instance.model.snapshot, slice: .all)
+        XCTAssertEqual(length, 120)
 
-        instance.updateOverflow(widths: [.active: 119, .secondary: 120], snapshot: snapshot)
-        XCTAssertEqual(instance.model.clampsOverflowSlices, [.active])
-        instance.updateOverflow(widths: [.all: 120], snapshot: snapshot)
-        XCTAssertEqual(instance.model.clampsOverflowSlices, [])
-        instance.updateOverflow(widths: [.all: 100], snapshot: snapshot)
-        XCTAssertEqual(instance.model.clampsOverflowSlices, [.all])
+        for (width, fitsOverflow) in [(CGFloat(119), true), (120, false), (100, true)] {
+            let frame = CGRect(x: 100, y: 740, width: width, height: 24)
+            island.applyFrame(frame, fittingWidth: length) { _, _ in }
+            XCTAssertEqual(island.hostingView.rootView.fitsOverflow, fitsOverflow, "\(width)")
+        }
 
-        let vertical = WorkspaceBarSnapshot(
-            projection: snapshot.projection,
-            backgroundOpacity: snapshot.backgroundOpacity,
-            barHeight: snapshot.barHeight,
+        instance.updateSnapshot(WorkspaceBarSnapshot(
+            projection: instance.model.snapshot.projection, backgroundOpacity: 0.1, barHeight: 24,
             orientation: .vertical
-        )
-        instance.updateOverflow(widths: [.all: 10], snapshot: vertical)
-        XCTAssertEqual(instance.model.clampsOverflowSlices, [])
+        ))
+        island.applyFrame(CGRect(x: 100, y: 740, width: 24, height: 10), fittingWidth: length) { _, _ in }
+        XCTAssertFalse(island.hostingView.rootView.fitsOverflow)
     }
 
     private func makeFixture(screenDisplayId: CGDirectDisplayID? = nil, barHeight: CGFloat = 24) -> Fixture {

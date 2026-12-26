@@ -123,22 +123,17 @@ final class NiriArrivalContinuityTests: XCTestCase {
         let tick = start + 0.25
         driver.mediaTime = { start }
         XCTAssertEqual(driver.advanceSampleTime(in: fixture.workspaceId, to: tick), tick)
-        let duration = SpringAnimation(from: 1, to: 0, startTime: 0, config: .niriWindowMovement).duration
         for (column, springStart) in [(gliding, tick - 0.1), (moving, tick - 0.002)] {
-            column.animateMoveFrom(
-                displacement: CGPoint(x: 200, y: 0),
-                clock: nil,
-                config: .niriWindowMovement,
-                animated: true
-            )
-            column.moveAnimation = Self.columnSpring(from: 200, endingAt: springStart + duration)
+            column.shift(by: 200, orientation: .horizontal, timing: .init(
+                startTime: springStart, config: .niriWindowMovement
+            ))
         }
         let oldSprings = columns.map(\.moveAnimation)
         let drawn = fixture.drawnPositions(at: tick)
         var base: [WindowToken: CGFloat] = [:]
         for (column, spring) in zip(columns, oldSprings) {
             for window in column.windowNodes {
-                base[window.token] = try XCTUnwrap(drawn[window.token]) - (spring?.currentOffset(at: tick) ?? 0)
+                base[window.token] = try XCTUnwrap(drawn[window.token]) - (spring?.offset(at: tick) ?? 0)
             }
         }
 
@@ -149,7 +144,7 @@ final class NiriArrivalContinuityTests: XCTestCase {
         XCTAssertEqual(after.firstIndex { $0.windowNodes.contains { $0.token == arrival } }, 1)
         XCTAssertEqual(after.firstIndex { $0 === gliding }, 3)
         XCTAssertEqual(after.firstIndex { $0 === moving }, 4)
-        XCTAssertEqual(moving.moveAnimation?.animation.startTime, oldSprings[3]?.animation.startTime)
+        XCTAssertEqual(moving.moveAnimation?.animation.startTime, gliding.moveAnimation?.animation.startTime)
         XCTAssertNotEqual(gliding.moveAnimation?.animation.startTime, oldSprings[2]?.animation.startTime)
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(gliding.moveAnimation?.animation.startTime), tick - 1e-4)
         for (column, oldSpring) in zip(columns, oldSprings) {
@@ -159,7 +154,7 @@ final class NiriArrivalContinuityTests: XCTestCase {
             }
             let positions = fixture.drawnPositions(at: time)
             for window in column.windowNodes {
-                let expected = try XCTUnwrap(base[window.token]) + (oldSpring?.currentOffset(at: time) ?? 0)
+                let expected = try XCTUnwrap(base[window.token]) + (oldSpring?.offset(at: time) ?? 0)
                 XCTAssertEqual(try XCTUnwrap(positions[window.token]), expected, accuracy: 0.5, "\(window.token)")
             }
         }
@@ -200,17 +195,14 @@ final class NiriArrivalContinuityTests: XCTestCase {
             }
             let moving = try XCTUnwrap(fixture.engine.columns(in: fixture.workspaceId).last)
             let token = try XCTUnwrap(moving.windowNodes.first?.token)
-            moving.animateMoveFrom(
-                displacement: CGPoint(x: 200, y: 0),
-                clock: nil,
-                config: .niriWindowMovement,
-                animated: true
-            )
             let arrival = fixture.addWindow(9_825)
             let start = CACurrentMediaTime()
-            let gliding = Self.columnSpring(from: 200, endingAt: start + remaining)
-            moving.moveAnimation = gliding
-            let base = try XCTUnwrap(fixture.drawnPositions(at: start)[token]) - gliding.currentOffset(at: start)
+            let duration = SpringAnimation.UnitDecay(startTime: 0, config: .niriWindowMovement).duration
+            moving.shift(by: 200, orientation: .horizontal, timing: .init(
+                startTime: start + remaining - duration, config: .niriWindowMovement
+            ))
+            let gliding = try XCTUnwrap(moving.moveAnimation)
+            let base = try XCTUnwrap(fixture.drawnPositions(at: start)[token]) - gliding.offset(at: start)
 
             fixture.layout()
 
@@ -219,7 +211,7 @@ final class NiriArrivalContinuityTests: XCTestCase {
             let spring = try XCTUnwrap(moving.moveAnimation?.animation)
             let first = spring.startTime == gliding.animation.startTime ? start : spring.startTime
             let after = try XCTUnwrap(fixture.drawnPositions(at: first)[token])
-            XCTAssertEqual(after, base + gliding.currentOffset(at: first), accuracy: 0.5, "\(remaining)")
+            XCTAssertEqual(after, base + gliding.offset(at: first), accuracy: 0.5, "\(remaining)")
             let distance = abs(moving.renderOffset(at: start).x)
             XCTAssertGreaterThan(distance, 100, "\(remaining)")
             let end = spring.startTime + spring.duration
@@ -229,25 +221,15 @@ final class NiriArrivalContinuityTests: XCTestCase {
         }
     }
 
-    func testOffsettingASettledColumnSpringStartsANewOne() {
+    func testShiftingASettledColumnSpringStartsANewOne() throws {
         let column = NiriContainer()
-        column.animateMoveFrom(
-            displacement: CGPoint(x: 100, y: 0),
-            clock: nil,
-            config: .niriWindowMovement,
-            animated: true
-        )
-        column.moveAnimation = Self.columnSpring(from: 100, endingAt: CACurrentMediaTime() - 1)
-
-        XCTAssertFalse(column.offsetMoveAnimCurrent(-40, orientation: .horizontal, at: CACurrentMediaTime()))
-    }
-
-    private static func columnSpring(from offset: CGFloat, endingAt end: TimeInterval) -> MoveAnimation {
-        let duration = SpringAnimation(from: 1, to: 0, startTime: 0, config: .niriWindowMovement).duration
-        return MoveAnimation(
-            animation: SpringAnimation(from: 1, to: 0, startTime: end - duration, config: .niriWindowMovement),
-            fromOffset: offset
-        )
+        let now = CACurrentMediaTime()
+        column.shift(by: 100, orientation: .horizontal, timing: .init(startTime: now - 10, config: .niriWindowMovement))
+        column.shift(by: -40, orientation: .horizontal, timing: .init(startTime: now, config: .niriWindowMovement))
+        let restarted = try XCTUnwrap(column.moveAnimation)
+        XCTAssertEqual(restarted.fromOffset, -40)
+        XCTAssertEqual(restarted.animation.startTime, now)
+        XCTAssertEqual(restarted.speed(at: now), 0, accuracy: 1e-6)
     }
 
     private func makeFixture() throws -> Fixture {
@@ -279,5 +261,11 @@ final class NiriArrivalContinuityTests: XCTestCase {
         fixture.layout()
         fixture.engine.columns(in: workspaceId).forEach { $0.stopAnimations() }
         return fixture
+    }
+}
+
+extension NiriContainer.ColumnMove {
+    fileprivate func offset(at time: TimeInterval) -> CGFloat {
+        fromOffset * animation.value(at: time)
     }
 }

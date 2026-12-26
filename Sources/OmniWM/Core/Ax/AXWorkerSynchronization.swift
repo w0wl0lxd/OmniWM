@@ -139,14 +139,15 @@ final class LockedWindowGenerationMap: @unchecked Sendable {
 
 final class LockedEnhancedUIStateMap: @unchecked Sendable {
     private struct State {
-        let enabled: Bool
-        let expiresAt: ContinuousClock.Instant
+        var enabled: Bool?
+        var expiresAt: ContinuousClock.Instant?
+        var activation: UInt64 = 0
     }
 
     static let shared = LockedEnhancedUIStateMap()
 
-    private static let enabledStateLifetime: Duration = .milliseconds(500)
-    private static let disabledStateLifetime: Duration = .seconds(1)
+    static let enabledStateLifetime: Duration = .milliseconds(500)
+    static let disabledStateLifetime: Duration = .seconds(1)
 
     private let clock: @Sendable () -> ContinuousClock.Instant
     private let lock = NSLock()
@@ -157,28 +158,49 @@ final class LockedEnhancedUIStateMap: @unchecked Sendable {
     }
 
     func state(for pid: pid_t) -> Bool? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let state = statesByPid[pid] else { return nil }
-        guard clock() < state.expiresAt else {
-            statesByPid.removeValue(forKey: pid)
-            return nil
-        }
-        return state.enabled
+        observation(for: pid).enabled
     }
 
-    func store(_ enabled: Bool, for pid: pid_t) {
-        let lifetime = enabled ? Self.enabledStateLifetime : Self.disabledStateLifetime
-        let state = State(enabled: enabled, expiresAt: clock().advanced(by: lifetime))
+    func observation(for pid: pid_t) -> (enabled: Bool?, activation: UInt64) {
         lock.lock()
-        statesByPid[pid] = state
-        lock.unlock()
+        defer { lock.unlock() }
+        guard let state = statesByPid[pid] else {
+            statesByPid[pid] = State()
+            return (nil, 0)
+        }
+        if let expiresAt = state.expiresAt, clock() >= expiresAt {
+            return (nil, state.activation)
+        }
+        return (state.enabled, state.activation)
+    }
+
+    func store(_ enabled: Bool, for pid: pid_t, observedAt activation: UInt64? = nil) {
+        let expiresAt = clock().advanced(by: enabled ? Self.enabledStateLifetime : Self.disabledStateLifetime)
+        lock.lock()
+        defer { lock.unlock() }
+        let state = statesByPid[pid] ?? State()
+        if !enabled {
+            guard activation == nil || activation == state.activation else { return }
+        }
+        statesByPid[pid] = State(enabled: enabled, expiresAt: expiresAt, activation: state.activation)
     }
 
     func invalidate(_ pid: pid_t) {
         lock.lock()
         statesByPid.removeValue(forKey: pid)
         lock.unlock()
+    }
+
+    func invalidateDisabled(_ pid: pid_t) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard var state = statesByPid[pid] else { return }
+        state.activation &+= 1
+        if state.enabled == false {
+            state.enabled = nil
+            state.expiresAt = nil
+        }
+        statesByPid[pid] = state
     }
 }
 

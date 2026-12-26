@@ -110,12 +110,8 @@ extension MouseEventHandler {
 
         if state.isMoving {
             let restoredWorkspace: WorkspaceDescriptor.ID?
-            if state.moveLayout == .dwindle, let engine = controller.dwindleEngine,
-               let wsId = engine.liveMoveWorkspaceId
-            {
-                restoredWorkspace = controller.workspaceManager.withEngineMutationScope(in: wsId, source: .mouse) {
-                    engine.liveMoveCancel(at: controller.animationClock.now())
-                }
+            if state.moveLayout == .dwindle {
+                restoredWorkspace = cancelCarriedDwindleMove(controller)
             } else {
                 restoredWorkspace = controller.niriEngine?.interactiveMove?.workspaceId ?? state.lockedGestureContext?
                     .workspaceId
@@ -149,6 +145,7 @@ extension MouseEventHandler {
         }
         if pressedButtons & MouseButton.left.pressedMask == 0 {
             releaseEdgeResizeHold()
+            inputTapThread.clearLeftMovePress()
             finishNativeTitleBarDragIfNeeded(button: .left)
         }
         if let button = tapInputs.capturedInteractionButton, pressedButtons & button.pressedMask == 0 {
@@ -245,7 +242,15 @@ extension MouseEventHandler {
         completeActiveResize()
     }
 
+    func cancelCarriedDwindleMove(_ controller: borrowing WMController) -> WorkspaceDescriptor.ID? {
+        guard let engine = controller.dwindleEngine, let workspace = engine.liveMoveWorkspaceId else { return nil }
+        return controller.workspaceManager.withEngineMutationScope(in: workspace, source: .mouse) {
+            engine.liveMoveCancel(at: controller.animationClock.now())
+        }
+    }
+
     func clearMoveInteractionState() {
+        if state.modifierDropFrame != nil { hideModifierDrop() }
         state.isMoving = false
         state.moveLayout = nil
         state.activeInteractionSource = nil

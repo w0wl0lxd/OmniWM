@@ -150,10 +150,10 @@ final class NiriInitialPlacementFixture {
 
     func window(
         on monitor: Monitor? = nil,
+        pid: pid_t? = nil,
         bundleId: String? = nil,
         subrole: String = kAXStandardWindowSubrole as String,
         fullscreen: Bool = false,
-        pid: pid_t? = nil,
         frame: CGRect? = nil
     ) -> Window {
         let windowId = nextWindowId
@@ -229,7 +229,7 @@ final class NiriInitialPlacementFixture {
         return try XCTUnwrap(prepared, "Expected a prepared create. Got \(outcome).")
     }
 
-    func finishViaFocus(_ window: Window, source: ActivationEventSource = .cgsFrontAppChanged) {
+    func finishViaFocus(_ window: Window, source: ActivationEventSource = .workspaceDidActivateApplication) {
         let focusedWindow = FocusedWindowFact(axRef: window.axRef, isFullscreen: false, isSystemModalSurface: false)
         let facts = ActivationFacts(
             pid: window.token.pid, source: source, origin: .external,

@@ -105,7 +105,8 @@ extension WMController {
                 let activation = dwindleLayoutHandler.activateWindow(
                     token,
                     in: workspaceId,
-                    focusAfterLayout: focusDwindleCandidate
+                    focusAfterLayout: focusDwindleCandidate,
+                    isFocusRestoration: focusDwindleCandidate
                 )
                 return focusDwindleCandidate && activation != .missing
             }
@@ -186,7 +187,7 @@ extension WMController {
         if recoversLostHandoff {
             focusWorkspaceHandoffTarget(token, origin: .keyboardOrProgrammatic)
         } else {
-            focusWindow(token)
+            focusWindow(token, isFocusRestoration: true)
         }
     }
 }

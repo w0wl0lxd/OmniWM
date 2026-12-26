@@ -37,9 +37,7 @@ For another public repository, choose **Add from GitHub…**, paste its main-pag
 
 A package that carries a program shows **Contains a program** in its row and details, and the Install, Update and Replace sheets name each program. A program runs with your full user rights, outside OmniShell's sandbox; processes it starts, and their effects, can outlast an update or removal; network and link permissions don't limit it. If GitHub couldn't list a whole repository, or is limiting requests, its styles show **Programs not checked**, and the sheet checks the downloaded files instead. Official styles never carry programs.
 
-:::note[Unreleased]
-When building from `main`, the checkout's style catalog includes [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
-:::
+The official styles include [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
 
 Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
 
@@ -47,7 +45,7 @@ Other GitHub repositories with installed styles appear under **Added from GitHub
 
 ## Writing a style
 
-Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. The gallery reads the manifest without running style code. It uses the same literal-table reader as `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
+Put `style.luau` at the root of a single-style repository, or use `styles/<name>/style.luau` for each style in a collection. Community reads the manifest without running style code. It uses the same literal-table reader as `widgets/<name>/settings.luau` and `component.manifest.luau`. These files return data directly: strings, numbers, booleans and tables. Keep calculations and `require` calls in executable files such as `component.luau`. Profile and theme files may also use calculations and local helpers.
 
 A style's `style.luau` gives, in English, its title, summary, version (such as `1.0.0`) and the style API it was written for. OmniWM keeps Default when a style was written for another API or a newer OmniWM.
 
@@ -91,7 +89,11 @@ return {
 }
 ```
 
-Everything except `profile` and `weather` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Style options in **Settings > Styles & Widgets** save to the selected style. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
+In **Settings > Styles & Widgets**, open **Bar** or **Island**, then expand **Calendars** under **All styles**. All calendars start visible. Uncheck a calendar to hide its events from the agenda, selected days and month dots. Hidden events do not count toward the seven-day agenda’s 100-event limit. Reminders are unchanged.
+
+OmniShell saves hidden calendar IDs in the top-level `hiddenCalendars` list in your personal `shell.luau`. Calendars with the same name can be selected separately. If a full account sync changes a calendar’s ID, it appears as a new calendar and you may need to hide it again.
+
+Everything except `profile`, `weather` and `hiddenCalendars` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Style options in **Settings > Styles & Widgets** save to the selected style. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
 
 The bar lane, widget and drawer keys are described in [Bars, popouts, and drawers](/omnishell/configuration/bars-drawers/). Island roots and component instances are described in [Islands and components](/omnishell/configuration/islands-components/).
 

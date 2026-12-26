@@ -253,7 +253,7 @@ final class NativeWindowFrameSuppressionTests: XCTestCase {
             drainId: drain.id
         )).execute(
             drain.items.span,
-            axApp: AXUIElementCreateApplication(688_201),
+            axApp: AppAXEnhancedUISession(AXUIElementCreateApplication(688_201)),
             isCancelled: { false }
         )
     }

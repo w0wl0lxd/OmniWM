@@ -337,6 +337,34 @@ final class DurableParkTests: XCTestCase {
             }
             XCTAssertEqual(settled.filter { $0.contains(target) }.count, 1)
         }
+
+        let terminal = try XCTUnwrap(plan.workspacePlans.first)
+        let omitted = try XCTUnwrap(tokens.last)
+        var fallback: [WindowToken] = []
+        refresh.fastFrameProvider = { token, _ in
+            fallback.append(token)
+            return bounds[UInt32(token.windowId)].map { ScreenCoordinateSpace.toAppKit(rect: $0) }
+        }
+        refresh.windowBoundsProvider = { ids in
+            batches.append(Set(ids))
+            return bounds.filter { $0.key != UInt32(omitted.windowId) }
+        }
+        batches.removeAll()
+        SkyLight.shared.withTransactionScope {
+            XCTAssertTrue(refresh.executeLayoutPlan(terminal))
+        }
+        XCTAssertEqual(batches, [Set(bounds.keys)])
+        XCTAssertEqual(fallback, [omitted])
+
+        refresh.windowBoundsProvider = { ids in
+            batches.append(Set(ids))
+            return bounds
+        }
+        SkyLight.shared.withTransactionScope {
+            XCTAssertTrue(refresh.executeLayoutPlan(terminal))
+        }
+        XCTAssertEqual(batches, [Set(bounds.keys), Set(bounds.keys)])
+        XCTAssertEqual(fallback, [omitted])
     }
 
     func testRelayoutDuringASlideTrustsKnownFramesAndTheSettledHideRereadsThem() throws {
@@ -1231,16 +1259,13 @@ final class DurableParkTests: XCTestCase {
         )
 
         XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
-        XCTAssertEqual(
-            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
-            parkFrame
-        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.request.frame, parkFrame)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.moveViaSkyLight, true)
         XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission/"))
 
         controller.axManager.cancelPendingFrameJobs([(pid: activePid, windowId: activeWindowId)], reason: "test-cancel")
 
         XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
         XCTAssertTrue(controller.axManager.deferredParkAwaitedWindowIds.isEmpty)
         XCTAssertNil(controller.axManager.deferredParkTimeout)
         let trace = FrameApplyTrace.shared.dump()
@@ -1305,7 +1330,7 @@ final class DurableParkTests: XCTestCase {
         )
 
         XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.moveViaSkyLight, false)
         XCTAssertEqual(Self.skyLightParkLines(windowId: inactiveWindowId).count, 1)
 
         controller.axManager.cancelPendingFrameJobs([(pid: activePid, windowId: activeWindowId)], reason: "test-cancel")
@@ -1339,7 +1364,7 @@ final class DurableParkTests: XCTestCase {
         let inactivePid: pid_t = 963_082
         let inactiveWindowId = 963_182
         let inactiveRef = AXWindowRef(element: AXUIElementCreateApplication(inactivePid), windowId: inactiveWindowId)
-        let inactiveToken = controller.workspaceManager.addWindow(
+        _ = controller.workspaceManager.addWindow(
             inactiveRef,
             pid: inactivePid,
             windowId: inactiveWindowId,
@@ -1366,26 +1391,22 @@ final class DurableParkTests: XCTestCase {
         controller.axManager.applyParkFramesParallel(
             [parkTarget],
             afterFrameWritesOf: [activeWindowId],
-            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame)]
+            movingViaSkyLight: [inactiveWindowId]
         )
         controller.axManager.applyParkFramesParallel(
             [supersededTarget],
             afterFrameWritesOf: [activeWindowId],
-            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: supersededParkFrame)]
+            movingViaSkyLight: [inactiveWindowId]
         )
         XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
-        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.frame, supersededParkFrame)
-        XCTAssertEqual(
-            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
-            supersededParkFrame
-        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.request.frame, supersededParkFrame)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.moveViaSkyLight, true)
 
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
         controller.axManager.applyParkFramesParallel([supersededTarget], afterFrameWritesOf: [])
 
         XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
         XCTAssertNil(controller.axManager.deferredParkTimeout)
         let trace = FrameApplyTrace.shared.dump()
         XCTAssertTrue(
@@ -1422,7 +1443,7 @@ final class DurableParkTests: XCTestCase {
         let inactivePid: pid_t = 963_086
         let inactiveWindowId = 963_186
         let inactiveRef = AXWindowRef(element: AXUIElementCreateApplication(inactivePid), windowId: inactiveWindowId)
-        let inactiveToken = controller.workspaceManager.addWindow(
+        _ = controller.workspaceManager.addWindow(
             inactiveRef,
             pid: inactivePid,
             windowId: inactiveWindowId,
@@ -1444,17 +1465,15 @@ final class DurableParkTests: XCTestCase {
         controller.axManager.applyParkFramesParallel(
             [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame1)],
             afterFrameWritesOf: [activeWindowId],
-            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame1)]
+            movingViaSkyLight: [inactiveWindowId]
         )
         controller.axManager.applyParkFramesParallel(
             [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame2)],
             afterFrameWritesOf: [activeWindowId]
         )
         XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
-        XCTAssertEqual(
-            controller.axManager.deferredParkSkyLightPositionsByWindowId[inactiveWindowId]?.target.frame,
-            parkFrame2
-        )
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.request.frame, parkFrame2)
+        XCTAssertEqual(controller.axManager.deferredParkRequests.first?.moveViaSkyLight, true)
 
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
@@ -1464,7 +1483,6 @@ final class DurableParkTests: XCTestCase {
         )
 
         XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
         XCTAssertNil(controller.axManager.deferredParkTimeout)
         let skyLightMoves = Self.skyLightParkLines(windowId: inactiveWindowId)
         XCTAssertEqual(skyLightMoves.count, 1)
@@ -1483,7 +1501,7 @@ final class DurableParkTests: XCTestCase {
         controller.axManager.applyParkFramesParallel(
             [AXFrameApplicationTarget(pid: inactivePid, window: inactiveRef, frame: parkFrame4)],
             afterFrameWritesOf: [activeWindowId],
-            deferredSkyLightPositions: [SkyLightPositionTarget(token: inactiveToken, frame: parkFrame4)]
+            movingViaSkyLight: [inactiveWindowId]
         )
         XCTAssertEqual(controller.axManager.deferredParkRequests.count, 1)
         XCTAssertNotNil(controller.axManager.deferredParkTimeout)
@@ -1492,7 +1510,6 @@ final class DurableParkTests: XCTestCase {
             reason: "revealed"
         )
         XCTAssertTrue(controller.axManager.deferredParkRequests.isEmpty)
-        XCTAssertTrue(controller.axManager.deferredParkSkyLightPositionsByWindowId.isEmpty)
         XCTAssertTrue(controller.axManager.deferredParkAwaitedWindowIds.isEmpty)
         XCTAssertNil(controller.axManager.deferredParkTimeout)
     }
@@ -3292,8 +3309,7 @@ final class DurableParkTests: XCTestCase {
     }
 
     private static func controller() -> WMController {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMDurableParkTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMDurableParkTests")
         let settings = SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

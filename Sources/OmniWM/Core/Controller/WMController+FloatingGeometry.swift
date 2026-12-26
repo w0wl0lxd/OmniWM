@@ -14,9 +14,11 @@ extension WMController {
               let monitor = workspaceManager.monitorForWorkspace(entry.workspaceId)
         else { return false }
         let targetFrame = FloatingFrameGeometry.clamped(frame, in: monitor.visibleFrame)
-        workspaceManager.updateFloatingGeometry(
-            frame: targetFrame, for: entry.token, referenceMonitor: monitor, restoreToFloating: true
-        )
+        withRuntimeFrameJobCancellationSuppressed {
+            workspaceManager.updateFloatingGeometry(
+                frame: targetFrame, for: entry.token, referenceMonitor: monitor, restoreToFloating: true
+            )
+        }
         guard !workspaceManager.isHiddenInCorner(entry.token),
               shouldApplyFloatingFrameImmediately(for: entry.workspaceId)
         else { return true }
@@ -205,11 +207,15 @@ extension WMController {
                 referenceMonitor: referenceMonitor,
                 restoreToFloating: true
             )
-            if applyFloatingFrame
-                ?? shouldApplyFloatingFrameImmediately(
-                    for: workspaceManager.workspace(for: token) ?? entry.workspaceId
+            let isActive = shouldApplyFloatingFrameImmediately(for: entry.workspaceId)
+            guard applyFloatingFrame ?? isActive else { return true }
+            if let hidden = entry.hiddenState, hidden.offscreenSide != nil {
+                guard isActive, let referenceMonitor, entry.layoutReason == .standard,
+                      !workspaceManager.isWindowSuppressedByMacOS(entry) else { return true }
+                _ = layoutRefreshController.executeHiddenReveal(
+                    entry, monitor: referenceMonitor, hiddenState: hidden
                 )
-            {
+            } else {
                 applyFloatingWindowFrame(targetFrame, to: entry)
             }
         }

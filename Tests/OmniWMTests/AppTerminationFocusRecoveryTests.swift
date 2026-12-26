@@ -85,7 +85,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertFalse(
             fixture.controller.axEventHandler.handleAppActivation(
                 pid: fixture.finderToken.pid,
-                source: .cgsFrontAppChanged
+                source: .workspaceDidActivateApplication
             )
         )
         fixture.controller.axEventHandler.handleAppTerminated(
@@ -159,9 +159,11 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
 
             XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
             XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+            let frame = try XCTUnwrap(controller.workspaceManager.monitor(for: fixture.workspaceId)).frame
             XCTAssertFalse(
-                controller.axEventHandler
-                    .preservesAppTerminationRecoveryViewport(for: fixture.fallbackToken)
+                controller.axEventHandler.preservesAppTerminationRecoveryViewport(
+                    for: fixture.fallbackToken, frame: frame.offsetBy(dx: frame.width, dy: 0), in: frame
+                )
             )
 
             XCTAssertFalse(
@@ -305,6 +307,120 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertNotNil(controller.workspaceManager.entry(for: fixture.departingToken))
         XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
         XCTAssertNotEqual(controller.activeWorkspace()?.id, fixture.workspaceId)
+    }
+
+    func testNativeFullscreenTerminationRecoversThePreviousTileBeforeSwitchingWorkspaces() throws {
+        let fixture = try makeFixture(suffix: 20, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let events = controller.axEventHandler
+        let other = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        let otherToken = WindowToken(pid: 786_001, windowId: 786_101)
+        addWindow(otherToken, mode: .tiling, workspaceId: other, controller: controller)
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.departingToken))
+        XCTAssertNil(manager.nativeManagedFocusToken)
+        XCTAssertEqual(manager.externalFocusToken, fixture.departingToken)
+
+        XCTAssertFalse(events.handleAppActivation(pid: otherToken.pid, source: .workspaceDidActivateApplication))
+        events.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: otherToken.pid)
+        controller.eventIntake.drainNow()
+
+        XCTAssertNil(manager.entry(for: fixture.departingToken))
+        XCTAssertFalse(fixture.recorder.factPIDs.contains(otherToken.pid))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+    }
+
+    func testNativeFullscreenTerminationSkipsTheDepartingAppInTiledHistory() throws {
+        let fixture = try makeFixture(suffix: 22, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        manager.rememberFocus(fixture.departingToken, in: fixture.workspaceId)
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.departingToken, ownsNativeFocus: false))
+
+        controller.axEventHandler.handleAppTerminated(
+            pid: fixture.departingToken.pid, frontmostPID: fixture.finderToken.pid
+        )
+        controller.eventIntake.drainNow()
+
+        XCTAssertNil(manager.entry(for: fixture.departingToken))
+        XCTAssertFalse(fixture.recorder.factPIDs.contains(fixture.finderToken.pid))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+    }
+
+    func testFloatingQuitKeepsTheViewportWhenThePreviousTileIsPartlyVisible() throws {
+        let fixture = try makeFixture(suffix: 24, departingMode: .floating)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.workspaceId
+        let frame = try XCTUnwrap(manager.monitor(for: workspace)).frame
+        let events = controller.axEventHandler
+
+        events.handleAppTerminated(pid: fixture.departingToken.pid)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+        manager.withNiriViewportState(for: workspace) {
+            $0.activeColumnIndex = 0
+            $0.viewOffset = 0
+        }
+        let before = manager.niriViewportState(for: workspace)
+        fixture.fallbackNode.renderedFrame = frame.offsetBy(dx: frame.width / 2, dy: 0)
+        XCTAssertTrue(events.handleAppActivation(pid: fixture.fallbackToken.pid, source: .focusedWindowChanged))
+        controller.eventIntake.drainNow()
+
+        let recovered = manager.niriViewportState(for: workspace)
+        XCTAssertEqual(recovered.selectedNodeId, fixture.fallbackNode.id)
+        XCTAssertEqual(recovered.activeColumnIndex, before.activeColumnIndex)
+        XCTAssertEqual(recovered.viewOffset, before.viewOffset)
+    }
+
+    func testNativeFullscreenQuitRevealsThePreviousTileOutsideTheRemainingViewport() throws {
+        let fixture = try makeFixture(suffix: 23, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.workspaceId
+        let frame = try XCTUnwrap(manager.monitor(for: workspace)).frame
+        XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.departingToken))
+
+        let events = controller.axEventHandler
+        events.handleAppTerminated(pid: fixture.departingToken.pid)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+        manager.withNiriViewportState(for: workspace) {
+            $0.activeColumnIndex = 0
+            $0.viewOffset = 0
+        }
+        fixture.fallbackNode.renderedFrame = frame.offsetBy(dx: frame.width, dy: 0)
+        XCTAssertTrue(events.handleAppActivation(pid: fixture.fallbackToken.pid, source: .focusedWindowChanged))
+        controller.eventIntake.drainNow()
+
+        let recovered = manager.niriViewportState(for: workspace)
+        XCTAssertEqual(recovered.selectedNodeId, fixture.fallbackNode.id)
+        XCTAssertEqual(recovered.activeColumnIndex, 1)
+    }
+
+    func testNativeFullscreenProbeReplaysActivationWhenTheAppStaysOpen() throws {
+        let fixture = try makeFixture(suffix: 21, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let events = controller.axEventHandler
+        events.applicationIsTerminatedProvider = { _ in false }
+        XCTAssertTrue(controller.workspaceManager.markNativeFullscreenSuspended(
+            fixture.departingToken, ownsNativeFocus: false
+        ))
+
+        XCTAssertFalse(events.handleAppActivation(
+            pid: fixture.finderToken.pid,
+            source: .workspaceDidActivateApplication
+        ))
+        let intent = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery()?.intent)
+        controller.deadlineWheel.cancel(intentId: intent.id)
+        events.handleIntentExpired(intent.id)
+        controller.eventIntake.drainNow()
+
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
     }
 
     func testTerminationRecoversWhenDepartingEntryWasAlreadyRemoved() throws {

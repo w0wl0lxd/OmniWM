@@ -142,6 +142,7 @@ struct DwindleAnimationGeometryContext: Equatable {
     let scale: CGFloat
     let settings: ResolvedDwindleSettings
     let tabRailWidth: CGFloat
+    let tabRailEdge: TabRailPosition
 
     init(
         monitorId: Monitor.ID,
@@ -151,7 +152,8 @@ struct DwindleAnimationGeometryContext: Equatable {
         fullscreenLayoutFrame: CGRect,
         scale: CGFloat,
         settings: ResolvedDwindleSettings,
-        tabRailWidth: CGFloat
+        tabRailWidth: CGFloat,
+        tabRailEdge: TabRailPosition
     ) {
         self.monitorId = monitorId
         self.displayId = displayId
@@ -161,6 +163,7 @@ struct DwindleAnimationGeometryContext: Equatable {
         self.scale = scale
         self.settings = settings
         self.tabRailWidth = tabRailWidth
+        self.tabRailEdge = tabRailEdge
     }
 }
 
@@ -200,6 +203,8 @@ struct WidthPresetGeneration: Equatable, Sendable {
 struct LayoutFrameChange {
     let token: WindowToken
     let frame: CGRect
+    var settledColumnAxis: Monitor.Orientation?
+    var isForwardNavigationSample = false
     let components: FrameMutationComponents
     let forceApply: Bool
     let allowsTerminalRecovery: Bool
@@ -222,6 +227,20 @@ struct LayoutFrameChange {
         self.allowsTerminalRecovery = allowsTerminalRecovery
         self.allowsPostConfirmationReversion = allowsPostConfirmationReversion
         self.widthPresetGeneration = widthPresetGeneration
+    }
+
+    var applicationFrame: CGRect {
+        guard let settledColumnAxis else { return frame }
+        var target = frame
+        switch settledColumnAxis {
+        case .horizontal:
+            target.origin.x = floor(frame.minX + 0.5)
+            target.size.width = floor(frame.maxX + 0.5) - target.minX
+        case .vertical:
+            target.origin.y = floor(frame.minY + 0.5)
+            target.size.height = floor(frame.maxY + 0.5) - target.minY
+        }
+        return target
     }
 
     func writing(_ frame: CGRect, components: FrameMutationComponents) -> Self {
@@ -276,6 +295,7 @@ struct WorkspaceLayoutDiff {
     var deferredHides: [LayoutDeferredHide] = []
     var edgeHiddenFrames: [WindowToken: CGRect] = [:]
     var showsSharedEdgePreviews = false
+    var parksFullWidthNeighbors = false
     var picturePreparation: NiriPicturePreparation?
     var nativeFullscreenSlots: [WindowToken: NativeFullscreenSlotProjection] = [:]
     var tabRailGeometryCommands: [TabRailGeometryCommand] = []

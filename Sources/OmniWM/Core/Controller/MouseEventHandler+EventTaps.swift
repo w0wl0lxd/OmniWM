@@ -49,15 +49,25 @@ extension MouseEventHandler {
         }
         controller?.settings.onPointerSettingsChanged = { [weak self] in
             guard let self else { return }
-            if controller?.settings.gestures.mouseResizeModifier == .off {
-                cancelModifierMouseResize()
-            }
+            cancelDisabledModifierInteractions()
             reconcileMouseMoveSubscription()
             syncTapFilterSnapshot()
             controller?.publishPointerEdgeTopology()
         }
         reconcileMultitouchSource()
         syncTapFilterSnapshot()
+    }
+
+    func cancelDisabledModifierInteractions() {
+        if controller?.settings.gestures.mouseMoveModifier == .off {
+            if state.isMoving, state.activeInteractionSource == .mouse(.left) {
+                cancelActiveMouseInteraction()
+            }
+            destroyModifierDropPanel()
+        }
+        if controller?.settings.gestures.mouseResizeModifier == .off {
+            cancelModifierMouseResize()
+        }
     }
 
     func reconcileMouseMoveSubscription() {
@@ -152,6 +162,7 @@ extension MouseEventHandler {
             }
             return Unmanaged.passUnretained(event)
         }
+        if type == .leftMouseUp || type == .rightMouseUp { SyntheticClickAcknowledgement.observe(event) }
 
         guard let evaluated = MouseEventHandler.processTap(type: type, event: event) else {
             return nil
@@ -191,6 +202,14 @@ extension MouseEventHandler {
         } else {
             FallbackFiringRecorder.shared.note(.input, "mouseTapCreateFailed")
         }
+        if state.eventTap == nil {
+            tapRecovery.failed { [weak self] in
+                guard let self, Self._instance === self, state.eventTap == nil else { return }
+                installSessionTap(annotatedMoveTapInstalled: state.moveTap != nil)
+            }
+        } else {
+            tapRecovery.clear()
+        }
         DiagnosticsEventRecorder.shared.recordLifecycle(
             name: state.eventTap != nil ? "mouse.tap.installed" : "mouse.tap.failed"
         )
@@ -222,7 +241,30 @@ extension MouseEventHandler {
 
     nonisolated static func processTap(type: CGEventType, event: CGEvent) -> CGEvent? {
         guard let handler = MouseEventHandler._instance else { return event }
-        return handler.inputTapThread.evaluateTap(type: type, event: event)
+        let result = handler.inputTapThread.evaluateTap(type: type, event: event)
+        switch type {
+        case .leftMouseDown,
+             .leftMouseUp,
+             .rightMouseDown,
+             .rightMouseUp:
+            if MouseTrace.shared.isActive {
+                recordButton(type, event: event, passed: result != nil)
+            }
+        default: break
+        }
+        return result
+    }
+
+    private nonisolated static func recordButton(_ type: CGEventType, event: CGEvent, passed: Bool) {
+        let button = switch type {
+        case .leftMouseDown: "leftDown"
+        case .leftMouseUp: "leftUp"
+        case .rightMouseDown: "rightDown"
+        default: "rightUp"
+        }
+        MouseTrace.record(
+            "tap.button type=\(button) result=\(passed ? "pass" : "suppress") event_ns=\(event.timestamp)"
+        )
     }
 
     nonisolated static func processTapCallback(

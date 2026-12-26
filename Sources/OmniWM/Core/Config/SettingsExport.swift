@@ -47,7 +47,9 @@ struct SettingsExport: Equatable {
 
     var preventSleepEnabled: Bool
     var updateChecksEnabled: Bool
+    var tileSettingsWindow = false
     var ipcEnabled: Bool
+    var externalClaimsEnabled = false
     var gestures: Gestures
     var statusBar: StatusBar
     var statusMenu = StatusMenu.defaults()
@@ -55,6 +57,7 @@ struct SettingsExport: Equatable {
     var animationsEnabled: Bool
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
+    var workspaceSlideDirection = WorkspaceSlideDirection.swipe
     var focusBorderFadeIn = false
     var focusBorderFadeInDuration = FocusBorderFadeDuration.defaultValue
     var pausePalettePasteDuringSecureInput = true
@@ -70,6 +73,7 @@ struct SettingsExport: Equatable {
 
     var tabRailAppIcons = false
     var tabRailMode = TabRailMode.reserved
+    var tabRailPosition = TabRailPosition.left
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {
@@ -147,6 +151,7 @@ struct SettingsExport: Equatable {
         var singleWindowFit: SingleWindowFit
         var useGlobalGaps: Bool
         var moveToRootStable: Bool
+        var resizeStepPercent: Int?
     }
 
     struct Overview: Codable, Equatable {
@@ -220,6 +225,7 @@ struct SettingsExport: Equatable {
         var windowMoveSensitivity: Double? = defaultMoveSensitivity
         var windowGestureSensitivity: Double? = defaultResizeSensitivity
         var dwindleGroupDragAcrossDisplays: DwindleGroupDrag? = .group
+        var mouseMoveModifier: ModifierChord? = .off
         var mouseResizeModifier: ModifierChord? = .off
         var mouseWheelSensitivity: Double? = 1.0
     }
@@ -232,6 +238,9 @@ struct SettingsExport: Equatable {
         var showLayout: Bool? = false
         var enabled: Bool? = true
         var focusedAppItem: Bool? = false
+        var pillStyle: Bool? = false
+        var showAllMonitors: Bool? = false
+        var showStateBadges: Bool? = true
     }
 
     struct StatusMenu: Codable, Equatable {
@@ -255,11 +264,13 @@ struct SettingsExport: Equatable {
     struct HiddenBar: Codable, Equatable {
         var enabled: Bool
         var hiddenBundleIDs: [String]
+        var nativeMenuBundleIDs: [String]
         var rehideIntervalSeconds: Double
     }
 
     struct Scratchpads: Codable, Equatable {
         var labels: [String: String]
+        var autoHide = false
     }
 
     struct Clipboard: Codable, Equatable {
@@ -310,6 +321,14 @@ extension SettingsExport.MouseWarp {
         constrainToArrangement = try container.decode(Bool.self, forKey: .constrainToArrangement)
         crossingAlignment = try container.decodeIfPresent(MouseWarpAlignment.self, forKey: .crossingAlignment)
             ?? Self.defaults().crossingAlignment
+    }
+}
+
+extension SettingsExport.Scratchpads {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        labels = try container.decode([String: String].self, forKey: .labels)
+        autoHide = try container.decodeIfPresent(Bool.self, forKey: .autoHide) ?? false
     }
 }
 

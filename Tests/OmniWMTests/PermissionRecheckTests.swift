@@ -10,7 +10,7 @@ final class PermissionRecheckTests: XCTestCase {
     func testActivationRefreshesFailureSnapshotsWithoutRetryWhenPermissionIsMissing() throws {
         let controller = InputControllerTestSupport.controller(for: self)
         let command = try XCTUnwrap(HotkeyBindingRegistry.defaults().first).command
-        controller.hotkeys.registrationFailures[command] = .requiresInputMonitoring
+        controller.hotkeys.registrationFailures[command] = .eventTapUnavailable
         XCTAssertTrue(controller.hotkeyRegistrationFailures.isEmpty)
         var reads = 0
 
@@ -19,7 +19,7 @@ final class PermissionRecheckTests: XCTestCase {
             return false
         })
 
-        XCTAssertEqual(controller.hotkeyRegistrationFailures[command], .requiresInputMonitoring)
+        XCTAssertEqual(controller.hotkeyRegistrationFailures[command], .eventTapUnavailable)
         XCTAssertFalse(controller.hotkeys.isRunning)
         XCTAssertLessThanOrEqual(reads, 1)
     }

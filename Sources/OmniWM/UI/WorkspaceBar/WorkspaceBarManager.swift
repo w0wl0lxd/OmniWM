@@ -45,7 +45,6 @@ final class WorkspaceBarManager {
     var menuMonitorId: Monitor.ID?
     var renameMonitorId: Monitor.ID?
     let dragController = WorkspaceBarDragController()
-    var autoHideTargets: [WorkspaceBarAutoHideTarget] = []
     var autoHideState = WorkspaceBarAutoHideState()
     let autoHideDelays = WorkspaceBarAutoHideDelays()
     var hoverPreview: WorkspaceBarHoverPreviewController?
@@ -89,8 +88,9 @@ final class WorkspaceBarManager {
     let shellSessionToken = UUID().uuidString
     var shellPreview: ShellPreview?
     var shellDrag = ShellDragState()
-    var shellHiddenBarBitmaps: Set<String> = []
-    var retiredShellHiddenBarBitmaps: Set<String> = []
+    var shellHiddenBarBitmaps = ShellBitmapSet()
+    var statusItemBridge: StatusItemBridgeController?
+    var statusItemBitmaps = ShellBitmapSet()
     var menuBarHold: MenuBarAutohideHold?
     var bannerWatcher: NativeNotificationBannerWatcher?
     var menuTitles: FrontmostMenuTitleWatcher?
@@ -140,6 +140,9 @@ final class WorkspaceBarManager {
         menuBarHiddenByShellBars = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
         let shellHostWasRunning = shellHost != nil
         prepareShell(for: bars, settings: settings)
+        for bar in bars {
+            shellHost?.setBar(on: bar.monitor.id, hidden: !bar.visible)
+        }
         if (shellHost != nil) != shellHostWasRunning {
             let settledMenuBarHidden = anyBarRequestsMenuBarAutohide(bars, controller: controller, settings: settings)
             if settledMenuBarHidden != menuBarHiddenByShellBars {
@@ -313,6 +316,7 @@ final class WorkspaceBarManager {
         menuTitles?.setActive(false)
         nativeAppMenuWatcher?.setActive(false)
         menuBarReturnRecheck?.cancel()
+        statusItemBridge?.session.cancel()
         menuBarHold?.update(hiding: false)
     }
 
@@ -332,9 +336,6 @@ final class WorkspaceBarManager {
             if instance.model.zones != nil {
                 instance.model.zones = nil
             }
-            var widths: [WorkspaceBarIslandSlice: CGFloat] = [.active: split.activeFrame.width]
-            widths[.secondary] = split.secondaryFrame?.width
-            instance.updateOverflow(widths: widths, snapshot: snapshot)
             applySplitLayout(split, resolved: resolved, instance: instance)
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
@@ -345,8 +346,7 @@ final class WorkspaceBarManager {
             if instance.model.zones != zones {
                 instance.model.zones = zones
             }
-            instance.updateOverflow(widths: zones == nil ? [.all: frame.width] : [:], snapshot: snapshot)
-            instance.primary.applyFrame(frame, using: frameApplier)
+            instance.primary.applyFrame(frame, fittingWidth: length, using: frameApplier)
         }
         if !resolved.systemStatsButton {
             closeShellSystemStats(on: instance.monitorId)
@@ -478,12 +478,20 @@ extension WorkspaceBarManager {
         instance: WorkspaceBarInstance
     ) {
         updateIslandView(instance.primary, model: instance.model, slice: .active, monitorId: instance.monitorId)
-        instance.primary.applyFrame(split.activeFrame, using: frameApplier)
+        instance.primary.applyFrame(
+            split.activeFrame,
+            fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .active),
+            using: frameApplier
+        )
         if let secondaryFrame = split.secondaryFrame,
            let secondary = instance.secondary ?? makeSecondaryPanel(for: instance, resolved: resolved)
         {
             updateIslandView(secondary, model: instance.model, slice: .secondary, monitorId: instance.monitorId)
-            secondary.applyFrame(secondaryFrame, using: frameApplier)
+            secondary.applyFrame(
+                secondaryFrame,
+                fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .secondary),
+                using: frameApplier
+            )
             instance.secondary = secondary
         } else {
             removeSecondaryPanel(from: instance)

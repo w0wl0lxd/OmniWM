@@ -66,9 +66,15 @@ extension WorkspaceBarManager {
             if origin.event.button == .right {
                 shellHost?.closeHiddenBarMenu()
                 controller.hiddenBarController.activate(key, button: .right)
+            } else if controller.settings.hiddenBar.nativeMenuBundleIDs.contains(key.bundleID) {
+                controller.hiddenBarController.dismissPanel()
+                controller.hiddenBarController.activate(key)
             } else {
                 showHiddenBarMenu(key, origin: origin)
             }
+            return
+        case let .statusItemActivate(target, mode, reanchor):
+            activateStatusItem(target: target, mode: mode, reanchor: reanchor, origin: origin)
             return
         case let .command(command):
             let monitor = useOriginMonitor || request.opensCommandPalette ? origin.monitor : nil
@@ -160,7 +166,7 @@ extension WorkspaceBarManager {
         )
     }
 
-    private func popupEdge(
+    func popupEdge(
         for origin: ShellCommandOrigin,
         frame: CGRect,
         monitor: Monitor,
@@ -266,10 +272,22 @@ extension WorkspaceBarManager {
 
     func shellSurfaceView(_ widget: String, key: ShellBarKey) -> NSView? {
         guard let instance = barsByMonitor[key.monitor] else { return nil }
-        return shellHost?.surfaceView(
+        let view = shellHost?.surfaceView(
             widget: widget,
             key: key,
             scale: screenProvider(instance.monitor.displayId)?.backingScaleFactor ?? instance.monitor.backingScale
         )
+        connectWorkspaceScroll(to: view, widget: widget, key: key)
+        return view
+    }
+
+    func connectWorkspaceScroll(to view: NSView?, widget: String, key: ShellBarKey) {
+        guard key.placement == .bar, widget == "omniwm" || widget == "workspaces",
+              let surface = (view as? ShellSurfaceView)?.surface, surface.onWorkspaceScroll == nil
+        else { return }
+        surface.onWorkspaceScroll = { [weak controller, monitor = key.monitor] delta, precise in
+            guard let controller, let statusBar = controller.statusBarControllerUntracked else { return false }
+            return statusBar.scrollWorkspace(by: delta, precise: precise, on: monitor, using: controller)
+        }
     }
 }

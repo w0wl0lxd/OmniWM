@@ -11,7 +11,7 @@ import XCTest
 final class UIXResponsivenessPolishTests: XCTestCase {
     func testCommandPalettePanelDurationsScaleInverselyWithAnimationSpeed() {
         let motionPolicy = MotionPolicy(animationsEnabled: true, animationSpeed: 1.0)
-        let panel = CommandPalettePanel(motionPolicy: motionPolicy, ownedWindowRegistry: OwnedWindowRegistry())
+        let panel = CommandPalettePanel(motionPolicy: motionPolicy, registry: OwnedWindowRegistry(), pointer: .init())
 
         XCTAssertEqual(panel.effectiveRevealDuration, CommandPalettePanel.revealDuration, accuracy: 1e-9)
         XCTAssertEqual(panel.effectiveExpansionDuration, CommandPalettePanel.expansionDuration, accuracy: 1e-9)

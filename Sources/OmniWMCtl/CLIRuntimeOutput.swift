@@ -70,13 +70,13 @@ enum CLIRuntimeOutput {
         fallbackMessage: String
     ) {
         if let rendered {
-            CLIRenderer.write(rendered)
+            try? CLIRenderer.write(rendered)
             return
         }
 
         if outputFormat.prefersJSON {
-            FileHandle.standardOutput.write(
-                minimalJSONFailure(
+            try? FileHandle.standardOutput.write(
+                contentsOf: minimalJSONFailure(
                     code: code,
                     exitCode: exitCode,
                     message: fallbackMessage,
@@ -87,7 +87,7 @@ enum CLIRuntimeOutput {
         }
 
         let text = fallbackMessage.hasSuffix("\n") ? fallbackMessage : fallbackMessage + "\n"
-        FileHandle.standardError.write(Data(text.utf8))
+        try? FileHandle.standardError.write(contentsOf: Data(text.utf8))
     }
 
     static func minimalJSONFailure(
@@ -159,6 +159,6 @@ enum CLIRuntimeOutput {
     }
 
     static func writeNotice(_ message: String) {
-        FileHandle.standardError.write(Data((message + "\n").utf8))
+        try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     }
 }

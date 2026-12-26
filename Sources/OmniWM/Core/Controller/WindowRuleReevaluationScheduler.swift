@@ -18,6 +18,9 @@ final class WindowRuleReevaluationScheduler {
     private let reevaluate: Reevaluation
     static let maximumMotionDelay: Duration = .seconds(1)
     var clock: () -> ContinuousClock.Instant = { ContinuousClock.now }
+    var readWindowFacts: @Sendable (
+        AXWindowRef, NSApplication.ActivationPolicy?, String?, Bool
+    ) -> AXWindowService.CollectedFacts = AXWindowService.collectWindowFacts
     var pidInventoryForTests: ((pid_t) async -> [AXWindowRef])?
     var axWindowRefProvider: (WindowToken) -> AXWindowRef? = { token in
         AXWindowService.axWindowRef(for: UInt32(token.windowId), pid: token.pid)

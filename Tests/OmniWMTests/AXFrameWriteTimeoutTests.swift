@@ -97,17 +97,39 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
         XCTAssertEqual(app.events, ["timeout 1.0", "AXEnhancedUserInterface", "timeout 0.0"])
     }
 
-    func testWindowsSkippedAfterATimeoutAreWrittenFirstInTheNextDrain() {
+    func testHungReadBeforeAWriteCancelsTheRestOfTheDrain() {
+        let app = FakeApp(frame: frame, hangingOn: "AXFrame")
         let generations = LockedWindowGenerationMap()
-        let requests = (1 ... 3).map { request($0, generations: generations) }
-        var order = AppAXFrameDrainOrder()
-        order.noteStarted(items(requests))
-        for (request, result) in zip(requests, drain(FakeApp(frame: frame, hangingOn: "AXSize"))) {
-            order.noteFinished(windowId: request.windowId, drainId: 1, result: result)
-        }
+        let requests = (1 ... 3).map { request($0, generations: generations, verifyBeforeWrite: $0 == 1) }
+        let results = drain(app, items: items(requests), generations: generations)
 
-        let next = order.ordered(items(requests))
-        XCTAssertEqual(next.map(\.request.windowId), [requests[1], requests[2], requests[0]].map(\.windowId))
+        XCTAssertEqual(results.map(\.writeResult.failureReason), [.timedOut, .timedOut, .timedOut])
+        XCTAssertEqual(results.map(\.didAttemptWrite), [true, false, false])
+        XCTAssertEqual(app.events.filter { $0 == "AXFrame" }.count, 1)
+        XCTAssertFalse(app.events.contains("AXSize"))
+        XCTAssertFalse(app.events.contains("AXPosition"))
+    }
+
+    func testWindowsSkippedAfterATimeoutAreWrittenFirstInTheNextDrain() throws {
+        for lane in [AppAXFrameLane.ordinary, .park] {
+            let mailbox = AppAXFrameMailbox(lane: lane)
+            let generations = LockedWindowGenerationMap()
+            let requests = (1 ... 3).map { request($0, generations: generations) }
+            var batch = try XCTUnwrap(mailbox.enqueue(requests) { _ in }.drain)
+            var leaders: Set<Int> = []
+            for _ in requests {
+                let leader = try XCTUnwrap(batch.items.first).request.windowId
+                XCTAssertTrue(leaders.insert(leader).inserted)
+                let results = drain(
+                    FakeApp(frame: frame, hangingOn: "AXSize"), items: batch.items, generations: generations, lane: lane
+                )
+                XCTAssertEqual(results.map(\.didAttemptWrite), [true, false, false])
+                XCTAssertNil(mailbox.finish(drainId: batch.id, results: results).drain)
+                batch = try XCTUnwrap(mailbox.enqueue(requests) { _ in }.drain)
+                XCTAssertEqual(batch.items.last?.request.windowId, leader)
+            }
+            XCTAssertEqual(leaders, Set(requests.map(\.windowId)))
+        }
     }
 
     func testATimedOutWriteIsRetriedWithBackoffBeforeItFails() throws {
@@ -172,7 +194,9 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
         AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 764_920 + index)
     }
 
-    private func request(_ index: Int, generations: LockedWindowGenerationMap) -> AppAXFrameWriteRequest {
+    private func request(
+        _ index: Int, generations: LockedWindowGenerationMap, verifyBeforeWrite: Bool = false
+    ) -> AppAXFrameWriteRequest {
         let window = window(index)
         return AppAXFrameWriteRequest(
             requestId: UInt64(index),
@@ -182,7 +206,8 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
             frame: frame,
             currentFrameHint: frame,
             generation: generations.nextGeneration(for: window.windowId),
-            verify: true
+            verify: true,
+            verifyBeforeWrite: verifyBeforeWrite
         )
     }
 
@@ -193,10 +218,22 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
     }
 
     private func drain(_ app: FakeApp) -> [AXFrameApplyResult] {
-        LockedEnhancedUIStateMap.shared.invalidate(pid)
-        defer { LockedEnhancedUIStateMap.shared.invalidate(pid) }
         let generations = LockedWindowGenerationMap()
-        let items = items((1 ... 3).map { request($0, generations: generations) })
+        let requests = (1 ... 3).map { request($0, generations: generations) }
+        return drain(app, items: items(requests), generations: generations)
+    }
+
+    private func drain(
+        _ app: FakeApp,
+        items: [AppAXFrameMailbox.Item],
+        generations: LockedWindowGenerationMap,
+        lane: AppAXFrameLane = .ordinary
+    ) -> [AXFrameApplyResult] {
+        let messenger = app.messenger()
+        let session = AppAXEnhancedUISession(
+            AXUIElementCreateApplication(pid), cache: LockedEnhancedUIStateMap(),
+            operations: .init(messenger: messenger)
+        )
         return AppAXFrameBatchWriter(
             generations: generations,
             suppression: nil,
@@ -204,11 +241,11 @@ final class AXFrameWriteTimeoutTests: XCTestCase {
             trace: .init(
                 context: .init(pid: pid, callbackGeneration: 0),
                 bundleId: nil,
-                lane: .ordinary,
+                lane: lane,
                 drainId: 1
             ),
-            messenger: app.messenger()
-        ).execute(items.span, axApp: AXUIElementCreateApplication(pid), isCancelled: { false })
+            messenger: messenger
+        ).execute(items.span, axApp: session, isCancelled: { false })
     }
 
     private func failure(

@@ -300,13 +300,13 @@ final class InputWorldStateEdgeCaseTests: XCTestCase {
         let newToken = WindowToken(pid: 300, windowId: 11)
 
         let request = ledger.beginManagedRequest(token: oldToken, workspaceId: wsID)
-        ledger.enableDeferredRetryRaise(for: request, required: true, landing: true)
+        ledger.enableDeferredRetryRaise(for: request, required: true)
 
         ledger.rekey(from: oldToken, to: newToken)
 
         let rekeyedRequest = try XCTUnwrap(ledger.activeManagedRequest(requestId: request.requestId))
         XCTAssertEqual(rekeyedRequest.token, newToken)
-        XCTAssertTrue(ledger.defersRetryRaise(for: rekeyedRequest, requiringLandingCoverage: true))
+        XCTAssertTrue(ledger.defersRetryRaise(for: rekeyedRequest))
         XCTAssertNotNil(ledger.beginDeferredRetryRaise(for: rekeyedRequest))
     }
 

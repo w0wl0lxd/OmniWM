@@ -22,7 +22,7 @@ final class ShellDevices {
     let wifi: WiFiMonitor
     let wifiNetworks: WiFiNetworksMonitor
     let connection = ConnectionMonitor()
-    let bluetooth = BluetoothMonitor()
+    let bluetooth: BluetoothMonitor
     let user = UserMonitor()
     let thermal = ThermalMonitor()
     let thaw: ThawMonitor
@@ -35,6 +35,7 @@ final class ShellDevices {
         inputSource: InputSourceController = InputSourceController(),
         wifi: WiFiMonitor = WiFiMonitor(),
         wifiNetworks: WiFiNetworksMonitor = WiFiNetworksMonitor(),
+        bluetooth: BluetoothMonitor = BluetoothMonitor(),
         brightness: ShellDisplayBrightness = ShellDisplayBrightness(),
         nightShift: ShellNightShiftMonitor = ShellNightShiftMonitor(),
         spectrum: AudioSpectrumMonitor = AudioSpectrumMonitor(),
@@ -43,6 +44,7 @@ final class ShellDevices {
         self.inputSource = inputSource
         self.wifi = wifi
         self.wifiNetworks = wifiNetworks
+        self.bluetooth = bluetooth
         self.brightness = brightness
         self.nightShift = nightShift
         self.spectrum = spectrum

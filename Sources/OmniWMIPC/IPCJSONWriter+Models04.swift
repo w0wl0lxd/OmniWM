@@ -54,6 +54,10 @@ extension IPCJSONWriter {
             self.key("barFrames", &first)
             try self.value(fieldValue)
         }
+        if let fieldValue = value.externallyClaimed {
+            self.key("externallyClaimed", &first)
+            try self.value(fieldValue)
+        }
         if let fieldValue = value.frame {
             self.key("frame", &first)
             try self.value(fieldValue)
@@ -66,13 +70,13 @@ extension IPCJSONWriter {
             self.key("hasNotch", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields1(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.id {
             self.key("id", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields1(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.innerGap {
             self.key("innerGap", &first)
             try self.value(fieldValue)
@@ -93,13 +97,13 @@ extension IPCJSONWriter {
             self.key("name", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields2(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.notch {
             self.key("notch", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields2(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.orientation {
             self.key("orientation", &first)
             try self.value(fieldValue)
@@ -120,13 +124,13 @@ extension IPCJSONWriter {
             self.key("outerGapTop", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields3(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.reservedInsets {
             self.key("reservedInsets", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields3(_ value: borrowing IPCDisplayQuerySnapshot, _ first: inout Bool) throws {
         if let fieldValue = value.uuid {
             self.key("uuid", &first)
             try self.value(fieldValue)

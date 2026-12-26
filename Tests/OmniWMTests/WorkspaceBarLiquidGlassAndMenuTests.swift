@@ -171,7 +171,9 @@ final class WorkspaceBarLiquidGlassAndMenuTests: XCTestCase {
     func testWorkspaceWindowsMenuListsWindowsWithBadgesIconsAndWorkspaceActions() {
         let iconA = WorkspaceBarMenuIcon(image: makeTestIcon())
         let iconB = WorkspaceBarMenuIcon(image: makeTestIcon())
-        let target = WorkspaceBarWorkspaceMenuTarget(id: ws2, monitorId: mainMonitor, isConfigured: true, layout: .niri)
+        let target = WorkspaceBarWorkspaceMenuTarget(
+            id: ws2, monitorId: mainMonitor, isConfigured: true, hasWindows: true, layout: .niri
+        )
         let entries = [
             WorkspaceBarWorkspaceWindowEntry(
                 token: windowA, appName: "Ghostty", title: "nix-macos",
@@ -201,6 +203,7 @@ final class WorkspaceBarLiquidGlassAndMenuTests: XCTestCase {
             id: ws1,
             monitorId: mainMonitor,
             isConfigured: true,
+            hasWindows: false,
             layout: .dwindle
         )
         let items = WorkspaceBarMenuBuilder.workspaceWindowsMenu(
@@ -214,7 +217,9 @@ final class WorkspaceBarLiquidGlassAndMenuTests: XCTestCase {
     }
 
     func testWorkspaceMenuIncludesWindowsSubmenuOnlyWhenWindowsAreProvided() {
-        let target = WorkspaceBarWorkspaceMenuTarget(id: ws2, monitorId: mainMonitor, isConfigured: true, layout: .niri)
+        let target = WorkspaceBarWorkspaceMenuTarget(
+            id: ws2, monitorId: mainMonitor, isConfigured: true, hasWindows: true, layout: .niri
+        )
         let withoutWindows = WorkspaceBarMenuBuilder.workspaceMenu(for: target, facts: makeFacts())
         XCTAssertFalse(withoutWindows.contains {
             if case let .submenu(title, _, _, _) = $0 { return title.hasPrefix("Windows") }

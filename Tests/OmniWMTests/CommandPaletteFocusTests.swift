@@ -1811,10 +1811,21 @@ private final class CommandPaletteMakeKeySpyPanel: NSPanel {
 }
 
 @MainActor
+final class PalettePointerProbe {
+    var location = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }.origin
+    var hideRequests = 0
+
+    func rest(over panel: NSPanel) {
+        location = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+    }
+}
+
+@MainActor
 final class CommandPaletteFocusFixture {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("OmniWMPaletteFocusTests-\(UUID())")
+    let root = TestTemporaryDirectory.makeProcessScoped(prefix: "OmniWMPaletteFocusTests")
     let controller: WMController
     let palette: CommandPaletteController
+    let pointer = PalettePointerProbe()
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
     private(set) var panel: NSPanel?
 
@@ -1869,7 +1880,11 @@ final class CommandPaletteFocusFixture {
         palette = CommandPaletteController(
             motionPolicy: MotionPolicy(animationsEnabled: animationsEnabled),
             environment: environment,
-            ownedWindowRegistry: registry
+            ownedWindowRegistry: registry,
+            pointer: .init(
+                location: { [pointer] in pointer.location },
+                hideUntilMoved: { [pointer] in pointer.hideRequests += 1 }
+            )
         )
     }
 
@@ -1908,7 +1923,6 @@ final class CommandPaletteFocusFixture {
             panel.contentView = nil
             panel.delegate = nil
         }
-        try? FileManager.default.removeItem(at: root)
     }
 }
 

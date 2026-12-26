@@ -79,6 +79,7 @@ extension ShellDataFeed {
     }
 
     func updateProviders() {
+        allowSampling()
         let active = started && !paused
         if active {
             sampleSystem()

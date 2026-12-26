@@ -125,7 +125,9 @@ extension AXEventHandler {
         handleRemoved(token: token, evidence: .transientLifecycle)
     }
 
-    func handleRemoved(token: WindowToken, evidence: WindowDestroyEvidence) {
+    func handleRemoved(
+        token: WindowToken, evidence: WindowDestroyEvidence, destroyedAXWindow: AXWindowRef? = nil
+    ) {
         guard let controller else { return }
         guard let entry = controller.workspaceManager.entry(for: token) else {
             discardRemovedWindowRuntimeState(token)

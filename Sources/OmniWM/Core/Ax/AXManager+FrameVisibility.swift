@@ -160,11 +160,7 @@ extension AXManager {
         tracingPark: Bool = false
     ) -> SkyLight.TransactionSubmissionResult {
         let filtered = positionsAllowedToWrite(positions, allowInactive: allowInactive)
-        if !deferredParkSkyLightPositionsByWindowId.isEmpty {
-            for position in filtered {
-                deferredParkSkyLightPositionsByWindowId.removeValue(forKey: position.token.windowId)
-            }
-        }
+        if !deferredParkRequests.isEmpty { clearDeferredParkMoves(filtered) }
         #if OMNIWM_SCRIPT_ARC_AUDIT
             if !filtered.isEmpty, script_arc_placement_skylight(UInt32(filtered.count)) { return .submitted }
         #endif

@@ -19,7 +19,8 @@ extension WorkspaceSwipePresentation {
                   destination: destination.items,
                   monitor: preparation.monitor,
                   workingFrame: preparation.frame,
-                  allowsPlaceholders: true,
+                  destinationWorkspace: destination.id,
+                  allowsPlaceholders: true, refreshesWindows: swallowsGesture,
                   previousOffsets: (predecessor.offset(destination: false), predecessor.offset(destination: true))
               )
         else {

@@ -25,6 +25,7 @@ func axFrameMatches(
 }
 
 enum AXFrameWriteOrder {
+    case positionWithMatchingSize
     case sizeThenPosition
     case positionThenSize
 }
@@ -130,6 +131,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
     let currentFrameHint: CGRect?
     let components: AXFrameComponents
     var verify = true
+    let verifyBeforeWrite: Bool
     let isAnimationSample: Bool
     let traceRequestId: UInt64
 
@@ -142,6 +144,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
         currentFrameHint: CGRect?,
         components: AXFrameComponents = .all,
         verify: Bool = true,
+        verifyBeforeWrite: Bool = false,
         isAnimationSample: Bool = false,
         traceRequestId: UInt64 = 0
     ) {
@@ -153,6 +156,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
         self.currentFrameHint = currentFrameHint
         self.components = components
         self.verify = verify
+        self.verifyBeforeWrite = verifyBeforeWrite
         self.isAnimationSample = isAnimationSample
         self.traceRequestId = traceRequestId
     }
@@ -166,6 +170,7 @@ struct AXFrameApplicationRequest: Equatable, Sendable {
             && lhs.currentFrameHint == rhs.currentFrameHint
             && lhs.components == rhs.components
             && lhs.verify == rhs.verify
+            && lhs.verifyBeforeWrite == rhs.verifyBeforeWrite
             && lhs.isAnimationSample == rhs.isAnimationSample
     }
 }

@@ -249,6 +249,6 @@ final class MultitouchBinding {
     private static func logUnavailable(_ reason: String) {
         Log.lifecycle.error("Trackpad gestures unavailable: MultitouchSupport \(reason)")
         let message = "OmniWM: trackpad gestures unavailable — MultitouchSupport \(reason)\n"
-        FileHandle.standardError.write(Data(message.utf8))
+        try? FileHandle.standardError.write(contentsOf: Data(message.utf8))
     }
 }

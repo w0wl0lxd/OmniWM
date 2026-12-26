@@ -30,6 +30,7 @@ enum ManagedFocusOrigin: Equatable {
     case keyboardOrProgrammatic
     case primaryNavigation
     case workspaceSwipeHandoff
+    case viewportGesture
     case pointerSelection
     case pointerHover
     case focusFollowsMouse
@@ -38,12 +39,16 @@ enum ManagedFocusOrigin: Equatable {
         self == .keyboardOrProgrammatic || self == .primaryNavigation || self == .workspaceSwipeHandoff
     }
 
+    var checksNiriLandingCoverage: Bool {
+        self == .primaryNavigation || self == .viewportGesture
+    }
+
     var allowsSameAppHandoff: Bool {
-        self == .focusFollowsMouse || self == .primaryNavigation
+        self == .focusFollowsMouse || checksNiriLandingCoverage
     }
 
     var preservesViewportOnActivation: Bool {
-        self == .pointerHover || self == .focusFollowsMouse
+        self == .pointerHover || self == .viewportGesture || self == .focusFollowsMouse
     }
 
     var preservesVisibleViewportOnSwipeHandoffActivation: Bool {
@@ -56,10 +61,11 @@ enum ManagedFocusOrigin: Equatable {
 
     private var mergeRank: Int {
         switch self {
-        case .keyboardOrProgrammatic: 5
-        case .primaryNavigation: 4
-        case .workspaceSwipeHandoff: 3
-        case .pointerSelection: 2
+        case .keyboardOrProgrammatic: 6
+        case .primaryNavigation: 5
+        case .workspaceSwipeHandoff: 4
+        case .pointerSelection: 3
+        case .viewportGesture: 2
         case .pointerHover: 1
         case .focusFollowsMouse: 0
         }

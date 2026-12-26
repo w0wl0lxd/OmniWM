@@ -24,6 +24,7 @@ public enum IPCQueryName: String, Codable, CaseIterable, Equatable, Sendable {
     case shellWidgets = "shell-widgets"
     case dwindleTree = "dwindle-tree"
     case inactiveDimming = "inactive-dimming"
+    case externalClaims = "external-claims"
 }
 
 public struct IPCQuerySelectors: Codable, Equatable, Sendable {
@@ -38,6 +39,7 @@ public struct IPCQuerySelectors: Codable, Equatable, Sendable {
     public private(set) var bundleId: String?
     public private(set) var current: Bool?
     public private(set) var main: Bool?
+    public private(set) var managed: Bool?
 
     public init(
         window: String? = nil,
@@ -50,7 +52,8 @@ public struct IPCQuerySelectors: Codable, Equatable, Sendable {
         app: String? = nil,
         bundleId: String? = nil,
         current: Bool? = nil,
-        main: Bool? = nil
+        main: Bool? = nil,
+        managed: Bool? = nil
     ) {
         self.window = window
         self.workspace = workspace
@@ -63,6 +66,7 @@ public struct IPCQuerySelectors: Codable, Equatable, Sendable {
         self.bundleId = bundleId
         self.current = current
         self.main = main
+        self.managed = managed
     }
 
     public var providedSelectorNames: [IPCQuerySelectorName] {
@@ -78,6 +82,7 @@ public struct IPCQuerySelectors: Codable, Equatable, Sendable {
         if bundleId != nil { names.append(.bundleId) }
         if current != nil { names.append(.current) }
         if main != nil { names.append(.main) }
+        if managed != nil { names.append(.managed) }
         return names
     }
 
@@ -106,6 +111,8 @@ public struct IPCQuerySelectors: Codable, Equatable, Sendable {
             selectors.current = true
         case .main:
             selectors.main = true
+        case .managed:
+            selectors.managed = true
         }
         return selectors
     }
@@ -420,6 +427,7 @@ public struct IPCDisplayQuerySnapshot: Codable, Equatable, Sendable {
     public let menuBarHeight: Double?
     public let barFrames: [IPCRect]?
     public let reservedInsets: IPCInsets?
+    public let externallyClaimed: Bool?
 
     public init(
         id: String? = nil,
@@ -441,7 +449,8 @@ public struct IPCDisplayQuerySnapshot: Codable, Equatable, Sendable {
         notch: IPCSpan? = nil,
         menuBarHeight: Double? = nil,
         barFrames: [IPCRect]? = nil,
-        reservedInsets: IPCInsets? = nil
+        reservedInsets: IPCInsets? = nil,
+        externallyClaimed: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -463,6 +472,7 @@ public struct IPCDisplayQuerySnapshot: Codable, Equatable, Sendable {
         self.menuBarHeight = menuBarHeight
         self.barFrames = barFrames
         self.reservedInsets = reservedInsets
+        self.externallyClaimed = externallyClaimed
     }
 }
 

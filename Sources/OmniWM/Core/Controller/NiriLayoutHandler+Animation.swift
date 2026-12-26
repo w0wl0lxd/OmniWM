@@ -48,63 +48,109 @@ extension NiriLayoutHandler {
         scrollAnimationByDisplay.values.contains(workspaceId)
     }
 
+    private func gestureOwnsLayout(in wsId: WorkspaceDescriptor.ID, engine: NiriLayoutEngine) -> Bool {
+        engine.liveColumnMove == nil
+            && !engine.hasAnyWindowAnimationsRunning(in: wsId)
+            && !engine.hasAnyColumnAnimationsRunning(in: wsId)
+    }
+
+    func applyTrackpadMovement(
+        in wsId: WorkspaceDescriptor.ID, engine: NiriLayoutEngine, monitor: Monitor
+    ) -> Bool {
+        guard scrollAnimationByDisplay[monitor.displayId] == wsId, let controller,
+              gestureOwnsLayout(in: wsId, engine: engine)
+        else { return false }
+        var applied = false
+        SkyLight.shared.withTransactionScope {
+            applied = applyFramesOnDemand(
+                wsId: wsId, state: controller.workspaceManager.niriViewportState(for: wsId),
+                engine: engine, monitor: monitor, animationTime: CACurrentMediaTime(), edgeTuck: .settledOnly
+            )
+            if applied { controller.surfaceReconciler.reconcileAnimationTick() }
+        }
+        return applied
+    }
+
+    enum ScrollTickEffect {
+        case reconcileSurfaces
+        case trackpadAlreadyApplied
+    }
+
+    @discardableResult
     func tickScrollAnimation(
-        targetTime: CFTimeInterval,
-        displayId: CGDirectDisplayID,
-        frameInterval: CFTimeInterval? = nil
-    ) {
-        guard let wsId = scrollAnimationByDisplay[displayId] else { return }
+        targetTime: CFTimeInterval, displayId: CGDirectDisplayID, frameInterval: CFTimeInterval? = nil
+    ) -> ScrollTickEffect {
+        guard let wsId = scrollAnimationByDisplay[displayId] else { return .reconcileSurfaces }
         guard let controller else {
             scrollAnimationByDisplay.removeValue(forKey: displayId)
-            return
+            return .reconcileSurfaces
         }
-        guard let (engine, monitor) = scrollAnimationTarget(
-            workspaceId: wsId, displayId: displayId, controller: controller
-        ) else { return }
+        guard let target = scrollAnimationTarget(workspaceId: wsId, displayId: displayId, controller: controller)
+        else { return .reconcileSurfaces }
+        let engine = target.engine
         let driver = controller.workspaceManager.animationDriver
         let targetTime = driver.advanceSampleTime(in: wsId, to: targetTime, frameInterval: frameInterval)
 
         let scrollTrace = ScrollTickTrace.shared.isActive
         let animsStart = scrollTrace ? CACurrentMediaTime() : 0
+        var trackpad: AnimationDriver.TrackpadLayout?
+        let viewportTick = driver.tickResult(in: wsId, at: targetTime, trackpad: &trackpad)
+        let alreadyApplied = trackpad?.needsLayout == false && gestureOwnsLayout(in: wsId, engine: engine)
         let windowAxes = engine.advanceWindowAnimations(in: wsId, at: targetTime)
         let columnAnimationsRunning = engine.tickAllColumnAnimations(in: wsId, at: targetTime)
-        let viewportTick = driver.tickResult(in: wsId, at: targetTime)
         applyExpiredViewportGesture(viewportTick, workspaceId: wsId, controller: controller)
         controller.mouseEventHandler.handleLiveEdgeScrollTick(in: wsId, at: targetTime)
-        let viewportMotionRunning = viewportTick.isRunning || driver.hasEdgeScroll(in: wsId)
+        if alreadyApplied, viewportTick.isRunning, windowAxes.isEmpty, !columnAnimationsRunning {
+            return .trackpadAlreadyApplied
+        }
+        let viewportMotionRunning = viewportTick.isRunning
+            || driver.hasEdgeScroll(in: wsId)
         let animsMs = scrollTrace ? (CACurrentMediaTime() - animsStart) * 1000 : 0
         let state = controller.workspaceManager.niriViewportState(for: wsId)
         let animationsOngoing = viewportMotionRunning
             || !windowAxes.isEmpty
             || columnAnimationsRunning
 
-        let didApplyFrames = applyFramesOnDemand(
+        guard applyFramesOnDemand(
             wsId: wsId,
             state: state,
             engine: engine,
-            monitor: monitor,
+            monitor: target.monitor,
             animationTime: targetTime,
             settlesAnimation: !animationsOngoing,
             animsMs: animsMs,
             edgeTuck: !viewportMotionRunning && !state.hasPendingOffsetAnimation && !columnAnimationsRunning
                 ? .windowAnimations(windowAxes) : .settledOnly
-        )
-        guard didApplyFrames else {
+        ) else {
+            if let trackpad { driver.deferTrackpadLayout(in: wsId, sessionID: trackpad.sessionID) }
             controller.layoutRefreshController.requestRelayout(
                 reason: .staleLayoutPlan,
                 affectedWorkspaceIds: [wsId]
             )
-            return
+            return .reconcileSurfaces
         }
 
         if !animationsOngoing {
             driver.endSampling(in: wsId)
-            finalizeAnimation()
-            controller.layoutRefreshController.hideInactiveWorkspaces(
-                activeWorkspaceIds: activeWorkspaceIds(controller: controller)
-            )
-            controller.layoutRefreshController.stopScrollAnimation(for: displayId)
-            controller.mouseEventHandler.handleNiriAnimationsSettled(in: wsId)
+            finishScrollAnimation(in: wsId, on: displayId, controller: controller)
+        }
+        return .reconcileSurfaces
+    }
+
+    private func finishScrollAnimation(
+        in wsId: WorkspaceDescriptor.ID,
+        on displayId: CGDirectDisplayID,
+        controller: WMController
+    ) {
+        controller.surfaceReconciler.noteRestackOccurred()
+        controller.finishNiriFocusWarp(in: wsId)
+        controller.layoutRefreshController.hideInactiveWorkspaces(
+            activeWorkspaceIds: activeWorkspaceIds(controller: controller)
+        )
+        controller.layoutRefreshController.stopScrollAnimation(for: displayId)
+        controller.mouseEventHandler.handleNiriAnimationsSettled(in: wsId)
+        if !hasScrollAnimation(for: wsId) {
+            controller.axEventHandler.releaseFocusLossRescan(.scrollEnd(wsId))
         }
     }
 
@@ -244,43 +290,38 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func finalizeAnimation() {
+    func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID, finishFocusWarp: Bool = true) {
         guard let controller else { return }
 
-        controller.surfaceReconciler.noteRestackOccurred()
-
-        if controller.moveMouseToFocusedWindowEnabled,
-           controller.workspaceManager.pendingFocusedToken == nil,
-           let token = controller.workspaceManager.nativeManagedFocusToken,
-           !controller.axEventHandler.suppressesMouseWarp(for: token),
-           controller.intentLedger.allowsMouseToFocusedWarp(for: token)
-        {
-            controller.moveMouseToWindow(token, preferredFrame: controller.preferredKeyboardFocusFrame(for: token))
+        if !finishFocusWarp, controller.deferredNiriFocusWarp?.workspaceId == workspaceId {
+            controller.deferredNiriFocusWarp = nil
         }
-    }
-
-    func cancelActiveAnimations(for workspaceId: WorkspaceDescriptor.ID) {
-        guard let controller else { return }
-
         let hadScrollAnimation = scrollAnimationByDisplay.values.contains(workspaceId)
         let hadMotion = cancelAnimationMotion(for: workspaceId, gestureDisposition: .settleLiveOffset)
         for (displayId, wsId) in scrollAnimationByDisplay where wsId == workspaceId {
             controller.layoutRefreshController.stopScrollAnimation(for: displayId)
         }
 
-        guard hadScrollAnimation || hadMotion,
-              let engine = controller.niriEngine,
-              let monitor = controller.workspaceManager.monitor(for: workspaceId),
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
-        else {
-            return
+        guard hadScrollAnimation || hadMotion else { return }
+        let applied = if let engine = controller.niriEngine,
+                         let monitor = controller.workspaceManager.monitor(for: workspaceId),
+                         controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
+        {
+            applyFramesOnDemand(
+                wsId: workspaceId,
+                state: controller.workspaceManager.niriViewportState(for: workspaceId),
+                engine: engine,
+                monitor: monitor
+            )
+        } else {
+            false
         }
-        applyFramesOnDemand(
-            wsId: workspaceId,
-            state: controller.workspaceManager.niriViewportState(for: workspaceId),
-            engine: engine,
-            monitor: monitor
-        )
+        guard controller.deferredNiriFocusWarp?.workspaceId == workspaceId else { return }
+        if applied {
+            controller.retryDeferredNiriFocusWarp()
+        } else {
+            controller.deferredNiriFocusWarp = nil
+        }
     }
 
     @discardableResult

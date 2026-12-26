@@ -56,7 +56,8 @@ extension MultitouchGestureSource {
         location: CGPoint,
         terminalPhase: NSEvent.Phase = .ended,
         contactSession: MultitouchContactSession? = nil,
-        isNewGesture: Bool = false
+        isNewGesture: Bool = false,
+        lastBelowThreshold: CGPoint? = nil
     ) {
         lastRawCallbackTimestamp = frame.timestamp
         lastRawCallbackGeneration = generation
@@ -83,7 +84,8 @@ extension MultitouchGestureSource {
         )
         previousActiveCount = result.activeCount
         activeContactSession = result.activeCount > 0 ? contactSession : nil
-        if let snapshot = result.snapshot {
+        if var snapshot = result.snapshot {
+            snapshot.lastBelowThreshold = lastBelowThreshold
             deliver(snapshot)
         }
     }
@@ -134,7 +136,8 @@ extension MultitouchGestureSource {
                 location: cursorLocation,
                 terminalPhase: delivery.kind == .cancelled ? .cancelled : .ended,
                 contactSession: contactSession,
-                isNewGesture: delivery.kind == .began
+                isNewGesture: delivery.kind == .began,
+                lastBelowThreshold: delivery.lastBelowThreshold
             )
         }
     }

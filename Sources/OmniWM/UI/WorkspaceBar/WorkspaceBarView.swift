@@ -9,6 +9,7 @@ struct WorkspaceBarView: View {
     let model: WorkspaceBarModel
     var slice: WorkspaceBarIslandSlice = .all
     @Bindable var motionPolicy: MotionPolicy
+    var fitsOverflow = false
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
 
@@ -30,7 +31,7 @@ struct WorkspaceBarView: View {
             slice: slice,
             hiddenBarJoinEdge: slice == .secondary ? nil : model.hiddenBarJoinEdge,
             zones: model.zones,
-            clampsOverflow: model.clampsOverflowSlices.contains(slice),
+            fitsOverflow: fitsOverflow,
             animationsEnabled: motionPolicy.animationsEnabled,
             shellSurface: shellSurface,
             shaderBackground: shaderBackground
@@ -74,21 +75,13 @@ private struct WorkspaceBarContentView: View {
     var slice: WorkspaceBarIslandSlice = .all
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
-    var clampsOverflow = false
+    var fitsOverflow = false
     let animationsEnabled: Bool
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.colorScheme) private var colorScheme
-
-    private var activeZones: WorkspaceBarZones? {
-        if let zones { return zones }
-        if clampsOverflow, !snapshot.orientation.isVertical {
-            return WorkspaceBarZones(notch: nil, mode: .off)
-        }
-        return nil
-    }
 
     private var barShape: UnevenRoundedRectangle {
         WorkspaceBarView.barShape(
@@ -112,10 +105,15 @@ private struct WorkspaceBarContentView: View {
             .environment(\.layoutDirection, .leftToRight)
     }
 
+    private var layoutZones: WorkspaceBarZones? {
+        if let zones { return zones }
+        return fitsOverflow ? WorkspaceBarZones(notch: nil, mode: .off) : nil
+    }
+
     @ViewBuilder
     private var widgets: some View {
-        if let activeZones {
-            WorkspaceBarZoneLayout(zones: activeZones, vertical: snapshot.orientation.isVertical) {
+        if let zones = layoutZones {
+            WorkspaceBarZoneLayout(zones: zones, vertical: snapshot.orientation.isVertical) {
                 slots
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,10 +129,13 @@ private struct WorkspaceBarContentView: View {
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
             ForEach(slice.shellWidgets(in: snapshot, lane: lane)) { widget in
-                ShellWidgetSlot(widget: widget, view: shellSurface?(widget.id), cuttable: activeZones != nil)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
-                    .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
+                ShellWidgetSlot(
+                    widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
+                    resizeAnchor: layoutZones?.resizeAnchor(for: lane, vertical: snapshot.orientation.isVertical)
+                )
+                .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
+                .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
+                .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
             }
         }
     }

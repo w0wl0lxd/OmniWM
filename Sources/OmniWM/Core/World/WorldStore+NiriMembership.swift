@@ -279,21 +279,21 @@ extension WorldStore {
     func refreshProjectionExclusions(
         in workspaceIds: Set<WorkspaceDescriptor.ID>
     ) {
+        guard niriEngine != nil || dwindleEngine != nil else { return }
         for workspaceId in workspaceIds {
-            var authoritativeTokens: Set<WindowToken> = []
-            var excludedTokens: Set<WindowToken> = []
-            windows.forEachWindow(in: workspaceId, mode: .tiling) { entry in
-                authoritativeTokens.insert(entry.token)
+            var excluded: Set<WindowToken> = []
+            windows.forEachWindowForLayoutSnapshot(in: workspaceId, mode: .tiling) { entry in
                 if self.hiddenAppPIDs.contains(entry.pid) || entry.observedState.isNativeSuppressed {
-                    excludedTokens.insert(entry.token)
+                    excluded.insert(entry.token)
                 }
             }
-            niriEngine?.setProjectionExclusions(excludedTokens, in: workspaceId)
-            dwindleEngine?.setExcludedTokens(
-                excludedTokens,
-                authoritativeTokens: authoritativeTokens,
-                in: workspaceId
-            )
+            niriEngine?.setProjectionExclusions(excluded, in: workspaceId)
+            guard let dwindleEngine else { continue }
+            for token in dwindleEngine.excludedTokens(in: workspaceId) {
+                let isCurrentTile = windows.withEntry(token) { $0.workspaceId == workspaceId && $0.mode == .tiling }
+                if isCurrentTile != true { excluded.insert(token) }
+            }
+            dwindleEngine.setExcludedTokens(excluded, in: workspaceId)
         }
     }
 

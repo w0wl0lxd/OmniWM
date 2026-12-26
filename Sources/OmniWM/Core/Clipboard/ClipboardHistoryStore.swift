@@ -5,6 +5,10 @@ import CryptoKit
 import Foundation
 
 actor ClipboardHistoryStore {
+    private enum LoadState {
+        case unloaded, loaded, failed
+    }
+
     static let searchTextLimit = 10_000
     static let saveDelay: Duration = .milliseconds(250)
     static let recencySaveDelay: Duration = .seconds(5)
@@ -12,27 +16,25 @@ actor ClipboardHistoryStore {
     private var configuration: ClipboardHistoryConfiguration
     private var persistence: ClipboardHistoryPersistence
     private var items: [ClipboardHistoryItem] = []
-    private(set) var hasLoaded = false
+    private var loadState = LoadState.unloaded
+    var hasLoaded: Bool {
+        loadState == .loaded
+    }
+
     private var hasPendingChanges = false
     private var lastClearEpoch = Int.min
     private let sleep: @Sendable (Duration) async throws -> Void
-    private let persistenceWriteObserver: (@Sendable (Int) -> Void)?
     private var pendingSaveDelay = ClipboardHistoryStore.saveDelay
     private var saveGeneration: UInt64 = 0
     private(set) var saveTask: Task<Void, Never>?
 
     init(
         configuration: ClipboardHistoryConfiguration,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        persistenceWriteObserver: (@Sendable (Int) -> Void)? = nil
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.configuration = Self.normalized(configuration)
         self.sleep = sleep
-        self.persistenceWriteObserver = persistenceWriteObserver
-        persistence = ClipboardHistoryPersistence(
-            fileURL: self.configuration.storageURL,
-            writeObserver: persistenceWriteObserver
-        )
+        persistence = ClipboardHistoryPersistence(fileURL: self.configuration.storageURL)
     }
 
     func updateConfiguration(_ configuration: ClipboardHistoryConfiguration) -> [ClipboardPaletteItem] {
@@ -56,22 +58,19 @@ actor ClipboardHistoryStore {
             saveTask = nil
             saveGeneration &+= 1
             hasPendingChanges = false
-            persistence = ClipboardHistoryPersistence(
-                fileURL: self.configuration.storageURL,
-                writeObserver: persistenceWriteObserver
-            )
+            persistence = ClipboardHistoryPersistence(fileURL: self.configuration.storageURL)
             items = []
-            hasLoaded = false
+            loadState = .unloaded
         }
         guard self.configuration.isEnabled else {
             saveTask?.cancel()
             saveTask = nil
             saveGeneration &+= 1
             items.removeAll()
-            hasLoaded = false
+            loadState = .unloaded
             return []
         }
-        ensureLoaded()
+        guard ensureLoaded(retry: true) else { return [] }
         let previous = items
         prune()
         if items != previous || (hasPendingChanges && saveTask == nil) { scheduleSave() }
@@ -79,9 +78,8 @@ actor ClipboardHistoryStore {
     }
 
     func load() -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
-        return paletteItems()
+        guard ensureLoaded(retry: true) else { return [] }
+        return items.map(\.paletteItem)
     }
 
     func fenceCaptures(epoch: Int) {
@@ -89,8 +87,7 @@ actor ClipboardHistoryStore {
     }
 
     func handleCapture(_ capture: ClipboardPasteboardCapture, epoch: Int = 0) -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        guard ensureLoaded() else { return [] }
         guard epoch >= lastClearEpoch else { return paletteItems() }
         let configuration = self.configuration
         guard !capture.contents.contains(where: { configuration.ignoredTypes.contains($0.type) })
@@ -109,21 +106,18 @@ actor ClipboardHistoryStore {
     }
 
     func item(matching capture: ClipboardPasteboardCapture) -> ClipboardHistoryItem? {
-        guard configuration.isEnabled else { return nil }
-        ensureLoaded()
+        guard ensureLoaded() else { return nil }
         let captureDigest = Self.digest(for: capture.contents)
         return items.first { $0.digest == captureDigest }
     }
 
     func item(id: UUID) -> ClipboardHistoryItem? {
-        guard configuration.isEnabled else { return nil }
-        ensureLoaded()
+        guard ensureLoaded() else { return nil }
         return items.first { $0.id == id }
     }
 
     func pin(id: UUID, isPinned: Bool) -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        guard ensureLoaded() else { return [] }
         guard let index = items.firstIndex(where: { $0.id == id }), items[index].isPinned != isPinned else {
             return paletteItems()
         }
@@ -136,8 +130,7 @@ actor ClipboardHistoryStore {
     }
 
     func setRecognizedText(id: UUID, digest: String, text: String) -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        guard ensureLoaded() else { return [] }
         guard let index = items.firstIndex(where: { $0.id == id && $0.digest == digest }) else {
             return paletteItems()
         }
@@ -154,8 +147,7 @@ actor ClipboardHistoryStore {
     }
 
     func itemForUse(id: UUID) -> ClipboardHistoryItem? {
-        guard configuration.isEnabled else { return nil }
-        ensureLoaded()
+        guard ensureLoaded() else { return nil }
         guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
         var item = items.remove(at: index)
         item.lastCopiedAt = Date()
@@ -167,8 +159,7 @@ actor ClipboardHistoryStore {
     }
 
     func delete(id: UUID) -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        guard ensureLoaded() else { return [] }
         let previousCount = items.count
         items.removeAll { $0.id == id }
         if items.count != previousCount { scheduleSave() }
@@ -177,7 +168,7 @@ actor ClipboardHistoryStore {
 
     func clear(epoch: Int = 0) throws -> [ClipboardPaletteItem] {
         guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        try loadIfNeeded()
         let retained = items.filter(\.isPinned)
         try persistence.save(retained)
         saveTask?.cancel()
@@ -190,8 +181,7 @@ actor ClipboardHistoryStore {
     }
 
     func paletteItems() -> [ClipboardPaletteItem] {
-        guard configuration.isEnabled else { return [] }
-        ensureLoaded()
+        guard ensureLoaded() else { return [] }
         return items.map(\.paletteItem)
     }
 
@@ -242,15 +232,6 @@ actor ClipboardHistoryStore {
             storageDirectory: configuration.storageDirectory,
             ignoredTypes: configuration.ignoredTypes
         )
-    }
-
-    private func ensureLoaded() {
-        guard !hasLoaded else { return }
-        items = persistence.load()
-        hasLoaded = true
-        let loadedItems = items
-        prune()
-        if items != loadedItems { scheduleSave() }
     }
 
     private func prune() {
@@ -338,6 +319,27 @@ extension ClipboardHistoryStore {
         guard value.count > maxLength else { return value }
         let end = value.index(value.startIndex, offsetBy: maxLength)
         return String(value[..<end])
+    }
+
+    private func ensureLoaded(retry: Bool = false) -> Bool {
+        guard configuration.isEnabled, retry || loadState != .failed else { return false }
+        do {
+            try loadIfNeeded()
+            return true
+        } catch {
+            loadState = .failed
+            Log.clipboard.error("Failed to load clipboard history: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private func loadIfNeeded() throws {
+        guard !hasLoaded else { return }
+        items = try persistence.load()
+        loadState = .loaded
+        let loadedItems = items
+        prune()
+        if items != loadedItems { scheduleSave() }
     }
 
     private func record(

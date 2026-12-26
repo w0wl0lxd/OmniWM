@@ -281,44 +281,6 @@ final class EventIntakeReplayTests: XCTestCase {
     }
 
     @MainActor
-    func testCGSTitleEventsCoalescePerWindowAndClearOnDestroy() {
-        let intake = EventIntake()
-        let sink = RecordingSink()
-        intake.open(sink: sink)
-        defer { intake.close() }
-
-        for _ in 0 ..< 8 {
-            intake.enqueue(.cgs(.titleChanged(windowId: 7)))
-        }
-        intake.enqueue(.cgs(.titleChanged(windowId: 8)))
-        intake.drainNow()
-
-        let titles = sink.received.compactMap { stamped -> UInt32? in
-            if case let .cgs(.titleChanged(windowId)) = stamped.event {
-                return windowId
-            }
-            return nil
-        }
-        XCTAssertEqual(titles, [7, 8])
-        sink.received.removeAll()
-
-        intake.enqueue(.cgs(.titleChanged(windowId: 7)))
-        intake.enqueue(.cgs(.titleChanged(windowId: 7)))
-        intake.enqueue(.cgs(.titleChanged(windowId: 8)))
-        intake.enqueue(.cgs(.closed(windowId: 7)))
-        intake.drainNow()
-
-        let remainingTitles = sink.received.compactMap { stamped -> UInt32? in
-            if case let .cgs(.titleChanged(windowId)) = stamped.event {
-                return windowId
-            }
-            return nil
-        }
-        XCTAssertEqual(remainingTitles, [8])
-        XCTAssertEqual(sink.received.count, 2)
-    }
-
-    @MainActor
     func testPerformanceCategoriesCountMixedCGSAndAXBurstExactly() throws {
         let intake = EventIntake()
         let sink = RecordingSink()
@@ -337,7 +299,7 @@ final class EventIntakeReplayTests: XCTestCase {
             intake.enqueue(.cgs(.frameChanged(windowId: 4)))
         }
         for _ in 0 ..< 7 {
-            intake.enqueue(.cgs(.titleChanged(windowId: 5)))
+            intake.enqueue(.axWindow(.titleChanged(pid: 9_001, windowId: 5, callbackGeneration: nil)))
         }
         for _ in 0 ..< 2 {
             intake.enqueue(.axWindow(.focusedWindowChanged(pid: 9_001, callbackGeneration: nil)))
@@ -396,16 +358,16 @@ final class EventIntakeReplayTests: XCTestCase {
             .init(acceptedEvents: 5, coalescedEvents: 4, deliveredEvents: 1)
         )
         XCTAssertEqual(
-            snapshot.cgsTitleChangedEvents,
-            .init(acceptedEvents: 7, coalescedEvents: 6, deliveredEvents: 1)
-        )
-        XCTAssertEqual(
             snapshot.axLifecycleEvents,
             .init(acceptedEvents: 4, coalescedEvents: 0, deliveredEvents: 4)
         )
         XCTAssertEqual(
             snapshot.axFocusedWindowChangedEvents,
             .init(acceptedEvents: 2, coalescedEvents: 0, deliveredEvents: 2)
+        )
+        XCTAssertEqual(
+            snapshot.axTitleChangedEvents,
+            .init(acceptedEvents: 7, coalescedEvents: 6, deliveredEvents: 1)
         )
     }
 
@@ -1019,7 +981,7 @@ final class EventIntakeReplayTests: XCTestCase {
             )
         )
         let observationStream: [IntakeEvent] = [
-            .cgs(.frontAppChanged(pid: pid)),
+            .application(.activated(pid: pid)),
             .axWindow(.focusedWindowChanged(pid: pid, callbackGeneration: nil))
         ]
 
@@ -1046,7 +1008,7 @@ final class EventIntakeReplayTests: XCTestCase {
             .axWindow(.focusedWindowChanged(pid: pid, callbackGeneration: nil))
         ]
         let hintStream: [IntakeEvent] = [
-            .cgs(.frontAppChanged(pid: pid))
+            .application(.activated(pid: pid))
         ]
 
         var outcomes: [String] = []
@@ -1246,8 +1208,7 @@ final class EventIntakeReplayTests: XCTestCase {
 
     @MainActor
     private static func settingsStore() -> SettingsStore {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMReplayTests-\(UUID().uuidString)", isDirectory: true)
+        let root = TestTemporaryDirectory.make(prefix: "OmniWMReplayTests")
         return SettingsStore(
             persistence: SettingsFilePersistence(
                 directory: root.appendingPathComponent("config", isDirectory: true),

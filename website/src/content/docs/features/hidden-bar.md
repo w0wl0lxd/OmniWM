@@ -11,16 +11,15 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 
 - Pick the apps to hide in **Settings → Menu Bar → Hidden Bar**.
 - Hidden Bar runs while the workspace bar is on; turning the bar off shows the hidden icons again.
-- Right-click (or Option-click) the OmniWM menu bar icon to open the Hidden Icons Bar. Click an app icon to open its menu in an OmniShell dropdown beneath that icon. The icon strip stays open; apps without a menu retain their native activation behavior.
+- Right-click or Option-click the OmniWM menu bar icon to open the Hidden Icons Bar.
+- **OmniWM Menu** is the default for left clicks. The menu opens below the app’s icon and the strip stays open. If the app doesn’t expose its menu, you’ll see **Unavailable**.
+- To open an app’s own menu or popover every time, choose **Native Menu** under **Left Click** for that app in **Settings → Menu Bar → Hidden Bar**. This choice is independent of [the same app’s workspace bar item](/omnishell/configuration/bars-drawers/#menu-bar-apps).
 - Menu checkmarks, shortcuts, disabled commands and submenus are preserved. Click a submenu to enter it and **Back** to return. Click outside or press Escape to dismiss the strip and menu.
 - Revealed icons re-hide automatically after a configurable interval — 5 seconds by default.
 - Use [`omniwmctl command hidden-bar reveal <bundle-id> [seconds]`](/reference/cli/commands/#ui-toggles) to show a hidden app’s icons for 2 to 30 seconds. Omit the duration to use the configured interval.
 - An optional global hotkey is available and starts unassigned.
 - The panel is drawn by the `hidden-bar` [OmniShell](/omnishell/configuration/bars-drawers/#hidden-bar-menus) widget and can be navigated with Tab and the arrow keys.
-
-:::note[Unreleased]
-When building from `main`, secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
-:::
+- Secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
 
 :::caution
 Concealment requires macOS 27 or later and Full Disk Access; core window management supports macOS 26. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
@@ -32,11 +31,15 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
+With the menu closed, roll the mouse wheel over the icon to switch workspaces on that display. Scroll up for the previous workspace or down for the next. This follows the same wraparound and empty-workspace settings as keyboard navigation.
+
+To see the active workspace beside the icon, turn on **Show Workspace** in **Settings → Menu Bar → macOS Status Item**. Choose **Use Workspace Number** to display its number in place of its name.
+
+**Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
+
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 
-:::note[Unreleased]
-When building from `main`, the menu opens with nothing selected: Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
-:::
+The menu opens with nothing selected. Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
 
 | Tile | What it does |
 |------|--------------|
@@ -50,7 +53,7 @@ When building from `main`, the menu opens with nothing selected: Down or Tab sel
 | **Move Edge** | At a workspace edge, Move Window sends the focused window to the adjacent routed display and follows it. |
 | **Mouse Warp** | Moves the pointer across matching display edges using OmniWM's Routing Arrangement. On by default; available only with multiple displays. |
 | **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
-| **Dim Inactive** | **Unreleased** (when building from `main`). Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
+| **Dim Inactive** | Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
 
 Hovering a tile shows a help card explaining the toggle, with a live preview of the behavior.
 

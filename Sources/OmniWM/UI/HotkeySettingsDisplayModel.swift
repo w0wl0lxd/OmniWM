@@ -126,6 +126,9 @@ enum HotkeyInputMonitoringStatus: Equatable {
 enum HotkeySettingsDisplayModel {
     private static let defaultText = "Default"
     private static let unassignedText = "Unassigned"
+    private static let normalizedUnassigned = ActionCatalog.normalizedSearchTerm(unassignedText)
+    private static let normalizedDefault = ActionCatalog.normalizedSearchTerm(defaultText)
+
     enum Filter: String, CaseIterable {
         case all = "All"
         case assigned = "Assigned"
@@ -261,9 +264,16 @@ enum HotkeySettingsDisplayModel {
                 || ActionCatalog.normalizedSearchTerm(humanReadableString(for: trigger)).contains(normalizedQuery)
         }
 
-        if matches(binding.binding) { return true }
         if let modeKey = binding.modeKey, matches(.chord(modeKey)) { return true }
-        guard binding.binding == .presentationDefault else { return false }
+        switch binding.binding {
+        case .unassigned:
+            return normalizedUnassigned.contains(normalizedQuery)
+        case .presentationDefault:
+            if normalizedDefault.contains(normalizedQuery) { return true }
+        case .chord,
+             .mouseButton:
+            return matches(binding.binding)
+        }
         if let shortcut = ActionCatalog.spec(for: binding.command)?.defaultBinding, matches(.chord(shortcut)) {
             return true
         }

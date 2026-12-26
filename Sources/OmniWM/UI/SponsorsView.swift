@@ -68,7 +68,16 @@ private let sponsors: [Sponsor] = [
     Sponsor(name: "stevenshrago", githubUsername: "stevenshrago", imageName: "stevenshrago", imageExtension: "png"),
     Sponsor(name: "gouflv", githubUsername: "gouflv", imageName: "gouflv", imageExtension: "jpg"),
     Sponsor(name: "Mykhailo Yermakov", githubUsername: "yermakovm", imageName: "yermakovm", imageExtension: "png"),
-    Sponsor(name: "Elias Skauge Eriksen", githubUsername: "sailedev", imageName: "sailedev", imageExtension: "png")
+    Sponsor(name: "Elias Skauge Eriksen", githubUsername: "sailedev", imageName: "sailedev", imageExtension: "png"),
+    Sponsor(name: "Takuya HARA", githubUsername: "takuyahara", imageName: "takuyahara", imageExtension: "png"),
+    Sponsor(name: "Kayson Wu", githubUsername: "leokayson", imageName: "leokayson", imageExtension: "jpg"),
+    Sponsor(
+        name: "Private Sponsor",
+        githubUsername: nil,
+        imageName: nil,
+        imageExtension: nil,
+        creditMessage: "Contact Barut for public credit"
+    )
 ]
 
 private func rankLabel(for index: Int) -> String {
@@ -145,13 +154,13 @@ struct SponsorsView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 22))
                     .foregroundStyle(sparkleGradient)
-                    .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
+                    .symbolEffect(.pulse, options: .repeat(.periodic), isActive: motionPolicy.animationsEnabled)
                 Text("Omni Sponsors")
                     .font(.system(size: 26, weight: .bold))
                 Image(systemName: "sparkles")
                     .font(.system(size: 22))
                     .foregroundStyle(sparkleGradient)
-                    .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
+                    .symbolEffect(.pulse, options: .repeat(.periodic), isActive: motionPolicy.animationsEnabled)
             }
 
             Text("Thank you to our amazing supporters!")
@@ -290,7 +299,7 @@ private struct CompanySponsorCard: View {
         .padding(.vertical, 22)
         .padding(.horizontal, 16)
         .omniGlassEffect(in: RoundedRectangle(cornerRadius: 22))
-        .overlay(AnimatedBorder(motionPolicy: motionPolicy, colors: Self.borderColors, time: time))
+        .overlay { AnimatedBorder(motionPolicy: motionPolicy, colors: Self.borderColors, time: time) }
     }
 }
 
@@ -307,7 +316,7 @@ struct SupporterScroll: View {
                 .frame(maxWidth: sponsorColumnWidth)
                 .frame(maxWidth: .infinity)
         }
-        .mask(edgeFade)
+        .mask { edgeFade }
     }
 
     private var grid: some View {

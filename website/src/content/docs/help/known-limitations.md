@@ -11,12 +11,12 @@ installing so you can decide whether it fits your system and workflow.
 ## Supported Macs and macOS
 
 - **Apple Silicon only** — Intel Macs are not supported.
-- **macOS 26 Tahoe or later** — core window management supports macOS 26. Hidden Bar concealment requires macOS 27 or later.
+- **macOS 27 or later** — earlier versions are not supported.
 - **System Integrity Protection stays enabled** — official releases do not require disabling SIP.
 
 ## Required macOS permissions
 
-- **Accessibility** is required to discover, focus, move, and resize application windows.
+- **Accessibility** is required to discover, focus, move, and resize application windows. macOS 27.3 and later can limit it to chosen apps. OmniWM needs it for all apps.
 - **Input Monitoring** is required for global hotkeys and optional System Hyper Trigger keys or mouse buttons.
 - **Screen Recording is optional.** Without it, OmniWM still tiles windows. Overview thumbnails, drag previews, and
   captured Hidden Bar glyphs are unavailable. Wallpaper previews fall back to macOS's image URL, which may show the system default image instead of a native solid colour.

@@ -7,6 +7,7 @@ import OmniWMIPC
 
 extension WMController {
     func configureInputRouting() {
+        configureInputTapRecovery(hotkeys.tapRecovery)
         presentationShortcutCache.layoutObserver.observe { [weak self] in
             self?.presentationShortcutLayoutDidChange(KeyboardLayoutKeyCode.charactersByKeyCode())
         }
@@ -174,6 +175,9 @@ extension WMController {
                 )
             )
             self?.surfaceReconciler.reapplyParkingEdgeMasks()
+        }
+        MenuAnywhereController.shared.navigationKeys = { [weak presentationShortcutCache] in
+            presentationShortcutCache?.shortcuts.menuNavigation ?? .init()
         }
         MenuAnywhereController.shared.onMenuTrackingChanged = { [weak self] isTracking in
             guard let self else { return }

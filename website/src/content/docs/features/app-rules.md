@@ -14,6 +14,10 @@ Open **App Rules** from OmniWM's status-bar menu to configure window-matching be
 3. Review the populated app, title, and AX role/subrole matchers. Remove any narrowing matcher you do not want, then choose the rule’s actions.
 4. Click **Save** or press `Command + S` to save your edits.
 
+If the app has no bundle ID, the inspector uses the app name as a substring. Check that the name is specific enough to avoid matching other apps.
+
+The inspector also falls back to the app name when the reported bundle ID has an invalid format. Without a valid ID or an app name, it cannot create a rule from the window.
+
 For the observed AX values and classification details, expand **Advanced / Troubleshooting** in the inspector and use **Copy Debug Dump**. This avoids guessing the role and subrole needed by a precise inclusion rule.
 
 ## Structural admission
@@ -43,9 +47,7 @@ return {
 
 Use the target's actual bundle ID and AX values. This escape hatch does not admit a parented surface.
 
-:::note[Unreleased]
-When building from `main`, macOS retains focus control of modal dialogs from the Automator workflow runner, including Quick Actions that show a prompt.
-:::
+macOS keeps focus control of modal dialogs from the Automator workflow runner, including Quick Actions that show a prompt.
 
 ### Wine and CrossOver programs
 
@@ -97,7 +99,7 @@ the match.
 - **Assign to Scratchpad** — Add each matching window to a [scratchpad](/features/scratchpads/#joining-by-app-rule) slot, 1–10, when OmniWM starts managing it. The picker shows slot labels, but the rule stores the slot number. See [Rule destination](#rule-destination).
 - **Initial Container Primary Span (Niri)** — start matching resizable windows at 5–100% when they create or claim a new container; the container remains freely resizable afterward.
 - **Minimum Size** — prevent the layout engine from sizing windows below a threshold.
-- **Keep Matching Windows Bright** — **Unreleased** (available when building from `main`). Keep matching windows at full brightness while [Dim Inactive Windows](/features/dim-inactive-windows/) is on. Any matching rule with it turned on exempts the window.
+- **Keep Matching Windows Bright** — Keep matching windows at full brightness while [Dim Inactive Windows](/features/dim-inactive-windows/) is on. Any matching rule with it turned on exempts the window.
 - **Border Placement** — draw the focus border above or just under matching windows instead of following **Settings > Appearance > Window Borders > Draw Border Above Windows**, which applies when no matching rule sets a placement. Below: the window's shadow can dim the border. Drawing below keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused.
 - **Pass Through Shortcuts** — Record global keyboard shortcuts that go to the app while a matching window has focus. For example, add Option+H to a terminal rule and save it. When several rules match, the app receives the shortcuts from all of them.
 

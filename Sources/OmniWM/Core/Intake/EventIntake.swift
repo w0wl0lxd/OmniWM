@@ -90,9 +90,9 @@ final class EventIntake {
         let cgsCreatedEvents: EventCategoryPerformanceSnapshot
         let cgsDestroyedEvents: EventCategoryPerformanceSnapshot
         let cgsFrameChangedEvents: EventCategoryPerformanceSnapshot
-        let cgsTitleChangedEvents: EventCategoryPerformanceSnapshot
         let axLifecycleEvents: EventCategoryPerformanceSnapshot
         let axFocusedWindowChangedEvents: EventCategoryPerformanceSnapshot
+        let axTitleChangedEvents: EventCategoryPerformanceSnapshot
     }
 
     private struct Buffer {
@@ -103,7 +103,6 @@ final class EventIntake {
         var spareOrderedEvents: [StampedIntakeEvent] = []
         var hasPendingLeftMouseButtonEvent = false
         var pendingCGSFrameWindowIds: Set<UInt32> = []
-        var pendingCGSTitleWindowIds: Set<UInt32> = []
         var pendingAXTitleWindowIds: Set<UInt32> = []
         var openMouseMovedSeq: UInt64?
         var openLeftDraggedSeq: UInt64?
@@ -147,6 +146,7 @@ final class EventIntake {
     nonisolated let scriptApplicationRegistration = Atomic<UInt64>(0)
     private weak var sink: EventIntakeSink?
     private(set) var isDeliveringEvents = false
+    private var alternateSink: (@MainActor (StampedIntakeEvent) -> Void)?
 
     nonisolated var lastSeq: UInt64 {
         buffer.withLock { $0.nextSeq - 1 }
@@ -190,9 +190,15 @@ final class EventIntake {
     }
 
     func open(sink: EventIntakeSink) {
+        alternateSink = nil
         self.sink = sink
         buffer.withLock { $0.isOpen = true }
         activeIntake.withLock { $0 = self }
+    }
+
+    func routeOpenIntake(to handler: @escaping @MainActor (StampedIntakeEvent) -> Void) {
+        alternateSink = handler
+        sink = nil
     }
 
     func close() {
@@ -210,12 +216,12 @@ final class EventIntake {
             state.spareOrderedEvents.removeAll(keepingCapacity: false)
             state.hasPendingLeftMouseButtonEvent = false
             state.pendingCGSFrameWindowIds.removeAll(keepingCapacity: false)
-            state.pendingCGSTitleWindowIds.removeAll(keepingCapacity: false)
             state.pendingAXTitleWindowIds.removeAll(keepingCapacity: false)
             state.closeMouseCoalescingWindows()
             return dropped
         }
         sink = nil
+        alternateSink = nil
         completeDroppedCommands(dropped)
     }
 
@@ -264,10 +270,6 @@ final class EventIntake {
             state.closeMouseCoalescingWindows()
             guard state.pendingCGSFrameWindowIds.insert(windowId).inserted else { return }
 
-        case let .cgs(.titleChanged(windowId)):
-            state.closeMouseCoalescingWindows()
-            guard state.pendingCGSTitleWindowIds.insert(windowId).inserted else { return }
-
         case let .axWindow(.titleChanged(_, windowId, _)):
             state.closeMouseCoalescingWindows()
             if replacePendingAXTitle(windowId: windowId, in: &state, with: event) { return }
@@ -282,7 +284,8 @@ final class EventIntake {
             state.hasPendingLeftMouseButtonEvent = true
             state.closeMouseCoalescingWindows()
 
-        case .mouseDragged(button: .left, _):
+        case .mouseDragged(button: .left, _),
+             .modifierMouseMove(_, released: false):
             state.closeMouseCoalescingWindows(keeping: \.openLeftDraggedSeq)
             if updatePendingEvent(seq: state.openLeftDraggedSeq, in: &state, to: event) { return }
             state.openLeftDraggedSeq = state.nextSeq
@@ -348,9 +351,11 @@ final class EventIntake {
                 switch stamped.event {
                 case .leftMouseDown,
                      .leftMouseUp,
+                     .modifierMouseMove(_, released: true),
                      .modifierMouseResizeReleased:
                     return includingButtons
                 case .mouseDragged,
+                     .modifierMouseMove(_, released: false),
                      .modifierMouseResizeDragged,
                      .mouseMoved,
                      .mouseScroll:
@@ -364,17 +369,17 @@ final class EventIntake {
 
     private nonisolated func removePendingCGSWindowEvents(windowId: UInt32, state: inout Buffer) {
         let removedFrame = state.pendingCGSFrameWindowIds.remove(windowId) != nil
-        let removedTitle = state.pendingCGSTitleWindowIds.remove(windowId) != nil
         let removedAXTitle = state.pendingAXTitleWindowIds.remove(windowId) != nil
-        guard removedFrame || removedTitle || removedAXTitle else { return }
+        guard removedFrame || removedAXTitle else { return }
         state.orderedEvents.removeAll { stamped in
             if case let .cgs(.frameChanged(id)) = stamped.event { return removedFrame && id == windowId }
-            if case let .cgs(.titleChanged(id)) = stamped.event { return removedTitle && id == windowId }
             if case let .axWindow(.titleChanged(_, id, _)) = stamped.event { return removedAXTitle && id == windowId }
             return false
         }
     }
+}
 
+extension EventIntake {
     private nonisolated func scheduleDrain() {
         let mainRunLoop = CFRunLoopGetMain()
         CFRunLoopPerformBlock(mainRunLoop, CFRunLoopMode.commonModes.rawValue) {
@@ -393,7 +398,6 @@ final class EventIntake {
             swap(&events, &state.orderedEvents)
             state.hasPendingLeftMouseButtonEvent = false
             state.pendingCGSFrameWindowIds.removeAll(keepingCapacity: true)
-            state.pendingCGSTitleWindowIds.removeAll(keepingCapacity: true)
             state.pendingAXTitleWindowIds.removeAll(keepingCapacity: true)
             state.closeMouseCoalescingWindows()
             state.drainScheduled = false
@@ -404,17 +408,23 @@ final class EventIntake {
             events.removeAll(keepingCapacity: true)
             recycleDrainedEvents(events)
         }
-        guard let sink else {
-            completeDroppedCommands(events)
-            return
-        }
+        guard let sink else { return deliverToAlternateSink(events) }
+        deliver(events, to: sink.handleIntakeEvent)
+    }
+
+    @inline(never)
+    private func deliverToAlternateSink(_ events: [StampedIntakeEvent]) {
+        guard let alternateSink else { return completeDroppedCommands(events) }
+        deliver(events, to: alternateSink)
+    }
+
+    @inline(__always)
+    private func deliver(_ events: [StampedIntakeEvent], to receive: (StampedIntakeEvent) -> Void) {
         let wasDeliveringEvents = isDeliveringEvents
         isDeliveringEvents = true
         defer { isDeliveringEvents = wasDeliveringEvents }
         for stamped in events {
-            EventIntakeTrace.measure(stamped) {
-                sink.handleIntakeEvent(stamped)
-            }
+            EventIntakeTrace.measure(stamped) { receive(stamped) }
         }
     }
 
@@ -426,9 +436,7 @@ final class EventIntake {
             state.spareOrderedEvents = events
         }
     }
-}
 
-extension EventIntake {
     nonisolated func recordPendingLeftMouseDragTarget(
         at location: CGPoint, windowId: Int?, timestamp: CGEventTimestamp, hasActivePress: Bool = false
     ) -> Bool {

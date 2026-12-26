@@ -10,7 +10,7 @@ struct MonitorSettingsTab: View {
     let navigation: SettingsNavigationModel
 
     @State private var selectedMonitor: Monitor.ID?
-    @State private var connectedMonitors: [Monitor] = Monitor.current()
+    @State private var connectedMonitors: [Monitor] = []
     @State private var isMonitorSetupPresented = false
 
     private var sortedMonitors: [Monitor] {
@@ -30,22 +30,34 @@ struct MonitorSettingsTab: View {
         return sortedMonitors.first(where: { $0.id == monitorID })
     }
 
-    private func routingNeighborPreview(
-        monitors: [Monitor],
-        layout: [MonitorRoutingSettings],
+    private var routingEditorLayout: MonitorSettingsTabModel.RoutingEditorLayout {
+        MonitorSettingsTabModel.routingEditorLayout(
+            arrangements: settings.monitors.arrangements,
+            monitors: sortedMonitors
+        )
+    }
+
+    private func routingTiles(
+        cells: [Monitor.ID: MonitorSetupDraft.Cell],
         labels: [Monitor.ID: MonitorDisplayLabel]
-    ) -> [(direction: String, name: String)] {
-        guard let selected = MonitorSettingsTabModel.normalizedSelection(selectedMonitor, monitors: monitors)
-        else { return [] }
-        let grid = MonitorRouting.Grid(layout: layout, monitors: monitors)
-        let directions: [(String, Direction)] = [
-            ("Left", .left), ("Right", .right), ("Up", .up), ("Down", .down)
-        ]
-        return directions.map { label, direction in
-            guard let grid, case let .monitor(neighbor) = grid.adjacent(
-                from: selected, direction: direction, wrapAround: false
-            ) else { return (label, "None") }
-            return (label, labels[neighbor.id]?.accessibilityName ?? neighbor.name)
+    ) -> [RoutingArrangementCanvas.Tile] {
+        sortedMonitors.compactMap { monitor in
+            guard let cell = cells[monitor.id] else { return nil }
+            return RoutingArrangementCanvas.Tile(
+                monitor: monitor,
+                column: cell.column,
+                row: cell.row,
+                displayLabel: labels[monitor.id]
+            )
+        }
+    }
+
+    private func routingRows(labels: [Monitor.ID: MonitorDisplayLabel]) -> [RoutingAccessibleEditor.Row] {
+        sortedMonitors.map { monitor in
+            RoutingAccessibleEditor.Row(
+                id: monitor.id,
+                name: labels[monitor.id]?.accessibilityName ?? monitor.name
+            )
         }
     }
 
@@ -71,9 +83,10 @@ struct MonitorSettingsTab: View {
             } else {
                 Form {
                     Section("Display") {
+                        let labels = displayLabels
                         Picker("Configure Display", selection: $selectedMonitor) {
                             ForEach(sortedMonitors, id: \.id) { monitor in
-                                Text(monitor.name).tag(Optional(monitor.id))
+                                Text(labels[monitor.id]?.numberedName ?? monitor.name).tag(Optional(monitor.id))
                             }
                         }
                         .id("Configure Display")
@@ -113,6 +126,7 @@ struct MonitorSettingsTab: View {
 
     @ViewBuilder
     private var arrangementSections: some View {
+        let labels = displayLabels
         MonitorSetupLaunchSection(isComplete: settings.monitorSetupStatus == .completed) {
             isMonitorSetupPresented = true
         }
@@ -124,7 +138,7 @@ struct MonitorSettingsTab: View {
             } else {
                 MonitorArrangementCanvas(
                     monitors: sortedMonitors,
-                    displayLabels: displayLabels,
+                    displayLabels: labels,
                     selected: effectiveSelectedMonitorID,
                     onSelect: { selectedMonitor = $0 }
                 )
@@ -146,19 +160,11 @@ struct MonitorSettingsTab: View {
 
             if settings.monitors.routingMode == .custom {
                 let monitors = sortedMonitors
-                let layout = MonitorSettingsTabModel.routingEditorLayout(
-                    arrangements: settings.monitors.arrangements, monitors: monitors
-                )
+                let layout = routingEditorLayout
                 let row = layout.arrangementID?.uuidString
-                let labels = MonitorSettingsTabModel.displayLabels(for: monitors)
                 let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout.settings)
-                let routingTiles = monitors.compactMap { monitor -> RoutingArrangementCanvas.Tile? in
-                    guard let cell = cells[monitor.id] else { return nil }
-                    return RoutingArrangementCanvas.Tile(
-                        monitor: monitor, column: cell.column, row: cell.row, displayLabel: labels[monitor.id]
-                    )
-                }
-                if routingTiles.isEmpty {
+                let tiles = routingTiles(cells: cells, labels: labels)
+                if tiles.isEmpty {
                     Text(
                         connectedMonitors.isEmpty ?
                             "No monitors detected." :
@@ -167,7 +173,7 @@ struct MonitorSettingsTab: View {
                     .foregroundStyle(.secondary)
                 } else {
                     RoutingArrangementCanvas(
-                        tiles: routingTiles,
+                        tiles: tiles,
                         selected: effectiveSelectedMonitorID,
                         onSelect: { selectedMonitor = $0 },
                         onPlace: { id, column, row in
@@ -182,21 +188,16 @@ struct MonitorSettingsTab: View {
                     )
                     .settingsField(.routingArrangements, row: row, leaf: "monitors")
 
-                    let preview = routingNeighborPreview(monitors: monitors, layout: layout.settings, labels: labels)
-                    if !preview.isEmpty {
-                        ForEach(preview, id: \.direction) { entry in
-                            LabeledContent(entry.direction) {
-                                Text(entry.name).foregroundStyle(.secondary)
-                            }
+                    let neighbors = layout.neighborPreview(
+                        from: effectiveSelectedMonitorID, monitors: monitors, labels: labels
+                    )
+                    ForEach(neighbors, id: \.direction) { entry in
+                        LabeledContent(entry.direction) {
+                            Text(entry.name).foregroundStyle(.secondary)
                         }
                     }
 
-                    let routingRows = monitors.map { monitor in
-                        RoutingAccessibleEditor.Row(
-                            id: monitor.id, name: labels[monitor.id]?.accessibilityName ?? monitor.name
-                        )
-                    }
-                    RoutingAccessibleEditor(rows: routingRows, onMove: { id, direction in
+                    RoutingAccessibleEditor(rows: routingRows(labels: labels), onMove: { id, direction in
                         guard let source = cells[id] else { return }
                         placeRouting(id, at: source.moved(direction), monitors: monitors, layout: layout.settings)
                     })
@@ -238,7 +239,7 @@ struct MonitorSettingsTab: View {
         MonitorRolesSection(
             settings: settings.monitors,
             connectedMonitors: connectedMonitors,
-            displayLabels: displayLabels,
+            displayLabels: labels,
             onRankingChanged: controller.updateWorkspaceConfig
         )
     }
@@ -299,6 +300,7 @@ struct MonitorSettingsTab: View {
                     monitor: monitor,
                     displayLabel: displayLabel
                 )
+                .id(OutputId(from: monitor))
             } else {
                 Text("No monitors detected.")
                     .foregroundStyle(.secondary)
@@ -314,11 +316,8 @@ struct MonitorSettingsTab: View {
 
     private func refreshConnectedMonitors() {
         let monitors = Monitor.current()
+        selectedMonitor = MonitorSettingsTabModel.refreshedSelection(selectedConnectedMonitor, monitors: monitors)
         connectedMonitors = monitors
-        selectedMonitor = MonitorSettingsTabModel.normalizedSelection(
-            selectedMonitor,
-            monitors: MonitorSettingsTabModel.sortedMonitors(monitors)
-        )
     }
 }
 
@@ -343,10 +342,7 @@ extension MonitorSettingsTab {
         layout: [MonitorRoutingSettings]
     ) {
         guard settings.monitors.routingMode == .custom, monitors == sortedMonitors else { return }
-        let current = MonitorSettingsTabModel.routingEditorLayout(
-            arrangements: settings.monitors.arrangements, monitors: monitors
-        )
-        guard layout == current.settings else { return }
+        guard layout == routingEditorLayout.settings else { return }
         let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout)
         guard cells[monitorID] != nil else { return }
         var edited = cells

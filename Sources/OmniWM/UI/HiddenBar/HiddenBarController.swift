@@ -206,7 +206,7 @@ final class HiddenBarController {
         let wasAlreadyRevealed = !pendingConcealForTarget && temporarilyRevealed.contains(key.bundleID)
         guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: withMenuAccess) else {
             Log.hiddenBar.error("Could not reveal menu item for \(key.bundleID), PID \(owner.pid)")
-            releaseMenuReveal(key.bundleID, disposition: wasAlreadyRevealed ? .nativeFallback : .conceal)
+            releaseMenuReveal(key.bundleID, keepsReveal: wasAlreadyRevealed)
             onOpen(.unavailable)
             return
         }
@@ -219,16 +219,12 @@ final class HiddenBarController {
         )
     }
 
-    func releaseMenuReveal(
-        _ bundleID: String,
-        disposition: HiddenBarMenuSession.RevealDisposition = .conceal,
-        performedAction: Bool = false
-    ) {
-        let conceals = disposition == .conceal && !reconcealment.holdsReveal(of: bundleID)
+    func releaseMenuReveal(_ bundleID: String, keepsReveal: Bool = false, performedAction: Bool = false) {
+        let conceals = !keepsReveal && !reconcealment.holdsReveal(of: bundleID)
         if performedAction, temporarilyRevealed.contains(bundleID) {
             schedulePostActionRefresh(for: bundleID, shouldConceal: conceals)
             if conceals { return }
-        } else if disposition == .conceal {
+        } else if !keepsReveal {
             concealUnlessHeld(bundleID)
         }
         if !temporarilyRevealed.isEmpty {
@@ -295,10 +291,10 @@ extension HiddenBarController {
                     self?.iconCache.replaceResolvedItems([key.bundleID: items])
                 }
             },
-            release: { [weak self] disposition in
+            release: { [weak self] in
                 self?.releaseMenuReveal(
                     key.bundleID,
-                    disposition: wasAlreadyRevealed ? .nativeFallback : disposition,
+                    keepsReveal: wasAlreadyRevealed,
                     performedAction: self?.menuSession.lastClosePerformedAction == true
                 )
             },
@@ -321,16 +317,20 @@ extension HiddenBarController {
             return
         }
         reconcealment.cancel(reason: .cancelled)
+        MouseTrace.record("hidden.reveal pid=\(owner.pid) right=\(button == .right)")
         guard temporarilyReveal(key.bundleID, ownerPID: owner.pid, withMenuAccess: button == .right) else {
+            MouseTrace.record("hidden.revealFailed pid=\(owner.pid)")
             handleFailedActivationReveal(for: key.bundleID, pendingConceal: pendingConcealForTarget)
             return
         }
         activationTask?.cancel()
         activationGeneration += 1
+        let generation = activationGeneration
+        MouseTrace.record("hidden.revealed pid=\(owner.pid) generation=\(generation)")
         let activation = ActiveActivation(
             bundleID: key.bundleID,
             pid: owner.pid,
-            generation: activationGeneration,
+            generation: generation,
             button: button
         )
         activeActivation = activation
@@ -369,11 +369,15 @@ extension HiddenBarController {
         cachedItems: [ResolvedMenuBarItem]?,
         cachedIcons: [MenuBarItemKey: CapturedIcon]
     ) async {
+        defer {
+            MouseTrace.record("hidden.finish generation=\(activation.generation) cancelled=\(Task.isCancelled)")
+        }
         guard let freshItems = await resolveRevealedItems(
             for: key.bundleID,
             owner: owner,
             clicking: key
         ) else {
+            MouseTrace.record("hidden.unresolved generation=\(activation.generation)")
             finishActivation(activation)
             return
         }
@@ -410,6 +414,7 @@ extension HiddenBarController {
             cancelActivationIfCurrent(activation, removeReveal: true)
             return
         }
+        MouseTrace.record("hidden.target generation=\(activation.generation) found=\(target != nil)")
         if let target {
             await forwarder.forward(to: target, button: activation.button)
         }

@@ -244,10 +244,7 @@ extension NiriLayoutHandler {
     }
 
     private func slide(_ column: NiriContainer, from shift: CGFloat, pass: NiriLayoutPass) {
-        let time = pass.engine.sampleTime(in: pass.wsId)
-        guard abs(shift) > 0.5, !column.offsetMoveAnimCurrent(shift, orientation: pass.orientation, at: time) else {
-            return
-        }
+        guard abs(shift) > 0.5 else { return }
         pass.engine.animateReorderedColumn(column, displacement: shift, context: pass.interactionContext)
     }
 }

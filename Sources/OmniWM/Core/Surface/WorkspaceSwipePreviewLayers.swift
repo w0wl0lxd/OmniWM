@@ -6,63 +6,6 @@ import IOSurface
 import QuartzCore
 
 extension WorkspaceSwipePreview {
-    struct SourceSnapshot: Sendable {
-        let key: WorkspaceSwipeDisplaySnapshot.Key
-        let image: CGImage
-        let windowFrames: [CGRect]
-        let reservation: PreviewCaptureCoordinator.Reservation
-    }
-
-    struct Scene {
-        let key: WorkspaceSwipeDisplaySnapshot.Key
-        let monitor: Monitor
-        let source: [Item]
-        let destination: [Item]
-        var windowScale: CGFloat
-
-        init(
-            source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect?,
-            sourceWorkspace: WorkspaceDescriptor.ID?
-        ) {
-            let key = WorkspaceSwipeDisplaySnapshot.Key(
-                monitor: monitor,
-                frame: workingFrame,
-                workspace: sourceWorkspace
-            )
-            self.key = key
-            self.monitor = monitor
-            self.source = source.filter { $0.frame.intersects(key.frame) }
-            self.destination = destination.filter { $0.frame.intersects(key.frame) }
-            windowScale = key.scale
-        }
-
-        var sharpBytes: Int {
-            var bytes = key.estimatedBytes
-            var sizes: [WindowHandle: CGSize] = [:]
-            for item in source + destination {
-                let previous = sizes[item.handle] ?? .zero
-                sizes[item.handle] = CGSize(
-                    width: max(previous.width, item.frame.width), height: max(previous.height, item.frame.height)
-                )
-            }
-            for size in sizes.values {
-                let cost = WorkspaceSwipeDisplaySnapshot.estimatedBytes(
-                    of: CGRect(origin: .zero, size: size), scale: key.scale
-                )
-                guard cost <= Int.max - bytes else { return .max }
-                bytes += cost
-            }
-            return bytes
-        }
-
-        func requests(for items: [Item], scale: CGFloat? = nil) -> [OverviewPreviewRequest] {
-            items.compactMap {
-                guard $0.handle.token == $0.token else { return nil }
-                return $0.captureRequest(backingScale: scale ?? windowScale)
-            }
-        }
-    }
-
     @MainActor
     final class TrailingWorkspace {
         let layer: CALayer
@@ -106,33 +49,6 @@ extension WorkspaceSwipePreview {
         }
     }
 
-    struct Item {
-        let handle: WindowHandle
-        let token: WindowToken
-        let frame: CGRect
-        let floating: Bool
-        let focusRank: Int?
-
-        init(handle: WindowHandle, frame: CGRect, floating: Bool = false, focusRank: Int? = nil) {
-            self.floating = floating
-            self.focusRank = focusRank
-            self.handle = handle
-            token = handle.token
-            self.frame = frame
-        }
-
-        func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
-            let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(
-                of: frame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(backingScale)
-            )
-            return OverviewPreviewRequest(
-                handle: handle,
-                pixelWidth: pixels.width,
-                pixelHeight: pixels.height
-            )
-        }
-    }
-
     @MainActor
     final class Content {
         static let refreshFadeKey = "workspace-slide-refresh"
@@ -169,7 +85,7 @@ extension WorkspaceSwipePreview {
         func update(
             _ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation, fades: Bool = false
         ) {
-            let retirement = self.preview.map { RetiredFrames($0, presentation: presentation) }
+            let retirement = self.preview.map { RetiredFrame($0, presentation: presentation) }
             self.preview = preview
             CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
             layer.cornerRadius = 0
@@ -184,32 +100,18 @@ extension WorkspaceSwipePreview {
         }
     }
 
-    private enum RetiredFrameStorage {
-        case one(OverviewPreviewFrame)
-        case many([OverviewPreviewFrame])
-    }
-
     @MainActor
-    final class RetiredFrames {
-        private let frames: RetiredFrameStorage
+    private final class RetiredFrame {
+        private let frame: OverviewPreviewFrame
         private let presentation: PreviewCaptureCoordinator.Presentation
 
         init(_ frame: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation) {
-            frames = .one(frame)
-            self.presentation = presentation
-        }
-
-        init(_ frames: [OverviewPreviewFrame], presentation: PreviewCaptureCoordinator.Presentation) {
-            self.frames = .many(frames)
+            self.frame = frame
             self.presentation = presentation
         }
 
         isolated deinit {
-            switch frames {
-            case let .one(frame): presentation.release(frame)
-            case let .many(frames):
-                for frame in frames { presentation.release(frame) }
-            }
+            presentation.release(frame)
         }
     }
 
@@ -286,14 +188,10 @@ extension WorkspaceSwipePreview {
 
     func makeSourceSnapshotLayers(_ snapshot: SourceSnapshot, items: [Item]) -> [CALayer] {
         let area = snapshot.key.frame
-        let managed = items.map(\.frame)
-        let frames = managed + snapshot.windowFrames.filter { frame in
-            !managed.contains { $0.approximatelyEqual(to: frame, tolerance: FrameTolerance.frameWrite) }
-        }
         let picture = makeSourceSnapshotLayer(snapshot)
-        return frames.map {
+        return items.map {
             WorkspaceSwipeShadow.makeLayer(
-                around: $0.offsetBy(dx: -area.minX, dy: -area.minY), scale: snapshot.key.scale
+                around: $0.frame.offsetBy(dx: -area.minX, dy: -area.minY), scale: snapshot.key.scale
             )
         } + [picture]
     }
@@ -323,59 +221,102 @@ extension WorkspaceSwipePreview {
 
 @MainActor
 final class WorkspaceSwipePreviewPanel: NSPanel {
-    private var waitingForSourceFrames: Set<ObjectIdentifier>
-    private var waitingForDestinationFrames: Set<ObjectIdentifier>
-
-    var awaitsDestination: Bool {
-        !waitingForDestinationFrames.isEmpty
+    struct Previous: Sendable {
+        let snapshot: WorkspaceSwipePreview.SourceSnapshot?
+        let presentation: PreviewCaptureCoordinator.Presentation?
     }
 
-    private var isWaiting: Bool {
-        !waitingForSourceFrames.isEmpty || awaitsDestination
+    struct Replacement {
+        let previous: Previous
+        let source: CALayer
+        let destination: CALayer
+        var remaining: Int
     }
+
+    private(set) var replacement: Replacement?
+    private(set) var sourceLayer: CALayer?
+    private(set) var destinationLayer: CALayer?
+    let root = CALayer()
+    var glassLayer: CALayer?
+    var waitingForRefresh: Set<ObjectIdentifier> = []
+
+    func install(
+        _ source: CALayer, _ destination: CALayer, returning: Previous? = nil, count: Int = 0,
+        trailing: CALayer? = nil
+    ) {
+        if let returning {
+            replacement = Replacement(previous: returning, source: source, destination: destination, remaining: count)
+            swap(&sourceLayer, &destinationLayer)
+            sourceLayer?.isHidden = false
+            return
+        }
+        guard let wallpaper = root.sublayers?.first else { return }
+        root.sublayers = [wallpaper, glassLayer, trailing, source, destination].compactMap { $0 }
+        sourceLayer = source
+        destinationLayer = destination
+    }
+
+    func receivedReturnFrame() {
+        guard replacement != nil else { return }
+        replacement?.remaining -= 1
+        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.replacement = nil
+        CATransaction.setCompletionBlock { [previous = replacement.previous] in withExtendedLifetime(previous) {} }
+        replacement.source.setAffineTransform(sourceLayer.affineTransform())
+        replacement.destination.setAffineTransform(destinationLayer.affineTransform())
+        for (old, new) in [(sourceLayer, replacement.source), (destinationLayer, replacement.destination)] {
+            for key in old.animationKeys() ?? [] {
+                if let animation = old.animation(forKey: key) { new.add(animation, forKey: key) }
+            }
+        }
+        replacement.destination.isHidden = false
+        install(replacement.source, replacement.destination)
+        CATransaction.commit()
+    }
+
+    private var sourceRemaining: Int
+    private var destinationRemaining: Int
 
     func showIfReady() {
-        if !isWaiting { reveal() }
-    }
-
-    private func reveal() {
+        guard sourceRemaining == 0, destinationRemaining == 0, waitingForRefresh.isEmpty else { return }
         displayIfNeeded()
         orderFrontRegardless()
     }
 
-    func showAfterRefreshing(_ handle: WindowHandle, isSource: Bool) -> Bool {
-        guard isWaiting else { return false }
-        let id = ObjectIdentifier(handle)
-        let refreshed = isSource ? waitingForSourceFrames.remove(id) : waitingForDestinationFrames.remove(id)
-        guard refreshed != nil, !isWaiting else { return false }
-        reveal()
-        return true
-    }
-
-    func showWithSourceSnapshot() {
-        guard !waitingForSourceFrames.isEmpty else { return }
-        waitingForSourceFrames.removeAll()
+    func receivedFrame(source: Bool) {
+        if source {
+            guard sourceRemaining > 0 else { return }
+            sourceRemaining -= 1
+        } else {
+            guard destinationRemaining > 0 else { return }
+            destinationRemaining -= 1
+        }
         showIfReady()
     }
 
-    func showWithoutRefreshingDestination() -> Bool {
-        waitingForDestinationFrames.removeAll()
-        guard !isWaiting else { return false }
-        reveal()
-        return true
+    func showWithSourceSnapshot() {
+        guard sourceRemaining > 0 else { return }
+        sourceRemaining = 0
+        showIfReady()
+    }
+
+    func stopWaitingForDestination() {
+        guard destinationRemaining > 0 else { return }
+        destinationRemaining = 0
+        showIfReady()
     }
 
     func cancelPendingReveal() {
-        waitingForSourceFrames.removeAll()
-        waitingForDestinationFrames.removeAll()
+        sourceRemaining = 0
+        destinationRemaining = 0
+        waitingForRefresh.removeAll()
     }
 
-    init(
-        frame: CGRect, waitingFor source: [WorkspaceSwipePreview.Item],
-        destination: [WorkspaceSwipePreview.Item] = []
-    ) {
-        waitingForSourceFrames = Set(source.map { ObjectIdentifier($0.handle) })
-        waitingForDestinationFrames = Set(destination.map { ObjectIdentifier($0.handle) })
+    init(frame: CGRect, waitingForSource: Int, waitingForDestination: Int) {
+        sourceRemaining = waitingForSource
+        destinationRemaining = waitingForDestination
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -383,6 +324,12 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
             defer: false
         )
         colorSpace = .sRGB
+        root.frame = CGRect(origin: .zero, size: frame.size)
+        root.masksToBounds = true
+        let view = NSView(frame: root.frame)
+        view.wantsLayer = true
+        view.layer = root
+        contentView = view
         isFloatingPanel = true
         isOpaque = false
         backgroundColor = .clear

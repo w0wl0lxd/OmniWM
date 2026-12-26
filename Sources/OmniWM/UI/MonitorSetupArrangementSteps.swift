@@ -5,7 +5,7 @@ import AppKit
 import SwiftUI
 
 enum MonitorSetupSystemSettings {
-    static let displaysURLString = "x-apple.systempreferences:com.apple.preference.displays"
+    static let displaysURLString = "x-apple.systempreferences:com.apple.Displays-Settings.extension"
 
     @MainActor
     static func openDisplays() {

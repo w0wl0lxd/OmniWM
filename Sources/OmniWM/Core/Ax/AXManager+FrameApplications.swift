@@ -13,7 +13,8 @@ extension AXManager {
     func applyFramesParallel(
         _ frames: [AXFrameApplicationTarget],
         terminalObserver: FrameApplicationTerminalObserver? = nil,
-        verify: Bool = true
+        verify: Bool = true,
+        animationDisplay: CGDirectDisplayID? = nil
     ) {
         let writable: [AXFrameApplicationTarget]
         if let terminalObserver {
@@ -23,7 +24,8 @@ extension AXManager {
                 applyWritableFramesParallel(
                     writable,
                     terminalObserver: terminalObserver,
-                    verify: verify
+                    verify: verify,
+                    animationDisplay: animationDisplay
                 )
             }
             for target in filtered {
@@ -52,7 +54,8 @@ extension AXManager {
             applyWritableFramesParallel(
                 writable,
                 terminalObserver: nil,
-                verify: verify
+                verify: verify,
+                animationDisplay: animationDisplay
             )
         }
     }
@@ -60,13 +63,15 @@ extension AXManager {
     func applyWritableFramesParallel(
         _ writable: [AXFrameApplicationTarget],
         terminalObserver: FrameApplicationTerminalObserver? = nil,
-        verify: Bool
+        verify: Bool,
+        animationDisplay: CGDirectDisplayID? = nil
     ) {
         enqueueFrameApplications(
             writable,
             isRetry: false,
             verify: verify,
-            terminalObserver: terminalObserver
+            terminalObserver: terminalObserver,
+            animationDisplay: animationDisplay
         )
     }
 
@@ -89,72 +94,73 @@ extension AXManager {
     func applyParkFramesParallel(
         _ frames: [AXFrameApplicationTarget],
         afterFrameWritesOf windowIds: Set<Int> = [],
-        deferredSkyLightPositions: [SkyLightPositionTarget] = []
+        movingViaSkyLight movableIds: Set<Int>? = nil
     ) {
         let writable = framesAllowedToWrite(frames)
         guard !writable.isEmpty else { return }
-        let positions = Dictionary(
-            deferredSkyLightPositions.map { ($0.token.windowId, $0) },
-            uniquingKeysWith: { _, latest in latest }
-        )
-        let awaitedWindowIds = windowIds.filter(isAwaitingFrameWrite)
-        if awaitedWindowIds.isEmpty {
-            applyParkFramesImmediately(writable, skyLightPositions: positions)
+        pruneDeferredParkState()
+        var waiting = false
+        for id in windowIds where isAwaitingFrameWrite(id) {
+            deferredParkAwaitedWindowIds.insert(id)
+            waiting = true
+        }
+        if waiting {
+            deferParkFrames(writable, movingViaSkyLight: movableIds)
         } else {
-            deferParkFrames(writable, awaiting: awaitedWindowIds, skyLightPositions: positions)
+            applyParkFramesImmediately(writable, movingViaSkyLight: movableIds)
         }
     }
 
     private func applyParkFramesImmediately(
         _ writable: [AXFrameApplicationTarget],
-        skyLightPositions: [Int: SkyLightPositionTarget]
+        movingViaSkyLight movableIds: Set<Int>?
     ) {
-        guard !deferredParkRequests.isEmpty || !skyLightPositions.isEmpty else {
+        guard !deferredParkRequests.isEmpty || movableIds?.isEmpty == false else {
             dispatchParkFrameApplications(prepareParkFrameApplications(writable))
             return
         }
         // A target equal to a deferred park coalesces and yields no request, so the deferred one goes out here.
-        let extracted = extractDeferredParkEntries(for: Set(writable.map(\.windowId)))
-        let prepared = prepareParkFrameApplications(writable)
-        let preparedWindowIds = Set(prepared.map(\.windowId))
-        let requests = prepared + extracted.requests.filter {
-            !preparedWindowIds.contains($0.windowId) && isPendingParkRequest($0.requestId, for: $0.windowId)
+        let extracted = extractDeferredParks(for: Set(writable.map(\.windowId)))
+        var requests = prepareParkFrameApplications(writable)
+        let preparedWindowIds = Set(requests.map(\.windowId))
+        for item in extracted
+            where !preparedWindowIds.contains(item.request.windowId) && isCurrentPark(item.request)
+        {
+            requests.append(item.request)
         }
-        var positions = skyLightPositions
-        for request in requests where positions[request.windowId] == nil {
-            guard let deferred = extracted.skyLightPositions[request.windowId] else { continue }
-            positions[request.windowId] = SkyLightPositionTarget(token: deferred.token, frame: request.frame)
+        var movingIds = movableIds ?? []
+        let requestedWindowIds = Set(requests.map(\.windowId))
+        for item in extracted where item.moveViaSkyLight && requestedWindowIds.contains(item.request.windowId) {
+            movingIds.insert(item.request.windowId)
         }
-        let moves = writable.compactMap { positions.removeValue(forKey: $0.windowId) }
-        if !moves.isEmpty {
-            applyPositionsViaSkyLight(moves, allowInactive: true, tracingPark: true)
+        let moves = writable.filter { movingIds.contains($0.windowId) }.map {
+            SkyLightPositionTarget(token: WindowToken(pid: $0.pid, windowId: $0.windowId), frame: $0.frame)
         }
+        if !moves.isEmpty { applyPositionsViaSkyLight(moves, allowInactive: true, tracingPark: true) }
         dispatchParkFrameApplications(requests)
     }
 
     private func deferParkFrames(
         _ writable: [AXFrameApplicationTarget],
-        awaiting awaitedWindowIds: Set<Int>,
-        skyLightPositions: [Int: SkyLightPositionTarget]
+        movingViaSkyLight movableIds: Set<Int>?
     ) {
         // A superseded park never ran its SkyLight move, so the replacement inherits it.
-        pruneDeferredParkState()
-        let priorPositions = deferredParkSkyLightPositionsByWindowId
-        let requests = prepareParkFrameApplications(writable)
-        for target in writable {
-            deferredParkSkyLightPositionsByWindowId[target.windowId] = deferredSkyLightPosition(
-                for: target.windowId,
-                explicit: skyLightPositions[target.windowId],
-                inheriting: priorPositions[target.windowId]?.target
-            )
+        var movingIds = movableIds ?? []
+        for item in deferredParkRequests where item.moveViaSkyLight {
+            movingIds.insert(item.request.windowId)
         }
-        deferredParkRequests.removeAll { !isPendingParkRequest($0.requestId, for: $0.windowId) }
-        deferredParkRequests += requests
+        let requests = prepareParkFrameApplications(writable)
+        deferredParkRequests.removeAll { !isCurrentPark($0.request) }
+        for index in deferredParkRequests.indices
+            where movingIds.contains(deferredParkRequests[index].request.windowId)
+        {
+            deferredParkRequests[index].moveViaSkyLight = true
+        }
+        Self.appendDeferredParks(requests, movingViaSkyLight: movingIds, to: &deferredParkRequests)
         guard !deferredParkRequests.isEmpty else {
             clearDeferredParkState()
             return
         }
-        deferredParkAwaitedWindowIds.formUnion(awaitedWindowIds)
         if deferredParkTimeout == nil {
             deferredParkTimeout = Task { [weak self] in
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
@@ -163,18 +169,32 @@ extension AXManager {
         }
     }
 
-    private func deferredSkyLightPosition(
-        for windowId: Int,
-        explicit: SkyLightPositionTarget?,
-        inheriting prior: SkyLightPositionTarget?
-    ) -> (requestId: AXFrameRequestId, target: SkyLightPositionTarget)? {
-        guard let pending = parkLedger.pendingParkFrameRequest(for: windowId) else { return nil }
-        if let explicit { return (requestId: pending.requestId, target: explicit) }
-        guard let prior else { return nil }
-        return (
-            requestId: pending.requestId,
-            target: SkyLightPositionTarget(token: prior.token, frame: pending.frame)
-        )
+    private static func appendDeferredParks(
+        _ requests: [AXFrameApplicationRequest],
+        movingViaSkyLight movableIds: Set<Int>,
+        to pending: inout [(request: AXFrameApplicationRequest, moveViaSkyLight: Bool)]
+    ) {
+        pending.reserveCapacity(pending.count + requests.count)
+        for request in requests {
+            pending.append((request, movableIds.contains(request.windowId)))
+        }
+    }
+
+    func deferredParkDependencies(for tokens: Set<WindowToken>) -> Set<Int> {
+        guard deferredParkRequests.contains(where: { item in
+            let request = item.request
+            return tokens.contains(WindowToken(pid: request.pid, windowId: request.windowId))
+                && isCurrentPark(request)
+        }) else { return [] }
+        return deferredParkAwaitedWindowIds
+    }
+
+    private func isCurrentPark(_ request: borrowing AXFrameApplicationRequest) -> Bool {
+        parkLedger.pendingParkFrameRequest(for: request.windowId)?.requestId == request.requestId
+    }
+
+    func hasDeferredPark(for windowId: Int) -> Bool {
+        deferredParkRequests.contains { $0.request.windowId == windowId && isCurrentPark($0.request) }
     }
 
     func releaseDeferredParkFrames(force: Bool = false) {
@@ -182,53 +202,52 @@ extension AXManager {
         guard !deferredParkRequests.isEmpty else { return }
         deferredParkAwaitedWindowIds = deferredParkAwaitedWindowIds.filter(isAwaitingFrameWrite)
         guard force || deferredParkAwaitedWindowIds.isEmpty else { return }
-        let requests = deferredParkRequests
-        let moves = requests.compactMap { deferredParkSkyLightPositionsByWindowId[$0.windowId]?.target }
-        clearDeferredParkState()
-        if !moves.isEmpty {
-            applyPositionsViaSkyLight(moves, allowInactive: true, tracingPark: true)
+        var requests: [AXFrameApplicationRequest] = []
+        var moves: [SkyLightPositionTarget] = []
+        requests.reserveCapacity(deferredParkRequests.count)
+        for (request, moveViaSkyLight) in deferredParkRequests {
+            requests.append(request)
+            if moveViaSkyLight {
+                moves.append(SkyLightPositionTarget(
+                    token: WindowToken(pid: request.pid, windowId: request.windowId), frame: request.frame
+                ))
+            }
         }
+        clearDeferredParkState()
+        if !moves.isEmpty { applyPositionsViaSkyLight(moves, allowInactive: true, tracingPark: true) }
         dispatchParkFrameApplications(requests)
     }
 
     func pruneDeferredParkState() {
         guard !deferredParkRequests.isEmpty else { return }
-        deferredParkRequests.removeAll { !isPendingParkRequest($0.requestId, for: $0.windowId) }
-        guard !deferredParkRequests.isEmpty else {
-            clearDeferredParkState()
-            return
-        }
-        deferredParkSkyLightPositionsByWindowId = deferredParkSkyLightPositionsByWindowId.filter {
-            isPendingParkRequest($0.value.requestId, for: $0.key)
-        }
+        deferredParkRequests.removeAll { !isCurrentPark($0.request) }
+        if deferredParkRequests.isEmpty { clearDeferredParkState() }
     }
 
     func clearDeferredParkState() {
         deferredParkRequests = []
-        deferredParkSkyLightPositionsByWindowId = [:]
         deferredParkAwaitedWindowIds = []
         deferredParkTimeout?.cancel()
         deferredParkTimeout = nil
     }
 
-    private func extractDeferredParkEntries(
-        for windowIds: Set<Int>
-    ) -> (requests: [AXFrameApplicationRequest], skyLightPositions: [Int: SkyLightPositionTarget]) {
-        pruneDeferredParkState()
-        let extracted = deferredParkRequests.filter { windowIds.contains($0.windowId) }
-        guard !extracted.isEmpty else { return ([], [:]) }
-        var positions: [Int: SkyLightPositionTarget] = [:]
-        for request in extracted {
-            positions[request.windowId] = deferredParkSkyLightPositionsByWindowId
-                .removeValue(forKey: request.windowId)?.target
+    func clearDeferredParkMoves(_ positions: [SkyLightPositionTarget]) {
+        for index in deferredParkRequests.indices where deferredParkRequests[index].moveViaSkyLight {
+            let windowId = deferredParkRequests[index].request.windowId
+            if positions.contains(where: { $0.token.windowId == windowId }) {
+                deferredParkRequests[index].moveViaSkyLight = false
+            }
         }
-        deferredParkRequests.removeAll { windowIds.contains($0.windowId) }
-        if deferredParkRequests.isEmpty { clearDeferredParkState() }
-        return (extracted, positions)
     }
 
-    private func isPendingParkRequest(_ requestId: AXFrameRequestId, for windowId: Int) -> Bool {
-        parkLedger.pendingParkFrameRequest(for: windowId)?.requestId == requestId
+    private func extractDeferredParks(
+        for windowIds: Set<Int>
+    ) -> [(request: AXFrameApplicationRequest, moveViaSkyLight: Bool)] {
+        let extracted = deferredParkRequests.filter { windowIds.contains($0.request.windowId) }
+        guard !extracted.isEmpty else { return [] }
+        deferredParkRequests.removeAll { windowIds.contains($0.request.windowId) }
+        if deferredParkRequests.isEmpty { clearDeferredParkState() }
+        return extracted
     }
 
     private func filterFramesForApplication(
@@ -294,7 +313,7 @@ extension AXManager {
     }
 
     private func dispatchPendingParkRetries(_ requests: [AXFrameApplicationRequest]) {
-        dispatchParkFrameApplications(requests.filter { isPendingParkRequest($0.requestId, for: $0.windowId) })
+        dispatchParkFrameApplications(requests.filter { isCurrentPark($0) })
     }
 
     private func dispatchParkFrameApplications(_ requests: [AXFrameApplicationRequest]) {

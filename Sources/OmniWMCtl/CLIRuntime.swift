@@ -33,14 +33,14 @@ enum CLIRuntime {
                     words: words, filterPrefix: arguments[2] != CLIShell.fish.rawValue
                 )
                 let text = suggestions.isEmpty ? "" : suggestions.joined(separator: "\n") + "\n"
-                CLIRenderer.write(CLIRenderedOutput(data: Data(text.utf8), destination: .standardOutput))
+                try CLIRenderer.write(CLIRenderedOutput(data: Data(text.utf8), destination: .standardOutput))
                 return CLIExitCode.success.rawValue
             }
             let parsed = try CLIParser.parse(normalized: normalized)
 
             switch parsed.invocation {
             case let .local(action):
-                CLIRenderer.write(try localActionOutput(action))
+                try CLIRenderer.write(localActionOutput(action))
                 return CLIExitCode.success.rawValue
             case let .remote(request):
                 if case let .subscribe(subscription) = request.payload {
@@ -61,7 +61,7 @@ enum CLIRuntime {
 
                 try await connection.send(request)
                 let response = try await connection.readResponse()
-                CLIRenderer.write(try CLIRenderer.responseOutput(response, format: parsed.outputFormat))
+                try CLIRenderer.write(CLIRenderer.responseOutput(response, format: parsed.outputFormat))
                 return CLIRenderer.exitCode(for: response).rawValue
             }
         } catch let error as CLIParseError {
@@ -129,7 +129,7 @@ enum CLIRuntime {
                     environment: context.environment
                 )
                 if !session.response.ok || context.parsed.watchConfiguration == nil {
-                    CLIRenderer.write(try CLIRenderer.responseOutput(session.response, format: outputFormat))
+                    try CLIRenderer.write(CLIRenderer.responseOutput(session.response, format: outputFormat))
                 }
                 guard session.response.ok else {
                     return CLIRenderer.exitCode(for: session.response).rawValue
@@ -174,8 +174,8 @@ enum CLIRuntime {
                     environment: context.environment
                 )
                 guard session.response.ok else {
-                    CLIRenderer.write(
-                        try CLIRenderer.responseOutput(session.response, format: context.parsed.outputFormat)
+                    try CLIRenderer.write(
+                        CLIRenderer.responseOutput(session.response, format: context.parsed.outputFormat)
                     )
                     return CLIRenderer.exitCode(for: session.response).rawValue
                 }
@@ -210,7 +210,7 @@ enum CLIRuntime {
         processState: CLIWatchProcessState
     ) async throws {
         guard let watchConfiguration = parsed.watchConfiguration else {
-            CLIRenderer.write(try CLIRenderer.eventOutput(event, format: parsed.outputFormat))
+            try CLIRenderer.write(CLIRenderer.eventOutput(event, format: parsed.outputFormat))
             return
         }
         do {

@@ -18,6 +18,33 @@ struct AXFrameTerminalDelivery {
     }
 }
 
+struct AXFrameRetryBudget {
+    static let timeoutDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4)]
+
+    var immediate = true
+    var afterNativeFullscreen = false
+    var timeouts = 0
+
+    var remaining: Int {
+        (immediate ? 1 : 0) + (afterNativeFullscreen ? 1 : 0)
+    }
+
+    mutating func nextDelay(for failure: AXFrameWriteFailureReason?) -> Duration? {
+        if failure == .timedOut {
+            guard timeouts < Self.timeoutDelays.count else { return nil }
+            defer { timeouts += 1 }
+            return Self.timeoutDelays[timeouts]
+        }
+        if immediate {
+            immediate = false
+            return .zero
+        }
+        guard afterNativeFullscreen, case .sizeWriteFailed = failure else { return nil }
+        afterNativeFullscreen = false
+        return .milliseconds(500)
+    }
+}
+
 struct AXFrameRetryRequest: Equatable, Sendable {
     let requestId: AXFrameRequestId
     let pid: pid_t
@@ -42,7 +69,6 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         widthPresetGeneration: WidthPresetGeneration = .none,
         delay: Duration = .zero
     ) {
-        self.delay = delay
         self.requestId = requestId
         self.pid = pid
         self.windowId = windowId
@@ -52,6 +78,7 @@ struct AXFrameRetryRequest: Equatable, Sendable {
         self.components = components
         self.traceRequestId = traceRequestId
         self.widthPresetGeneration = widthPresetGeneration
+        self.delay = delay
     }
 
     func applicationTarget(windowId: Int) -> AXFrameApplicationTarget {

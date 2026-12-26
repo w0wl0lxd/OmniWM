@@ -20,6 +20,10 @@ final class LoggingAndErrorsTests: XCTestCase {
     private final class FailingLoginItemService: LoginItemService {
         var status: SMAppService.Status = .notRegistered
 
+        func readStatus() -> SMAppService.Status {
+            status
+        }
+
         func register() throws {
             throw StubLoginItemError()
         }
@@ -106,18 +110,20 @@ final class LoggingAndErrorsTests: XCTestCase {
         }
     }
 
-    func testClipboardPersistenceLogsCorruptHistoryWithoutLeakingPayload() throws {
+    func testClipboardPersistenceLogsCorruptHistoryWithoutLeakingPayload() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMClipboardLogTest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let fileURL = directory.appendingPathComponent("history.json")
+        let configuration = ClipboardHistoryConfiguration(
+            isEnabled: true, maxItems: 10, maxItemBytes: 4096, maxTotalBytes: 40960, storageDirectory: directory
+        )
+        let fileURL = configuration.storageURL
         try Data("not-valid-json-secret-token".utf8).write(to: fileURL)
 
         LogErrorTap.shared.reset()
-        var persistence = ClipboardHistoryPersistence(fileURL: fileURL)
-        let loaded = persistence.load()
+        let loaded = await ClipboardHistoryStore(configuration: configuration).load()
 
         XCTAssertTrue(loaded.isEmpty)
         let dump = LogErrorTap.shared.dump()
@@ -126,11 +132,11 @@ final class LoggingAndErrorsTests: XCTestCase {
         XCTAssertFalse(dump.contains("secret-token"))
     }
 
-    func testLoginItemFailureRecordsLifecycleError() {
+    func testLoginItemFailureRecordsLifecycleError() async {
         LogErrorTap.shared.reset()
         let manager = LoginItemManager(service: FailingLoginItemService())
 
-        manager.setEnabled(true)
+        await manager.setEnabled(true)
 
         XCTAssertEqual(manager.lastErrorDescription, "approval required")
         let dump = LogErrorTap.shared.dump()

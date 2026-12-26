@@ -26,7 +26,8 @@ if (($#)); then
     scratch="$scratch/$2"
 fi
 mkdir -p "$scratch"
-export OMNIWM_SCRIPT_ARC_DIRECTORY="$(cd "$scratch" && pwd)"
+OMNIWM_SCRIPT_ARC_DIRECTORY="$(cd "$scratch" && pwd)"
+export OMNIWM_SCRIPT_ARC_DIRECTORY
 unset OMNIWM_LIVE_CHECKS
 scratch="$OMNIWM_SCRIPT_ARC_DIRECTORY"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
@@ -34,7 +35,7 @@ library="$scratch/libScriptARC.dylib"
 tool=Scripts/script-arc-audit
 fixture="$(mktemp -d /tmp/omniwm-script-arc.XXXXXX)"
 trap 'rm -rf "$fixture"' EXIT
-"$swiftly_bin/clang" -O2 -Wall -Werror -isysroot "$sdk" -target arm64-apple-macos26 \
+"$swiftly_bin/clang" -O2 -Wall -Werror -isysroot "$sdk" -target arm64-apple-macos26.0 \
     -dynamiclib Scripts/arc-audit/Counters.c "$tool"/Interpose/*.c \
     -I Scripts/arc-audit -I "$tool/Counters/include" -L "$sdk/usr/lib/swift" \
     -lswiftCore -lswift_Concurrency -lobjc -framework CoreFoundation \
@@ -42,7 +43,8 @@ trap 'rm -rf "$fixture"' EXIT
 if ! cmp -s "$fixture/libScriptARC.dylib" "$library"; then
     mv -f "$fixture/libScriptARC.dylib" "$library"
 fi
-export LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}"
+LIBRARY_PATH="$(./Scripts/ghostty-preflight.sh print-library-dir)${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export LIBRARY_PATH
 "$swiftly_bin/swift" build "${build_flags[@]}" -c "$configuration" --product script-arc-audit --scratch-path "$scratch/products"
 binary_dir="$scratch/products/out/Products/$product_configuration"
 export SWIFT_DETERMINISTIC_HASHING=1

@@ -7,6 +7,9 @@ import Observation
 final class StatusBarSettings {
     private nonisolated static let defaults = SettingsExport.StatusBar.defaults()
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored private(set) var workspaceBadgesEnabled =
+        (StatusBarSettings.defaults.enabled ?? true) && (StatusBarSettings.defaults.pillStyle ?? false)
+            && (StatusBarSettings.defaults.showStateBadges ?? true)
 
     var showWorkspaceName = StatusBarSettings.defaults.showWorkspaceName {
         didSet { onChange?() }
@@ -29,11 +32,32 @@ final class StatusBarSettings {
     }
 
     var enabled = StatusBarSettings.defaults.enabled ?? true {
+        didSet { updateWorkspaceBadges() }
+    }
+
+    var pillStyle = StatusBarSettings.defaults.pillStyle ?? false {
+        didSet { updateWorkspaceBadges() }
+    }
+
+    var showAllMonitors = StatusBarSettings.defaults.showAllMonitors ?? false {
         didSet { onChange?() }
     }
 
     var focusedAppItem = StatusBarSettings.defaults.focusedAppItem ?? false {
         didSet { onChange?() }
+    }
+
+    var showStateBadges = StatusBarSettings.defaults.showStateBadges ?? true {
+        didSet { updateWorkspaceBadges() }
+    }
+
+    var showsWorkspace: Bool {
+        pillStyle || showWorkspaceName
+    }
+
+    private func updateWorkspaceBadges() {
+        workspaceBadgesEnabled = enabled && pillStyle && showStateBadges
+        onChange?()
     }
 
     func export() -> SettingsExport.StatusBar {
@@ -44,7 +68,10 @@ final class StatusBarSettings {
             showIcon: showIcon,
             showLayout: showLayout,
             enabled: enabled,
-            focusedAppItem: focusedAppItem
+            focusedAppItem: focusedAppItem,
+            pillStyle: pillStyle,
+            showAllMonitors: showAllMonitors,
+            showStateBadges: showStateBadges
         )
     }
 
@@ -56,5 +83,8 @@ final class StatusBarSettings {
         showLayout = values.showLayout ?? false
         enabled = values.enabled ?? true
         focusedAppItem = values.focusedAppItem ?? false
+        pillStyle = values.pillStyle ?? false
+        showAllMonitors = values.showAllMonitors ?? false
+        showStateBadges = values.showStateBadges ?? true
     }
 }

@@ -163,7 +163,11 @@ final class ObservedSizePackingHintTests: XCTestCase {
         let fixture = try makeFixture()
         defer { cleanup(fixture) }
         let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let engine = try XCTUnwrap(controller.niriEngine)
         let token = try XCTUnwrap(fixture.tokens.last)
+        let firstHandle = try XCTUnwrap(manager.handle(for: fixture.tokens[0]))
+        let handle = try XCTUnwrap(manager.handle(for: token))
         let seeded = ObservedSizeEvidence(
             minSize: CGSize(width: 1, height: workingHeight),
             hints: ObservedPackingHints(
@@ -171,19 +175,27 @@ final class ObservedSizePackingHintTests: XCTestCase {
                 height: ObservedAxisHint(requested: columnHeight, observed: workingHeight)
             )
         )
-        XCTAssertTrue(controller.workspaceManager.setObservedSizeEvidence(seeded, for: token))
+        XCTAssertTrue(manager.setObservedSizeEvidence(seeded, for: token))
         _ = try rebuild(fixture)
-        XCTAssertEqual(controller.niriLayoutHandler.moveWindow(direction: .left), .blocked)
+        XCTAssertTrue(controller.niriLayoutHandler.consumeWindowIntoColumn(containing: firstHandle).didMutate)
+        XCTAssertEqual(
+            engine.columns(in: fixture.workspaceId).map { $0.windowNodes.map(\.token) },
+            [[token], [fixture.tokens[0]]]
+        )
 
         try confirmFullWrite(for: token, in: fixture)
 
         XCTAssertEqual(
-            controller.workspaceManager.observedSizeEvidence(for: token),
+            manager.observedSizeEvidence(for: token),
             ObservedSizeEvidence(hints: ObservedPackingHints(width: ObservedAxisHint(requested: 1000, observed: 1010)))
         )
         XCTAssertEqual(controller.axManager.lastAppliedFrame(for: token.windowId)?.height, columnHeight)
         _ = try rebuild(fixture)
-        XCTAssertEqual(controller.niriLayoutHandler.moveWindow(direction: .left), .movedWithinWorkspace)
+        XCTAssertTrue(controller.niriLayoutHandler.consumeWindowIntoColumn(containing: handle).didMutate)
+        XCTAssertEqual(
+            engine.columns(in: fixture.workspaceId).map { Set($0.windowNodes.map(\.token)) },
+            [Set(fixture.tokens)]
+        )
     }
 
     func testNarrowerNiriPresetCanRecheckLearnedWidth() throws {
@@ -431,7 +443,37 @@ final class ObservedSizePackingHintTests: XCTestCase {
         XCTAssertEqual(positionOnly.first?.frame, frame)
         XCTAssertEqual(manager.observedSizeEvidence(for: token), learned)
 
-        let target = try plannedAXTarget(for: token, in: fixture)
+        let node = try XCTUnwrap(engine.findNode(for: token, in: fixture.workspaceId))
+        let generation = try XCTUnwrap(engine.column(of: node)?.widthPresetRecheck?.generation)
+        controller.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        let driver = manager.animationDriver
+        let prior = manager.niriViewportState(for: fixture.workspaceId)
+        var moving = prior
+        moving.viewOffset += frame.width
+        driver.reconcileViewportCommit(
+            workspaceId: fixture.workspaceId, previous: prior, next: moving,
+            transition: OffsetTransition(kind: .navigationSpring(.niriHorizontalViewMovement)), at: 0
+        )
+        XCTAssertTrue(controller.niriLayoutHandler.registerScrollAnimation(fixture.workspaceId, on: monitor.displayId))
+        let plan = try layout(fixture)
+        let pending = try XCTUnwrap(plan.diff.frameChanges.first { $0.token == token })
+        XCTAssertEqual(driver.navigationSpring(in: fixture.workspaceId), .forward)
+        XCTAssertEqual(pending.frame.size, frame.size)
+        XCTAssertEqual(pending.components, .all)
+        XCTAssertFalse(pending.isForwardNavigationSample)
+        XCTAssertEqual(pending.widthPresetGeneration, .none)
+        driver.removeMotions(for: [fixture.workspaceId])
+        controller.layoutRefreshController.stopScrollAnimation(for: monitor.displayId)
+        let settledPlan = try layout(fixture)
+        let settled = try XCTUnwrap(settledPlan.diff.frameChanges.first { $0.token == token })
+        XCTAssertTrue(settled.forceApply)
+        XCTAssertEqual(settled.frame.width, narrow)
+        XCTAssertEqual(settled.widthPresetGeneration, generation)
+        let executor = LayoutDiffExecutor(refreshController: controller.layoutRefreshController)
+        let target = try XCTUnwrap(
+            executor.prepareFrameOnlyUpdates([settled], controller: controller).frameUpdates
+                .first
+        )
         XCTAssertEqual(target.frame.width, narrow)
         XCTAssertNotEqual(target.widthPresetGeneration, .none)
     }
@@ -931,8 +973,11 @@ final class NiriPackingHintSpanTests: XCTestCase {
 
     func testEligibleHeightHintRaisesColumnHeightForVerticalOrientation() {
         let column = column(withHints: ObservedPackingHints(height: ObservedAxisHint(requested: 795, observed: 801)))
-        XCTAssertEqual(column.resolvedHeightPixels(.proportion(0.5), availableSpan: 1600, gaps: 3), 801)
-        XCTAssertEqual(column.resolvedHeightPixels(.fixed(700), availableSpan: 1600, gaps: 3), 700)
+        XCTAssertEqual(
+            column.resolvedHeightPixels(.proportion(0.5), availableSpan: 1600, gaps: 3, contentInset: 0),
+            801
+        )
+        XCTAssertEqual(column.resolvedHeightPixels(.fixed(700), availableSpan: 1600, gaps: 3, contentInset: 0), 700)
         XCTAssertEqual(
             column.resolvedWidthPixels(.proportion(0.5), availableSpan: 1600, gaps: 3, contentInset: 0),
             795.5

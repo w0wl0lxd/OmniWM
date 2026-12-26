@@ -34,6 +34,7 @@ extension DwindleLayoutHandler {
             engine.activateWindowOutcome(token, in: info.workspaceId)
         }
         guard outcome != .missing else { return }
+        controller.surfaceReconciler.noteTabSelection(token)
         if outcome == .activated {
             recordLayoutOperation(.tabActivated(token: token), in: info.workspaceId, source: .mouse)
             commitGroupSelection(
@@ -107,14 +108,16 @@ extension DwindleLayoutHandler {
         _ token: WindowToken,
         workspaceId: WorkspaceDescriptor.ID,
         focusAfterLayout: Bool,
-        focusOrigin: ManagedFocusOrigin
+        focusOrigin: ManagedFocusOrigin,
+        isFocusRestoration: Bool = false
     ) {
         guard let controller else { return }
         if groupReveals.deferGroupSelectionCompletion(
             token,
             workspaceId: workspaceId,
             focusAfterReveal: focusAfterLayout,
-            focusOrigin: focusOrigin
+            focusOrigin: focusOrigin,
+            isFocusRestoration: isFocusRestoration
         ) {
             return
         }
@@ -127,7 +130,7 @@ extension DwindleLayoutHandler {
             selectedToken: token
         )
         if focusAfterLayout {
-            controller.focusWindow(token, origin: focusOrigin)
+            controller.focusWindow(token, origin: focusOrigin, isFocusRestoration: isFocusRestoration)
         }
     }
 

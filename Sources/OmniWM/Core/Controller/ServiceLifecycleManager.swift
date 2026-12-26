@@ -8,7 +8,6 @@ enum ActivationEventSource: String, Sendable {
     case focusedWindowChanged
     case workspaceDidActivateApplication
     case workspaceDidUnhideApplication
-    case cgsFrontAppChanged
 
     var isAuthoritative: Bool {
         self == .focusedWindowChanged
@@ -20,6 +19,8 @@ final class ServiceLifecycleManager {
     weak var controller: WMController?
     let topologyInventory: NativeSpaceInventoryController
     var monitorConfiguration: MonitorConfigurationHandler
+    var externalClaims: ExternalClaims?
+    var claimsTransition: Task<Void, Never>?
 
     private var workspaceObservation = WorkspaceEventObservation()
     private var displaySleepObservation: DisplaySleepObservation?
@@ -133,9 +134,7 @@ final class ServiceLifecycleManager {
         controller.eventIntake.open(sink: controller.eventInterpreter)
         controller.layoutRefreshController.setup()
         controller.axManager.onAppLaunched = { [weak controller] app, intake in
-            controller?.refreshUnavailableWorkspaceBarIconOverride(
-                bundleId: app.bundleIdentifier
-            )
+            controller?.refreshUnavailableWorkspaceBarIconOverride(bundleId: app.bundleIdentifier)
             EventIntake.post(intake)
         }
         controller.axManager.installWorkspaceObservers()
@@ -172,6 +171,7 @@ final class ServiceLifecycleManager {
         controller.surfaceReconciler.retryInactiveDimmingRestores()
         performStartupRefresh()
         startSecureInputMonitor()
+        updateExternalClaims()
     }
 
     func startLockScreenObserver() {
@@ -210,6 +210,7 @@ final class ServiceLifecycleManager {
 
     func handleUnlockDetected() {
         guard let controller else { return }
+        controller.retryInputTaps()
         controller.axEventHandler.reconcileHiddenApplications()
         controller.layoutRefreshController.workspaceSwipe.invalidateBackdrops()
         refreshBackdropsAfterSettling(controller)
@@ -219,6 +220,7 @@ final class ServiceLifecycleManager {
 
     func handleSystemWake() {
         guard let controller else { return }
+        controller.retryInputTaps()
         _ = controller.workspaceManager.recordReconcileEvent(.systemWake(source: .service))
         controller.workspaceBarManager.cleanup(keepingShell: true)
         let wasLocked = controller.isLockScreenActive || controller.isFrontmostAppLockScreen()
@@ -268,6 +270,7 @@ final class ServiceLifecycleManager {
             controller.cancelManagedFocusRequestAndRestoreSource(request)
         }
         controller.hasStartedServices = false
+        updateExternalClaims()
         let hostedRestorations = controller.shellAppWindowManager.prepareManagementStop()
         controller.updateWorkspaceBarNotificationBadgeSettings()
         controller.invalidateOverviewDeferredActionsForServiceStop()

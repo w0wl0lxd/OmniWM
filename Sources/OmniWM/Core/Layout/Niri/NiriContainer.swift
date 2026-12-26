@@ -63,8 +63,21 @@ class NiriContainer: NiriNode {
 
     var hasManualSingleWindowHeightOverride: Bool = false
 
-    var moveAnimation: MoveAnimation?
-    private var moveAnimationOrientation: Monitor.Orientation?
+    struct ColumnMove {
+        let animation: SpringAnimation.UnitDecay
+        let fromOffset: CGFloat
+        let orientation: Monitor.Orientation
+
+        func speed(at time: TimeInterval) -> CGFloat {
+            fromOffset * animation.velocity(at: time)
+        }
+
+        func transferTiming(since start: TimeInterval) -> SpringAnimation.UnitDecay? {
+            animation.startTime >= start ? animation : nil
+        }
+    }
+
+    private(set) var moveAnimation: ColumnMove?
 
     var widthAnimation: SpringAnimation?
     var isParked = false
@@ -114,7 +127,9 @@ class NiriContainer: NiriNode {
         if isLiveHomeSpot, orientation == .horizontal, case let .fixed(size) = spec {
             return size
         }
-        let bounds = orientation == .horizontal ? widthBounds(contentInset: contentInset) : heightBounds()
+        let bounds = orientation == .horizontal
+            ? widthBounds(contentInset: contentInset)
+            : heightBounds(contentInset: contentInset)
         var result = spec.rawPixels(availableSpan: availableSpace, gaps: gaps)
         let effectiveMaxConstraint = bounds.max.map { max($0, bounds.min) }
         let packedWindows = applyingPackingHints ? windowNodes : []
@@ -203,10 +218,10 @@ class NiriContainer: NiriNode {
         )
     }
 
-    func heightBounds() -> (min: CGFloat, max: CGFloat?) {
+    func heightBounds(contentInset: CGFloat = 0) -> (min: CGFloat, max: CGFloat?) {
         var minHeight: CGFloat = 1
         var maxHeight: CGFloat?
-        guard !isLiveHomeSpot else { return (minHeight, nil) }
+        guard !isLiveHomeSpot else { return (minHeight + contentInset, nil) }
 
         for window in windowNodes {
             let constraints = window.constraints.normalized()
@@ -219,7 +234,10 @@ class NiriContainer: NiriNode {
             }
         }
 
-        return (minHeight, maxHeight.map { max($0, minHeight) })
+        return (
+            minHeight + contentInset,
+            maxHeight.map { max($0, minHeight) + contentInset }
+        )
     }
 
     func clampedToWidthBounds(_ width: CGFloat, contentInset: CGFloat = 0) -> CGFloat {
@@ -229,8 +247,8 @@ class NiriContainer: NiriNode {
         return min(clamped, maxWidth)
     }
 
-    func clampedToHeightBounds(_ height: CGFloat) -> CGFloat {
-        let bounds = heightBounds()
+    func clampedToHeightBounds(_ height: CGFloat, contentInset: CGFloat = 0) -> CGFloat {
+        let bounds = heightBounds(contentInset: contentInset)
         let clamped = max(height, bounds.min)
         guard let maxHeight = bounds.max else { return clamped }
         return min(clamped, maxHeight)
@@ -253,23 +271,15 @@ class NiriContainer: NiriNode {
         )
     }
 
-    func resolveAndCacheHeight(workingAreaHeight: CGFloat, gaps: CGFloat) {
-        if let liveSlotSpan, liveSlotSpan.orientation == .vertical {
-            cachedHeight = liveSlotSpan.span
-            return
-        }
-        cachedHeight = resolvedHeightPixels(
-            isFullHeight ? .proportion(1) : height,
-            availableSpan: workingAreaHeight,
-            gaps: gaps
-        )
-    }
-
     override var size: CGFloat {
         get { width.value }
         set {
             width = .proportion(newValue)
         }
+    }
+
+    final var windowNodeCount: Int {
+        _cachedWindowNodes?.count ?? windowNodes.count
     }
 
     var windowNodes: [NiriWindow] {
@@ -342,65 +352,59 @@ extension NiriContainer {
         displayRefreshRate: Double = 60.0,
         animated: Bool
     ) {
-        guard animated else {
-            cancelMoveAnimation()
+        guard animated, displacement != .zero, config.isFiniteAndConvergent,
+              displayRefreshRate.isFinite, displayRefreshRate > 0
+        else {
+            moveAnimation = nil
             return
         }
 
-        let orientation: Monitor.Orientation
-        let displacementValue: CGFloat
-        if displacement.x != 0 {
-            orientation = .horizontal
-            displacementValue = displacement.x
-        } else if displacement.y != 0 {
-            orientation = .vertical
-            displacementValue = displacement.y
-        } else {
-            cancelMoveAnimation()
-            return
-        }
+        let horizontal = displacement.x != 0
+        shift(
+            by: horizontal ? displacement.x : displacement.y,
+            orientation: horizontal ? .horizontal : .vertical,
+            timing: .init(startTime: animationStartTime(clock: clock), config: config.settlingInPoints())
+        )
+    }
 
-        let now = animationStartTime(clock: clock)
-        let currentOffset = renderOffset(at: now)
-        let currentValue = switch orientation {
-        case .horizontal: currentOffset.x
-        case .vertical: currentOffset.y
+    func shift(by displacement: CGFloat, orientation: Monitor.Orientation, timing: SpringAnimation.UnitDecay) {
+        let running = moveAnimation?.orientation == orientation ? moveAnimation : nil
+        var from = displacement
+        if let running {
+            from += running.fromOffset * running.animation.value(at: timing.startTime)
         }
-        let totalFromOffset = displacementValue + currentValue
-        guard totalFromOffset.isFinite, totalFromOffset != 0 else {
-            cancelMoveAnimation()
+        guard from.isFinite, from != 0 else {
+            moveAnimation = nil
             return
         }
-        let physicalVelocity = moveAnimationOrientation == orientation
-            ? moveAnimation?.currentVelocity(at: now) ?? 0 : 0
-        let initialVelocity = MoveAnimation.retargetedInitialVelocity(
-            physicalVelocity: physicalVelocity, totalFromOffset: totalFromOffset
+        moveAnimation = ColumnMove(
+            animation: timing.carrying(speed: running?.speed(at: timing.startTime) ?? 0, over: from),
+            fromOffset: from, orientation: orientation
         )
-        let animation = SpringAnimation(
-            from: 1, to: 0, initialVelocity: initialVelocity, startTime: now,
-            config: config.settlingInPoints(travel: Double(totalFromOffset)), displayRefreshRate: displayRefreshRate
-        )
-        moveAnimation = MoveAnimation(animation: animation, fromOffset: totalFromOffset)
-        moveAnimationOrientation = orientation
     }
 
     func renderOffset(at time: TimeInterval = CACurrentMediaTime()) -> CGPoint {
-        guard let animation = moveAnimation,
-              let orientation = moveAnimationOrientation
-        else {
-            return .zero
-        }
-        let value = animation.currentOffset(at: time)
-        return switch orientation {
+        guard let moveAnimation else { return .zero }
+        let value = moveAnimation.fromOffset * moveAnimation.animation.value(at: time)
+        return switch moveAnimation.orientation {
         case .horizontal: CGPoint(x: value, y: 0)
         case .vertical: CGPoint(x: 0, y: value)
         }
     }
 
+    func renderVelocity(at time: TimeInterval) -> CGVector {
+        guard let moveAnimation else { return .zero }
+        let speed = moveAnimation.speed(at: time)
+        return switch moveAnimation.orientation {
+        case .horizontal: CGVector(dx: speed, dy: 0)
+        case .vertical: CGVector(dx: 0, dy: speed)
+        }
+    }
+
     func tickMoveAnimation(at time: TimeInterval) -> Bool {
-        guard let anim = moveAnimation else { return false }
-        if anim.isComplete(at: time) {
-            cancelMoveAnimation()
+        guard let moveAnimation else { return false }
+        if moveAnimation.animation.isComplete(at: time) {
+            self.moveAnimation = nil
             return false
         }
         return true
@@ -410,37 +414,8 @@ extension NiriContainer {
         moveAnimation != nil
     }
 
-    @discardableResult
-    func offsetMoveAnimCurrent(
-        _ offset: CGFloat,
-        orientation: Monitor.Orientation,
-        at time: TimeInterval
-    ) -> Bool {
-        guard let anim = moveAnimation, moveAnimationOrientation == orientation else { return false }
-        guard !anim.animation.isComplete(at: time) else {
-            cancelMoveAnimation()
-            return false
-        }
-        let value = anim.animation.value(at: time)
-        guard value >= 0.99, anim.animation.startsFromRest else { return false }
-        let totalFromOffset = anim.fromOffset + offset / CGFloat(value)
-        guard totalFromOffset.isFinite, totalFromOffset != 0 else {
-            cancelMoveAnimation()
-            return true
-        }
-        let config = anim.animation.config.settlingInPoints(travel: Double(totalFromOffset))
-        let animation = SpringAnimation(from: 1, to: 0, startTime: anim.animation.startTime, config: config)
-        moveAnimation = MoveAnimation(animation: animation, fromOffset: totalFromOffset)
-        return true
-    }
-
-    private func cancelMoveAnimation() {
-        moveAnimation = nil
-        moveAnimationOrientation = nil
-    }
-
     func stopAnimations() {
-        cancelMoveAnimation()
+        moveAnimation = nil
         if let targetWidth { cachedWidth = targetWidth }
         widthAnimation = nil
         targetWidth = nil

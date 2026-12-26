@@ -7,7 +7,7 @@ sidebar:
 
 ## Requirements
 
-- macOS 26+ (Tahoe) on Apple Silicon
+- macOS 27 or later on Apple Silicon. [v0.9.7](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.7) is the last release for macOS 26.
 - Accessibility and Input Monitoring permissions (required at launch)
 - Screen Recording permission for Overview thumbnails, rendered wallpaper previews, drag previews, and captured Hidden Bar glyphs (optional)
 - Full Disk Access permission for Hidden Bar concealment and the OmniShell Notifications widget (optional); notification replies and dismissal also use Accessibility
@@ -27,7 +27,7 @@ This installs `OmniWM.app` and puts `omniwmctl` on your `PATH`. Then finish with
 
 Quit OmniWM first, then run `brew upgrade omniwm` and relaunch it. Homebrew replaces the app bundle underneath a running OmniWM.
 
-**Moving to Luau settings.** Starting with v0.9.0, OmniWM converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau` on first launch, unless the corresponding Luau file already exists. Your TOML files stay on disk. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Update earlier installed styles from **Settings > Styles & Widgets** to get their Luau version. The notice names custom styles, themes and widgets that need manual conversion.
+**Moving to Luau settings.** Starting with v0.9.0, OmniWM converts `~/.config/omniwm/settings.toml` to `settings.luau` and the OmniShell file `shell/shell.toml` to `shell/shell.luau` on first launch, unless the corresponding Luau file already exists. Your TOML files stay on disk. A notice lists anything that didn't carry over, such as retired settings. If a file can't be converted, OmniWM uses defaults for that launch without saving them and tries again at the next launch. Update earlier installed styles in **Community** to get their Luau version. The notice names custom styles, themes and widgets that need manual conversion.
 
 ### Migrating from the project tap
 
@@ -74,7 +74,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 ## GitHub Releases
 
-1. Download the `OmniWM-v<version>.zip` app archive from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest).
+1. Download the OmniWM app ZIP from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest).
 2. Extract and move `OmniWM.app` to `/Applications`.
 3. Continue with the first-launch setup.
 
@@ -82,7 +82,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 1. In **System Settings > Desktop & Dock > Mission Control**, turn **ON** `Displays have separate Spaces`.
 2. Log out of macOS and log back in for that change to take effect, unless you had it on already.
-3. Launch OmniWM and grant **Accessibility** and **Input Monitoring** when prompted. Both are required at launch.
+3. Launch OmniWM and grant **Accessibility** and **Input Monitoring** when prompted. Both are required at launch. If macOS offers a choice, let OmniWM control all apps. Newer versions of macOS 27 list the Accessibility permission as **System & App Protection Override**.
 4. Optionally grant **Screen Recording** for capture-derived visuals: Overview thumbnails, rendered wallpaper previews, drag previews, and captured Hidden Bar glyphs.
 5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
 
@@ -135,7 +135,11 @@ To return to stable, quit OmniWM. If you installed `omniwm@canary`, run `brew un
 
 OmniWM checks for updates by default:
 
-- On launch, OmniWM polls the latest GitHub release at most once per day.
-- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version and is signed and notarized by the same Developer ID as the running copy, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
-- When a newer release is available, OmniWM shows a centered popup with release notes and actions for `Install and Relaunch` (when available), `Open Release Page`, `Copy brew upgrade omniwm`, `Skip This Version`, and `Not Now`.
+- On launch, OmniWM polls the latest GitHub release at most once per day. If GitHub is limiting requests from your network, OmniWM checks again on the next launch. A manual check shows when the limit resets.
+- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version, is signed and notarized by the same Developer ID as the running copy and supports your macOS version, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
+- v0.9.7 and earlier, and Canary builds from before macOS 27 became the minimum, can't install newer releases themselves. Update those once with Homebrew, or choose `Open Release Page`, download the app ZIP, quit OmniWM and replace `OmniWM.app`.
+- The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
+- `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
 - You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
+
+Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.

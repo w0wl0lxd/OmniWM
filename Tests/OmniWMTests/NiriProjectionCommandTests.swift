@@ -185,7 +185,7 @@ final class NiriProjectionCommandTests: XCTestCase {
         let consumeFixture = makeColumnFixture(includeHidden: true)
         installProjection(consumeFixture)
         var consumeState = ViewportState(activeColumnIndex: 0, selectedNodeId: consumeFixture.a.id)
-        XCTAssertTrue(
+        XCTAssertEqual(
             consumeFixture.engine.consumeOrExpelWindow(
                 consumeFixture.a,
                 direction: .right,
@@ -198,7 +198,8 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &consumeState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
         XCTAssertEqual(
             consumeFixture.engine.columns(in: consumeFixture.workspaceId).map { $0.windowNodes.map(\.token) },
@@ -332,7 +333,7 @@ final class NiriProjectionCommandTests: XCTestCase {
         projectedState.jumpOffset(to: 75)
         baselineState.jumpOffset(to: 75)
 
-        XCTAssertTrue(
+        XCTAssertEqual(
             projected.engine.consumeOrExpelWindow(
                 projected.b,
                 direction: .left,
@@ -345,9 +346,10 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &projectedState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
-        XCTAssertTrue(
+        XCTAssertEqual(
             baseline.engine.consumeOrExpelWindow(
                 baseline.b,
                 direction: .left,
@@ -360,7 +362,8 @@ final class NiriProjectionCommandTests: XCTestCase {
                 ),
                 state: &baselineState,
                 allowEdgeWrap: false
-            )
+            ),
+            .changed
         )
 
         XCTAssertEqual(projectedState.viewOffset, baselineState.viewOffset)

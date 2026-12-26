@@ -112,16 +112,6 @@ final class WorkspaceBarInstance {
         return length
     }
 
-    // An island narrower than its widgets lays them out by zone, so they give way instead of spilling out.
-    func updateOverflow(widths: [WorkspaceBarIslandSlice: CGFloat], snapshot: WorkspaceBarSnapshot) {
-        let overflowing = snapshot.orientation.isVertical
-            ? []
-            : Set(widths.filter { measuredLength(for: snapshot, slice: $0.key) > $0.value }.keys)
-        if model.clampsOverflowSlices != overflowing {
-            model.clampsOverflowSlices = overflowing
-        }
-    }
-
     func applyAppearance(_ appearance: NSAppearance?) {
         primary.panel.appearance = appearance
         primary.hostingView.appearance = appearance

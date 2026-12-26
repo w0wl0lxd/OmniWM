@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class HeldCloseFocusTests: XCTestCase {
     func testAFocusedCreateThatCannotReplaceAHeldCloseKeepsFocusAfterTheFlush() async throws {
-        for source in [ActivationEventSource.focusedWindowChanged, .cgsFrontAppChanged] {
+        for source in [ActivationEventSource.focusedWindowChanged, .workspaceDidActivateApplication] {
             let fixture = try NiriInitialPlacementFixture()
             let handler = fixture.handler
             let manager = fixture.manager
@@ -23,9 +23,9 @@ final class HeldCloseFocusTests: XCTestCase {
             let bundleId = "com.omniwm.tests.held-close"
             let peer = fixture.window(bundleId: bundleId)
             let pid = peer.token.pid
-            let closing = fixture.window(bundleId: bundleId, pid: pid)
+            let closing = fixture.window(pid: pid, bundleId: bundleId)
             let created = fixture.window(
-                bundleId: bundleId, pid: pid, frame: CGRect(x: 40, y: 40, width: 500, height: 400)
+                pid: pid, bundleId: bundleId, frame: CGRect(x: 40, y: 40, width: 500, height: 400)
             )
             fixture.controller.factResolver.factProvider = { _ in
                 FocusedWindowFact(axRef: created.axRef, isFullscreen: false, isSystemModalSurface: false)
