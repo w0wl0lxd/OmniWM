@@ -6,8 +6,6 @@ import CoreAudio
 import IOKit.ps
 
 extension ShellDataFeed {
-    static let diskSampleInterval: TimeInterval = 30
-
     struct SlowRequest: OptionSet, Sendable {
         let rawValue: UInt8
 
@@ -113,6 +111,7 @@ extension ShellDataFeed {
 
     private func sampleProviders() -> Bool {
         let wantsDisk = demands(.disk) || demands(.system)
+        if tick - diskTick >= Self.diskInterval { diskSampleNextTime = nil }
         let readsDisk = Self.shouldSampleDisk(
             DiskSampleDecisionInput(
                 wantsDisk: wantsDisk,
@@ -154,7 +153,8 @@ extension ShellDataFeed {
         }
         slowSampling = true
         if request.contains(.disk) {
-            diskSampleNextTime = ProcessInfo.processInfo.systemUptime + Self.diskSampleInterval
+            diskTick = tick
+            diskSampleNextTime = ProcessInfo.processInfo.systemUptime + TimeInterval(Self.diskInterval)
         }
         let reset = staleMeters.intersection(request)
         staleMeters.subtract(reset)

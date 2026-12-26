@@ -58,6 +58,7 @@ extension ShellWidgetSurface {
                 directories: shaderDirectories,
                 packages: assetFolders
             )
+            if refresh || effects[handle.slot]?.program !== program { programsChanged = true }
             bindings[handle.slot] = EffectBinding(
                 handle: handle,
                 reference: reference,
@@ -68,7 +69,7 @@ extension ShellWidgetSurface {
             )
             let input = ShellShaderInput(
                 values: recipe.values,
-                rate: motionPolicy.animationsEnabled ? min(recipe.rate, 60) : 0,
+                rate: loops ? min(recipe.rate, 60) : 0,
                 colors: palette.shaderColors
             )
             commands.append(.effect(
@@ -79,16 +80,67 @@ extension ShellWidgetSurface {
         for slot in effects.keys where bindings[slot] == nil {
             commands.append(.effect(slot: slot, input: nil))
         }
+        if effects.count != bindings.count { programsChanged = true }
         effects = bindings
         return commands
+    }
+
+    var failedShader: ShellShaderProgram? {
+        shaders.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
+            ?? effects.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
+    }
+
+    func noteShaderFailure() {
+        guard programsChanged else { return }
+        programsChanged = false
+        let failed = failedShader
+        let failure = failed?.failure.map { ShaderFailure(message: $0, source: failed?.url) }
+        guard failure != shaderFailure, failure != nil || !isCompilingShaders else { return }
+        shaderFailure = failure
+        onShaderFailureChange?()
+    }
+
+    private var isCompilingShaders: Bool {
+        shaders.values.contains(where: \.program.isCompiling) || effects.values.contains(where: \.program.isCompiling)
+    }
+
+    func refreshShaders(includingAssets: Bool = true) {
+        scene.submit([.spectrumMotion(motionPolicy.snapshot())], animated: false)
+        guard !shaders.isEmpty || !effects.isEmpty else { return }
+        var commands: [ShellLayerCommand] = []
+        for (slot, binding) in shaders where layout.core.contains(binding.handle)
+            && (includingAssets || !binding.source.hasPrefix(ShellAsset.prefix))
+        {
+            let program = resources.shaders.program(
+                source: binding.source,
+                directories: shaderDirectories,
+                packages: assetFolders
+            )
+            shaders[slot]?.program = program
+            shaders[slot]?.assetURL = assetURL(binding.source)
+            commands.append(.shader(
+                slot: slot,
+                program: program,
+                input: shaderInput(layout.core.content(of: binding.handle))
+            ))
+        }
+        if let text { commands += effectCommands(text: text, refresh: true) }
+        commands += effectNeutralCommands()
+        scene.submit(commands, animated: false)
+        programsChanged = true
+        noteShaderFailure()
+    }
+
+    var animatesShaders: Bool {
+        loops && effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
+            layout.core.contains(binding.handle) && shaderInput(layout.core.content(of: binding.handle)).rate > 0
+        }
     }
 
     func effectNeutralCommands() -> [ShellLayerCommand] {
         let owner = declaredFocus && textInputs[focused] != nil ? manipulationOwner(of: focused) : nil
         return effects.map { slot, binding in
-            let neutral = !motionPolicy
-                .animationsEnabled || (owner != nil && manipulationOwner(of: binding.handle) == owner)
-            return .effectNeutral(slot: slot, neutral)
+            .effectNeutral(slot: slot, owner != nil && manipulationOwner(of: binding.handle) == owner)
         }
     }
 }

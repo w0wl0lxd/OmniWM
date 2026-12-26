@@ -269,23 +269,6 @@ final class ShellWidgetHost {
             (size, parts) = next
             return true
         }
-
-        func redraw(text: ShellTextStore) {
-            guard !nodes.isEmpty, let surface else { return }
-            surface.reset(text: text)
-            surface.sequence = sequences[ShellWidgetView.bar.rawValue]
-            surface.apply(nodes, text: text)
-        }
-
-        func reset(text: ShellTextStore) {
-            nodes.removeAll(keepingCapacity: true)
-            sequences = InlineArray(repeating: 0)
-            if let surface {
-                surface.reset(text: text)
-            } else {
-                unmountedLayout?.reset()
-            }
-        }
     }
 
     @MainActor
@@ -298,15 +281,24 @@ final class ShellWidgetHost {
         var generation = 0
         var loadingGeneration = 0
         var loadingAdmissionGeneration: UInt64 = 0
+        var loadingComponents: [ShellComponentInstance]?
         var renderedGeneration = 0
+        var checkedGeneration = -1
         var renderedEpoch = 0
         var fingerprint: [String: SettingsFileAccess.Fingerprint] = [:]
         var text = ShellTextStore()
         var instances: [ShellBarKey: InstanceState] = [:]
         var lastFailure: ShellScriptFailure?
+        var failureStage = FailureStage.running
         var fallback: ShellScriptFailure?
         var failures = 0
+        var problems = ShellWidgetProblems()
         var failedDeps: UInt64 = 0
+        var hasFailedTrees = false
+        var failedTrees: [ShellTreeKey: ShellWidgetDelivery.FailedTree] = [:] {
+            didSet { noteFailedTrees() }
+        }
+
         var backgroundDemand: UInt64 = 0
         var declaration = ShellWidgetDeclaration()
         var assetPackages: [String: URL] = [:]
@@ -355,6 +347,8 @@ final class ShellWidgetHost {
     var onApprovalsChange: (@MainActor () -> Void)?
     weak var desktopPrompts: ShellPermissionPrompts?
     var config = ShellConfig()
+    var configVersions: SettingsFileVersions?
+    var scanning = SourceScanning()
     let configurationCatalogLoader = ShellConfigurationCatalogLoader()
     var configurationCatalog: ShellConfigurationCatalog?
     var configurationCatalogError: String?
@@ -427,6 +421,7 @@ final class ShellWidgetHost {
     var islandWindows: [Monitor.ID: ShellIsland] = [:]
     var islandLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
     var placedSlots: [Monitor.ID: [WorkspaceBarShellWidget]] = [:]
+    var failures: [ShellWidgetFailure] = []
     var popout: ShellPopout?
     var hiddenBarMenu: ShellHiddenBarMenu?
     var hiddenBarMenuProgramKeys: Set<ShellProviderApproval.Key> = []
@@ -451,7 +446,7 @@ final class ShellWidgetHost {
     var publishedToggleNames: [String] = []
     var publishedReport: ShellWidgetReport?
     var configProblems: [String] = []
-    var reportedMissing: Set<String> = []
+    var missingWidgets: [String] = []
     var ownWidgets: Set<String> = []
     var headless: (widget: String, key: ShellBarKey)?
     private(set) lazy var tooltip = ShellTooltip()
