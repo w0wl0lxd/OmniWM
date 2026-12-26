@@ -5,6 +5,10 @@ import AppKit
 import Foundation
 
 extension WMController {
+    private enum WorkerRaise {
+        case none, gestureLanding, requested
+    }
+
     @discardableResult
     func focusWindow(
         _ token: WindowToken,
@@ -27,14 +31,15 @@ extension WMController {
         let handoff = prepareFocusHandoff(for: token)
         let isSameAppFocus = (defersRetryRaise || gestureLandingOrientation != nil)
             && (handoff.preferredSourceToken ?? workspaceManager.renderableFocusToken)?.pid == token.pid
-        let needsWorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
+        let workerRaise: WorkerRaise = if !raisesWindow, !requiresWorkerRaise, let gestureLandingOrientation {
             !isSameAppFocus || (gestureLandingOrientation == .horizontal && entry.hiddenState?.offscreenSide != nil)
+                ? .gestureLanding : .none
         } else {
-            !raisesWindow && requiresWorkerRaise
+            !raisesWindow && requiresWorkerRaise ? .requested : .none
         }
         let request = publishManagedFocusRequest(
             entry, origin: origin, defersRetryRaise: defersRetryRaise,
-            requiresWorkerRaise: needsWorkerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
+            workerRaise: workerRaise, checksNiriLandingCoverage: checksNiriLandingCoverage
         )
 
         let allowsRaise = shouldRaiseManagedFocus(request.origin, entry: entry, request: request)
@@ -52,8 +57,11 @@ extension WMController {
             cancelManagedFocusRequest(request)
             return nil
         }
-        if applied, allowsRaise, needsWorkerRaise || (defersRetryRaise && isSameAppFocus) {
-            dispatchRetryRaise(for: request, refronting: false)
+        if applied, allowsRaise, workerRaise != .none || (defersRetryRaise && isSameAppFocus) {
+            dispatchRetryRaise(
+                for: request, refronting: false,
+                allowsParkedWindow: workerRaise == .gestureLanding && defersRetryRaise
+            )
         }
         guard entry.axRef != nil else { return request }
         scheduleFocusedWindowProbe(for: request)
@@ -195,7 +203,7 @@ extension WMController {
         _ entry: WindowState,
         origin: ManagedFocusOrigin,
         defersRetryRaise: Bool,
-        requiresWorkerRaise: Bool,
+        workerRaise: WorkerRaise,
         checksNiriLandingCoverage: Bool
     ) -> ManagedFocusRequest {
         let previousRequestId = intentLedger.activeManagedRequest?.requestId
@@ -204,10 +212,10 @@ extension WMController {
             workspaceId: entry.workspaceId,
             origin: origin
         )
-        if defersRetryRaise || requiresWorkerRaise {
+        if defersRetryRaise || workerRaise != .none {
             intentLedger.enableDeferredRetryRaise(
-                for: request, required: requiresWorkerRaise, landing: checksNiriLandingCoverage,
-                replacesFronting: requiresWorkerRaise && defersRetryRaise
+                for: request, required: workerRaise != .none, landing: checksNiriLandingCoverage,
+                replacesFronting: workerRaise == .requested && defersRetryRaise
             )
         }
         if let previousRequestId {
