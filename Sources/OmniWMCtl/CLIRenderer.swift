@@ -84,6 +84,7 @@ enum CLIRenderer {
              .membershipMismatch,
              .focusConflict,
              .busy,
+             .renderFailed,
              .invalidArguments,
              .invalidRequest,
              .none:
@@ -213,6 +214,8 @@ enum CLIRenderer {
                 return "\(status)\n\(CLIDiagnosticsRenderer.formattedCapture(capture, format: format))"
             case let .windowGather(gather)?:
                 return "\(status)\n\(formattedWindowGather(gather, format: format))"
+            case let .shellRender(render)?:
+                return "\(status)\n\(formattedShellRender(render))"
             default:
                 return status
             }
@@ -246,6 +249,7 @@ enum CLIRenderer {
         case let .windowMarks(payload): formattedWindowMarks(payload, format: format)
         case let .windowGather(payload): formattedWindowGather(payload, format: format)
         case let .shellWidgets(payload): formattedShellWidgets(payload, format: format)
+        case let .shellRender(payload): formattedShellRender(payload)
         case let .dwindleTree(payload): formattedDwindleTree(payload, format: format)
         case let .inactiveDimming(payload): CLIStateRenderer.formattedInactiveDimming(payload, format: format)
         case let .externalClaims(payload): CLIStateRenderer.formattedExternalClaims(payload, format: format)
@@ -463,8 +467,18 @@ extension CLIRenderer {
             },
             format: format
         )
-        guard format == .table || format == .text, !payload.problems.isEmpty else { return table }
-        return ([table, "", "Problems:"] + payload.problems.map { "  \($0)" }).joined(separator: "\n")
+        let problems = payload.problems + payload.widgets.flatMap { widget in
+            widget.problems.map { "\(widget.name): \($0)" }
+        }
+        guard format == .table || format == .text, !problems.isEmpty else { return table }
+        return ([table, "", "Problems:"] + problems.map { "  \($0)" }).joined(separator: "\n")
+    }
+
+    private static func formattedShellRender(_ payload: IPCShellRenderResult) -> String {
+        let size = payload.pixels.map { "\(CLIStateRenderer.sizeDescription($0)) pixels" }
+        return ([payload.error, size].compactMap(\.self) + payload.problems)
+            .map(CLITableRenderer.sanitizedCell)
+            .joined(separator: "\n")
     }
 
     private static func formattedDwindleTree(

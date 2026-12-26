@@ -5,6 +5,31 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func arguments(_ value: borrowing IPCDwindleCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .resize(axis, operation):
+            self.key("arguments", &first)
+            begin(123)
+            var argumentFirst = true
+            self.key("axis", &argumentFirst)
+            try self.value(axis)
+            self.key("operation", &argumentFirst)
+            try self.value(operation)
+            end(125)
+        case let .resizeFocused(operation):
+            try argument("operation", operation, &first)
+        case let .resizeDirection(direction),
+             let .preselect(direction):
+            try argument("direction", direction, &first)
+        case .balanceSizes,
+             .moveToRoot,
+             .toggleSplit,
+             .swapSplit,
+             .preselectClear:
+            break
+        }
+    }
+
     mutating func argument(_ name: StaticString, _ value: borrowing IPCWorkspaceLayout, _ first: inout Bool) throws {
         self.key("arguments", &first)
         begin(123)
@@ -235,44 +260,5 @@ extension IPCJSONWriter {
             self.key("focused", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields1(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
-        if let fieldValue = value.main {
-            self.key("main", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.managed {
-            self.key("managed", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.scratchpad {
-            self.key("scratchpad", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.visible {
-            self.key("visible", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.window {
-            self.key("window", &first)
-            try self.value(fieldValue)
-        }
-        if let fieldValue = value.workspace {
-            self.key("workspace", &first)
-            try self.value(fieldValue)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCQuerySelectors) throws {
-        begin(123)
-        var first = true
-        try fields0(value, &first)
-        try fields1(value, &first)
-        end(125)
-    }
-
-    mutating func value(_ value: borrowing IPCQuerySort) throws {
-        try self.value(value.rawValue)
     }
 }

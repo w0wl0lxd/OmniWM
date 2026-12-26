@@ -6,6 +6,7 @@
 #include "OmniWMLuau.h"
 #include "OmniWMScriptHost.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <dispatch/dispatch.h>
@@ -61,11 +62,32 @@ struct ShellPackage {
     bool hasComponentTrees = false;
     uint64_t secondsBit = 0;
     uint64_t componentsBit = 0;
+    uint64_t barBit = 0;
     std::unordered_map<std::string, std::string> modules;
     std::unordered_map<const std::string *, std::vector<const std::string *>> moduleDependencies;
     std::vector<const std::string *> rootModules;
     std::vector<omni_instance *> instances;
     std::vector<uint16_t> generations;
+};
+
+struct ScriptProblems {
+    std::vector<uint64_t> keys;
+    std::vector<std::string> messages;
+
+    bool full() const { return messages.size() >= OMNI_PROBLEM_LIMIT || keys.size() >= 4 * OMNI_PROBLEM_LIMIT; }
+
+    bool isNew(uint64_t key) const {
+        return !full() && std::find(keys.begin(), keys.end(), key) == keys.end();
+    }
+
+    void remember(uint64_t key) { keys.push_back(key); }
+
+    void add(uint64_t key, std::string message) {
+        remember(key);
+        if (std::find(messages.begin(), messages.end(), message) == messages.end()) {
+            messages.push_back(std::move(message));
+        }
+    }
 };
 
 struct ScriptRuntime {
@@ -96,6 +118,7 @@ struct omni_vm : omni_detail::ScriptRuntime {
     std::vector<std::pair<std::string, uint8_t>> fonts;
     std::vector<std::string> unknownFonts;
     bool longFontReported = false;
+    omni_detail::ScriptProblems problems;
     omni_detail::ShellPackage package;
     omni_capture_stats capture{};
     omni_owner_token clickGrant{};

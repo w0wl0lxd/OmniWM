@@ -11,13 +11,13 @@ Before using the CLI below, turn on **Settings > Advanced > Enable IPC**; it is 
 
 ## Create or eject a widget
 
-Create a new widget in the selected profile:
+Create a new widget:
 
 ```sh
 omniwmctl shell init hello-clock
 ```
 
-This creates `~/.config/omniwm/shell/<profile>/widgets/hello-clock/init.luau`, where `<profile>` is the selected style's profile folder, such as `default` or `lake`. Names use letters, digits, `-` and `_`. An existing folder at that destination returns `no_change` and is left intact. Follow [Build your first widget](/omnishell/guides/first-widget/) for a complete example.
+This creates `~/.config/omniwm/shell/widgets/hello-clock/init.luau`. Every style can use the widget there, and style updates leave it alone. With a profile of your own selected, it goes into `~/.config/omniwm/shell/<profile>/widgets/hello-clock/` instead. Names use letters, digits, `-` and `_`. A name that a widget in any profile already has returns `no_change`. Follow [Build your first widget](/omnishell/guides/first-widget/) for a complete example.
 
 Before changing an inherited widget, choose **Settings > Advanced > Shell Development > Widget Source > Edit Widget Source…**, or copy it into an editable override:
 
@@ -25,9 +25,9 @@ Before changing an inherited widget, choose **Settings > Advanced > Shell Develo
 omniwmctl shell eject clock
 ```
 
-For an OmniWM-managed profile, the effective widget is copied into `shell/widgets/clock/`; for your own profile, it is copied into `shell/<profile>/widgets/clock/`. A widget already at the destination returns `no_change`. **Open Shell Folder…** opens the containing folder. Settings does not include a Luau editor.
+For an OmniWM-managed profile, the effective widget is copied into `shell/widgets/clock/`; for your own profile, it is copied into `shell/<profile>/widgets/clock/`. A widget that is already in `shell/widgets/` or at the destination returns `no_change`. **Open Shell Folder…** opens the containing folder. Settings does not include a Luau editor.
 
-Top-level `shell/widgets/` overrides apply to every profile. `shell init` writes into the selected profile instead; widgets in `default/widgets/` can also be inherited by other profiles. Use a unique name for a tutorial. The [shell folder and profile rules](/omnishell/configuration/profiles-palettes/#the-shell-folder) describe managed files, backup copies and fallback resolution.
+Widgets in top-level `shell/widgets/` work in every profile and take the place of a profile's widget of the same name. The [shell folder and profile rules](/omnishell/configuration/profiles-palettes/#the-shell-folder) describe managed files, backup copies and fallback resolution.
 
 ## Modules and editor types
 
@@ -59,7 +59,33 @@ Use `require("./helpers")` or `require("@self/helpers")` for a widget’s helper
 3. Save a source, manifest or configuration edit. Check its rendered output and diagnostic state after the reload.
 4. When testing a custom `trigger(ctx, event)` hook, run `omniwmctl shell trigger hello-clock refresh`. The hook receives the name and optional value; it runs on each displayed instance. A widget without the hook returns `not_found`.
 
+To look at a widget without placing it, draw it to a picture with sample data; add `--popout` for its popout, and read any mistakes in Terminal:
+
+```sh
+omniwmctl shell render hello-clock hello-clock.png
+```
+
 See [Input and motion](/omnishell/reference/input-motion/) for root lifecycle events and [Components and configuration](/omnishell/reference/components-configuration/) for component lifecycle hooks. Editing source replaces its package; keep durable state separate from presentation state.
+
+## When something is wrong
+
+An **error** stops a drawing: the widget keeps its last drawing, or stays empty if it has none. A **mistake** changes nothing on screen. OmniWM ignores what it can't use and tells you once each time the widget loads, up to 16 mistakes per widget. For example, `ui.text{ key = "title", text = "Hi", colour = "accent" }` draws its text in the normal color and reports:
+
+```text
+ui.text "title": "colour" is not a property. Did you mean "color"?
+```
+
+Mistakes are properties that don't exist or do nothing on that element, wrong values, `align`, `dx` and `dy` on a child of a row or column, children that aren't elements, pictures and symbols that can't be found, and calls to `ui.popout()`.
+
+Errors and mistakes show up in the same places:
+
+- On the bar: one orange badge for all widgets, at the start of the `trailing` group. Hover over it to read the first message of every widget, errors before mistakes. Click it to open the file in your editor; with several widgets, choose one from the menu. The badge also names widgets that `shell.luau` uses but that are in no `widgets/` folder.
+- In **Settings > Styles & Widgets**, when you select the widget.
+- In `omniwmctl query shell-widgets`: `error` and the list `problems`. `omniwmctl shell render` prints them too.
+
+A window of an [app](/omnishell/guides/apps/) shows the error that kept it from drawing. Mistakes in an app go to the log below.
+
+Start each file with `--!strict` so your editor points out wrong values, such as `align = "left"`, while you type.
 
 ## Diagnostics
 

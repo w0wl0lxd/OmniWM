@@ -61,16 +61,18 @@ final class ShellWidgetOutboxTests: XCTestCase {
             sink.batches.append(batch)
             delivered.fulfill()
         }
+        let key = ShellTreeKey(bar: ShellBarKey(monitor: .init(displayId: 1)), view: .bar)
         outbox.fail(name: "widget", generation: 1, failure: ShellScriptFailure(kind: .runtime, message: "handler"))
         outbox.fail(
             name: "widget",
             generation: 1,
             failure: ShellScriptFailure(kind: .runtime, message: "render"),
+            tree: key,
             deps: ShellDataKey.vars.bit
         )
         await fulfillment(of: [delivered], timeout: failureBound)
         XCTAssertEqual(sink.batches.first?["widget"]?.failure?.message, "handler")
-        XCTAssertEqual(sink.batches.first?["widget"]?.failedDeps, ShellDataKey.vars.bit)
+        XCTAssertEqual(sink.batches.first?["widget"]?.failedTrees[key]?.deps, ShellDataKey.vars.bit)
     }
 
     func testLaterDeliveryPreservesRetainedBatchContents() async throws {
@@ -177,7 +179,9 @@ final class ShellWidgetOutboxTests: XCTestCase {
         )
         outbox.demand(name: "widget", generation: 1, background: 3)
         outbox.reload(name: "widget", generation: 1)
-        outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), deps: 4)
+        outbox.fail(
+            name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), tree: firstKey, deps: 4
+        )
         wire(stringCount: 1, epoch: 2).withUnsafeBytes {
             outbox.publish(name: "widget", generation: 1, key: secondKey, sequence: 2, output: $0)
         }
@@ -193,7 +197,52 @@ final class ShellWidgetOutboxTests: XCTestCase {
         XCTAssertEqual(delivery.backgroundDemand, 3)
         XCTAssertTrue(delivery.reload)
         XCTAssertEqual(delivery.failure?.message, "first")
-        XCTAssertEqual(delivery.failedDeps, 4)
+        XCTAssertEqual(delivery.failedTrees[firstKey]?.deps, 4)
+    }
+
+    func testAnErrorEndsWithTheNextDrawingOfTheSameSurface() async throws {
+        let bars = [1, 2].map { ShellBarKey(monitor: .init(displayId: $0)) }
+        let first = ShellTreeKey(bar: bars[0], view: .bar)
+        let second = ShellTreeKey(bar: bars[1], view: .bar)
+        let sink = Sink()
+        let (changes, changed) = boundedChanges()
+        let outbox = ShellWidgetOutbox { batch in
+            sink.batches.append(batch)
+            changed.yield()
+        }
+        func fail(_ message: String, _ tree: ShellTreeKey? = nil) {
+            outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: message), tree: tree)
+        }
+        func draw(_ tree: ShellTreeKey) {
+            wire(stringCount: 0, epoch: 1).withUnsafeBytes {
+                outbox.publish(name: "widget", generation: 1, key: tree, sequence: 1, output: $0)
+            }
+        }
+        func invoke(_ body: () -> Void) {
+            outbox.beginInvoke(name: "widget", generation: 1)
+            body()
+            outbox.finishInvoke(name: "widget", generation: 1, key: first, invocationID: 1, failed: false)
+        }
+        let cases: [(() -> Void, failed: [ShellTreeKey], message: String?)] = [
+            ({ fail("old", first)
+                draw(first) }, [], nil),
+            ({ fail("old", first)
+                invoke { draw(first) } }, [], nil),
+            ({ fail("old", first)
+                fail("still", second)
+                draw(first) }, [second], "still"),
+            ({ draw(first)
+                fail("new", first) }, [first], "new"),
+            ({ fail("handler")
+                draw(first) }, [], "handler")
+        ]
+        for (index, (work, failed, message)) in cases.enumerated() {
+            work()
+            await changes.wait { sink.batches.count == index + 1 }
+            let delivery = try XCTUnwrap(sink.batches.last?["widget"])
+            XCTAssertEqual(Array(delivery.failedTrees.keys), failed, "\(index)")
+            XCTAssertEqual(delivery.failure?.message, message, "\(index)")
+        }
     }
 }
 
@@ -1160,6 +1209,21 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         XCTAssertTrue(controller.settings.effectiveHiddenBarEnabled)
     }
 
+    func testABarShowsTheHostsListOfProblems() throws {
+        let shell = ShellWidgetHost.shellDirectory(in: controller.settings.settingsFileURL.deletingLastPathComponent())
+        try Data("""
+        return { profiles = { default = { leading = {}, center = {}, trailing = { "gone" } } } }
+        """.utf8).write(to: shell.appendingPathComponent("shell.luau"))
+        let manager = makeManager()
+        defer { manager.cleanup() }
+
+        manager.apply([barSurface()])
+
+        let content = try XCTUnwrap(manager.barsByMonitor[monitor.id]?.model.content)
+        XCTAssertEqual(content.shellWidgets.map(\.id), [ShellFailureBadge.slot])
+        XCTAssertEqual(content.shellFailures.map(\.message), [ShellWidgetHost.missingWidget("gone")])
+    }
+
     func testAProfileThatPutsTheBarOverTheMenuBarRequestsAutoHideOnTheFirstApply() async throws {
         executionTimeAllowance = failureBound
         let shell = ShellWidgetHost.shellDirectory(in: controller.settings.settingsFileURL.deletingLastPathComponent())
@@ -1327,7 +1391,7 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         await changes.wait(description(), file: file, line: line, arming: {
             let model = manager.barsByMonitor[monitor.id]?.model
             withObservationTracking {
-                _ = model?.snapshot
+                _ = model?.content
                 _ = model?.hiddenBarJoinEdge
             } onChange: {
                 changed.yield()
@@ -1387,9 +1451,14 @@ final class ShellWidgetClickTests: XCTestCase {
         static let monitor = Monitor.ID(displayId: 92_301)
         static let secondMonitor = Monitor.ID(displayId: 92_302)
         static let bar = ShellBarKey(monitor: monitor)
+        static let secondBar = ShellBarKey(monitor: secondMonitor)
 
         var slot: WorkspaceBarShellWidget? {
-            host.slots(for: Self.monitor).first
+            host.widgetSlots(for: Self.monitor).first
+        }
+
+        var failure: ShellWidgetFailure? {
+            host.failure(of: "test")
         }
 
         func barSurface(on monitor: Monitor.ID = Self.monitor) throws -> ShellWidgetSurface {
@@ -1458,6 +1527,143 @@ final class ShellWidgetClickTests: XCTestCase {
     private func click(_ surface: ShellWidgetSurface, at point: CGPoint) {
         surface.press(at: point)
         surface.release(at: point)
+    }
+
+    func testEachDisplayKeepsItsPictureUntilItsOwnNewDrawingArrives() async throws {
+        let side: CGFloat = 10
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness("""
+        function render()
+            return ui.box{ w = \(side), h = \(side), fill = "accent" }
+        end
+        """, bars: [Harness.bar: ShellBarData(), second: ShellBarData()])
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            host.slots(for: Harness.monitor).first?.size.width == side
+                && host.slots(for: Harness.secondMonitor).first?.size.width == side
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let surfaces = [
+            Harness.bar: try harness.barSurface(), second: try harness.barSurface(on: Harness.secondMonitor)
+        ]
+        let trees = state.instances.mapValues { ShellWidgetDelivery.Tree(nodes: $0.nodes) }
+        func pictures() -> [ShellBarKey: CALayer] {
+            ShellLayerScene.engineQueue.sync {}
+            return surfaces.compactMapValues { $0.scene.container.sublayers?.first }
+        }
+        let old = pictures()
+        XCTAssertEqual(old.count, surfaces.count)
+
+        for (index, key) in [Harness.bar, second].enumerated() {
+            var delivery = ShellWidgetDelivery(generation: state.generation)
+            delivery.epoch = state.renderedEpoch + (index == 0 ? 1 : 0)
+            delivery.trees[ShellTreeKey(bar: key, view: .bar)] = trees[key]
+            host.receive(["test": delivery])
+            let shown = pictures()
+            XCTAssertFalse(shown[key] === old[key])
+            XCTAssertEqual(shown[second] === old[second], key != second)
+            XCTAssertEqual(shown.count, surfaces.count)
+        }
+    }
+
+    func testADisplayWhoseDrawingFailedIsSettledAndWokenByWhatItRead() async throws {
+        let side: CGFloat = 10
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness(
+            "function render() return ui.box{ w = \(side), h = \(side) } end",
+            bars: [Harness.bar: ShellBarData(), second: ShellBarData()]
+        )
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            host.slots(for: Harness.monitor).first?.size.width == side
+                && host.slots(for: Harness.secondMonitor).first?.size.width == side
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let failing = try harness.barSurface(on: Harness.secondMonitor)
+        let good = ShellTreeKey(bar: Harness.bar, view: .bar)
+        let failed = ShellTreeKey(bar: second, view: .bar)
+        let trees = state.instances.mapValues { ShellWidgetDelivery.Tree(nodes: $0.nodes) }
+        XCTAssertEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+
+        var partial = ShellWidgetDelivery(generation: state.generation)
+        partial.epoch = state.renderedEpoch + 1
+        partial.trees[good] = trees[Harness.bar]
+        partial.failedTrees = [
+            failed: .init(failure: .init(kind: .runtime, message: "no window"), deps: ShellDataKey.vars.bit)
+        ]
+        host.receive(["test": partial])
+        XCTAssertNil(failing.scene.held)
+        XCTAssertNotEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+        XCTAssertEqual(state.lastFailure, partial.failure)
+
+        var next = ShellWidgetDelivery(generation: state.generation)
+        next.epoch = partial.epoch
+        next.trees[good] = trees[Harness.bar]
+        host.receive(["test": next])
+        XCTAssertEqual(state.lastFailure, partial.failure)
+
+        next.trees = [failed: try XCTUnwrap(trees[second])]
+        host.receive(["test": next])
+        XCTAssertNil(state.lastFailure)
+        XCTAssertEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+    }
+
+    func testTheErrorAndTheDataOfADisplayStayWhileAnotherOneRecovers() async throws {
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness(
+            "function render() return ui.box{ w = 10, h = 10 } end",
+            bars: [Harness.bar: ShellBarData(), second: ShellBarData()]
+        )
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            !host.slots(for: Harness.monitor).isEmpty && !host.slots(for: Harness.secondMonitor).isEmpty
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let trees = [Harness.bar, second].map { ShellTreeKey(bar: $0, view: .bar) }
+        let failures = [ShellDataKey.vars, .volume].map { key in
+            ShellWidgetDelivery.FailedTree(failure: .init(kind: .runtime, message: key.rawValue), deps: key.bit)
+        }
+        for (tree, failure) in zip(trees, failures) {
+            var delivery = ShellWidgetDelivery(generation: state.generation)
+            delivery.failedTrees = [tree: failure]
+            host.receive(["test": delivery])
+            XCTAssertEqual(state.lastFailure, failure.failure)
+        }
+        let read = failures.reduce(0) { $0 | $1.deps }
+        XCTAssertEqual(host.demand(of: state) & read, read)
+
+        var recovered = ShellWidgetDelivery(generation: state.generation)
+        recovered.epoch = state.renderedEpoch
+        recovered.trees = [trees[1]: .init(nodes: try XCTUnwrap(state.instances[second]).nodes)]
+        host.receive(["test": recovered])
+        XCTAssertEqual(state.lastFailure, failures[0].failure)
+        XCTAssertEqual(host.demand(of: state) & read, failures[0].deps)
+    }
+
+    func testAFailedDrawingCatchesUpOnceWithWhatItRead() async throws {
+        let harness = try harness("function render() return ui.box{ w = 10, h = 10 } end")
+        defer { harness.close() }
+        await harness.layoutChanges.wait { harness.slot != nil }
+        let state = try XCTUnwrap(harness.host.widgets["test"])
+        let connected = state.mailbox
+        let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
+        state.mailbox = mailbox
+        var delivery = ShellWidgetDelivery(generation: state.generation)
+        delivery.failedTrees = [ShellTreeKey(bar: Harness.bar, view: .bar): .init(
+            failure: .init(kind: .runtime, message: "no window"), deps: ShellDataKey.vars.bit
+        )]
+        for _ in 1 ... 2 { harness.host.receive(["test": delivery]) }
+        state.mailbox = connected
+        mailbox.finish()
+        var wakes = 0
+        for await message in messages {
+            guard case .dataChanged = message else { return XCTFail("Unexpected message") }
+            wakes += 1
+        }
+        XCTAssertEqual(wakes, 1)
     }
 
     func testAVisibleContainersOnlyChangeLeavesBarReadersUnrendered() async throws {
@@ -2624,8 +2830,8 @@ final class ShellWidgetClickTests: XCTestCase {
             at: root.appendingPathComponent("shell", isDirectory: true),
             withIntermediateDirectories: true
         )
-        try Data("return { profiles = { default = { trailing = { \"test\" } } } }\n".utf8)
-            .write(to: root.appendingPathComponent("shell/shell.luau"))
+        let configuration = root.appendingPathComponent("shell/shell.luau")
+        try Data("return { profiles = { default = { trailing = {} } } }\n".utf8).write(to: configuration)
         let workspace = ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [])
         let sink = Sink()
         sink.bars = [Harness.bar: ShellBarData(monitor: "Main", workspaces: [workspace, workspace])]
@@ -2659,6 +2865,7 @@ final class ShellWidgetClickTests: XCTestCase {
         try FileManager.default.createDirectory(at: widget, withIntermediateDirectories: true)
         try Data("function render(ctx) return ui.box{ w = 10 * #ctx.data.bar.workspaces, h = 10 } end".utf8)
             .write(to: widget.appendingPathComponent("init.luau"))
+        try Data("return { profiles = { default = { trailing = { \"test\" } } } }\n".utf8).write(to: configuration)
         host.rescan()
         XCTAssertEqual(sink.barRequests, 1)
         var layoutChanges = changes.makeAsyncIterator()
@@ -2672,16 +2879,16 @@ final class ShellWidgetClickTests: XCTestCase {
         let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 }")
         defer { harness.close() }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
-        XCTAssertEqual(harness.slot?.size, .zero)
-        XCTAssertEqual(harness.slot?.failure?.source.lastPathComponent, "init.luau")
+        XCTAssertNil(harness.slot)
+        XCTAssertEqual(harness.failure?.source.lastPathComponent, "init.luau")
 
         try Data("function render(ctx) return ui.box{ w = 10, h = 10 } end".utf8)
             .write(to: harness.root.appendingPathComponent("shell/widgets/test/init.luau"))
         harness.host.rescan()
-        while harness.slot?.failure != nil || harness.slot?.size != CGSize(width: 10, height: 10) {
+        while harness.failure != nil || harness.slot?.size != CGSize(width: 10, height: 10) {
             try await layoutChanges.change()
         }
     }
@@ -2698,14 +2905,66 @@ final class ShellWidgetClickTests: XCTestCase {
         try Data("function popout(ctx) return ui.box{ w = 5, h = 5 } end".utf8)
             .write(to: harness.root.appendingPathComponent("shell/widgets/test/init.luau"))
         harness.host.rescan()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
-        XCTAssertEqual(harness.slot?.failure?.message, "the widget does not define a render function")
+        XCTAssertEqual(harness.failure?.message, "the widget does not define a render function")
 
         harness.sink.vars = ["w": "12"]
         harness.host.updateVars()
         while harness.slot?.size.width != 12 {
+            try await layoutChanges.change()
+        }
+    }
+
+    func testABrokenSaveStaysReportedWhileTheOldVersionKeepsDrawing() async throws {
+        executionTimeAllowance = failureBound
+        let source = """
+        function render(ctx)
+            local width = tonumber(ctx.data.vars.w) or 10
+            if width > 20 then error("too wide") end
+            return ui.box{ w = width, h = 10 }
+        end
+        """
+        let harness = try harness(source)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        while harness.slot?.size.width != 10 {
+            try await layoutChanges.change()
+        }
+        let file = harness.root.appendingPathComponent("shell/widgets/test/init.luau")
+        try Data("function render(ctx) return ui.box{ w = 10, h = 10 }".utf8).write(to: file)
+        harness.host.rescan()
+        while harness.failure == nil {
+            try await layoutChanges.change()
+        }
+        let broken = try XCTUnwrap(harness.failure)
+
+        harness.sink.vars = ["w": "12"]
+        harness.host.updateVars()
+        while harness.slot?.size.width != 12 {
+            try await layoutChanges.change()
+        }
+        XCTAssertEqual(harness.failure, broken)
+
+        let state = try XCTUnwrap(harness.host.widgets["test"])
+        harness.host.report(state, ShellScriptFailure(kind: .runtime, message: "too wide"))
+        XCTAssertEqual(harness.failure, broken)
+
+        try Data(source.utf8).write(to: file)
+        harness.host.rescan()
+        while harness.failure != nil {
+            try await layoutChanges.change()
+        }
+        harness.sink.vars = ["w": "21"]
+        harness.host.updateVars()
+        while harness.failure == nil {
+            try await layoutChanges.change()
+        }
+        XCTAssertNotEqual(harness.failure, broken)
+        harness.sink.vars = ["w": "14"]
+        harness.host.updateVars()
+        while harness.failure != nil || harness.slot?.size.width != 14 {
             try await layoutChanges.change()
         }
     }
@@ -2715,12 +2974,12 @@ final class ShellWidgetClickTests: XCTestCase {
         let harness = try harness("function render(ctx) error(\"tick \" .. ctx.data.seconds) end")
         defer { harness.close() }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        while harness.slot?.failure?.message.hasPrefix("Stopped after repeated errors") != true {
+        while harness.failure?.message.hasPrefix("Stopped after repeated errors") != true {
             try await layoutChanges.change()
         }
         let stopped = try XCTUnwrap(harness.host.widgetReport.widgets.first { $0.name == "test" })
         XCTAssertEqual(stopped.state, .failed)
-        XCTAssertEqual(stopped.error, harness.slot?.failure?.message)
+        XCTAssertEqual(stopped.error, harness.failure?.message)
         XCTAssertEqual(harness.host.dataDemand, 0)
     }
 
@@ -2752,7 +3011,7 @@ final class ShellWidgetClickTests: XCTestCase {
         while harness.slot?.size.width != 10 {
             try await layoutChanges.change()
         }
-        XCTAssertNil(harness.slot?.failure)
+        XCTAssertNil(harness.failure)
         XCTAssertNotEqual(harness.host.dataDemand & ShellDataKey.network.bit, 0)
         XCTAssertEqual(harness.host.dataDemand & ShellDataKey.gpu.bit, 0)
     }
@@ -2766,7 +3025,7 @@ final class ShellWidgetClickTests: XCTestCase {
         """)
         defer { harness.close() }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
         XCTAssertEqual(harness.host.dataDemand, ShellDataKey.vars.bit)
@@ -2774,7 +3033,7 @@ final class ShellWidgetClickTests: XCTestCase {
 
         harness.sink.vars = ["w": "10"]
         harness.host.updateVars()
-        while harness.slot?.failure != nil || harness.slot?.size.width != 10 {
+        while harness.failure != nil || harness.slot?.size.width != 10 {
             try await layoutChanges.change()
         }
         XCTAssertEqual(harness.host.dataDemand, ShellDataKey.vars.bit)
@@ -2793,14 +3052,14 @@ final class ShellWidgetClickTests: XCTestCase {
             published.append(host.widgetReport.widgets.first { $0.name == "test" }?.state.rawValue)
         }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
         XCTAssertEqual(published.last, "failed")
 
         harness.sink.vars = ["w": "10"]
         harness.host.updateVars()
-        while harness.slot?.failure != nil || harness.slot?.size.width != 10 {
+        while harness.failure != nil || harness.slot?.size.width != 10 {
             try await layoutChanges.change()
         }
         XCTAssertEqual(published.last, "loaded")
@@ -2826,17 +3085,20 @@ final class ShellWidgetClickTests: XCTestCase {
         )
         try Data("function render(ctx) return ui.box{ w = 33, h = 10 }".utf8).write(to: source)
         harness.host.rescan()
-        while clock()?.failure?.message.hasPrefix("Using the built-in clock:") != true || clock()?.size
+        while harness.host.failure(of: "clock")?.message.hasPrefix("Using the built-in clock:") != true || clock()?.size
             .width ?? 0 == 0
         {
             try await layoutChanges.change()
         }
         XCTAssertNotEqual(clock()?.size.width, 33)
-        XCTAssertEqual(clock()?.failure?.source.resolvingSymlinksInPath(), source.resolvingSymlinksInPath())
+        XCTAssertEqual(
+            harness.host.failure(of: "clock")?.source.resolvingSymlinksInPath(),
+            source.resolvingSymlinksInPath()
+        )
 
         try Data("function render(ctx) return ui.box{ w = 33, h = 10 } end".utf8).write(to: source)
         harness.host.rescan()
-        while clock()?.size.width != 33 || clock()?.failure != nil {
+        while clock()?.size.width != 33 || harness.host.failure(of: "clock") != nil {
             try await layoutChanges.change()
         }
     }
@@ -2919,7 +3181,7 @@ final class ShellWidgetClickTests: XCTestCase {
             harness.host.rescan()
             let slot = { harness.host.slots(for: Harness.monitor).first { $0.id == name } }
             await harness.layoutChanges.wait("repaired user widget for \(name)") {
-                slot()?.size.width == 33 && slot()?.failure == nil
+                slot()?.size.width == 33 && harness.host.failure(of: name) == nil
             }
         }
     }
@@ -3060,11 +3322,11 @@ final class ShellWidgetClickTests: XCTestCase {
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
         try await layoutChanges.change()
         click(try harness.barSurface(), at: CGPoint(x: 5, y: 5))
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
         XCTAssertEqual(harness.slot?.size, CGSize(width: 10, height: 10))
-        XCTAssertTrue(harness.slot?.failure?.message.contains("boom") == true)
+        XCTAssertTrue(harness.failure?.message.contains("boom") == true)
         XCTAssertEqual(harness.host.dataDemand, 0)
         XCTAssertEqual(harness.sink.titleDemands, [])
     }
@@ -3104,14 +3366,14 @@ final class ShellWidgetClickTests: XCTestCase {
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
         try await layoutChanges.change()
         _ = try harness.barSurface()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
-        XCTAssertEqual(harness.slot?.failure?.source.lastPathComponent, "glow.metal")
-        XCTAssertTrue(harness.slot?.failure?.message.contains("glow.metal:1") == true)
+        XCTAssertEqual(harness.failure?.source.lastPathComponent, "glow.metal")
+        XCTAssertTrue(harness.failure?.message.contains("glow.metal:1") == true)
 
         try Data("float4 shade(float2 uv, constant OmniShader& shader) { return float4(1); }".utf8).write(to: shader)
-        while harness.slot?.failure != nil {
+        while harness.failure != nil {
             try await layoutChanges.change()
         }
     }
@@ -3558,7 +3820,7 @@ final class ShellWidgetClickTests: XCTestCase {
         }
         let slots = harness.host.slots(for: Harness.monitor)
         XCTAssertEqual(slots.map(\.id), ["workspaces", "test"])
-        XCTAssertNil(slots.first?.failure)
+        XCTAssertEqual(harness.host.failures, [])
         XCTAssertEqual(slots.first?.size.height, 24)
 
         _ = harness.host.surfaceView(
@@ -3903,12 +4165,6 @@ final class ShellWidgetClickTests: XCTestCase {
         }
     }
 
-    func testTheBrandMarkSymbolsRenderTinted() {
-        let mark = OmniWMBrandMark.tintedStatusImage(pointSize: 14, tint: .systemRed)
-        XCTAssertFalse(mark.isTemplate)
-        XCTAssertEqual(mark.size, CGSize(width: 14, height: 14))
-    }
-
     func testShiftClicksMoveTheFocusedWindowAndModifiedClicksSkipThePopout() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("popouts need a screen") }
@@ -4146,14 +4402,14 @@ final class ShellWidgetClickTests: XCTestCase {
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
         try await layoutChanges.change()
         click(try harness.barSurface(), at: CGPoint(x: 5, y: 5))
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
         XCTAssertEqual(harness.sink.commands, [.command(.init(.workspace(.switchTo(workspaceNumber: 3))))])
         XCTAssertEqual(harness.sink.origins.first?.widget, "test")
         XCTAssertEqual(harness.sink.origins.first?.command, "switch-workspace 3")
         XCTAssertEqual(
-            harness.slot?.failure?.message,
+            harness.failure?.message,
             "omniwm.run command is not an omniwmctl, shell or volume command"
         )
     }
@@ -4176,7 +4432,7 @@ final class ShellWidgetClickTests: XCTestCase {
         for (point, source) in [(CGPoint(x: 5, y: 5), "omniwm.run"), (CGPoint(x: 15, y: 5), "onClick")] {
             let message = "\(source) command is not an omniwmctl, shell or volume command"
             click(try harness.barSurface(), at: point)
-            while harness.slot?.failure?.message != message {
+            while harness.failure?.message != message {
                 try await layoutChanges.change()
             }
             XCTAssertEqual(harness.host.widgetReport.widgets.first { $0.name == "test" }?.error, message)
@@ -4198,10 +4454,10 @@ final class ShellWidgetClickTests: XCTestCase {
         """)
         defer { harness.close() }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
-        XCTAssertTrue(harness.slot?.failure?.message.contains("requires a handler or service callback") == true)
+        XCTAssertTrue(harness.failure?.message.contains("requires a handler or service callback") == true)
         XCTAssertTrue(harness.sink.commands.isEmpty)
     }
 
@@ -4461,13 +4717,13 @@ final class ShellWidgetClickTests: XCTestCase {
         while target()?.size.width != 17 {
             try await layoutChanges.change()
         }
-        XCTAssertNil(harness.slot?.failure)
+        XCTAssertNil(harness.failure)
         click(surface, at: CGPoint(x: 25, y: 5))
-        while harness.slot?.failure == nil {
+        while harness.failure == nil {
             try await layoutChanges.change()
         }
         XCTAssertTrue(
-            harness.slot?.failure?.message
+            harness.failure?.message
                 .contains("shell trigger: no widget named \"test\" with a trigger hook") == true
         )
         XCTAssertTrue(harness.sink.commands.isEmpty)
@@ -4637,6 +4893,128 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertLessThan(popout.panel.frame.height, 5000)
         XCTAssertEqual(popout.surface.naturalSize.height, 5000)
         XCTAssertEqual(popout.surface.size, popout.panel.frame.size)
+    }
+
+    private func popoutSource(bar: CGFloat, popout: String?) -> String {
+        """
+        function render(ctx)
+            return ui.box{ w = \(bar), h = 10, onClick = ui.popout }
+        end
+        """ + (popout.map { "\nfunction popout(ctx) \($0) end\n" } ?? "")
+    }
+
+    private func openPopout(_ harness: Harness, bar: CGFloat) async throws -> (popout: ShellPopout, window: NSWindow) {
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        await harness.layoutChanges.wait { harness.slot?.size.width == bar }
+        let surface = try harness.barSurface()
+        let window = NSWindow(
+            contentRect: CGRect(x: screen.frame.midX, y: screen.frame.midY, width: bar, height: 10),
+            styleMask: .borderless, backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = surface.view
+        window.orderFrontRegardless()
+        click(surface, at: CGPoint(x: 5, y: 5))
+        let popout = try XCTUnwrap(harness.host.popout)
+        await waitForApply(to: [popout.surface]) { popout.panel.isVisible }
+        return (popout, window)
+    }
+
+    private func save(_ source: String, in harness: Harness) throws {
+        try Data(source.utf8).write(to: harness.root.appendingPathComponent("shell/widgets/test/init.luau"))
+        harness.host.rescan()
+    }
+
+    func testAnOpenPopoutShowsTheSavedVersionInPlace() async throws {
+        executionTimeAllowance = failureBound
+        let first: CGFloat = 10
+        let second: CGFloat = 30
+        let harness = try harness(popoutSource(bar: first, popout: "return ui.box{ w = \(first), h = \(first) }"))
+        defer { harness.close() }
+        let (popout, window) = try await openPopout(harness, bar: first)
+        defer { window.close() }
+        let changes = harness.sink.popoutChanges
+        XCTAssertEqual(popout.panel.frame.width, first)
+
+        try save(popoutSource(bar: second, popout: "return ui.box{ w = \(second), h = \(second) }"), in: harness)
+        await waitForApply(to: [popout.surface]) { popout.surface.naturalSize.width == second }
+        XCTAssertTrue(harness.host.popout === popout)
+        XCTAssertTrue(popout.panel.isVisible)
+        XCTAssertEqual(popout.panel.frame.width, second)
+
+        try save("function render(", in: harness)
+        await harness.layoutChanges.wait { harness.failure != nil }
+        XCTAssertTrue(harness.host.popout === popout)
+        XCTAssertEqual(popout.surface.naturalSize.width, second)
+        XCTAssertEqual(harness.sink.popoutChanges, changes)
+    }
+
+    func testAPopoutClosesWhenTheSavedVersionCannotShowIt() async throws {
+        executionTimeAllowance = failureBound
+        let bar: CGFloat = 10
+        let next = bar + 1
+        for (popout, fails) in [
+            (nil, false), ("error('broken')", true), ("return ui.box{ w = 0, h = 20 }", false)
+        ] as [(String?, Bool)] {
+            let harness = try harness(popoutSource(bar: bar, popout: "return ui.box{ w = 20, h = 20 }"))
+            defer { harness.close() }
+            let (_, window) = try await openPopout(harness, bar: bar)
+            defer { window.close() }
+            try save(popoutSource(bar: next, popout: popout), in: harness)
+            await harness.layoutChanges.wait {
+                harness.slot?.size.width == next && fails == (harness.failure != nil) && harness.host
+                    .popout == nil
+            }
+            XCTAssertNil(harness.host.popout, popout ?? "no popout")
+        }
+    }
+
+    func testAnOpenPopoutKeepsItsPictureUntilItsOwnNewDrawingArrives() async throws {
+        executionTimeAllowance = failureBound
+        let bar: CGFloat = 10
+        let wider = bar * 2
+        let content = "return ui.box{ w = 20, h = 20, fill = \"accent\" }"
+        let harness = try harness("""
+        function render(ctx)
+            return ui.box{ w = ctx.data.vars.wide and \(wider) or \(bar), h = 10, onClick = ui.popout }
+        end
+        function popout(ctx) \(content) end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        let (popout, window) = try await openPopout(harness, bar: bar)
+        defer { window.close() }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let instance = try XCTUnwrap(state.instances[Harness.bar])
+        harness.sink.vars = ["wide": "1"]
+        host.updateVars()
+        await harness.layoutChanges.wait { harness.slot?.size.width == wider }
+        func picture() -> CALayer? {
+            ShellLayerScene.engineQueue.sync { popout.surface.scene.container.sublayers?.first }
+        }
+        let old = try XCTUnwrap(picture())
+        let frame = popout.panel.frame
+        let drawing = try ShellRenderedWidget(name: "popout", source: "function render(ctx) \(content) end")
+        drawing.render(ShellBarData())
+        var delivery = ShellWidgetDelivery(generation: state.generation)
+        delivery.epoch = state.renderedEpoch + 1
+        delivery.failedTrees = [
+            ShellTreeKey(bar: Harness.bar, view: .bar): .init(
+                failure: .init(kind: .runtime, message: "the bar's drawing failed")
+            )
+        ]
+        delivery.trees[ShellTreeKey(bar: Harness.secondBar, view: .bar)] = .init(nodes: instance.nodes)
+        host.receive(["test": delivery])
+        XCTAssertTrue(host.popout === popout)
+        XCTAssertTrue(picture() === old)
+        XCTAssertEqual(popout.panel.frame, frame)
+
+        delivery.failedTrees = [:]
+        delivery.trees = [ShellTreeKey(bar: Harness.bar, view: .popout): .init(nodes: drawing.barTree())]
+        host.receive(["test": delivery])
+        XCTAssertFalse(try XCTUnwrap(picture()) === old)
+        XCTAssertTrue(host.popout === popout)
+        XCTAssertEqual(popout.panel.frame.size, frame.size)
     }
 
     func testAPopoutThatRendersNothingCloses() async throws {
@@ -4821,7 +5199,7 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertTrue(harness.host.trigger("test", name: "width", value: "17"))
         try await layoutChanges.change()
         XCTAssertEqual(harness.slot?.size.width, 17)
-        XCTAssertNil(harness.slot?.failure)
+        XCTAssertNil(harness.failure)
     }
 
     func testWidgetsWithoutATriggerFunctionCannotBeTriggered() async throws {
@@ -5070,10 +5448,10 @@ final class ShellWidgetClickTests: XCTestCase {
         defer { harness.close() }
         var layoutChanges = harness.layoutChanges.makeAsyncIterator()
         let expected = CGFloat(10 * NSScreen.screens.count + 1)
-        while harness.slot?.size.width != expected, harness.slot?.failure == nil {
+        while harness.slot?.size.width != expected, harness.failure == nil {
             try await layoutChanges.change()
         }
-        XCTAssertNil(harness.slot?.failure)
+        XCTAssertNil(harness.failure)
         XCTAssertEqual(harness.slot?.size.width, expected)
     }
 
@@ -5688,6 +6066,39 @@ extension ShellWidgetClickTests {
         harness.host.stop()
         XCTAssertNil(harness.host.closingDrawer)
         XCTAssertFalse(drawer.panel.isVisible)
+    }
+
+    func testAShaderInAnOpenDrawerAppearsOnceItIsCompiled() async throws {
+        executionTimeAllowance = failureBound
+        guard NSScreen.screens.contains(where: { $0.displayId == CGMainDisplayID() }) else {
+            throw MissingTestPrerequisite("drawers need the main display")
+        }
+        let main = Monitor.ID(displayId: CGMainDisplayID())
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 10, h = 10 } end
+        function popout(ctx) return ui.shader{ w = 8, h = 8, source = "still.metal" } end
+        """, bars: [ShellBarKey(monitor: main): ShellBarData()], files: [
+            "widgets/test/still.metal": "float4 shade(float2 uv, constant OmniShader& shader) { return float4(1); }",
+            "shell.luau": """
+            return { profiles = { default = {
+                leading = {}, center = {}, trailing = { "test" }, drawer = { controls = { widgets = { "test" } } },
+            } } }
+            """
+        ])
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        while harness.host.slots(for: main).isEmpty {
+            try await layoutChanges.change()
+        }
+
+        XCTAssertTrue(harness.host.toggle("controls", on: main))
+        let surface = try XCTUnwrap(harness.host.drawer?.sections.first?.surface)
+        surface.setVisible(true)
+        await waitForApply(to: [surface]) { !surface.shaders.isEmpty }
+        let slot = surface.layout.core.rootHandle.slot
+        await waitForFrames(in: surface.scene) {
+            ShellLayerScene.engineQueue.sync { surface.scene.layers[slot]?.contents != nil }
+        }
     }
 
     func testHiddenBarStyleDrawerPopoutsKeepTheirSurfaceUntilTheirOwnCloseEnds() async throws {

@@ -2,9 +2,47 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
-import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func fields1(_ value: borrowing IPCQuerySelectors, _ first: inout Bool) throws {
+        if let fieldValue = value.main {
+            self.key("main", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.managed {
+            self.key("managed", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.scratchpad {
+            self.key("scratchpad", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.visible {
+            self.key("visible", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.window {
+            self.key("window", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.workspace {
+            self.key("workspace", &first)
+            try self.value(fieldValue)
+        }
+    }
+
+    mutating func value(_ value: borrowing IPCQuerySelectors) throws {
+        begin(123)
+        var first = true
+        try fields0(value, &first)
+        try fields1(value, &first)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCQuerySort) throws {
+        try self.value(value.rawValue)
+    }
+
     mutating func value(_ value: borrowing IPCQueryRequest) throws {
         begin(123)
         var first = true
@@ -214,27 +252,6 @@ extension IPCJSONWriter {
             try ruleRequestMove(id, position)
         case let .apply(target):
             try ruleRequestApply(target)
-        }
-    }
-
-    mutating func value(_ value: borrowing WorkspaceTarget) throws {
-        switch value {
-        case let .rawID(text):
-            begin(123)
-            var first = true
-            self.key("kind", &first)
-            try self.value("raw-id")
-            self.key("value", &first)
-            try self.value(text)
-            end(125)
-        case let .displayName(text):
-            begin(123)
-            var first = true
-            self.key("kind", &first)
-            try self.value("display-name")
-            self.key("value", &first)
-            try self.value(text)
-            end(125)
         }
     }
 }

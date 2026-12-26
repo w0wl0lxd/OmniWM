@@ -251,7 +251,7 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
 }
 ```
 
-`unset` sends only `name` and `key`; a `value` field on `unset` is rejected. `toggle` sends `name` and `widget`. All three return `status: "executed"` without a result payload. `eject` and `init` also send `name` and `widget`, `profile` and `theme` send the profile or theme name as `key`, and `trigger` sends `widget`, the event name as `key` and an optional `value`; their statuses are listed under [Shell Widgets](/reference/cli/actions/#shell-widgets).
+`unset` sends only `name` and `key`; a `value` field on `unset` is rejected. `toggle` sends `name` and `widget`. All three return `status: "executed"` without a result payload. `eject` and `init` also send `name` and `widget`, `profile` and `theme` send the profile or theme name as `key`, and `trigger` sends `widget`, the event name as `key` and an optional `value`; their statuses are listed under [Shell Widgets](/reference/cli/actions/#shell-widgets). `render` sends `widget`, the full `path` of a `.png` file and an optional `popout` of `true`.
 
 ### Response Format
 
@@ -263,7 +263,7 @@ Both fields are required. `from` is `workspace`, `monitor`, or `all`; `omniwmctl
   "kind": "<ping|version|command|capture|query|rule|workspace|window|window-mark|window-gather|dwindle|shell|subscribe>",
   "status": "<success|executed|ignored|error|subscribed>",
   "result": {
-    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|unmanaged-windows|workspaces|displays|dwindle-tree|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|inactive-dimming|external-claims>",
+    "kind": "<pong|version|capture|workspace-bar|active-workspace|focused-monitor|apps|metrics|focused-window|windows|unmanaged-windows|workspaces|displays|dwindle-tree|rules|rule-actions|queries|commands|subscriptions|capabilities|subscribed|window-marks|window-gather|shell-widgets|shell-render|inactive-dimming|external-claims>",
     "payload": { ... }
   }
 }
@@ -288,6 +288,8 @@ A `window-gather` response has `kind: "window-gather"` and, unless OmniWM is dis
 A gather returns `status: "executed"` once OmniWM has published the whole change in one model update and requested one relayout; window frames settle afterwards. An already satisfied request returns `no_change` with `status: "ignored"`. A refusal changes nothing and returns `status: "error"`; its `code` comes from the request-level reason, or for `window_refused` from the first refused window in request order: `invalid_arguments` for malformed or duplicate IDs and an empty list, `stale_window_id`, `not_found` for unknown windows or no destination, `unsupported_layout`, `ineligible_window`, `does_not_fit`, or `workspace_state_conflict` for `layout_conflict`. While OmniWM is disabled or Overview is open, the request returns `ignored_disabled` or `ignored_overview` with `status: "ignored"`.
 
 A `dwindle` response has no `result`. `status: "executed"` means OmniWM accepted the new tree and asked for a relayout. An unchanged tree returns `no_change` with `status: "ignored"`, and a refused one changes nothing. [Replace](/reference/cli/queries/#replace) lists the checks and their codes.
+
+A `shell` `render` response has `result.kind: "shell-render"`. Its payload has the picture's size in `points` and `pixels`, each with `width` and `height`, and `problems`, a list of mistakes that didn't stop the drawing and of lines the widget wrote with `omniwm.log`. When the drawing or saving fails, the response has the code `render_failed` and the payload has the reason in `error` instead of the sizes.
 
 Authorization, protocol, validation, and routing failures keep the originating response `kind`. For example:
 
@@ -379,6 +381,7 @@ This envelope is produced locally by the CLI, so it does not include IPC fields 
 | `membership_mismatch` | A Dwindle tree does not list each tiled window of its workspace exactly once |
 | `focus_conflict` | A Dwindle tree would hide the focused window, or one OmniWM is about to focus, behind another tab |
 | `busy` | Dwindle is in a mouse resize or move, or has not laid out the workspace's current windows yet, or the layout kept changing during `rule apply --all`; try again once it settles |
+| `render_failed` | `shell render` could not draw the widget or save the picture; the result has the reason |
 | `internal_error` | Unexpected server-side error |
 
 Malformed opaque window IDs return `invalid_arguments`, except in a Dwindle tree, where they return `stale_window_id`. For window actions, a valid current-session ID returns `window_externally_claimed` while that window is held. Other missing windows return `not_found`.

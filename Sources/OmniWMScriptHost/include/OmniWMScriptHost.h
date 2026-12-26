@@ -33,6 +33,7 @@ typedef enum omni_status {
 
 #define OMNI_WIRE_MAGIC 0x4F4D5731u
 #define OMNI_WIRE_AUDIO 0x1u
+#define OMNI_DEPS_BAR_STYLE 0x8000000000000000ull
 #define OMNI_ACTION_HANDLER 0x80000000u
 #define OMNI_ACTION_POPOUT 0x40000000u
 #define OMNI_NODE_OPENS_POPOUT 0x1u
@@ -65,6 +66,8 @@ typedef enum omni_status {
 #define OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP 0x200u
 #define OMNI_NODE_MARQUEE 0x400u
 #define OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING 0x800u
+#define OMNI_NODE_EMPTY_PLACES_SHIFT 16u
+#define OMNI_NODE_EMPTY_PLACES_MASK 0x1FFF0000u
 #define OMNI_NODE_ALIGN_SHIFT 4u
 #define OMNI_NODE_ALIGN_MASK 0xF0u
 #define OMNI_ACTION_HISTORY 4u
@@ -77,6 +80,8 @@ typedef enum omni_status {
 #define OMNI_STYLE_FONT_MASK 0xFE00u
 #define OMNI_STYLE_FONT_CUSTOM 1u
 #define OMNI_FONT_NAME_LIMIT 255u
+#define OMNI_PROBLEM_LIMIT 16u
+#define OMNI_PROBLEM_QUOTE_LIMIT 64u
 #define OMNI_GLASS_SHAPE_LIMIT 64u
 #define OMNI_STYLE_SIZE_SHIFT 16u
 
@@ -815,6 +820,10 @@ bool omni_vm_capture_snapshot(const omni_vm *vm, uint64_t capture_id, omni_captu
 bool omni_vm_capture_end(omni_vm *vm, uint64_t capture_id, omni_capture_stats *out) OMNI_NOEXCEPT;
 
 size_t omni_vm_bytes_in_use(const omni_vm *vm) OMNI_NOEXCEPT;
+size_t omni_vm_problem_count(const omni_vm *vm) OMNI_NOEXCEPT;
+const char *omni_vm_problem(const omni_vm *vm, size_t index, size_t *length) OMNI_NOEXCEPT;
+const char *omni_element_type(size_t element) OMNI_NOEXCEPT;
+const char *omni_element_property(size_t element, size_t index) OMNI_NOEXCEPT;
 uint32_t omni_vm_string_count(const omni_vm *vm) OMNI_NOEXCEPT;
 size_t omni_vm_string_bytes(const omni_vm *vm) OMNI_NOEXCEPT;
 void omni_vm_reset_strings(omni_vm *vm) OMNI_NOEXCEPT;
