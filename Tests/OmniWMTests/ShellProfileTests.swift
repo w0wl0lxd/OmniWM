@@ -1323,6 +1323,39 @@ final class ShellProfileTests: XCTestCase {
         XCTAssertNil(ShellConfig.resolve(shellDirectory: root).widget("mine"))
     }
 
+    func testCreatingAWidgetWithTheDefaultStyleMakesItAvailableToEveryStyle() throws {
+        XCTAssertTrue(try ShellProfiles.create("mine", in: root))
+        XCTAssertEqual(
+            ShellConfig.resolve(shellDirectory: root).widget("mine"),
+            root.appendingPathComponent("widgets/mine/init.luau")
+        )
+    }
+
+    func testCreatingAWidgetNeverShadowsOneOfTheSameName() throws {
+        try write("return {}", to: "look/widgets/ring/init.luau")
+        XCTAssertNotNil(ShellConfig.bundledWidget("clock"))
+        for name in ["clock", "ring"] {
+            XCTAssertFalse(try ShellProfiles.create(name, in: root), name)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("widgets").path), name)
+        }
+    }
+
+    func testEditingYourOwnWidgetOrLibraryMakesNoCopy() throws {
+        try write("return { profile = \"look\" }\n", to: "shell.luau")
+        try write("return {}", to: "look/shell.luau")
+        try write("return 1", to: "widgets/mine/init.luau")
+        try write("return { views = {} }", to: "widgets/part/component.luau")
+        try write("return 2", to: "lib/shared.luau")
+        let config = try XCTUnwrap(ShellConfig.load(shellDirectory: root))
+        XCTAssertEqual(config.profile, "look")
+        for item in ["mine", "part", "lib/shared.luau"] {
+            XCTAssertNil(try ShellProfiles.eject(item, config: config, shellDirectory: root), item)
+        }
+        for folder in ["look/widgets", "look/lib"] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(folder).path), folder)
+        }
+    }
+
     func testTheHiddenBarWidgetIsNamedInShellLuau() throws {
         try write("return { profiles = { default = { hiddenBarWidget = \"drawer\" } } }\n", to: "shell.luau")
         XCTAssertEqual(ShellConfig.load(shellDirectory: root)?.hiddenBarWidget, "drawer")
