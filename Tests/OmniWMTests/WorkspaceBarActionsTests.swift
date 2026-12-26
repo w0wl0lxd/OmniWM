@@ -292,6 +292,9 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let focused = try addWindow(pid: 700_011, windowId: 1, to: fixture.ws1, fixture: fixture)
         let other = try addWindow(pid: 700_012, windowId: 2, to: fixture.ws1, fixture: fixture)
         try select(focused, in: fixture.ws1, fixture: fixture)
+        let manager = fixture.controller.workspaceManager
+        XCTAssertTrue(manager.beginManagedFocusRequest(other.id, in: fixture.ws1, requestId: 1))
+        XCTAssertEqual(manager.moveCommandToken, focused.id)
 
         XCTAssertTrue(
             fixture.controller.workspaceNavigationHandler
@@ -301,6 +304,48 @@ final class WorkspaceBarActionsTests: XCTestCase {
 
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: focused.id), fixture.ws2)
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: other.id), fixture.ws1)
+    }
+
+    func testBarMovesThePendingFocusTargetAndRefocusesTheSource() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let neighbor = try addWindow(pid: 700_013, windowId: 13, to: fixture.ws1, fixture: fixture)
+        let pending = try addWindow(pid: 700_014, windowId: 14, to: fixture.ws1, fixture: fixture)
+        XCTAssertTrue(manager.beginManagedFocusRequest(pending.id, in: fixture.ws1, requestId: 1))
+        XCTAssertNil(manager.selectedManagedToken)
+        XCTAssertEqual(controller.workspaceBarMenuFacts().focusedWindowWorkspaceId, fixture.ws1)
+
+        controller.performWorkspaceBarMenuAction(
+            .moveFocusedWindow(toWorkspace: fixture.ws2), barMonitorId: fixture.mainMonitor.id
+        )
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertEqual(manager.workspace(for: pending.id), fixture.ws2)
+        let request = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(request.token, neighbor.id)
+        XCTAssertEqual(request.origin, .pointerSelection)
+    }
+
+    func testBarCannotMoveAHiddenSelectionOrHiddenPendingFocus() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let hidden = try addWindow(pid: 700_015, windowId: 15, to: fixture.ws2, fixture: fixture)
+        let visible = try addWindow(pid: 700_016, windowId: 16, to: fixture.ws1, fixture: fixture)
+        XCTAssertTrue(manager.beginManagedFocusRequest(hidden.id, in: fixture.ws2, requestId: 1))
+        XCTAssertNil(controller.workspaceBarMenuFacts().focusedWindowWorkspaceId)
+        XCTAssertFalse(controller.workspaceNavigationHandler.moveFocusedWindowFromBar(toWorkspaceId: fixture.ws3))
+
+        XCTAssertTrue(manager.confirmManagedFocus(
+            hidden.id, in: fixture.ws2, activateWorkspaceOnMonitor: false, requestId: 1
+        ))
+        XCTAssertTrue(manager.beginManagedFocusRequest(visible.id, in: fixture.ws1, requestId: 2))
+        XCTAssertEqual(manager.selectedManagedToken, hidden.id)
+        XCTAssertNil(controller.workspaceBarMenuFacts().focusedWindowWorkspaceId)
+        XCTAssertFalse(controller.workspaceNavigationHandler.moveFocusedWindowFromBar(toWorkspaceId: fixture.ws3))
+        XCTAssertEqual(manager.workspace(for: hidden.id), fixture.ws2)
+        XCTAssertEqual(manager.workspace(for: visible.id), fixture.ws1)
     }
 
     func testMoveToMonitorTargetsThatMonitorsActiveWorkspace() async throws {

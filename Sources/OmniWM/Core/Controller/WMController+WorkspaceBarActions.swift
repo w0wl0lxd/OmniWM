@@ -65,7 +65,7 @@ extension WMController {
                     }
                 )
             },
-            focusedWindowWorkspaceId: workspaceManager.selectedManagedToken
+            focusedWindowWorkspaceId: workspaceManager.moveCommandToken
                 .flatMap { workspaceManager.workspace(for: $0) },
             scratchpadSlots: ScratchpadIndex.range.compactMap { rawValue in
                 ScratchpadIndex(rawValue).map { index in
