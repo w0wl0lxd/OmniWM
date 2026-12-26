@@ -7,6 +7,8 @@ import XCTest
 
 @MainActor
 final class WindowRuleReevaluationShutdownTests: XCTestCase {
+    private static let motionObservationInterval: TimeInterval = 0.2
+
     func testSupersedingRunRetainsOutstandingWindowAndPIDTargets() async {
         let firstTargets: Set<WindowRuleReevaluationTarget> = [
             .window(WindowToken(pid: 696_301, windowId: 696_302)),
@@ -188,7 +190,7 @@ final class WindowRuleReevaluationShutdownTests: XCTestCase {
         isSliding = false
         swipe.cancelAll(reason: "test")
         await fulfillment(of: [superseded], timeout: failureBound)
-        await fulfillment(of: [early], timeout: 0.2)
+        await fulfillment(of: [early], timeout: Self.motionObservationInterval)
         isSliding = false
         swipe.cancelAll(reason: "test")
 
@@ -227,7 +229,7 @@ final class WindowRuleReevaluationShutdownTests: XCTestCase {
         XCTAssertTrue(controller.layoutRefreshController.hasAnimationInMotion)
 
         scheduler.schedule(targets: targets)
-        await fulfillment(of: [early], timeout: 0.2)
+        await fulfillment(of: [early], timeout: Self.motionObservationInterval)
         isMoving = false
         stop(controller)
         XCTAssertFalse(controller.layoutRefreshController.hasAnimationInMotion)
