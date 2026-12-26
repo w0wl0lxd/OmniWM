@@ -93,20 +93,28 @@ final class ShellSourceScanTests: XCTestCase {
         host.observation = nil
         await changes.wait { host.slots(for: Self.bar.monitor).first?.size.width == 12 }
 
-        let library = shell.appendingPathComponent("lib/size.luau")
-        let source = try Data(contentsOf: library)
-        try FileManager.default.removeItem(at: library)
-        XCTAssertEqual(mkfifo(library.path, S_IRUSR | S_IWUSR), 0)
+        // Change profiles after the loader has read the old files, before the host can adopt the result.
+        let original = host.config.profile
+        let scan = host.scanning.scan
+        var profiles: [String] = []
+        host.scanning.scan = { [unowned host] request in
+            let result = await scan(request)
+            profiles.append(result.config.profile)
+            if profiles.count == 1 {
+                do {
+                    try self.write("return { profile = \"look\" }\n", to: "shell.luau")
+                } catch {
+                    XCTFail("Could not replace the configuration: \(error)")
+                    return result
+                }
+                host.reloadConfig()
+                XCTAssertNotNil(host.widgets["second"])
+            }
+            return result
+        }
         host.scanSources()
-        let reading = await Self.writerOnceRead(library)
-        try FileManager.default.removeItem(at: library)
-        try source.write(to: library)
-        try write("return { profile = \"look\" }\n", to: "shell.luau")
-        host.reloadConfig()
-        XCTAssertNotNil(host.widgets["second"])
-        try reading.write(contentsOf: source)
-        try reading.close()
         await host.scanning.task?.value
+        XCTAssertEqual(profiles, [original, "look"])
         XCTAssertNil(host.scanning.task)
         XCTAssertEqual(host.config.profile, "look")
         XCTAssertNotNil(host.widgets["second"])
@@ -189,17 +197,6 @@ final class ShellSourceScanTests: XCTestCase {
     }
 
     private static let bar = ShellBarKey(monitor: Monitor.ID(displayId: 92_311))
-
-    private static func writerOnceRead(_ pipe: URL) async -> FileHandle {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: FileHandle(
-                    fileDescriptor: open(pipe.path, O_WRONLY),
-                    closeOnDealloc: true
-                ))
-            }
-        }
-    }
 
     private func makeHost() -> (ShellWidgetHost, AsyncStream<Void>) {
         let (changes, changed) = boundedChanges()

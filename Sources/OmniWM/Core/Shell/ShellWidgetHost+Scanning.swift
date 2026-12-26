@@ -5,7 +5,11 @@ import Foundation
 
 extension ShellWidgetHost {
     struct SourceScanning {
-        let loader = ShellWidgetSourceLoader()
+        var scan: @MainActor (ShellSourceScan.Request) async -> ShellSourceScan = {
+            [loader = ShellWidgetSourceLoader()] request in
+            await loader.scan(request)
+        }
+
         var revision: UInt64 = 0
         var pending = false
         var configuration: ShellSourceScan.Configuration?
@@ -51,7 +55,7 @@ extension ShellWidgetHost {
               !Task.isCancelled
         {
             let revision = scanning.revision
-            let scan = await scanning.loader.scan(scanRequest(
+            let scan = await scanning.scan(scanRequest(
                 for: scanning.configuration,
                 reloadsConfiguration: scanning.configuration == nil
                     && configurationWriter?.deferReloadIfWriting() != true
