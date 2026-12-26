@@ -8,7 +8,8 @@ extension WMController {
     @discardableResult
     func dispatchRetryRaise(
         for request: ManagedFocusRequest,
-        refronting: Bool
+        refronting: Bool,
+        allowsParkedWindow: Bool = false
     ) -> Bool {
         guard let entry = workspaceManager.entry(for: request.token),
               entry.workspaceId == request.workspaceId,
@@ -38,7 +39,7 @@ extension WMController {
             entry.pid,
             expectedWindow,
             job,
-            permitsParkedRetryRaise(for: entry, allowsParkedWindow: replacesFronting),
+            permitsParkedRetryRaise(for: entry, allowsParkedWindow: allowsParkedWindow || replacesFronting),
             completion
         ) { return true }
         if replacesFronting {

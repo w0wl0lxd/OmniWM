@@ -1909,13 +1909,18 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             var focusedWindowIds: [UInt32] = []
             var submittedWindowIds: [UInt32] = []
             var raiseCount = 0
+            var workerAttempts = 0
             let fixture = try makeFixture(
                 scrollGestureEnabled: true,
                 windowFocusOperations: WindowFocusOperations(
                     activateApp: { _ in },
                     focusSpecificWindow: { _, windowId, _ in focusedWindowIds.append(windowId) },
                     submitFocusSpecificWindow: { _, windowId, _ in submittedWindowIds.append(windowId) },
-                    raiseWindow: { _ in raiseCount += 1 }
+                    raiseWindow: { _ in raiseCount += 1 },
+                    enqueueRetryRaise: { _, _, _, _, _ in
+                        workerAttempts += 1
+                        return false
+                    }
                 )
             )
             fixture.controller.settings.gestures.trackpadScrollStyle = style
@@ -1946,6 +1951,7 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
             finalOffsets[style] = finalState.viewOffset
             finalIndexes[style] = finalState.activeColumnIndex
             XCTAssertTrue(focusedWindowIds.isEmpty)
+            XCTAssertEqual(workerAttempts, 1)
             XCTAssertEqual(raiseCount, 0)
             let landingWindow = windows[finalState.activeColumnIndex]
             XCTAssertEqual(submittedWindowIds, [UInt32(landingWindow.windowId)])

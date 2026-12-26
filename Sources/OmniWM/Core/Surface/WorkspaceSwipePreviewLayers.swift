@@ -51,7 +51,7 @@ extension WorkspaceSwipePreview {
 
     @MainActor
     final class Content {
-        static let refreshFadeKey = "workspace-slide-refresh"
+        static let refreshFadeKey = kCATransition
         private static let refreshFadeDuration: TimeInterval = 0.12
 
         let layer = CALayer()

@@ -16,7 +16,8 @@ final class AnimationDriver {
     var mediaTime: @MainActor () -> TimeInterval = { CACurrentMediaTime() }
 
     func sampleTime(in workspaceId: WorkspaceDescriptor.ID) -> TimeInterval {
-        var clock = sampleClocks[workspaceId] ?? ViewportSampleClock()
+        // A read after endSampling must not turn the next scroll into a retarget.
+        guard var clock = sampleClocks[workspaceId] else { return mediaTime() }
         let keepsSample = clock.isHeld || (hasMotion(in: workspaceId) && !hasGesture(in: workspaceId))
         let time = clock.read(at: mediaTime())
         if keepsSample {
@@ -32,7 +33,11 @@ final class AnimationDriver {
     ) -> TimeInterval {
         guard targetTime.isFinite else { return targetTime }
         var clock = sampleClocks[workspaceId] ?? ViewportSampleClock()
-        let continuingSpring = if case .spring = motions[workspaceId] { true } else { false }
+        let continuingSpring = if case let .spring(spring) = motions[workspaceId] {
+            !spring.isComplete(at: clock.time)
+        } else {
+            false
+        }
         let stall = clock.advance(to: targetTime, frameInterval: frameInterval, continuingSpring: continuingSpring)
         sampleClocks[workspaceId] = clock
         if stall >= 0.001 {
