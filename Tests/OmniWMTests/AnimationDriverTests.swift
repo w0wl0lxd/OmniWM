@@ -539,19 +539,20 @@ extension AnimationDriverTests {
     func testRelayoutKeepsTheLatestGlideSampleUntilTheNextTouch() throws {
         let span = AnimationDriver.gestureWorkingAreaMovement
         let interval = 1 / ViewportState().displayRefreshRate
-        let release = interval
+        let release = 2 * interval
         let target = release + interval
         let earlier = release + interval / 2
 
         for movement in [span, -span] {
             let driver = AnimationDriver()
-            driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: 0)
+            driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: interval, previousTimestamp: 0)
             driver.updateGesture(
-                in: workspaceId, delta: movement * interval, timestamp: 0, isTrackpad: true, viewportWidth: span
+                in: workspaceId, delta: movement * interval, timestamp: interval, isTrackpad: true, viewportWidth: span
             )
             let end = try XCTUnwrap(driver.sampleGestureEnd(
                 in: workspaceId, isTrackpad: true, viewportWidth: span, timestamp: release
             ))
+            XCTAssertGreaterThan((end.relativeProjectedOffset - end.relativeOffset) * movement, 0)
             let destination = CGFloat(end.relativeProjectedOffset)
             var local = commit(driver, previous: 0, at: release) { $0.decelerateOffset(to: destination) }
             local.clearOffsetTransition()
