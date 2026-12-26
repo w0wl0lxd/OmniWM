@@ -42,7 +42,7 @@ final class WindowRuleMetadataQueryTests: XCTestCase {
         let context = try XCTUnwrap(registered)
         defer { context.destroy() }
         let reply = WindowAdmissionTestSupport.dialogEvidence(isModal: true)
-        controller.workspaceManager.setCachedConstraints(reply.sizeConstraints, for: token)
+        controller.workspaceManager.setCachedConstraints(try XCTUnwrap(reply.sizeConstraints), for: token)
         controller.axEventHandler.windowInfoBatchProvider = { _ in [:] }
         controller.axEventHandler.ruleReevaluation.readWindowFacts = { window, _, _, _ in
             XCTAssertFalse(Thread.isMainThread)
