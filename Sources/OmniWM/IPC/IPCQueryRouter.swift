@@ -150,6 +150,7 @@ final class IPCQueryRouter {
             displayTicks: controller.layoutRefreshController.displayTickMetricsSnapshot(),
             layoutBuilds: controller.layoutRefreshController.layoutBuildMetricsCounts(),
             process: ProcessResourceSnapshot.capture(),
+            mainThread: ThreadScheduling.current(),
             traceCaptureActive: FrameEffectTraceContext.isActive
         )
     }

@@ -108,6 +108,12 @@ enum CLIDiagnosticsRenderer {
                     + " wakeups \(process.packageIdleWakeups)"
                     + " footprint \(process.physicalFootprintBytes / 1_048_576) MB"
             )
+            if let priority = process.mainThreadBasePriority {
+                lines.append(
+                    "main thread: base priority \(priority)"
+                        + (process.mainThreadRequestedQoS.map { " requested qos \($0)" } ?? "")
+                )
+            }
         }
         lines.append("trace capture active: \(payload.traceCaptureActive)")
     }
