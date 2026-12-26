@@ -67,7 +67,7 @@ extension NiriLayoutHandler {
                 rememberedFocusToken: rememberedFocusToken,
                 plannedSeq: snapshot.plannedSeq
             ),
-            diff: diff,
+            diff: consume diff,
             animationDirectives: directives,
             isActiveWorkspace: snapshot.isActiveWorkspace,
             isSlideInFlight: hasPendingAnimationWork
