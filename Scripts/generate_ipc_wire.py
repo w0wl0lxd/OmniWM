@@ -6,6 +6,7 @@ from ipc_wire_models import read_models
 import pathlib
 import re
 import subprocess
+import sys
 root = pathlib.Path(__file__).resolve().parents[1]
 models = root / 'Sources/OmniWMIPC'
 schemas, automation_types = read_models(models, root / 'Sources/OmniWMAutomation')
@@ -233,7 +234,10 @@ def save_generated():
             imports = 'import OmniWMAutomation\n' if automation_types.intersection(re.findall(r'\w+', body)) else ''
             path.write_text(header + imports + '\nextension IPCJSONWriter {\n' + body + '\n}\n')
         tools = pathlib.Path(os.environ.get('OMNIWM_DEV_TOOLS') or root / '.cache/flake-tools')
-        subprocess.run([str(tools / 'bin/swiftformat'), str(directory), '--config', str(root / '.swiftformat')], cwd=root, check=True, capture_output=True)
+        swiftformat = tools / 'bin/swiftformat'
+        if not swiftformat.is_file():
+            sys.exit(f'swiftformat not found at {swiftformat}; run make setup-tools or set OMNIWM_DEV_TOOLS')
+        subprocess.run([str(swiftformat), str(directory), '--config', str(root / '.swiftformat')], cwd=root, check=True, capture_output=True)
         expected = {path.name: path.read_text() for path in sorted(directory.glob('*.swift'))}
     existing = {path.name: path for path in models.glob('IPCJSONWriter+Models*.swift')}
     failures = []
