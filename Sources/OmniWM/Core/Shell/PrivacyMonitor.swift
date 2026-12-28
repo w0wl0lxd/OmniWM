@@ -59,6 +59,10 @@ final class PrivacyMonitor: ShellDeviceSource {
 
     private(set) var value: ShellPrivacy?
     var onChange: ((ShellPrivacy?) -> Void)?
+    var isListening: Bool {
+        stopDevices != nil
+    }
+
     private let system: System
     private let log: PrivacyIndicatorLog
     private var generation = 0
