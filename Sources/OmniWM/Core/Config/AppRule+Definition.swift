@@ -38,6 +38,7 @@ extension AppRule {
             minHeight: normalized.minHeight,
             borderPlacement: normalized.borderPlacement.flatMap { BorderPlacement(rawValue: $0.rawValue) },
             exemptFromInactiveDimming: normalized.exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: normalized.exemptFromParkingOcclusion,
             scratchpad: normalized.scratchpad,
             passThrough: passThrough
         )
@@ -71,6 +72,7 @@ extension AppRule {
             minHeight: minHeight,
             borderPlacement: borderPlacement.flatMap { IPCRuleBorderPlacement(rawValue: $0.rawValue) },
             exemptFromInactiveDimming: exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: exemptFromParkingOcclusion,
             scratchpad: scratchpad
         )
     }
@@ -143,6 +145,7 @@ extension IPCRuleDefinition {
             minHeight: minHeight,
             borderPlacement: borderPlacement,
             exemptFromInactiveDimming: exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: exemptFromParkingOcclusion,
             scratchpad: scratchpad
         )
     }

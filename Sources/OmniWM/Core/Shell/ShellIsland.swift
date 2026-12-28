@@ -61,6 +61,9 @@ final class ShellIslandPanel: ShellFocusPanel {
         isReleasedWhenClosed = false
         animationBehavior = .none
         contentView = content
+        if windowNumber > 0 {
+            SkyLight.shared.excludeFromScreencaptureWindowSelection(UInt32(windowNumber))
+        }
     }
 
     override func constrainFrameRect(_ frameRect: NSRect, to _: NSScreen?) -> NSRect {

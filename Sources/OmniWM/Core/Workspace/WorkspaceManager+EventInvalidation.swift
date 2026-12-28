@@ -27,16 +27,17 @@ extension WorkspaceManager {
         in workspaceId: WorkspaceDescriptor.ID
     ) {
         invalidateWindowGeometry(for: token)
+        let affectsParkingOcclusion = windowQueries.entry(for: token)?.ruleEffects.exemptFromParkingOcclusion == true
         let isLayoutEdge = switch hiddenState?.reason {
         case .none,
              .layoutTransient:
-            !isScratchpadToken(token) && windowQueries.layoutReason(for: token) == .standard
+            !affectsParkingOcclusion && !isScratchpadToken(token) && windowQueries.layoutReason(for: token) == .standard
         case .workspaceInactive,
              .scratchpad:
             false
         }
         noteInvalidation(
-            workspaceId: workspaceId,
+            workspaceId: affectsParkingOcclusion ? nil : workspaceId,
             domains: [.workspace, .layout, .focus],
             surfaceScope: isLayoutEdge ? .layoutEdge : .full,
             preservesInventory: isLayoutEdge && windowMode(for: token) == .tiling

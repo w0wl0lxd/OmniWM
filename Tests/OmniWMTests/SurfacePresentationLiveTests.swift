@@ -605,6 +605,183 @@ import XCTest
             XCTAssertLessThanOrEqual(absoluteErrors.max() ?? 0, SurfaceMeasurement.onePixel)
         }
 
+        func testLiveKeepAliveParkingCapPreservesVisibleOcclusionState() async throws {
+            let screens = NSScreen.screens
+            guard !screens.isEmpty else {
+                throw MissingTestPrerequisite("No measurable display is available")
+            }
+
+            let parkedSize = CGSize(width: 200, height: 120)
+            let candidateScreens = ([NSScreen.main].compactMap(\.self) + screens).reduce(into: [NSScreen]()) { acc, s in
+                if !acc.contains(where: { $0 === s }) { acc.append(s) }
+            }
+
+            var chosen: (screen: NSScreen, displayId: CGDirectDisplayID, side: ParkingEdgeMaskKey.Side)?
+            for screen in candidateScreens {
+                guard let displayId = screen.displayId,
+                      screen.visibleFrame.width >= 260,
+                      screen.visibleFrame.height >= 340
+                else { continue }
+                for side in [ParkingEdgeMaskKey.Side.right, .left] {
+                    let flushWithScreenEdge = side == .right
+                        ? abs(screen.visibleFrame.maxX - screen.frame.maxX) < 1
+                        : abs(screen.visibleFrame.minX - screen.frame.minX) < 1
+                    guard flushWithScreenEdge else { continue }
+                    let testX = side == .right
+                        ? screen.frame.maxX - 1
+                        : screen.frame.minX - parkedSize.width + 1
+                    let probeRect = CGRect(
+                        x: testX,
+                        y: screen.visibleFrame.minY,
+                        width: parkedSize.width,
+                        height: screen.visibleFrame.height
+                    )
+                    let overlapsOtherScreen = screens.contains { other in
+                        other !== screen && other.frame.intersects(probeRect)
+                    }
+                    if !overlapsOtherScreen {
+                        chosen = (screen, displayId, side)
+                        break
+                    }
+                }
+                if chosen != nil { break }
+            }
+
+            guard let selected = chosen else {
+                throw MissingTestPrerequisite("No unobstructed outer horizontal screen edge is available")
+            }
+
+            let screen = selected.screen
+            let visible = screen.visibleFrame
+            let side = selected.side
+            let parkedX = side == .right
+                ? screen.frame.maxX - 1
+                : screen.frame.minX - parkedSize.width + 1
+            let edgeX = side == .right ? visible.maxX - 1 : visible.minX
+
+            let victimFrame = CGRect(
+                x: parkedX,
+                y: visible.maxY - parkedSize.height,
+                width: parkedSize.width,
+                height: parkedSize.height
+            )
+            let nonExemptFrame = CGRect(
+                x: parkedX,
+                y: visible.minY + 24,
+                width: parkedSize.width,
+                height: parkedSize.height
+            )
+            let siblingWidth: CGFloat = 200
+            let siblingHeight: CGFloat = 150
+            let siblingX = side == .right ? visible.maxX - siblingWidth : visible.minX
+            let siblingFrame = CGRect(
+                x: siblingX,
+                y: visible.maxY - 1 - siblingHeight,
+                width: siblingWidth,
+                height: siblingHeight
+            )
+
+            let victim = makeClientWindow(
+                frame: victimFrame,
+                backgroundColor: NSColor(calibratedRed: 0.1, green: 0.7, blue: 0.2, alpha: 1)
+            )
+            let nonExempt = makeClientWindow(
+                frame: nonExemptFrame,
+                backgroundColor: NSColor(calibratedRed: 0.8, green: 0.2, blue: 0.1, alpha: 1)
+            )
+            let sibling = makeClientWindow(
+                frame: siblingFrame,
+                backgroundColor: NSColor(calibratedRed: 0.2, green: 0.3, blue: 0.8, alpha: 1)
+            )
+            // Order at ParkingEdgeMaskWindow.windowLevel so any pre-existing desktop mask from a
+            // background OmniWM instance sits underneath our controlled test stack.
+            victim.level = ParkingEdgeMaskWindow.windowLevel
+            nonExempt.level = ParkingEdgeMaskWindow.windowLevel
+            sibling.level = ParkingEdgeMaskWindow.windowLevel
+
+            let maskKey = ParkingEdgeMaskKey(
+                monitorId: Monitor.ID(displayId: 990_000 + selected.displayId),
+                side: side
+            )
+            let maskManager = ParkingEdgeMaskManager()
+            defer {
+                maskManager.removeAll()
+                sibling.orderOut(nil)
+                sibling.close()
+                nonExempt.orderOut(nil)
+                nonExempt.close()
+                victim.orderOut(nil)
+                victim.close()
+            }
+
+            victim.orderFrontRegardless()
+            nonExempt.orderFrontRegardless()
+            sibling.orderFrontRegardless()
+            CATransaction.flush()
+
+            let initiallyVisible = await waitForCondition(timeout: .seconds(2.5)) {
+                victim.occlusionState.contains(.visible) && nonExempt.occlusionState.contains(.visible)
+            }
+            XCTAssertTrue(
+                initiallyVisible,
+                "Expected parked 1pt strips to start visible before applying mask"
+                    + " (victim=\(victim.occlusionState.rawValue), nonExempt=\(nonExempt.occlusionState.rawValue))"
+            )
+
+            let edgeFrame = CGRect(x: edgeX, y: visible.minY, width: 1, height: visible.height)
+            let capFrames = SurfaceDerivation.keepAliveCapFrames(
+                for: edgeFrame,
+                side: side,
+                reservation: ParkingEdgeKeepAliveReservation(top: 1, bottom: 0)
+            )
+            XCTAssertEqual(capFrames, [CGRect(x: edgeX, y: visible.maxY - 1, width: 1, height: 1)])
+
+            maskManager.apply([
+                DesiredParkingEdgeMask(
+                    key: maskKey,
+                    frame: edgeFrame,
+                    keepAliveCapFrames: capFrames
+                )
+            ])
+            CATransaction.flush()
+
+            let maskSettled = await waitForCondition(timeout: .seconds(2.5)) {
+                !nonExempt.occlusionState.contains(.visible) && victim.occlusionState.contains(.visible)
+            }
+            XCTAssertTrue(
+                maskSettled,
+                "Expected opaque mask body to occlude non-exempt window while 0.996 cap keeps victim visible"
+                    + " (victim=\(victim.occlusionState.rawValue), nonExempt=\(nonExempt.occlusionState.rawValue))"
+            )
+
+            // Let WindowServer deliver any trailing occlusion notifications and re-verify stability.
+            try await Task.sleep(for: .milliseconds(150))
+            pumpMainRunLoop(for: 0.02)
+            XCTAssertTrue(victim.occlusionState.contains(.visible))
+            XCTAssertFalse(nonExempt.occlusionState.contains(.visible))
+        }
+
+        private func pumpMainRunLoop(for seconds: TimeInterval) {
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: seconds))
+        }
+
+        private func waitForCondition(
+            timeout: Duration,
+            condition: @MainActor () -> Bool
+        ) async -> Bool {
+            let clock = ContinuousClock()
+            let deadline = clock.now + timeout
+            while clock.now < deadline {
+                pumpMainRunLoop(for: 0.01)
+                if condition() {
+                    return true
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            pumpMainRunLoop(for: 0.01)
+            return condition()
+        }
+
         private func clientFrame(on screen: NSScreen) -> CGRect {
             let visible = screen.visibleFrame
             return CGRect(

@@ -134,7 +134,7 @@ final class WorkspaceBarInstance {
     static let surfacePolicy = SurfacePolicy(
         kind: .workspaceBar,
         hitTestPolicy: .interactive,
-        capturePolicy: .included,
+        capturePolicy: .excluded,
         suppressesManagedFocusRecovery: false
     )
 }

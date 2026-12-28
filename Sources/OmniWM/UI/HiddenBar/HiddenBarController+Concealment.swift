@@ -245,7 +245,7 @@ extension HiddenBarController {
 
     func captureNeededBundleIDs(
         in runningConfiguredBundleIDs: Set<String>,
-        screenCaptureAllowed: Bool = CGPreflightScreenCaptureAccess()
+        screenCaptureAllowed: Bool = PrivacyAccess.allowsScreenCapture
     ) -> Set<String> {
         Set(runningConfiguredBundleIDs.filter {
             iconCache.needsIconCapture(for: $0, screenCaptureAllowed: screenCaptureAllowed)

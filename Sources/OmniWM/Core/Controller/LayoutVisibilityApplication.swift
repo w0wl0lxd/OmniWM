@@ -47,20 +47,26 @@ struct LayoutVisibilityApplication {
     }
 
     mutating func execute() {
-        prepareVisibility()
-        prepareRestores()
-        beginReveals()
-        guard let incoming = incomingColumnWindowIds() else {
-            applyHiddenEntries()
-            applyVisibleEntries()
-            return
+        if plan.isActiveWorkspace {
+            controller.seedKeepAliveLayoutClearanceIfNeeded(for: monitor)
         }
-        refreshController.applyLayoutTransientHides(
-            hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
-            afterFrameWritesOf: incoming
-        ) {
-            applyVisibleEntries()
+        controller.withKeepAliveReconciliationDeferred {
+            prepareVisibility()
+            prepareRestores()
+            beginReveals()
+            guard let incoming = incomingColumnWindowIds() else {
+                applyHiddenEntries()
+                applyVisibleEntries()
+                return
+            }
+            refreshController.applyLayoutTransientHides(
+                hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
+                afterFrameWritesOf: incoming
+            ) {
+                applyVisibleEntries()
+            }
         }
+        refreshController.reconcileKeepAliveState()
     }
 
     private mutating func applyVisibleEntries() {

@@ -293,6 +293,10 @@ final class WMController {
     @ObservationIgnored var cachedMonitorLayout: MonitorLayoutCacheEntry?
     @ObservationIgnored var cachedInnerGap: InnerGapCacheEntry?
     @ObservationIgnored var cachedBorderConfig: BorderConfigCacheEntry?
+    @ObservationIgnored var lastReconciledKeepAlivePlan: KeepAliveParkingPlan = .empty
+    @ObservationIgnored var lastKeepAliveClearanceByMonitor: [Monitor.ID: ParkingEdgeKeepAliveReservation] = [:]
+    @ObservationIgnored var isReconcilingKeepAliveParking = false
+    @ObservationIgnored var keepAliveReconciliationDeferralDepth: Int = 0
 
     init(
         settings: SettingsStore,
@@ -453,12 +457,21 @@ extension WMController {
         surfaceScope: SessionSurfaceInvalidationScope
     ) {
         pruneEdgePictures()
+        if keepAliveReconciliationDeferralDepth == 0 {
+            layoutRefreshController.reconcileKeepAliveState()
+        }
         layoutRefreshController.workspaceSwipe.handleInvalidation(workspaceId: workspaceId, domains: domains)
         surfaceReconciler.noteInactiveDimmingInvalidation(domains)
         surfaceReconciler.noteInvalidation(surfaceScope)
         guard domains.contains(.workspace) || domains.contains(.fullscreen) else { return }
         guard runtimeFrameJobCancellationSuppressionDepth == 0 else { return }
         cancelPendingFrameJobsForInvalidation(workspaceId: workspaceId)
+    }
+
+    func withKeepAliveReconciliationDeferred<T>(_ body: () throws -> T) rethrows -> T {
+        keepAliveReconciliationDeferralDepth += 1
+        defer { keepAliveReconciliationDeferralDepth -= 1 }
+        return try body()
     }
 
     func withRuntimeFrameJobCancellationSuppressed<T>(_ body: () throws -> T) rethrows -> T {

@@ -80,7 +80,7 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
             axRole: kAXWindowRole as String, axSubrole: kAXStandardWindowSubrole as String,
             layout: .tile, assignToWorkspace: workspaces[0], assignToWorkspaceForAllWindows: true,
             initialContainerPrimarySpan: 0.5, minWidth: 720, minHeight: 540, borderPlacement: .below,
-            exemptFromInactiveDimming: true,
+            exemptFromInactiveDimming: true, exemptFromParkingOcclusion: true,
             passThrough: try AppRuleShortcutPassThrough(["Option+H", "Option+L"])
         )
         let broken = AppRule(bundleId: "fixture.broken", titleRegex: "[", layout: .float)
@@ -127,6 +127,19 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
         for read in [loaded, afterEdit, afterMove, withScriptRule] {
             try await assertRuleRead(read)
         }
+    }
+
+    func testRuleReadExposesExemptFromParkingOcclusionTrueFalseAndNil() async throws {
+        let controller = try scene().controller
+        let rules = [
+            AppRule(bundleId: "fixture.parking-exempt", exemptFromParkingOcclusion: true),
+            AppRule(bundleId: "fixture.parking-explicit-false", layout: .float, exemptFromParkingOcclusion: false),
+            AppRule(bundleId: "fixture.parking-unspecified", layout: .tile)
+        ]
+        controller.settings.appRules = rules
+        let read = ruleCapture(rules, from: controller)
+        XCTAssertEqual(read.rows.map(\.exemptFromParkingOcclusion), [true, false, nil])
+        try await assertRuleRead(read)
     }
 
     func testRulesNamingAMissingWorkspaceAreReportedUntilItIsConfigured() async throws {
@@ -268,6 +281,7 @@ final class ConfigScriptAppRuleReadTests: XCTestCase {
               minWidth = \(lua(row.minWidth)), minHeight = \(lua(row.minHeight)), scratchpad = \(lua(row.scratchpad)),
               borderPlacement = \(lua(row.borderPlacement?.rawValue)),
               exemptFromInactiveDimming = \(lua(row.exemptFromInactiveDimming)),
+              exemptFromParkingOcclusion = \(lua(row.exemptFromParkingOcclusion)),
               isValid = \(row.isValid), invalidRegexMessage = \(lua(row.invalidRegexMessage)),
               validationMessages = { \(diagnostics) }, passThrough = \(passThrough) }
             """

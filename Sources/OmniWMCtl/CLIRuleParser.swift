@@ -70,6 +70,9 @@ enum CLIRuleParser {
             case "--exempt-from-inactive-dimming":
                 parsed.exemptFromInactiveDimming = true
                 continue
+            case "--exempt-from-parking-occlusion":
+                parsed.exemptFromParkingOcclusion = true
+                continue
             default:
                 break
             }
@@ -116,6 +119,7 @@ enum CLIRuleParser {
 private struct CLIRuleDefinitionArguments {
     var assignToWorkspaceForAllWindows: Bool?
     var exemptFromInactiveDimming: Bool?
+    var exemptFromParkingOcclusion: Bool?
 
     private var bundleId: String?
     private var appNameSubstring: String?
@@ -186,6 +190,7 @@ private struct CLIRuleDefinitionArguments {
             minHeight: minHeight,
             borderPlacement: borderPlacement,
             exemptFromInactiveDimming: exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: exemptFromParkingOcclusion,
             scratchpad: scratchpad
         )
 

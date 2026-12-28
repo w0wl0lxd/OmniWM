@@ -178,6 +178,10 @@ extension IPCAutomationManifest {
         .init(
             flag: "--exempt-from-inactive-dimming",
             summary: "Keep matching windows at full brightness while Dim Inactive Windows is on."
+        ),
+        .init(
+            flag: "--exempt-from-parking-occlusion",
+            summary: "Keep matching parked windows unoccluded in a corner keep-alive slot so live screen share and video streams do not freeze under App Nap."
         )
     ]
 

@@ -50,6 +50,7 @@ struct AppRuleDetailView: View {
             RuleMinimumSizeSection(draft: $draft, row: rule.id.uuidString)
             RuleBorderPlacementSection(draft: $draft, row: rule.id.uuidString)
             RuleInactiveDimmingSection(draft: $draft, row: rule.id.uuidString)
+            RuleParkingOcclusionSection(draft: $draft, row: rule.id.uuidString)
             RulePassThroughSection(draft: $draft, row: rule.id.uuidString, controller: controller)
 
             Section {
@@ -161,6 +162,7 @@ struct AppRuleAddSheet: View {
                 RuleMinimumSizeSection(draft: $draft)
                 RuleBorderPlacementSection(draft: $draft)
                 RuleInactiveDimmingSection(draft: $draft)
+                RuleParkingOcclusionSection(draft: $draft)
                 RulePassThroughSection(draft: $draft, controller: controller)
 
                 Section {

@@ -257,6 +257,240 @@ final class ParkingEdgeMaskTests: XCTestCase {
         XCTAssertEqual(masking.backgroundColor, .black)
     }
 
+    func testKeepAliveReservationsDeriveCornerCapFramesAndTrimOpaqueBody() throws {
+        let visibleFrame = CGRect(x: 100, y: 40, width: 1440, height: 860)
+        let monitor = makeMonitor(
+            displayId: 95_210,
+            frame: CGRect(x: 100, y: 0, width: 1440, height: 900),
+            visibleFrame: visibleFrame
+        )
+        let leftKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)
+        let rightKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
+
+        let masks = SurfaceDerivation.deriveParkingEdgeMasks(
+            monitors: [monitor],
+            spaceTopology: .init(),
+            keepAliveReservations: [
+                leftKey: ParkingEdgeKeepAliveReservation(top: 1, bottom: 0),
+                rightKey: ParkingEdgeKeepAliveReservation(top: 1, bottom: 1)
+            ]
+        )
+        let left = try XCTUnwrap(masks.first { $0.key == leftKey })
+        let right = try XCTUnwrap(masks.first { $0.key == rightKey })
+
+        XCTAssertEqual(left.frame, CGRect(x: 100, y: 40, width: 1, height: 860))
+        XCTAssertEqual(left.effectiveKeepAliveCapFrames, [CGRect(x: 100, y: 899, width: 1, height: 1)])
+        XCTAssertEqual(left.opaqueBodyFrame, CGRect(x: 100, y: 40, width: 1, height: 859))
+
+        XCTAssertEqual(right.frame, CGRect(x: 1539, y: 40, width: 1, height: 860))
+        XCTAssertEqual(
+            right.effectiveKeepAliveCapFrames,
+            [
+                CGRect(x: 1539, y: 899, width: 1, height: 1),
+                CGRect(x: 1539, y: 40, width: 1, height: 1)
+            ]
+        )
+        XCTAssertEqual(right.opaqueBodyFrame, CGRect(x: 1539, y: 41, width: 1, height: 858))
+
+        var seeThrough = left
+        seeThrough.drawsMask = false
+        XCTAssertTrue(seeThrough.effectiveKeepAliveCapFrames.isEmpty)
+        XCTAssertEqual(seeThrough.opaqueBodyFrame, left.frame)
+    }
+
+    @MainActor
+    func testVerticalOrientationTopAndBottomMasksInsetHorizontallyForKeepAliveCorners() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "ParkingEdgeMaskVerticalKeepAlive")
+        controller.settings.workspaceBar.enabled = false
+        controller.hasStartedServices = true
+        defer { controller.hasStartedServices = false }
+
+        let monitor = makeMonitor(
+            displayId: 95_220,
+            frame: CGRect(x: 100, y: 0, width: 900, height: 1600),
+            visibleFrame: CGRect(x: 100, y: 30, width: 900, height: 1540)
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        XCTAssertEqual(controller.settings.monitors.effectiveOrientation(for: monitor), .vertical)
+
+        let workspaceOne = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
+        let workspaceTwo = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "2", createIfMissing: true))
+        controller.workspaceManager.assignWorkspaceToMonitor(workspaceOne, monitorId: monitor.id)
+        controller.workspaceManager.assignWorkspaceToMonitor(workspaceTwo, monitorId: monitor.id)
+        XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(workspaceOne, on: monitor.id))
+        _ = controller.workspaceManager.focusWorkspace(id: workspaceOne)
+        controller.niriLayoutHandler.enableNiriLayout()
+
+        let activeFirst = WindowToken(pid: 95_221, windowId: 95_321)
+        let activeSecond = WindowToken(pid: 95_222, windowId: 95_322)
+        _ = WindowAdmissionTestSupport.track(activeFirst, in: workspaceOne, controller: controller)
+        _ = WindowAdmissionTestSupport.track(activeSecond, in: workspaceOne, controller: controller)
+        let engine = try XCTUnwrap(controller.niriEngine)
+        XCTAssertTrue(engine.hasProjectedColumns(in: workspaceOne))
+
+        let topKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .top)
+        let bottomKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .bottom)
+        let leftKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)
+        let rightKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
+
+        let baselineMasks = WorldView(controller: controller).parkingEdgeMasks()
+        XCTAssertEqual(
+            baselineMasks.first { $0.key == topKey }?.frame,
+            CGRect(x: 100, y: 1569, width: 900, height: 1)
+        )
+        XCTAssertEqual(
+            baselineMasks.first { $0.key == bottomKey }?.frame,
+            CGRect(x: 100, y: 30, width: 900, height: 1)
+        )
+
+        let exemptEffects = ManagedWindowRuleEffects(exemptFromParkingOcclusion: true)
+        let sampleFrame = CGRect(x: 140, y: 200, width: 500, height: 400)
+        var liveFrames: [WindowToken: CGRect] = [:]
+        controller.layoutRefreshController.fastFrameProvider = { token, _ in liveFrames[token] }
+
+        func parkExemptWindow(_ token: WindowToken) throws {
+            liveFrames[token] = sampleFrame
+            _ = controller.workspaceManager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: token),
+                pid: token.pid,
+                windowId: token.windowId,
+                to: workspaceTwo,
+                ruleEffects: exemptEffects
+            )
+            let entry = try XCTUnwrap(controller.workspaceManager.entry(for: token))
+            XCTAssertTrue(
+                controller.layoutRefreshController.hideWindow(
+                    entry,
+                    monitor: monitor,
+                    side: .right,
+                    reason: .workspaceInactive,
+                    observedFrame: sampleFrame
+                )
+            )
+            liveFrames[token] = controller.axManager.parkTargetFrame(for: token.windowId)
+        }
+
+        // 1. Right top corner occupied -> .top insets 1pt from right, .bottom unchanged.
+        try parkExemptWindow(WindowToken(pid: 95_231, windowId: 95_331))
+        let oneExemptMasks = WorldView(controller: controller).parkingEdgeMasks()
+        XCTAssertEqual(
+            oneExemptMasks.first { $0.key == topKey }?.frame,
+            CGRect(x: 100, y: 1569, width: 899, height: 1)
+        )
+        XCTAssertEqual(
+            oneExemptMasks.first { $0.key == bottomKey }?.frame,
+            CGRect(x: 100, y: 30, width: 900, height: 1)
+        )
+
+        // 2. Left top corner also occupied -> .top insets 1pt on both sides.
+        try parkExemptWindow(WindowToken(pid: 95_232, windowId: 95_332))
+        let twoExemptMasks = WorldView(controller: controller).parkingEdgeMasks()
+        XCTAssertEqual(
+            twoExemptMasks.first { $0.key == topKey }?.frame,
+            CGRect(x: 101, y: 1569, width: 898, height: 1)
+        )
+        XCTAssertEqual(
+            twoExemptMasks.first { $0.key == bottomKey }?.frame,
+            CGRect(x: 100, y: 30, width: 900, height: 1)
+        )
+
+        // 3. Right bottom and left bottom corners occupied -> .bottom insets 1pt from right, then both sides.
+        try parkExemptWindow(WindowToken(pid: 95_233, windowId: 95_333))
+        let threeExemptMasks = WorldView(controller: controller).parkingEdgeMasks()
+        XCTAssertEqual(
+            threeExemptMasks.first { $0.key == bottomKey }?.frame,
+            CGRect(x: 100, y: 30, width: 899, height: 1)
+        )
+
+        try parkExemptWindow(WindowToken(pid: 95_234, windowId: 95_334))
+        for navigationEnabled in [true, false] {
+            controller.settings.focus.edgeNavigationEnabled = navigationEnabled
+            let fourExemptMasks = WorldView(controller: controller).parkingEdgeMasks()
+            let topMask = try XCTUnwrap(fourExemptMasks.first { $0.key == topKey })
+            let bottomMask = try XCTUnwrap(fourExemptMasks.first { $0.key == bottomKey })
+            let leftMask = try XCTUnwrap(fourExemptMasks.first { $0.key == leftKey })
+            let rightMask = try XCTUnwrap(fourExemptMasks.first { $0.key == rightKey })
+
+            XCTAssertEqual(topMask.frame, CGRect(x: 101, y: 1569, width: 898, height: 1))
+            XCTAssertEqual(bottomMask.frame, CGRect(x: 101, y: 30, width: 898, height: 1))
+            for cap in leftMask.effectiveKeepAliveCapFrames + rightMask.effectiveKeepAliveCapFrames {
+                XCTAssertFalse(topMask.frame.intersects(cap))
+                XCTAssertFalse(bottomMask.frame.intersects(cap))
+            }
+        }
+    }
+
+    @MainActor
+    func testKeepAliveCornerSlotTrimsOpaqueMaskAndCoversOnlyCornerWithNonOpaqueCap() throws {
+        let manager = ParkingEdgeMaskManager()
+        defer { manager.removeAll() }
+        let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_211), side: .right)
+        let maskSurfaceId = "parking-edge-mask-\(key.monitorId.displayId)-\(key.side.rawValue)"
+        let topCapSurfaceId = "parking-edge-cap-\(key.monitorId.displayId)-\(key.side.rawValue)-0"
+        let bottomCapSurfaceId = "parking-edge-cap-\(key.monitorId.displayId)-\(key.side.rawValue)-1"
+        let edgeFrame = CGRect(x: 93_000, y: 94_000, width: 1, height: 700)
+        let topCorner = CGRect(x: 93_000, y: 94_699, width: 1, height: 1)
+        let bottomCorner = CGRect(x: 93_000, y: 94_000, width: 1, height: 1)
+
+        manager.apply([
+            DesiredParkingEdgeMask(
+                key: key,
+                frame: edgeFrame,
+                keepAliveCapFrames: [topCorner]
+            )
+        ])
+
+        let maskInfo = try XCTUnwrap(
+            SurfaceCoordinator.shared.visibleSurfaceInfos().first { $0.id == maskSurfaceId }
+        )
+        let maskWindow = try XCTUnwrap(maskInfo.window)
+        let topCapInfo = try XCTUnwrap(
+            SurfaceCoordinator.shared.visibleSurfaceInfos().first { $0.id == topCapSurfaceId }
+        )
+        let topCapWindow = try XCTUnwrap(topCapInfo.window)
+
+        XCTAssertTrue(maskWindow.isOpaque)
+        XCTAssertEqual(maskWindow.backgroundColor, .black)
+        XCTAssertEqual(maskWindow.frame, CGRect(x: 93_000, y: 94_000, width: 1, height: 699))
+        XCTAssertFalse(maskWindow.frame.intersects(topCorner))
+        XCTAssertEqual(maskInfo.capturePolicy, .excluded)
+
+        XCTAssertFalse(topCapWindow.isOpaque)
+        XCTAssertEqual(topCapWindow.backgroundColor.alphaComponent, 0.996, accuracy: 0.0001)
+        XCTAssertEqual(topCapWindow.frame, topCorner)
+        XCTAssertEqual(topCapWindow.level, ParkingEdgeMaskWindow.windowLevel)
+        XCTAssertFalse(topCapWindow.ignoresMouseEvents)
+        XCTAssertEqual(topCapInfo.kind, .parkingEdgeMask)
+        XCTAssertEqual(topCapInfo.hitTestPolicy, .interactive)
+        XCTAssertEqual(topCapInfo.capturePolicy, .excluded)
+
+        manager.apply([
+            DesiredParkingEdgeMask(
+                key: key,
+                frame: edgeFrame,
+                keepAliveCapFrames: [topCorner, bottomCorner]
+            )
+        ])
+
+        let bottomCapInfo = try XCTUnwrap(
+            SurfaceCoordinator.shared.visibleSurfaceInfos().first { $0.id == bottomCapSurfaceId }
+        )
+        let bottomCapWindow = try XCTUnwrap(bottomCapInfo.window)
+        XCTAssertEqual(maskWindow.frame, CGRect(x: 93_000, y: 94_001, width: 1, height: 698))
+        XCTAssertFalse(maskWindow.frame.intersects(topCorner))
+        XCTAssertFalse(maskWindow.frame.intersects(bottomCorner))
+        XCTAssertFalse(bottomCapWindow.isOpaque)
+        XCTAssertEqual(bottomCapWindow.backgroundColor.alphaComponent, 0.996, accuracy: 0.0001)
+        XCTAssertEqual(bottomCapWindow.frame, bottomCorner)
+
+        manager.apply([DesiredParkingEdgeMask(key: key, frame: edgeFrame)])
+        XCTAssertEqual(maskWindow.frame, edgeFrame)
+        XCTAssertTrue(maskWindow.isOpaque)
+        XCTAssertEqual(maskWindow.backgroundColor, .black)
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(topCapSurfaceId))
+        XCTAssertFalse(SurfaceCoordinator.shared.visibleSurfaceIDs().contains(bottomCapSurfaceId))
+    }
+
     @MainActor
     func testHidingAHiddenFinDoesNotOrderItOutAgain() {
         let key = ParkingEdgeMaskKey(monitorId: Monitor.ID(displayId: 95_004), side: .left)

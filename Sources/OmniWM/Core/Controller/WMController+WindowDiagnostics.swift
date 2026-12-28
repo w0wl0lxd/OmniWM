@@ -64,6 +64,7 @@ extension WMController {
             minHeight: evaluation.decision.ruleEffects.minHeight,
             borderPlacement: evaluation.decision.ruleEffects.borderPlacement,
             exemptFromInactiveDimming: evaluation.decision.ruleEffects.exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: evaluation.decision.ruleEffects.exemptFromParkingOcclusion,
             initialNiriContainerPrimarySpan: evaluation.decision.admissionHints.initialNiriContainerPrimarySpan,
             ruleProvenance: evaluation.decision.ruleProvenance,
             heuristicReasons: evaluation.decision.heuristicReasons,

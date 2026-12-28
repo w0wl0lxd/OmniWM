@@ -80,11 +80,85 @@ struct ParkingEdgeMaskKey: Hashable {
     let side: Side
 }
 
+struct ParkingEdgeKeepAliveReservation: Equatable, Sendable {
+    var top: CGFloat = 0
+    var bottom: CGFloat = 0
+
+    static let zero = Self()
+
+    var sanitizedTop: CGFloat {
+        top.isFinite && top > 0 ? top : 0
+    }
+
+    var sanitizedBottom: CGFloat {
+        bottom.isFinite && bottom > 0 ? bottom : 0
+    }
+
+    var isEmpty: Bool {
+        sanitizedTop == 0 && sanitizedBottom == 0
+    }
+}
+
 struct DesiredParkingEdgeMask: Equatable {
     let key: ParkingEdgeMaskKey
     let frame: CGRect
     var navigation: ParkingEdgeNavigation?
     var drawsMask = true
+    var keepAliveCapFrames: [CGRect] = []
+
+    var effectiveKeepAliveCapFrames: [CGRect] {
+        guard drawsMask else { return [] }
+        return keepAliveCapFrames.filter {
+            !$0.isNull && !$0.isInfinite && $0.origin.x.isFinite && $0.origin.y.isFinite
+                && $0.size.hasFinitePositiveDimensions()
+        }
+    }
+
+    var opaqueBodyFrame: CGRect {
+        let caps = effectiveKeepAliveCapFrames
+        guard !caps.isEmpty,
+              !frame.isNull, !frame.isInfinite,
+              frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.size.hasFinitePositiveDimensions()
+        else {
+            return frame
+        }
+        var minX = frame.minX
+        var maxX = frame.maxX
+        var minY = frame.minY
+        var maxY = frame.maxY
+        var changed = true
+        while changed {
+            changed = false
+            switch key.side {
+            case .left,
+                 .right:
+                for cap in caps {
+                    if cap.minY <= minY + 0.001, cap.maxY > minY {
+                        minY = min(maxY, cap.maxY)
+                        changed = true
+                    }
+                    if cap.maxY >= maxY - 0.001, cap.minY < maxY {
+                        maxY = max(minY, cap.minY)
+                        changed = true
+                    }
+                }
+            case .top,
+                 .bottom:
+                for cap in caps {
+                    if cap.minX <= minX + 0.001, cap.maxX > minX {
+                        minX = min(maxX, cap.maxX)
+                        changed = true
+                    }
+                    if cap.maxX >= maxX - 0.001, cap.minX < maxX {
+                        maxX = max(minX, cap.minX)
+                        changed = true
+                    }
+                }
+            }
+        }
+        return CGRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
 }
 
 struct ParkingEdgeNavigation: Equatable {

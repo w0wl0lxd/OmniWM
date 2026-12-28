@@ -27,6 +27,7 @@ struct ComposedUserRules {
     private(set) var initialContainerPrimarySpan: CompiledWindowRule?
     private(set) var borderPlacement: RankedBorderPlacement?
     private(set) var inactiveDimmingExemption: RankedRule?
+    private(set) var parkingOcclusionExemption: RankedRule?
 
     var isEmpty: Bool {
         primary == nil
@@ -55,6 +56,9 @@ struct ComposedUserRules {
         }
         if rule.exemptFromInactiveDimming == true {
             Self.keepHigherRanked(&inactiveDimmingExemption, candidate)
+        }
+        if rule.exemptFromParkingOcclusion == true {
+            Self.keepHigherRanked(&parkingOcclusionExemption, candidate)
         }
     }
 
@@ -190,7 +194,8 @@ struct MatchedWindowRules {
                 minHeight: minHeight,
                 borderPlacement: userRules.borderPlacement?.value,
                 hidesFocusBorder: builtInRule?.hidesFocusBorder == true,
-                exemptFromInactiveDimming: userRules.inactiveDimmingExemption != nil
+                exemptFromInactiveDimming: userRules.inactiveDimmingExemption != nil,
+                exemptFromParkingOcclusion: userRules.parkingOcclusionExemption != nil
             ),
             admissionHints: ManagedWindowAdmissionHints(
                 initialNiriContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule
@@ -205,7 +210,8 @@ struct MatchedWindowRules {
                 initialContainerPrimarySpan: userRules.initialContainerPrimarySpan?.rule.id,
                 scratchpad: scratchpad == nil ? nil : destinationRule?.id,
                 borderPlacement: userRules.borderPlacement?.ruleId,
-                exemptFromInactiveDimming: userRules.inactiveDimmingExemption?.ruleId
+                exemptFromInactiveDimming: userRules.inactiveDimmingExemption?.ruleId,
+                exemptFromParkingOcclusion: userRules.parkingOcclusionExemption?.ruleId
             ),
             heuristicReasons: heuristicReasons,
             deferredReason: deferredReason

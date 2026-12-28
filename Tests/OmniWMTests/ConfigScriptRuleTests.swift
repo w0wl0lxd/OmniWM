@@ -103,6 +103,57 @@ final class ConfigScriptRuleTests: XCTestCase {
         XCTAssertEqual(loaded.rules.map(\.rule.exemptFromInactiveDimming), [true])
     }
 
+    func testScriptRulesCarryTheParkingOcclusionExemptionAndAllCoexistingFields() async throws {
+        let sole = try await ConfigScriptLoader().evaluate(
+            Data("omniwm.rule { bundleId = '\(bundle)', exemptFromParkingOcclusion = true }".utf8), hyperMask: 0
+        )
+        XCTAssertEqual(sole.rules.map(\.rule.exemptFromParkingOcclusion), [true])
+
+        let ruleId = UUID()
+        let full = """
+        omniwm.rule {
+            id = '\(ruleId.uuidString)',
+            bundleId = '\(bundle)',
+            appNameSubstring = 'Calc',
+            titleSubstring = '',
+            titleRegex = '^Plan',
+            axRole = 'AXWindow',
+            axSubrole = 'AXStandardWindow',
+            layout = 'float',
+            assignToWorkspace = '',
+            assignToWorkspaceForAllWindows = false,
+            initialContainerPrimarySpan = 0.5,
+            minWidth = 640,
+            minHeight = 480,
+            borderPlacement = 'above',
+            exemptFromInactiveDimming = true,
+            exemptFromParkingOcclusion = true,
+            scratchpad = 2,
+            passThrough = { 'Option+H' },
+        }
+        """
+        let loaded = try await ConfigScriptLoader().evaluate(Data(full.utf8), hyperMask: 0)
+        let rule = try XCTUnwrap(loaded.rules.first?.rule)
+        XCTAssertEqual(rule.id, ruleId)
+        XCTAssertEqual(rule.bundleId, bundle)
+        XCTAssertEqual(rule.appNameSubstring, "Calc")
+        XCTAssertNil(rule.titleSubstring)
+        XCTAssertEqual(rule.titleRegex, "^Plan")
+        XCTAssertEqual(rule.axRole, "AXWindow")
+        XCTAssertEqual(rule.axSubrole, "AXStandardWindow")
+        XCTAssertEqual(rule.layout, .float)
+        XCTAssertNil(rule.assignToWorkspace)
+        XCTAssertEqual(rule.assignToWorkspaceForAllWindows, false)
+        XCTAssertEqual(rule.initialContainerPrimarySpan, 0.5)
+        XCTAssertEqual(rule.minWidth, 640)
+        XCTAssertEqual(rule.minHeight, 480)
+        XCTAssertEqual(rule.borderPlacement, .above)
+        XCTAssertEqual(rule.exemptFromInactiveDimming, true)
+        XCTAssertEqual(rule.exemptFromParkingOcclusion, true)
+        XCTAssertEqual(rule.scratchpad, 2)
+        XCTAssertEqual(rule.passThrough.chords, ["Option+H"])
+    }
+
     func testScriptRulesStayInMemoryAndReturnWhenConflictingGUIRuleIsRemoved() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

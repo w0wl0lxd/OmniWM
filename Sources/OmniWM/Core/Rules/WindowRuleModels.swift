@@ -48,6 +48,7 @@ struct ManagedWindowRuleEffects: Equatable, Sendable {
     var borderPlacement: BorderPlacement?
     var hidesFocusBorder = false
     var exemptFromInactiveDimming = false
+    var exemptFromParkingOcclusion = false
 
     static let none = ManagedWindowRuleEffects()
 }
@@ -61,6 +62,7 @@ struct WindowRuleProvenance: Equatable, Sendable {
     var scratchpad: UUID?
     var borderPlacement: UUID?
     var exemptFromInactiveDimming: UUID?
+    var exemptFromParkingOcclusion: UUID?
 
     static let none = WindowRuleProvenance()
 }

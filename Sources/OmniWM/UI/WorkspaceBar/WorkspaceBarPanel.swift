@@ -52,6 +52,10 @@ final class WorkspaceBarPanel: ShellFocusPanel {
         panel.isMovableByWindowBackground = false
         panel.allowsToolTipsWhenApplicationIsInactive = true
 
+        if panel.windowNumber > 0 {
+            SkyLight.shared.excludeFromScreencaptureWindowSelection(UInt32(panel.windowNumber))
+        }
+
         return panel
     }
 }

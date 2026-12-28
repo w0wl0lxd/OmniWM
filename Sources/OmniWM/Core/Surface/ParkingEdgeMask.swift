@@ -67,6 +67,8 @@ final class ParkingEdgeMaskManager {
 @MainActor
 final class ParkingEdgeMaskWindow: NSPanel {
     static let windowLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 1)
+    static let opaqueMaskColor: NSColor = .black
+    static let keepAliveCapColor = NSColor(calibratedWhite: 0, alpha: 0.996)
 
     private enum HoverPhase {
         case outside
@@ -87,6 +89,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
     private var phase = HoverPhase.outside
     private(set) var dwellTask: Task<Void, Never>?
     private var fin: ParkingEdgeFinWindow?
+    private var keepAliveCaps: [ParkingEdgeKeepAliveCapWindow] = []
 
     init(
         key: ParkingEdgeMaskKey,
@@ -117,7 +120,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
 
         isFloatingPanel = true
         isOpaque = true
-        backgroundColor = .black
+        backgroundColor = Self.opaqueMaskColor
         level = Self.windowLevel
         ignoresMouseEvents = false
         acceptsMouseMovedEvents = true
@@ -134,7 +137,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
         maskView.onHoverChange = { [weak self] in self?.updateHover() }
         maskView.onActivate = { [weak self] in self?.activate(isHover: false) }
         maskView.wantsLayer = true
-        maskView.layer?.backgroundColor = NSColor.black.cgColor
+        maskView.layer?.backgroundColor = Self.opaqueMaskColor.cgColor
         contentView = maskView
 
         let maskWindowNumber = windowNumber
@@ -166,14 +169,26 @@ final class ParkingEdgeMaskWindow: NSPanel {
         destroy()
     }
 
+    private var interactionFrame: CGRect {
+        if let maskFrame = appliedMask?.frame,
+           !maskFrame.isNull, !maskFrame.isInfinite,
+           maskFrame.origin.x.isFinite, maskFrame.origin.y.isFinite,
+           maskFrame.size.hasFinitePositiveDimensions()
+        {
+            return maskFrame
+        }
+        return frame
+    }
+
     func apply(_ mask: DesiredParkingEdgeMask) {
         let previous = appliedMask
         appliedMask = mask
         if previous?.drawsMask != mask.drawsMask {
-            let color: NSColor = mask.drawsMask ? .black : .clear
+            let isOpaqueMask = mask.drawsMask
+            let color: NSColor = isOpaqueMask ? Self.opaqueMaskColor : .clear
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            isOpaque = mask.drawsMask
+            isOpaque = isOpaqueMask
             backgroundColor = color
             contentView?.layer?.backgroundColor = color.cgColor
             CATransaction.commit()
@@ -183,22 +198,64 @@ final class ParkingEdgeMaskWindow: NSPanel {
               mask.frame.size.hasFinitePositiveDimensions()
         else {
             endHover()
+            syncKeepAliveCaps([])
             if isVisible {
                 orderOut(nil)
             }
             return
         }
-        applyMaskFrameAndNavigation(mask, previous: previous)
+        syncKeepAliveCaps(mask.effectiveKeepAliveCapFrames)
+        let bodyFrame = mask.opaqueBodyFrame
+        guard bodyFrame.size.hasFinitePositiveDimensions() else {
+            if isVisible {
+                orderOut(nil)
+            }
+            if mask.navigation == nil {
+                cancelDwell()
+                fin?.hide()
+            } else {
+                updateDwell()
+            }
+            return
+        }
+        applyMaskFrameAndNavigation(mask, bodyFrame: bodyFrame, previous: previous)
         if !isVisible {
             orderFrontRegardless()
         }
     }
 
-    private func applyMaskFrameAndNavigation(_ mask: DesiredParkingEdgeMask, previous: DesiredParkingEdgeMask?) {
-        if previous?.frame != mask.frame || frame != mask.frame {
-            endHover()
-            setFrame(mask.frame, display: true)
-            contentView?.frame = CGRect(origin: .zero, size: mask.frame.size)
+    private func syncKeepAliveCaps(_ capFrames: [CGRect]) {
+        while keepAliveCaps.count > capFrames.count {
+            keepAliveCaps.removeLast().destroy()
+        }
+        for (index, capFrame) in capFrames.enumerated() {
+            let cap: ParkingEdgeKeepAliveCapWindow
+            if index < keepAliveCaps.count {
+                cap = keepAliveCaps[index]
+            } else {
+                cap = ParkingEdgeKeepAliveCapWindow(
+                    key: key,
+                    slotIndex: index,
+                    onHoverChange: { [weak self] in self?.updateHover() },
+                    onActivate: { [weak self] in self?.activate(isHover: false) }
+                )
+                keepAliveCaps.append(cap)
+            }
+            cap.show(frame: capFrame)
+        }
+    }
+
+    private func applyMaskFrameAndNavigation(
+        _ mask: DesiredParkingEdgeMask,
+        bodyFrame: CGRect,
+        previous: DesiredParkingEdgeMask?
+    ) {
+        if previous?.opaqueBodyFrame != bodyFrame || frame != bodyFrame {
+            if previous?.frame != mask.frame {
+                endHover()
+            }
+            setFrame(bodyFrame, display: true)
+            contentView?.frame = CGRect(origin: .zero, size: bodyFrame.size)
         } else if previous?.navigation != mask.navigation {
             let continuesNavigation = phase == .awaitingTarget
                 && previous?.navigation?.workspaceId == mask.navigation?.workspaceId
@@ -220,7 +277,8 @@ final class ParkingEdgeMaskWindow: NSPanel {
 
     func updateHover() {
         let point = pointerLocation()
-        guard NSMouseInRect(point, frame, false) || fin?.contains(point) == true else {
+        let fullFrame = interactionFrame
+        guard NSMouseInRect(point, fullFrame, false) || fin?.contains(point) == true else {
             endHover()
             return
         }
@@ -236,7 +294,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
             self.fin = window
             return window
         }()
-        fin.show(at: point, maskFrame: frame, animated: animationsEnabled())
+        fin.show(at: point, maskFrame: fullFrame, animated: animationsEnabled())
         updateDwell()
     }
 
@@ -244,7 +302,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
         guard phase == .entered else { return }
         guard appliedMask?.navigation?.hoverEnabled == true,
               fin?.isVisible == true,
-              NSMouseInRect(pointerLocation(), frame, false) || fin?.contains(pointerLocation()) == true,
+              NSMouseInRect(pointerLocation(), interactionFrame, false) || fin?.contains(pointerLocation()) == true,
               canInteract(true)
         else {
             cancelDwell()
@@ -270,7 +328,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
 
     private func activate(isHover: Bool) {
         guard let navigation = appliedMask?.navigation,
-              NSMouseInRect(pointerLocation(), frame, false) || fin?.contains(pointerLocation()) == true,
+              NSMouseInRect(pointerLocation(), interactionFrame, false) || fin?.contains(pointerLocation()) == true,
               canInteract(isHover),
               !isHover || phase == .entered && navigation.hoverEnabled
         else {
@@ -301,10 +359,103 @@ final class ParkingEdgeMaskWindow: NSPanel {
     func destroy() {
         appliedMask = nil
         endHover()
+        for cap in keepAliveCaps {
+            cap.destroy()
+        }
+        keepAliveCaps.removeAll()
         fin?.destroy()
         fin = nil
         SurfaceCoordinator.shared.unregister(window: self)
         orderOut(nil)
+        close()
+    }
+}
+
+@MainActor
+final class ParkingEdgeKeepAliveCapWindow: NSPanel {
+    private let surfaceId: String
+
+    init(
+        key: ParkingEdgeMaskKey,
+        slotIndex: Int,
+        onHoverChange: @escaping @MainActor () -> Void,
+        onActivate: @escaping @MainActor () -> Void
+    ) {
+        surfaceId = "parking-edge-cap-\(key.monitorId.displayId)-\(key.side.rawValue)-\(slotIndex)"
+
+        super.init(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+
+        isFloatingPanel = true
+        isOpaque = false
+        backgroundColor = ParkingEdgeMaskWindow.keepAliveCapColor
+        level = ParkingEdgeMaskWindow.windowLevel
+        ignoresMouseEvents = false
+        acceptsMouseMovedEvents = true
+        hasShadow = false
+        hidesOnDeactivate = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isMovableByWindowBackground = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+
+        let capView = ParkingEdgeMaskView(frame: .zero)
+        capView.onHoverChange = onHoverChange
+        capView.onActivate = onActivate
+        capView.wantsLayer = true
+        capView.layer?.backgroundColor = ParkingEdgeMaskWindow.keepAliveCapColor.cgColor
+        contentView = capView
+
+        let capWindowNumber = windowNumber
+        if capWindowNumber > 0 {
+            SkyLight.shared.excludeFromScreencaptureWindowSelection(UInt32(capWindowNumber))
+        }
+
+        SurfaceCoordinator.shared.register(
+            window: self,
+            id: surfaceId,
+            policy: SurfacePolicy(
+                kind: .parkingEdgeMask,
+                hitTestPolicy: .interactive,
+                capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            )
+        )
+    }
+
+    override var canBecomeKey: Bool {
+        false
+    }
+
+    override var canBecomeMain: Bool {
+        false
+    }
+
+    isolated deinit {
+        destroy()
+    }
+
+    func show(frame targetFrame: CGRect) {
+        if frame != targetFrame {
+            setFrame(targetFrame, display: true)
+            contentView?.frame = CGRect(origin: .zero, size: targetFrame.size)
+        }
+        if !isVisible {
+            orderFrontRegardless()
+        }
+    }
+
+    func destroy() {
+        SurfaceCoordinator.shared.unregister(window: self)
+        if isVisible {
+            orderOut(nil)
+        }
         close()
     }
 }
