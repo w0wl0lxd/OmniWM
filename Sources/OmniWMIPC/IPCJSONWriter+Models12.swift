@@ -93,6 +93,10 @@ extension IPCJSONWriter {
             self.key("exemptFromInactiveDimming", &first)
             try self.value(fieldValue)
         }
+        if let fieldValue = value.exemptFromParkingOcclusion {
+            self.key("exemptFromParkingOcclusion", &first)
+            try self.value(fieldValue)
+        }
         if let fieldValue = value.initialContainerPrimarySpan {
             self.key("initialContainerPrimarySpan", &first)
             try self.value(fieldValue)
@@ -103,13 +107,13 @@ extension IPCJSONWriter {
             self.key("minHeight", &first)
             try self.value(fieldValue)
         }
+    }
+
+    mutating func fields2(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
         if let fieldValue = value.minWidth {
             self.key("minWidth", &first)
             try self.value(fieldValue)
         }
-    }
-
-    mutating func fields2(_ value: borrowing IPCRuleDefinition, _ first: inout Bool) throws {
         if let fieldValue = value.scratchpad {
             self.key("scratchpad", &first)
             try self.value(fieldValue)

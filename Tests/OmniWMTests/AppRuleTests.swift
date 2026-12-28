@@ -81,6 +81,19 @@ final class AppRuleTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.decode(data).appRules.first?.exemptFromInactiveDimming, true)
     }
 
+    func testParkingOcclusionExemptionCountsAsAnEffectOnlyWhenOnAndRoundTripsThroughJSONAndLuau() throws {
+        XCTAssertTrue(AppRule(bundleId: "com.test.app", exemptFromParkingOcclusion: true).hasEffect)
+        XCTAssertFalse(AppRule(bundleId: "com.test.app", exemptFromParkingOcclusion: false).hasEffect)
+        let rule = AppRule(bundleId: "com.test.app", exemptFromParkingOcclusion: true)
+        let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
+        XCTAssertEqual(json.exemptFromParkingOcclusion, true)
+
+        var export = SettingsExport.defaults()
+        export.appRules = [rule]
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data).appRules.first?.exemptFromParkingOcclusion, true)
+    }
+
     func testScratchpadRoundTripsThroughJSONAndLuau() throws {
         let rule = AppRule(bundleId: "com.test.app", scratchpad: 3)
         let json = try JSONDecoder().decode(AppRule.self, from: JSONEncoder().encode(rule))
@@ -352,6 +365,22 @@ final class AppRuleTests: XCTestCase {
         XCTAssertNil(cleared.makeRule().exemptFromInactiveDimming)
     }
 
+    func testDraftLeavesParkingOcclusionAloneUntilTheExemptionIsChosenAndRoundTripsIt() {
+        XCTAssertFalse(AppRuleDraft().exemptFromParkingOcclusion)
+        XCTAssertNil(AppRuleDraft().identifierHint)
+        var anyWindow = AppRuleDraft()
+        anyWindow.exemptFromParkingOcclusion = true
+        XCTAssertNotNil(anyWindow.identifierHint)
+        let rule = AppRule(bundleId: "com.test.app", exemptFromParkingOcclusion: true)
+        let draft = AppRuleDraft(rule: rule)
+        XCTAssertTrue(draft.exemptFromParkingOcclusion)
+        XCTAssertTrue(draft.isValid)
+        XCTAssertEqual(draft.makeRule(), rule)
+        var cleared = draft
+        cleared.exemptFromParkingOcclusion = false
+        XCTAssertNil(cleared.makeRule().exemptFromParkingOcclusion)
+    }
+
     func testSelectingBundledApplicationReplacesOnlyApplicationIdentityMatchers() {
         var draft = populatedDraft()
         let expectedId = draft.id
@@ -415,6 +444,7 @@ final class AppRuleTests: XCTestCase {
                 minHeight: nil,
                 borderPlacement: nil,
                 exemptFromInactiveDimming: false,
+                exemptFromParkingOcclusion: false,
                 initialNiriContainerPrimarySpan: nil,
                 ruleProvenance: .none,
                 heuristicReasons: [],

@@ -3,7 +3,6 @@
 
 import AppKit
 import QuartzCore
-import ScreenCaptureKit
 
 @MainActor
 final class WorkspaceSwipeBackdrop {
@@ -77,9 +76,6 @@ final class WorkspaceSwipeBackdrop {
         self.now = now
         if let captureDesktop {
             self.captureDesktop = captureDesktop
-            coldCaptureIsProvisional = true
-        } else if wallpaperCache == nil {
-            self.captureDesktop = { await WorkspaceSwipeDesktopCapture.capture($0) }
             coldCaptureIsProvisional = true
         } else {
             self.captureDesktop = { WorkspaceSwipeBackdrop.captureNow($0.monitor, from: cache) }
@@ -279,51 +275,5 @@ extension WorkspaceSwipeBackdrop {
         let result = "display=\(request.monitor.displayId) async=\(isAsynchronous ? 1 : 0) width=\(width) height=\(height)"
         let requested = "requestedWidth=\(request.pixelWidth) requestedHeight=\(request.pixelHeight)"
         Self.log.notice("\(result) \(requested) ms=\(milliseconds)")
-    }
-}
-
-@MainActor
-enum WorkspaceSwipeDesktopCapture {
-    static func capture(_ request: WorkspaceSwipeBackdrop.CaptureRequest) async -> CGImage? {
-        guard ScreenCapturePermissionMonitor.shared.isGranted else { return nil }
-        let monitor = request.monitor
-        let deadline = ContinuousClock.now.advanced(by: WorkspaceSwipeDisplaySnapshot.captureTimeout)
-        let contentOutcome = await WorkspaceSwipeSnapshotReply<SCShareableContent>.outcome(until: deadline) { reply in
-            SCShareableContent
-                .getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { @Sendable content, error in
-                    reply(content, error)
-                }
-        }
-        guard let content = WorkspaceSwipeDisplaySnapshot.value(of: contentOutcome), !Task.isCancelled,
-              let display = content.displays.first(where: { $0.displayID == monitor.displayId }),
-              display.frame.size == monitor.frame.size, request.pixelWidth > 0, request.pixelHeight > 0
-        else { return nil }
-        let desktop = content.windows.filter {
-            SkyLight.isDesktopLevel($0.windowLayer) && $0.frame.intersects(display.frame)
-        }
-        guard desktop.contains(where: { SkyLight.isWallpaperLevel($0.windowLayer) }) else { return nil }
-        let filter = SCContentFilter(display: display, including: desktop)
-        let config = SCStreamConfiguration()
-        config.sourceRect = CGRect(origin: .zero, size: display.frame.size)
-        config.width = request.pixelWidth
-        config.height = request.pixelHeight
-        config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.captureDynamicRange = .SDR
-        config.colorSpaceName = CGColorSpace.sRGB
-        config.backgroundColor = .clear
-        config.shouldBeOpaque = false
-        config.showsCursor = false
-        config.capturesAudio = false
-        config.captureMicrophone = false
-        let imageOutcome = await WorkspaceSwipeSnapshotReply<CGImage>.outcome(until: deadline) { reply in
-            SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { @Sendable image, error in
-                reply(image, error)
-            }
-        }
-        // ScreenCaptureKit documents that this filter leaves out the desktop background. A picture
-        // without the wallpaper has clear pixels, and the caller then keeps the image it has.
-        return WorkspaceSwipeDisplaySnapshot.value(of: imageOutcome).flatMap {
-            SkyLight.isOpaqueEverywhere($0) ? $0 : nil
-        }
     }
 }

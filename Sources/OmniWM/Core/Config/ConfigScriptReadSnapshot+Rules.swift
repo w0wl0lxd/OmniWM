@@ -87,6 +87,10 @@ extension ConfigScriptSnapshotWriter {
             exemption = UInt8(OMNI_CONFIG_RULE_EXEMPT_PRESENT)
             if exempt { exemption |= UInt8(OMNI_CONFIG_RULE_EXEMPT) }
         }
+        if let exempt = rule.exemptFromParkingOcclusion {
+            exemption |= UInt8(OMNI_CONFIG_RULE_PARKING_EXEMPT_PRESENT)
+            if exempt { exemption |= UInt8(OMNI_CONFIG_RULE_PARKING_EXEMPT) }
+        }
         guard flag(flags), flag(exemption) else { return false }
         for index in numbers.indices {
             if let number = numbers[index].1, !detailValue(number.bitPattern) { return false }

@@ -14,35 +14,44 @@ extension LayoutRefreshController {
     func updateParkingObstacles(_ displays: [ExternalDisplayBounds]) {
         guard parkingObstacles != displays else { return }
         parkingObstacles = displays
-        guard !displays.isEmpty, let controller else { return }
-        let manager = controller.workspaceManager
-        controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
-        var displaced: [(WindowToken, CGRect)] = []
-        manager.windowQueries.forEachEntry(&displaced) { matches, entry in
-            guard entry.hiddenState != nil, entry.axRef != nil,
-                  let frame = controller.axManager.parkTargetFrame(for: entry.windowId),
-                  displays.contains(where: { $0.appKit.intersects(frame) })
-            else { return }
-            matches.append((entry.token, frame))
-        }
-        for (token, frame) in displaced {
-            guard let entry = manager.entry(for: token), let hidden = entry.hiddenState,
-                  let monitor = manager.monitor(for: entry.workspaceId),
-                  !manager.isWindowSuppressedByMacOS(entry),
-                  !controller.axManager.macOSHiddenAppPIDs.contains(entry.pid),
-                  !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId),
-                  !controller.isManagedWindowSuspendedForNativeFullscreen(token)
-            else { continue }
-            let reason: HideReason = switch hidden.reason {
-            case .scratchpad: .scratchpad
-            case .layoutTransient: .layoutTransient
-            case .workspaceInactive: .workspaceInactive
+        guard let controller else { return }
+        if !displays.isEmpty {
+            let manager = controller.workspaceManager
+            controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+            var displaced: [(WindowToken, CGRect)] = []
+            manager.windowQueries.forEachEntry(&displaced) { matches, entry in
+                guard entry.hiddenState != nil, entry.axRef != nil,
+                      let frame = controller.axManager.parkTargetFrame(for: entry.windowId),
+                      displays.contains(where: { $0.appKit.intersects(frame) })
+                else { return }
+                matches.append((entry.token, frame))
             }
-            hideWindow(
-                entry, monitor: monitor, side: hidden.offscreenSide ?? preferredHideSide(for: monitor),
-                reason: reason, observedFrame: frame
-            )
+            controller.withKeepAliveReconciliationDeferred {
+                for (token, frame) in displaced {
+                    guard let entry = manager.entry(for: token), let hidden = entry.hiddenState,
+                          let monitor = manager.monitor(for: entry.workspaceId),
+                          !manager.isWindowSuppressedByMacOS(entry),
+                          !controller.axManager.macOSHiddenAppPIDs.contains(entry.pid),
+                          !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId),
+                          !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+                    else { continue }
+                    let reason: HideReason = switch hidden.reason {
+                    case .scratchpad: .scratchpad
+                    case .layoutTransient: .layoutTransient
+                    case .workspaceInactive: .workspaceInactive
+                    }
+                    hideWindow(
+                        entry,
+                        monitor: monitor,
+                        side: hidden.offscreenSide ?? preferredHideSide(for: monitor),
+                        reason: reason,
+                        observedFrame: frame,
+                        reconcileKeepAliveSiblings: false
+                    )
+                }
+            }
         }
+        reconcileKeepAliveState()
     }
 
     func repairWorkspaceInactivePark(for entry: WindowState, observedFrame: CGRect) {
@@ -105,9 +114,12 @@ extension LayoutRefreshController {
               controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == entry.workspaceId,
               let parkOrigin = liveFrameHideOrigin(
                   for: observedFrame,
+                  token: entry.token,
+                  isKeepAliveExempt: entry.ruleEffects.exemptFromParkingOcclusion,
                   monitor: monitor,
                   side: side,
-                  reason: .layoutTransient
+                  reason: .layoutTransient,
+                  controller: controller
               ),
               !observedFrame.size.isWithinFrameTolerance(of: parkFrame.size) || !observedFrame.approximatelyEqual(
                   to: CGRect(origin: parkOrigin, size: observedFrame.size),
@@ -125,6 +137,147 @@ extension LayoutRefreshController {
             reason: .layoutTransient,
             observedFrame: observedFrame
         )
+    }
+
+    @discardableResult
+    func reconcileKeepAliveState(
+        excluding excludedTokens: Set<WindowToken> = [],
+        force: Bool = false,
+        requestRelayoutIfNeeded: Bool = true
+    ) -> Set<WorkspaceDescriptor.ID> {
+        guard let controller,
+              !controller.isReconcilingKeepAliveParking,
+              controller.keepAliveReconciliationDeferralDepth == 0
+        else {
+            return []
+        }
+        if !force,
+           !controller.workspaceManager.hasParkingOcclusionExemptWindows,
+           controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty,
+           controller.lastKeepAliveClearanceByMonitor.isEmpty
+        {
+            return []
+        }
+        controller.isReconcilingKeepAliveParking = true
+        defer { controller.isReconcilingKeepAliveParking = false }
+
+        let previousPlan = controller.lastReconciledKeepAlivePlan
+        let plan = currentKeepAliveParkingPlan()
+        let planChanged = force || plan != previousPlan
+        controller.lastReconciledKeepAlivePlan = plan
+        if planChanged {
+            reconcileParkedWindowsForKeepAlivePlan(
+                excluding: excludedTokens,
+                plan: plan,
+                previousPlan: previousPlan,
+                checkAllParked: force
+            )
+            controller.surfaceReconciler.noteInvalidation(.full)
+        }
+        return controller.reconcileKeepAliveLayoutClearance(
+            using: plan,
+            requestRelayoutIfNeeded: requestRelayoutIfNeeded
+        )
+    }
+
+    func reconcileParkedWindowsForKeepAlivePlan(
+        excluding excludedTokens: Set<WindowToken> = [],
+        plan: KeepAliveParkingPlan? = nil,
+        previousPlan: KeepAliveParkingPlan? = nil,
+        checkAllParked: Bool = false
+    ) {
+        guard let controller else { return }
+        let activePlan = plan ?? currentKeepAliveParkingPlan()
+        let priorExemptTokens = Set((previousPlan ?? controller.lastReconciledKeepAlivePlan).placementsByToken.keys)
+        let hasReservations = !activePlan.reservationsByEdge.isEmpty
+        guard checkAllParked
+            || !activePlan.placementsByToken.isEmpty
+            || !priorExemptTokens.isEmpty
+            || hasReservations
+        else { return }
+
+        let manager = controller.workspaceManager
+        let preferredSides = preferredHideSides(for: manager.monitors)
+        var candidates: [WindowState] = []
+        manager.windowQueries.forEachEntry(&candidates) { matches, entry in
+            guard !excludedTokens.contains(entry.token),
+                  entry.hiddenState != nil,
+                  entry.axRef != nil,
+                  entry.layoutReason == .standard,
+                  checkAllParked
+                  || entry.ruleEffects.exemptFromParkingOcclusion
+                  || priorExemptTokens.contains(entry.token)
+                  || hasReservations
+            else { return }
+            matches.append(entry)
+        }
+        guard !candidates.isEmpty else { return }
+
+        let moveEpsilon: CGFloat = 0.01
+        var displaced: [(token: WindowToken, monitor: Monitor, side: HideSide, reason: HideReason, frame: CGRect)] = []
+        for entry in candidates {
+            guard let hiddenState = entry.hiddenState,
+                  !manager.isWindowSuppressedByMacOS(entry),
+                  !controller.axManager.macOSHiddenAppPIDs.contains(entry.pid),
+                  !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId),
+                  !controller.isManagedWindowSuspendedForNativeFullscreen(entry.token),
+                  let resolved = parkedMonitorAndSide(
+                      for: entry,
+                      hiddenState: hiddenState,
+                      preferredSides: preferredSides,
+                      controller: controller
+                  ),
+                  let frame = controller.axManager.parkTargetFrame(for: entry.windowId)
+                  ?? fastFrame(for: entry.token, axRef: entry.axRef)
+                  ?? controller.axManager.lastAppliedFrame(for: entry.windowId)
+            else {
+                continue
+            }
+            let expectedOrigin: CGPoint? = if entry.ruleEffects.exemptFromParkingOcclusion {
+                activePlan.placementsByToken[entry.token]?.origin ?? liveFrameHideOrigin(
+                    for: frame,
+                    token: entry.token,
+                    isKeepAliveExempt: true,
+                    monitor: resolved.monitor,
+                    side: resolved.side,
+                    reason: resolved.reason,
+                    controller: controller,
+                    keepAlivePlan: activePlan
+                )
+            } else {
+                liveFrameHideOrigin(
+                    for: frame,
+                    token: entry.token,
+                    isKeepAliveExempt: false,
+                    monitor: resolved.monitor,
+                    side: resolved.side,
+                    reason: resolved.reason,
+                    controller: controller,
+                    keepAlivePlan: activePlan
+                )
+            }
+            guard let expectedOrigin,
+                  abs(frame.origin.x - expectedOrigin.x) >= moveEpsilon
+                  || abs(frame.origin.y - expectedOrigin.y) >= moveEpsilon
+            else {
+                continue
+            }
+            displaced.append((entry.token, resolved.monitor, resolved.side, resolved.reason, frame))
+        }
+
+        guard !displaced.isEmpty else { return }
+        controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+        for item in displaced {
+            guard let entry = manager.entry(for: item.token), entry.hiddenState != nil else { continue }
+            hideWindow(
+                entry,
+                monitor: item.monitor,
+                side: item.side,
+                reason: item.reason,
+                observedFrame: item.frame,
+                reconcileKeepAliveSiblings: false
+            )
+        }
     }
 
     private func externalPositionPlans(_ plans: [WindowPositionPlan], hidingNative: Bool) -> [WindowPositionPlan] {

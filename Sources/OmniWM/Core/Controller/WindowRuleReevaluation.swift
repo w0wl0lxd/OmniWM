@@ -33,6 +33,7 @@ struct WindowRuleReevaluation {
     private var resolvedAnyTarget = false
     private var relayoutNeeded = false
     private var ruleRelayoutNeeded = false
+    private var keepAliveExemptionChanged = false
     private var cancelledDisplacedFocus = false
     private var evaluatedAnyWindow = false
     private var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
@@ -360,6 +361,17 @@ extension WindowRuleReevaluation {
     }
 
     private mutating func finishApplication(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {
+        if (window.existingEntry?.ruleEffects.exemptFromParkingOcclusion ?? false)
+            != window.ruleEffects.exemptFromParkingOcclusion
+        {
+            keepAliveExemptionChanged = true
+            affectedWorkspaceIds.formUnion(controller.workspaceManager.visibleWorkspaceIds())
+            if window.existingEntry?.hiddenState != nil
+                || controller.workspaceManager.hiddenState(for: window.token) != nil
+            {
+                controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+            }
+        }
         if window.existingEntry == nil
             || (window.existingEntry?.ruleEffects ?? .none) != window.ruleEffects
             || window.existingEntry?.workspaceId != workspaceId
@@ -391,27 +403,38 @@ extension WindowRuleReevaluation {
         let queue = script?.cause == nil ? nil : script?.owner.currentQueue(in: controller)
         if let queue, let cause = script?.cause { queue.feedback.begin(cause, controller: controller) }
         defer { queue?.feedback.end(controller: controller) }
-        for token in tokensToReevaluate.sorted(by: {
-            if $0.pid == $1.pid { return $0.windowId < $1.windowId }
-            return $0.pid < $1.pid
-        }) {
-            guard let window = prepareWindow(
-                token, evidence: evidence?[token],
-                windowServerLookupAttempted: evidence != nil
-            ) else { continue }
-            apply(window)
-            if context == .explicitRuleApply { didApply(window.evaluation) }
+        controller.withKeepAliveReconciliationDeferred {
+            for token in tokensToReevaluate.sorted(by: {
+                if $0.pid == $1.pid { return $0.windowId < $1.windowId }
+                return $0.pid < $1.pid
+            }) {
+                guard let window = prepareWindow(
+                    token, evidence: evidence?[token],
+                    windowServerLookupAttempted: evidence != nil
+                ) else { continue }
+                apply(window)
+                if context == .explicitRuleApply { didApply(window.evaluation) }
+            }
         }
         finish()
     }
 
-    private func finish() {
+    private mutating func finish() {
         controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(topLevelInventoryTokens)
 
         let evaluatedPIDs = Set(tokensToReevaluate.map(\.pid))
         controller.axManager.bindManagedWindows(
             controller.workspaceManager.allEntries().filter { evaluatedPIDs.contains($0.pid) }
         )
+
+        let clearanceWorkspaces = controller.layoutRefreshController.reconcileKeepAliveState(
+            force: keepAliveExemptionChanged,
+            requestRelayoutIfNeeded: !ruleRelayoutNeeded
+        )
+        if !clearanceWorkspaces.isEmpty {
+            affectedWorkspaceIds.formUnion(clearanceWorkspaces)
+            relayoutNeeded = true
+        }
 
         if ruleRelayoutNeeded {
             controller.layoutRefreshController.requestRelayout(

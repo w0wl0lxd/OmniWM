@@ -21,7 +21,7 @@ using namespace omni_detail;
 constexpr int actionTag = 1;
 constexpr uint32_t timerCallbackBase = uint32_t{1} << 31;
 static_assert(OMNI_CONFIG_DECLARATION_LIMIT < timerCallbackBase);
-constexpr size_t maximumRuleFields = 14;
+constexpr size_t maximumRuleFields = 17;
 constexpr size_t maximumDestinationFields = 8;
 std::atomic<uint64_t> liveVMs{0};
 std::atomic<uint64_t> vmEntries{0};
@@ -2575,7 +2575,7 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
         std::pair{OMNI_CONFIG_RULE_MIN_HEIGHT, "minHeight"},
         std::pair{OMNI_CONFIG_RULE_SCRATCHPAD, "scratchpad"}
     };
-    lua_createtable(L, 0, 21);
+    lua_createtable(L, 0, 22);
     readStringField(L, row, "id");
     pushNumberField(L, "position", readUnsigned<uint16_t>(row));
     for (const auto *field : strings) {
@@ -2586,8 +2586,12 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
     if ((flags & OMNI_CONFIG_RULE_ASSIGN_ALL) && !(flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT)) {
         throw InvalidSnapshot{};
     }
-    if ((exemption & ~(OMNI_CONFIG_RULE_EXEMPT_PRESENT | OMNI_CONFIG_RULE_EXEMPT)) ||
-        ((exemption & OMNI_CONFIG_RULE_EXEMPT) && !(exemption & OMNI_CONFIG_RULE_EXEMPT_PRESENT))) {
+    constexpr uint8_t validExemptionBits =
+        OMNI_CONFIG_RULE_EXEMPT_PRESENT | OMNI_CONFIG_RULE_EXEMPT |
+        OMNI_CONFIG_RULE_PARKING_EXEMPT_PRESENT | OMNI_CONFIG_RULE_PARKING_EXEMPT;
+    if ((exemption & ~validExemptionBits) ||
+        ((exemption & OMNI_CONFIG_RULE_EXEMPT) && !(exemption & OMNI_CONFIG_RULE_EXEMPT_PRESENT)) ||
+        ((exemption & OMNI_CONFIG_RULE_PARKING_EXEMPT) && !(exemption & OMNI_CONFIG_RULE_PARKING_EXEMPT_PRESENT))) {
         throw InvalidSnapshot{};
     }
     if (flags & OMNI_CONFIG_RULE_ASSIGN_ALL_PRESENT) {
@@ -2595,6 +2599,9 @@ void pushRuleRow(lua_State *L, std::string_view &row) {
     }
     if (exemption & OMNI_CONFIG_RULE_EXEMPT_PRESENT) {
         pushDetailFlag(L, "exemptFromInactiveDimming", exemption & OMNI_CONFIG_RULE_EXEMPT);
+    }
+    if (exemption & OMNI_CONFIG_RULE_PARKING_EXEMPT_PRESENT) {
+        pushDetailFlag(L, "exemptFromParkingOcclusion", exemption & OMNI_CONFIG_RULE_PARKING_EXEMPT);
     }
     for (const auto &[bit, name] : numbers) {
         if (flags & bit) {

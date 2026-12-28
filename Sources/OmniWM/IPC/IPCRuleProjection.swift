@@ -51,6 +51,7 @@ enum IPCRuleProjection {
             minHeight: values.minHeight,
             borderPlacement: values.borderPlacement.flatMap { IPCRuleBorderPlacement(rawValue: $0.rawValue) },
             exemptFromInactiveDimming: values.exemptFromInactiveDimming,
+            exemptFromParkingOcclusion: values.exemptFromParkingOcclusion,
             scratchpad: values.scratchpad,
             passThrough: values.passThrough.isSpecified ? values.passThrough.chords : nil,
             specificity: report.specificity,

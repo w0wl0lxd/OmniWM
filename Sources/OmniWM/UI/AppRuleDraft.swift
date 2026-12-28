@@ -57,6 +57,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var minHeight: Double
     var borderPlacement: BorderPlacement?
     var exemptFromInactiveDimming: Bool
+    var exemptFromParkingOcclusion: Bool
     var appNameMatcherEnabled: Bool
     var appNameSubstring: String
     var titleMatcherMode: TitleMatcherMode
@@ -85,6 +86,7 @@ struct AppRuleDraft: Identifiable, Equatable {
         minHeight = 300
         borderPlacement = nil
         exemptFromInactiveDimming = false
+        exemptFromParkingOcclusion = false
         appNameMatcherEnabled = false
         appNameSubstring = ""
         titleMatcherMode = .none
@@ -114,6 +116,7 @@ struct AppRuleDraft: Identifiable, Equatable {
         minHeight = rule.minHeight ?? 300
         borderPlacement = rule.borderPlacement
         exemptFromInactiveDimming = rule.exemptFromInactiveDimming == true
+        exemptFromParkingOcclusion = rule.exemptFromParkingOcclusion == true
         appNameMatcherEnabled = rule.appNameSubstring?.isEmpty == false
         appNameSubstring = rule.appNameSubstring ?? ""
         if rule.titleRegex?.isEmpty == false {
@@ -149,6 +152,7 @@ struct AppRuleDraft: Identifiable, Equatable {
             nanStableEqual(lhs.minHeight, rhs.minHeight) &&
             lhs.borderPlacement == rhs.borderPlacement &&
             lhs.exemptFromInactiveDimming == rhs.exemptFromInactiveDimming &&
+            lhs.exemptFromParkingOcclusion == rhs.exemptFromParkingOcclusion &&
             lhs.appNameMatcherEnabled == rhs.appNameMatcherEnabled &&
             lhs.appNameSubstring == rhs.appNameSubstring &&
             lhs.titleMatcherMode == rhs.titleMatcherMode &&
@@ -231,7 +235,7 @@ struct AppRuleDraft: Identifiable, Equatable {
     var effectHint: String? {
         let rule = makeRule()
         guard rule.hasIdentifyingMatcher, !rule.hasEffect else { return nil }
-        return "This rule matches windows but has no effect — set a layout, workspace, initial container primary span, or minimum size."
+        return "This rule matches windows but has no effect — set a layout, workspace, initial container primary span, minimum size, dimming exemption, or parking occlusion exemption."
     }
 
     var isValid: Bool {
@@ -295,6 +299,7 @@ struct AppRuleDraft: Identifiable, Equatable {
             minHeight: minHeightEnabled ? minHeight : nil,
             borderPlacement: borderPlacement,
             exemptFromInactiveDimming: exemptFromInactiveDimming ? true : nil,
+            exemptFromParkingOcclusion: exemptFromParkingOcclusion ? true : nil,
             scratchpad: scratchpadEnabled ? scratchpad : nil,
             passThrough: passThrough
         )

@@ -8,6 +8,7 @@ struct MonitorLayoutCacheEntry {
         let monitor: Monitor
         let scale: CGFloat
         let revision: UInt64
+        var keepAliveClearance: ParkingEdgeKeepAliveReservation = .zero
     }
 
     let key: Key

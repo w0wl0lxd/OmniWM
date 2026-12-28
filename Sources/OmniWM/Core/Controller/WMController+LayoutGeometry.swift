@@ -49,22 +49,107 @@ extension WMController {
         )
     }
 
+    func keepAliveLayoutClearance(for monitor: Monitor) -> ParkingEdgeKeepAliveReservation {
+        guard workspaceManager.hasParkingOcclusionExemptWindows else {
+            return .zero
+        }
+        guard workspaceManager.spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true else {
+            return .zero
+        }
+        return layoutRefreshController.currentKeepAliveParkingPlan().monitorClearance(for: monitor.id)
+    }
+
+    func keepAliveLayoutClearance(
+        for monitor: Monitor,
+        using plan: borrowing KeepAliveParkingPlan
+    ) -> ParkingEdgeKeepAliveReservation {
+        guard !plan.reservationsByEdge.isEmpty else {
+            return .zero
+        }
+        guard workspaceManager.spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true else {
+            return .zero
+        }
+        return plan.monitorClearance(for: monitor.id)
+    }
+
+    func seedKeepAliveLayoutClearanceIfNeeded(for monitor: Monitor) {
+        guard workspaceManager.hasParkingOcclusionExemptWindows || !lastKeepAliveClearanceByMonitor.isEmpty else {
+            return
+        }
+        guard lastKeepAliveClearanceByMonitor[monitor.id] == nil else { return }
+        let clearance = keepAliveLayoutClearance(for: monitor)
+        if !clearance.isEmpty {
+            lastKeepAliveClearanceByMonitor[monitor.id] = clearance
+        }
+    }
+
+    @discardableResult
+    func reconcileKeepAliveLayoutClearance(
+        using plan: borrowing KeepAliveParkingPlan,
+        requestRelayoutIfNeeded: Bool = true
+    ) -> Set<WorkspaceDescriptor.ID> {
+        guard !plan.reservationsByEdge.isEmpty || !lastKeepAliveClearanceByMonitor.isEmpty else {
+            return []
+        }
+        var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
+        var activeMonitorIds: Set<Monitor.ID> = []
+        activeMonitorIds.reserveCapacity(workspaceManager.monitors.count)
+
+        for monitor in workspaceManager.monitors {
+            activeMonitorIds.insert(monitor.id)
+            let current = keepAliveLayoutClearance(for: monitor, using: plan)
+            let previous = lastKeepAliveClearanceByMonitor[monitor.id] ?? .zero
+            if current != previous {
+                if current.isEmpty {
+                    lastKeepAliveClearanceByMonitor.removeValue(forKey: monitor.id)
+                } else {
+                    lastKeepAliveClearanceByMonitor[monitor.id] = current
+                }
+                if let activeWorkspace = workspaceManager.activeWorkspaceOrFirst(on: monitor.id) {
+                    affectedWorkspaceIds.insert(activeWorkspace.id)
+                }
+            } else if current.isEmpty {
+                lastKeepAliveClearanceByMonitor.removeValue(forKey: monitor.id)
+            }
+        }
+        if lastKeepAliveClearanceByMonitor.keys.contains(where: { !activeMonitorIds.contains($0) }) {
+            lastKeepAliveClearanceByMonitor = lastKeepAliveClearanceByMonitor.filter {
+                activeMonitorIds.contains($0.key)
+            }
+        }
+        if requestRelayoutIfNeeded, !affectedWorkspaceIds.isEmpty {
+            layoutRefreshController.requestRelayout(
+                reason: .layoutConfigChanged,
+                affectedWorkspaceIds: affectedWorkspaceIds
+            )
+        }
+        return affectedWorkspaceIds
+    }
+
     func layoutFrames(
         for monitor: Monitor,
         scale: CGFloat
     ) -> MonitorLayoutFrames {
+        let keepAliveClearance = keepAliveLayoutClearance(for: monitor)
         let key = MonitorLayoutCacheEntry.Key(
-            monitor: monitor, scale: scale, revision: settings.layoutConfigurationRevision
+            monitor: monitor,
+            scale: scale,
+            revision: settings.layoutConfigurationRevision,
+            keepAliveClearance: keepAliveClearance
         )
         if let cachedMonitorLayout, cachedMonitorLayout.key == key { return cachedMonitorLayout.value }
-        let value = buildLayoutFrames(for: monitor, scale: scale)
+        let value = buildLayoutFrames(for: monitor, scale: scale, keepAliveClearance: keepAliveClearance)
         cachedMonitorLayout = MonitorLayoutCacheEntry(
             key: key, monitorRevision: workspaceManager.monitorRevision, value: value
         )
         return value
     }
 
-    private func buildLayoutFrames(for monitor: Monitor, scale: CGFloat) -> MonitorLayoutFrames {
+    private func buildLayoutFrames(
+        for monitor: Monitor,
+        scale: CGFloat,
+        keepAliveClearance: ParkingEdgeKeepAliveReservation
+    ) -> MonitorLayoutFrames {
         let bar = workspaceBarBaseReservedInsets(for: monitor)
         let room = workspaceBarRoom(for: monitor)
         let reserved = room.map { roomReservedInsets($0, bar: bar, monitor: monitor) } ?? bar
@@ -88,12 +173,23 @@ extension WMController {
         let clearance = borderClearance(scale: scale)
         let roomed = room.map { roomLayoutStruts($0, base: rawStruts, bar: bar, monitor: monitor, scale: scale) }
         if let roomed { rawStruts = roomed.struts }
+        let topKeepAlive = keepAliveClearance.sanitizedTop
+        let bottomKeepAlive = keepAliveClearance.sanitizedBottom
+        rawStruts.top = max(rawStruts.top, topKeepAlive)
+        rawStruts.bottom = max(rawStruts.bottom, bottomKeepAlive)
         let effectiveStruts = Struts(
             left: max(rawStruts.left, borderReservation.left + clearance),
             right: max(rawStruts.right, borderReservation.right + clearance),
-            top: max(rawStruts.top, borderReservation.top + clearance),
-            bottom: max(rawStruts.bottom, borderReservation.bottom + clearance)
+            top: max(rawStruts.top, borderReservation.top + clearance, topKeepAlive),
+            bottom: max(rawStruts.bottom, borderReservation.bottom + clearance, bottomKeepAlive)
         )
+        var roomGapLimits = roomed?.gapLimits ?? [:]
+        if topKeepAlive > 0, let topLimit = roomGapLimits[.top] {
+            roomGapLimits[.top] = min(topLimit, max(0, effectiveStruts.top - topKeepAlive))
+        }
+        if bottomKeepAlive > 0, let bottomLimit = roomGapLimits[.bottom] {
+            roomGapLimits[.bottom] = min(bottomLimit, max(0, effectiveStruts.bottom - bottomKeepAlive))
+        }
         let rawWorkingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: rawStruts)
         let workingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: effectiveStruts)
         let fullscreenLayoutFrame: CGRect
@@ -104,14 +200,14 @@ extension WMController {
         } else {
             (fullscreenLayoutFrame, borderSafeFillFrame) = ungappedFullscreenFrames(
                 for: monitor, scale: scale, reserved: reserved, borderReservation: borderReservation,
-                clearance: clearance
+                clearance: clearance, keepAliveClearance: keepAliveClearance
             )
         }
         return MonitorLayoutFrames(
             workingFrame: workingFrame,
             borderSafeFillFrame: borderSafeFillFrame,
             fullscreenLayoutFrame: fullscreenLayoutFrame,
-            roomGapLimits: roomed?.gapLimits ?? [:],
+            roomGapLimits: roomGapLimits,
             fullscreenUsesOuterGaps: gaps.fullscreenUsesOuterGaps
         )
     }
@@ -172,9 +268,13 @@ extension WMController {
         let revision = settings.layoutConfigurationRevision
         let runtimeGap = workspaceManager.gaps
         let usesEdgeGaps = settings.niri.layoutUsesEdgeGaps
+        let keepAliveClearance = workspaceManager.monitor(byId: monitorId).map {
+            keepAliveLayoutClearance(for: $0)
+        } ?? .zero
         if let cached = Self.cachedNiriFocusArea(
             layout: cachedMonitorLayout, gap: cachedInnerGap,
-            monitor: (monitorId, monitorRevision), configuration: (revision, runtimeGap), usesEdgeGaps: usesEdgeGaps
+            monitor: (monitorId, monitorRevision), configuration: (revision, runtimeGap),
+            keepAliveClearance: keepAliveClearance, usesEdgeGaps: usesEdgeGaps
         ) {
             return cached
         }
@@ -191,6 +291,7 @@ extension WMController {
         gap: borrowing InnerGapCacheEntry?,
         monitor: (id: Monitor.ID, revision: UInt64),
         configuration: (revision: UInt64, runtimeGap: Double),
+        keepAliveClearance: ParkingEdgeKeepAliveReservation,
         usesEdgeGaps: Bool
     ) -> (area: WorkingAreaContext, gap: CGFloat)? {
         switch layout {
@@ -205,7 +306,8 @@ extension WMController {
                       layout.monitorRevision == monitor.revision, gap.monitorRevision == monitor.revision,
                       layout.key.monitor.id.displayId == monitor.id.displayId,
                       gap.key.monitor.id.displayId == monitor.id.displayId,
-                      layout.key.scale == gap.key.scale, gap.key.runtimeGap == configuration.runtimeGap
+                      layout.key.scale == gap.key.scale, gap.key.runtimeGap == configuration.runtimeGap,
+                      layout.key.keepAliveClearance == keepAliveClearance
                 else { return nil }
                 let viewFrame = layout.key.monitor.frame
                 let scale = layout.key.scale
@@ -228,7 +330,12 @@ extension WMController {
     }
 
     func computeMonitorWorkingFrame(for monitor: borrowing Monitor) -> CGRect {
-        buildLayoutFrames(for: monitor, scale: monitor.backingScale).workingFrame
+        let keepAliveClearance = keepAliveLayoutClearance(for: monitor)
+        return buildLayoutFrames(
+            for: monitor,
+            scale: monitor.backingScale,
+            keepAliveClearance: keepAliveClearance
+        ).workingFrame
     }
 
     func niriWorkingFrame(for monitor: Monitor) -> CGRect {
@@ -402,21 +509,25 @@ extension WMController {
         scale: CGFloat,
         reserved: Struts,
         borderReservation: Struts,
-        clearance: CGFloat
+        clearance: CGFloat,
+        keepAliveClearance: ParkingEdgeKeepAliveReservation
     ) -> (layout: CGRect, borderSafe: CGRect) {
+        var effectiveReserved = reserved
+        effectiveReserved.top = max(effectiveReserved.top, keepAliveClearance.sanitizedTop)
+        effectiveReserved.bottom = max(effectiveReserved.bottom, keepAliveClearance.sanitizedBottom)
         let layout = computeWorkingArea(
             parentArea: monitor.visibleFrame,
             scale: scale,
-            struts: reserved
+            struts: effectiveReserved
         )
         let borderSafe = computeWorkingArea(
             parentArea: monitor.visibleFrame,
             scale: scale,
             struts: Struts(
-                left: max(reserved.left, borderReservation.left + clearance),
-                right: max(reserved.right, borderReservation.right + clearance),
-                top: max(reserved.top, borderReservation.top + clearance),
-                bottom: max(reserved.bottom, borderReservation.bottom + clearance)
+                left: max(effectiveReserved.left, borderReservation.left + clearance),
+                right: max(effectiveReserved.right, borderReservation.right + clearance),
+                top: max(effectiveReserved.top, borderReservation.top + clearance),
+                bottom: max(effectiveReserved.bottom, borderReservation.bottom + clearance)
             )
         )
         return (layout, borderSafe)

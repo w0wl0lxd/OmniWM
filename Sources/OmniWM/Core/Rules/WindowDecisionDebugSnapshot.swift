@@ -24,6 +24,7 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
     let minHeight: Double?
     let borderPlacement: BorderPlacement?
     let exemptFromInactiveDimming: Bool
+    let exemptFromParkingOcclusion: Bool
     let initialNiriContainerPrimarySpan: Double?
     let ruleProvenance: WindowRuleProvenance
     let heuristicReasons: [AXWindowHeuristicReason]
@@ -78,6 +79,8 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
             "borderPlacementRuleId=\(ruleIdDescription(ruleProvenance.borderPlacement))",
             "exemptFromInactiveDimming=\(exemptFromInactiveDimming)",
             "exemptFromInactiveDimmingRuleId=\(ruleIdDescription(ruleProvenance.exemptFromInactiveDimming))",
+            "exemptFromParkingOcclusion=\(exemptFromParkingOcclusion)",
+            "exemptFromParkingOcclusionRuleId=\(ruleIdDescription(ruleProvenance.exemptFromParkingOcclusion))",
             "initialNiriContainerPrimarySpan=\(stringValue(initialNiriContainerPrimarySpan))",
             "initialNiriContainerPrimarySpanRuleId=\(ruleIdDescription(ruleProvenance.initialContainerPrimarySpan))",
             "heuristicReasons=\(heuristicReasons.map(\.rawValue).joined(separator: ","))",

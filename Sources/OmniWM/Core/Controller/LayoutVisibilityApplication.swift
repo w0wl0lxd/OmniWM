@@ -47,6 +47,24 @@ struct LayoutVisibilityApplication {
     }
 
     mutating func execute() {
+        let trackKeepAlive = controller.workspaceManager.hasParkingOcclusionExemptWindows
+            || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
+            || !controller.lastKeepAliveClearanceByMonitor.isEmpty
+        if trackKeepAlive, plan.isActiveWorkspace {
+            controller.seedKeepAliveLayoutClearanceIfNeeded(for: monitor)
+        }
+        if trackKeepAlive {
+            controller.keepAliveReconciliationDeferralDepth += 1
+        }
+        defer {
+            if trackKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth = max(
+                    0,
+                    controller.keepAliveReconciliationDeferralDepth - 1
+                )
+                refreshController.reconcileKeepAliveState()
+            }
+        }
         prepareVisibility()
         prepareRestores()
         beginReveals()

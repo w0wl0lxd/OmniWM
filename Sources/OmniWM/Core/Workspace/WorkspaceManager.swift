@@ -126,6 +126,10 @@ final class WorkspaceManager {
         world.windows
     }
 
+    var hasParkingOcclusionExemptWindows: Bool {
+        world.windows.parkingOcclusionExemptCount > 0
+    }
+
     func scratchpadIndex(for token: WindowToken) -> ScratchpadIndex? {
         world.scratchpadIndex(for: token)
     }

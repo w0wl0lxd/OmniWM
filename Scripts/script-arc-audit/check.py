@@ -9,7 +9,6 @@ import time
 from functools import partial
 from pathlib import Path
 
-
 NO_OBSERVER_OWNERSHIP = {
     field: 0 for field in ("R", "L", "obj", "heap", "wS", "wU", "wO", "oR", "oL",
                            "oRV", "oAV", "cR", "cL", "uR", "uL", "bR", "bL", "VM")
@@ -135,9 +134,9 @@ GESTURE_PREVIEW_COSTS = {
 ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
 RULE_APPLY_COSTS = {
-    "focused": ((4, 7, 2, 4, 4, 8), (414, 508, 32, 32, 597, 638), (388, 474, 32, 32, 583, 620)),
-    "by-id": ((4, 7, 2, 4, 4, 9), (404, 498, 32, 32, 589, 630), (388, 474, 32, 32, 583, 620)),
-    "pid": ((4, 7, 2, 4, 4, 9), (719, 871, 56, 56, 1094, 1168), (700, 844, 56, 56, 1088, 1158)),
+    "focused": ((4, 7, 2, 4, 4, 8), (411, 507, 32, 32, 594, 636), (385, 473, 32, 32, 580, 618)),
+    "by-id": ((4, 7, 2, 4, 4, 9), (401, 497, 32, 32, 586, 628), (385, 473, 32, 32, 580, 618)),
+    "pid": ((4, 7, 2, 4, 4, 9), (716, 870, 56, 56, 1091, 1166), (697, 843, 56, 56, 1085, 1156)),
     "refused": ((4, 7, 2, 5, 4, 9), (82, 118, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
 }
 RULE_APPLY_CONTROL = "rule/apply-absent"
@@ -182,9 +181,9 @@ ROUTES.update((WIDGET_PALETTE_CONTROL, "widget/flex-click", *WIDGET_SHELL_ROUTES
 ROUTES.update(route for route, _ in WIDGET_EXACT_COSTS)
 LAYOUT_CHANGES = ("layout/renumber", "layout/viewport", "layout/layout-only")
 LAYOUT_DORMANT_COSTS = {
-    "layout/dormant-full": (69, 95, 5, 7, 13, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 51, 0),
+    "layout/dormant-full": (69, 96, 5, 7, 13, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 52, 0),
     "layout/interactive-dormant": (5, 6, 0, 2, 5, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-    "layout/interactive-tabbed-dormant": (103, 143, 9, 11, 13, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 91, 0),
+    "layout/interactive-tabbed-dormant": (103, 144, 9, 11, 13, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 92, 0),
     "layout/dormant-tick": (3, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 ROUTES.update((
@@ -364,7 +363,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('tab', 'admit'): (269, 365, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 359, 372, 0),
     ('tab', 'plan'): (492, 633, 42, 42, 41, 0, 0, 7, 12, 0, 0, 0, 0, 1, 0, 223, 251, 0),
-    ('tab', 'submit'): (764, 971, 102, 108, 11, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 820, 895, 0),
+    ('tab', 'submit'): (766, 975, 102, 108, 10, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 822, 900, 0),
     ('redirect', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('redirect', 'admit'): (271, 366, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 365, 380, 0),
     ('redirect', 'plan'): (562, 728, 55, 56, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 277, 0),
@@ -372,7 +371,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('native-tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('native-tab', 'admit'): (264, 359, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 357, 370, 0),
     ('native-tab', 'plan'): (570, 854, 76, 78, 69, 0, 0, 6, 16, 0, 0, 0, 0, 5, 0, 246, 359, 0),
-    ('native-tab', 'submit'): (557, 731, 82, 88, 11, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 573, 640, 0),
+    ('native-tab', 'submit'): (559, 735, 82, 88, 10, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 575, 645, 0),
 }
 PLACEMENT_ADMISSION_WORK = {
     ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),
@@ -518,8 +517,8 @@ SCRIPT_WORKER_MALLOCS = ("Mallocs on the script worker are left out: Luau's page
 DWINDLE_TREE_HOLDS = {
     "splits": ({"R": 2, "L": 2}, "Each split retains both children while the walk recurses into them."),
     "leaves": ({"R": 2, "L": 2, "bR": 1, "bL": 1},
-               "Each leaf retains its tile through the copy of its node kind and holds its member array across "
-               "the caller's leaf callback."),
+               ("Each leaf retains its tile through the copy of its node kind and holds its member array across "
+               "the caller's leaf callback.")),
 }
 EXACT_COSTS = {
     **{(route, phase): RESIDENT_KEY_STORAGE for route in (*WAKE_TRANSFERS, "key/owned-busy")
@@ -537,7 +536,7 @@ EXACT_COSTS = {
 
 def check_window_rows(table, output):
     shapes = {match[1]: {"splits": int(match[2]), "leaves": int(match[3])}
-              for match in re.finditer(r"^dwindle-shape (\S+) splits=(\d+) leaves=(\d+)$", output, re.M)}
+              for match in re.finditer(r"^dwindle-shape (\S+) splits=(\d+) leaves=(\d+)$", output, re.MULTILINE)}
     sizes = sorted({int(match[1]) for route, phase in table if phase == "producer"
                     and (match := re.fullmatch(r"rows/niri/(?:workspace|windows|framed)-(\d+)", route))})
     if len(sizes) < 3:
@@ -729,7 +728,7 @@ def check_store(table, output):
             measured, control = table[route, phase], table["store/control", phase]
             if any(measured[field] != control[field] for field in fields):
                 sys.exit(f"{route} {phase}: the store may only cost on the script worker: {measured} against {control}")
-        writes = re.search(rf"^store-writes {re.escape(route)} (\d+)$", output, re.M)
+        writes = re.search(rf"^store-writes {re.escape(route)} (\d+)$", output, re.MULTILINE)
         if not writes or int(writes.group(1)) != STORE_WRITES.get(route, 0):
             sys.exit(f"{route} must replace the store file {STORE_WRITES.get(route, 0)} times per callback")
     for route, expected in STORE_NESTED_CONFIG_COSTS.items():
@@ -920,7 +919,7 @@ def check_native_events(table, output):
 
     mask_counts = {
         route: (int(stored), int(taken)) for route, stored, taken in re.findall(
-            r"^masks/(filter/\S+) stored=(\d+) taken=(\d+)$", output, re.M
+            r"^masks/(filter/\S+) stored=(\d+) taken=(\d+)$", output, re.MULTILINE
         )
     }
     for path in EVENT_FILTER_PATHS:
@@ -940,7 +939,7 @@ def check_window_geometry(table, output):
     empty = tuple(NO_OBSERVER_OWNERSHIP.values())
     queries = {
         route: tuple(map(int, counts)) for route, *counts in re.findall(
-            r"^queries/(geometry/\S+) tasks=(\d+) deferred=(\d+) drag=(\d+) terminal=(\d+)$", output, re.M
+            r"^queries/(geometry/\S+) tasks=(\d+) deferred=(\d+) drag=(\d+) terminal=(\d+)$", output, re.MULTILINE
         )
     }
     if queries != WINDOW_GEOMETRY_QUERIES:
@@ -960,7 +959,7 @@ def check_window_geometry(table, output):
 
 
 def check_shortcut_yield(table, output):
-    sizes = re.search(r"^shortcut-yield-expect yielded=(\d+) kept=(\d+)$", output, re.M)
+    sizes = re.search(r"^shortcut-yield-expect yielded=(\d+) kept=(\d+)$", output, re.MULTILINE)
     if not sizes or not all(map(int, sizes.groups())):
         sys.exit("Shortcut yield needs both yielded and kept chords")
     yielded, kept = map(int, sizes.groups())
@@ -976,7 +975,7 @@ def check_shortcut_yield(table, output):
     }
     calls = {
         route: (int(registered), int(unregistered)) for route, registered, unregistered in re.findall(
-            r"^registrations/(yield/\S+) registered=(\d+) unregistered=(\d+)$", output, re.M
+            r"^registrations/(yield/\S+) registered=(\d+) unregistered=(\d+)$", output, re.MULTILINE
         )
     }
     if calls != expected_calls:
@@ -1002,7 +1001,7 @@ def check_capturing_launches(table, output):
 
 
 def check_launch_processes(output):
-    limit = re.search(r"^capture-expect jobs=(\d+)$", output, re.M)
+    limit = re.search(r"^capture-expect jobs=(\d+)$", output, re.MULTILINE)
     if not limit:
         sys.exit("Missing launch job fixture limit")
     expected = {"run-capture/complete": 1, "run-capture/cap": 1, "run-capture/refused": int(limit[1])}
@@ -1010,7 +1009,7 @@ def check_launch_processes(output):
     for route, pipes, spawned, drains, retains, releases, objects, mallocs, foreign in re.findall(
         r"^process/(run-capture/\S+) pipes=(\d+) spawned=(\d+) drains=(\d+) "
         r"retains=(\d+) releases=(\d+) objects=(\d+) mallocs=(\d+) foreign=([\d,]+)$",
-        output, re.M,
+        output, re.MULTILINE,
     ):
         observed[route] = (int(pipes), int(spawned))
         overhead = tuple(map(int, (retains, releases, objects, mallocs, *foreign.split(","))))
@@ -1038,7 +1037,7 @@ def check_placement_admissions(table, output):
     work = {
         (kind, route): tuple(map(int, re.findall(r"-?\d+", values)))
         for kind, route, values in re.findall(
-            r"^placement-(platform|work|topology)/placement-admission/(\S+) ([^\n]+)$", output, re.M
+            r"^placement-(platform|work|topology)/placement-admission/(\S+) ([^\n]+)$", output, re.MULTILINE
         )
     }
     expected = {
@@ -1071,12 +1070,12 @@ def check_window_batches(table, output):
     expected_checkpoints = dict(zip(BATCH_ROUTES, (0, checkpoints, checkpoints, refusal_checkpoints), strict=True))
     expected_counts = {
         route: tuple(map(int, counts)) for route, *counts in re.findall(
-            r"^batch-expect/(batch/\S+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.M
+            r"^batch-expect/(batch/\S+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.MULTILINE
         )
     }
     observed = {
         route: (int(mask), tuple(map(int, counts))) for route, mask, *counts in re.findall(
-            r"^batch-work/(batch/\S+) checkpoints=(\d+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.M
+            r"^batch-work/(batch/\S+) checkpoints=(\d+) roots=(\d+) columns=(\d+) windows=(\d+)$", output, re.MULTILINE
         )
     }
     if set(expected_counts) != set(BATCH_ROUTES):
@@ -1086,7 +1085,7 @@ def check_window_batches(table, output):
         sys.exit(f"Batch transaction work: expected {expected_work}, measured {observed}")
     measured_phases = {
         (route, stage): tuple(map(int, counts.split())) for route, stage, counts in re.findall(
-            r"^batch-cost/(batch/\S+) (\w+) ([\d ]+)$", output, re.M
+            r"^batch-cost/(batch/\S+) (\w+) ([\d ]+)$", output, re.MULTILINE
         )
     }
     if measured_phases != BATCH_TRANSACTION_COSTS:
@@ -1124,7 +1123,7 @@ def check_costs(output):
         if int(producer["R"]) > NATIVE_RETAIN_CEILING or int(producer["L"]) > NATIVE_RELEASE_CEILING:
             sys.exit(f"{route}: native command ownership exceeded its pre-slice budget: {producer}")
     for route, transfers in WAKE_TRANSFERS.items():
-        wake = re.search(rf"^wake/{route} resumes=(\d+) retains=(\d+) releases=(\d+)$", output, re.M)
+        wake = re.search(rf"^wake/{route} resumes=(\d+) retains=(\d+) releases=(\d+)$", output, re.MULTILINE)
         if not wake:
             sys.exit(f"Missing continuation ownership measurement for {route}")
         resumes, retains, releases = map(int, wake.groups())
@@ -1137,8 +1136,8 @@ def check_costs(output):
             "completion": (MAIN_EXECUTOR_JOB_TRANSFER,
                            MAIN_EXECUTOR_JOB_TRANSFER + CALLBACK_OWNER_RELEASE + CONTROLLER_RELEASE_AFTER_HOP
                            + PARK_EXECUTOR_RELEASE,
-                           "The returning job borrows the executor. The worker releases its script owner and controller "
-                           "after the hop and its main actor isolation reference when parking."),
+                           ("The returning job borrows the executor. The worker releases its script owner and controller "
+                           "after the hop and its main actor isolation reference when parking.")),
         }
         for phase, (retains, releases, reason) in phase_ownership.items():
             counts = table[route, phase]
@@ -1304,7 +1303,7 @@ def check_costs(output):
     for route in ("capture/workspace-8", "capture/windows-200", *PLACEMENT_CAPTURES, *FOCUS_TARGET_CAPTURES,
                   "capture/marks-ordering", *MARK_CAPTURES, *SAVED_READ_CAPTURES, *BAR_READ_CAPTURES,
                   *SHELL_CAPTURES):
-        if not re.search(rf"^snapshot-bytes {re.escape(route)} [1-9][0-9]*$", output, re.M):
+        if not re.search(rf"^snapshot-bytes {re.escape(route)} [1-9][0-9]*$", output, re.MULTILINE):
             sys.exit(f"Missing snapshot byte count for {route}")
     check_timers(table)
     for route, (budget, ownership) in EXACT_COSTS.items():
@@ -1326,7 +1325,7 @@ def debugger_output(lldb, binary, fixture, option, commands, *, deadline):
     if remaining is not None and remaining <= 0:
         sys.exit(f"LLDB time budget exhausted before {option}")
     try:
-        result = subprocess.run(args + ["--", binary, fixture, option], timeout=remaining,
+        result = subprocess.run(args + ["--", binary, fixture, option], check=False, timeout=remaining,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     except subprocess.TimeoutExpired as error:
         output = (error.stdout or b"").decode(errors="replace")
@@ -1390,7 +1389,7 @@ def check_delivery(binary, probe):
         "continue", listing, "continue",
     ]
     output = probe("--observe-delivery", commands)
-    reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.S)
+    reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.DOTALL)
     if len(reports) != 2:
         sys.exit(output)
     read_counts = re.search(r"delivery-expect dormant=(\d+) subscribed=(\d+)", output)
@@ -1399,7 +1398,7 @@ def check_delivery(binary, probe):
     for label, report, publications in zip(("dormant", "subscribed"), reports, map(int, read_counts.groups())):
         counts = []
         for number in range(1, len(probes) + 1):
-            hits = re.findall(rf"^\s+{number}\.\d+:.*?, resolved, hit count = (\d+)", report, re.M)
+            hits = re.findall(rf"^\s+{number}\.\d+:.*?, resolved, hit count = (\d+)", report, re.MULTILINE)
             if not hits:
                 sys.exit("Unresolved script delivery probe\n" + report)
             counts.append(sum(map(int, hits)))
@@ -1423,11 +1422,11 @@ def check_detail_platform_reads(probe):
         "breakpoint set -s libScriptARC.dylib -n script_arc_begin",
         "breakpoint set -s libScriptARC.dylib -n script_arc_end",
         "run",
-        'expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSScreen") '
-        'methodForSelector:(SEL)(void*)sel_registerName("screens")]',
+        ('expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSScreen") '
+        'methodForSelector:(SEL)(void*)sel_registerName("screens")]'),
         "breakpoint set -a $0 -G true",
-        'expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSRunningApplication") '
-        'methodForSelector:(SEL)(void*)sel_registerName("runningApplicationWithProcessIdentifier:")]',
+        ('expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSRunningApplication") '
+        'methodForSelector:(SEL)(void*)sel_registerName("runningApplicationWithProcessIdentifier:")]'),
         "breakpoint set -a $1 -G true",
     ]
     numbers = list(range(1, len(probes) + 1)) + [len(probes) + 3, len(probes) + 4]
@@ -1436,12 +1435,12 @@ def check_detail_platform_reads(probe):
     for _ in scopes:
         commands.extend((listing, "continue", listing, "continue"))
     output = probe("--details-platform", commands)
-    reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.S)
+    reports = re.findall(re.escape("(lldb) " + listing) + r"\n(.+?)(?=\(lldb\) continue)", output, re.DOTALL)
     if len(reports) != 2 * len(scopes):
         sys.exit("Missing detail platform scope boundaries\n" + output)
 
     def hits(report, number):
-        matches = re.findall(rf"^\s+{number}\.\d+:.*?, resolved, hit count = (\d+)", report, re.M)
+        matches = re.findall(rf"^\s+{number}\.\d+:.*?, resolved, hit count = (\d+)", report, re.MULTILINE)
         if not matches:
             sys.exit("Unresolved detail platform probe\n" + report)
         return sum(map(int, matches))
