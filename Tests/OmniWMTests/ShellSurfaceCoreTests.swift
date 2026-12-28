@@ -464,7 +464,7 @@ final class ShellSurfaceCoreTests: XCTestCase {
                     width: 120,
                     height: 40,
                     gap: .nan,
-                    padding: -.infinity
+                    padding: Insets(left: -.infinity, top: -.infinity, right: -.infinity, bottom: -.infinity)
                 )
             ),
             TreeNode(
