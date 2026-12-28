@@ -20,13 +20,13 @@ struct RestorePlanner {
         let event: WMEvent
         let snapshot: ReconcileSnapshot
         let monitors: [Monitor]
-        let visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]
+        let visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]?
 
         init(
             event: WMEvent,
             snapshot: ReconcileSnapshot,
             monitors: [Monitor],
-            visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
+            visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]? = nil
         ) {
             self.event = event
             self.snapshot = snapshot
@@ -79,23 +79,7 @@ struct RestorePlanner {
             plan.notes.append("restore_refresh=\(refresh.rawValue)")
         }
 
-        let visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]
-        if !input.visibleAssignments.isEmpty {
-            visibleAssignments = input.visibleAssignments
-        } else if case let .visibleWorkspacesChanged(sessions, _) = input.event {
-            visibleAssignments = sessions.compactMapValues(\.visibleWorkspaceId)
-        } else {
-            visibleAssignments = [:]
-        }
-
-        let reconciled = reconcileInteractionMonitors(
-            interactionMonitorId: input.snapshot.interactionMonitorId,
-            previousInteractionMonitorId: input.snapshot.previousInteractionMonitorId,
-            nativeManagedFocusToken: input.snapshot.nativeManagedFocusToken,
-            windows: input.snapshot.windows,
-            monitors: input.monitors,
-            visibleAssignments: visibleAssignments
-        )
+        let reconciled = reconcileInteractionMonitors(for: input)
         plan.interactionMonitorId = reconciled.interactionMonitorId
         plan.previousInteractionMonitorId = reconciled.previousInteractionMonitorId
 
@@ -132,33 +116,48 @@ struct RestorePlanner {
     }
 
     private func reconcileInteractionMonitors(
-        interactionMonitorId: Monitor.ID?,
-        previousInteractionMonitorId: Monitor.ID?,
-        nativeManagedFocusToken: WindowToken?,
-        windows: [ReconcileWindowSnapshot],
-        monitors: [Monitor],
-        visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
+        for input: EventInput
     ) -> (interactionMonitorId: Monitor.ID?, previousInteractionMonitorId: Monitor.ID?) {
-        let validMonitorIds = Set(monitors.map(\.id))
-        let sortedMonitors = Monitor.sortedByPosition(monitors)
-        let focusedWorkspaceId = nativeManagedFocusToken.flatMap { token in
-            windows.first(where: { $0.token == token })?.workspaceId
-        }
-        let focusedWorkspaceMonitorId = focusedWorkspaceId.flatMap { workspaceId in
-            sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?.id
+        let validMonitorIds = Set(input.monitors.map(\.id))
+        let resolvedInteractionMonitorId: Monitor.ID? = if let interactionMonitorId = input.snapshot
+            .interactionMonitorId,
+            validMonitorIds.contains(interactionMonitorId)
+        {
+            interactionMonitorId
+        } else {
+            fallbackInteractionMonitorId(for: input)
         }
 
-        let resolvedInteractionMonitorId = interactionMonitorId.flatMap {
-            validMonitorIds.contains($0) ? $0 : nil
-        } ?? focusedWorkspaceMonitorId
-            ?? monitors.first(where: \.isMain)?.id
-            ?? sortedMonitors.first?.id
-
-        let resolvedPreviousInteractionMonitorId = previousInteractionMonitorId.flatMap {
+        let resolvedPreviousInteractionMonitorId = input.snapshot.previousInteractionMonitorId.flatMap {
             validMonitorIds.contains($0) ? $0 : nil
         }
 
         return (resolvedInteractionMonitorId, resolvedPreviousInteractionMonitorId)
+    }
+
+    private func fallbackInteractionMonitorId(for input: EventInput) -> Monitor.ID? {
+        let sortedMonitors = Monitor.sortedByPosition(input.monitors)
+        let focusedWorkspaceId = input.snapshot.nativeManagedFocusToken.flatMap { token in
+            input.snapshot.windows.first(where: { $0.token == token })?.workspaceId
+        }
+        let focusedWorkspaceMonitorId: Monitor.ID?
+        if let workspaceId = focusedWorkspaceId {
+            if let visibleAssignments = input.visibleAssignments, !visibleAssignments.isEmpty {
+                focusedWorkspaceMonitorId = sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?
+                    .id
+            } else if case let .visibleWorkspacesChanged(sessions, _) = input.event {
+                focusedWorkspaceMonitorId = sortedMonitors
+                    .first(where: { sessions[$0.id]?.visibleWorkspaceId == workspaceId })?.id
+            } else {
+                focusedWorkspaceMonitorId = nil
+            }
+        } else {
+            focusedWorkspaceMonitorId = nil
+        }
+
+        return focusedWorkspaceMonitorId
+            ?? input.monitors.first(where: \.isMain)?.id
+            ?? sortedMonitors.first?.id
     }
 
     private func restoreRefresh(for event: WMEvent) -> RestoreRefresh? {

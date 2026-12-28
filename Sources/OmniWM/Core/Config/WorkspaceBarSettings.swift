@@ -136,7 +136,7 @@ final class WorkspaceBarSettings {
 
     var height = WorkspaceBarSettings.defaults.height {
         didSet {
-            guard height.isFinite, height >= 1 else {
+            guard height.isFinite else {
                 height = Self.defaults.height
                 return
             }

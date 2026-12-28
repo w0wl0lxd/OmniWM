@@ -22,7 +22,7 @@ extension WorldStore {
         if hasFullSpanViewportRestore { niriEngine?.discardFullSpanViewportRestore(in: workspaceId) }
     }
 
-    private var hasFullSpanViewportRestore: Bool {
+    var hasFullSpanViewportRestore: Bool {
         (niriEngine?.fullSpanViewportRestoreCount ?? 0) > 0
     }
 
@@ -71,7 +71,9 @@ extension WorldStore {
             )
         }
         for staleWorkspaceId in staleWorkspaceIds {
-            discardFullSpanViewportRestore(in: staleWorkspaceId)
+            if engine.fullSpanViewportRestoreCount > 0 {
+                engine.discardFullSpanViewportRestore(in: staleWorkspaceId)
+            }
             repairViewportSelection(in: staleWorkspaceId, removing: token, engine: engine)
             engine.removeWindow(token: token, in: staleWorkspaceId)
         }
