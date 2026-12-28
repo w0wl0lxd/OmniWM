@@ -19,18 +19,30 @@ struct WorkspaceSwipePictureLook: Equatable, Sendable {
     }
 
     init?(surface: IOSurface, contentsRect: CGRect) {
+        let pixelWidth = surface.width
+        let pixelHeight = surface.height
+        let bytesPerRow = surface.bytesPerRow
         guard surface.pixelFormat == kCVPixelFormatType_32BGRA,
+              pixelWidth > 0, pixelHeight > 0, bytesPerRow >= pixelWidth * 4,
+              contentsRect.origin.x.isFinite, contentsRect.origin.y.isFinite,
+              contentsRect.size.width.isFinite, contentsRect.size.height.isFinite,
               surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS
         else { return nil }
         defer { surface.unlock(options: .readOnly, seed: nil) }
         let base = UnsafeRawPointer(surface.baseAddress)
-        let width = CGFloat(surface.width)
-        let height = CGFloat(surface.height)
+        let width = CGFloat(pixelWidth)
+        let height = CGFloat(pixelHeight)
+        let maxX = CGFloat(pixelWidth - 1)
+        let maxY = CGFloat(pixelHeight - 1)
         let side = CGFloat(Self.samplesPerSide)
         self.init { column, row in
-            let x = (contentsRect.minX + contentsRect.width * (CGFloat(column) + 0.5) / side) * width
-            let y = (contentsRect.minY + contentsRect.height * (CGFloat(row) + 0.5) / side) * height
-            let offset = min(Int(y), surface.height - 1) * surface.bytesPerRow + min(Int(x), surface.width - 1) * 4
+            let rawX = (contentsRect.minX + contentsRect.width * (CGFloat(column) + 0.5) / side) * width
+            let rawY = (contentsRect.minY + contentsRect.height * (CGFloat(row) + 0.5) / side) * height
+            let clampedX = min(max(rawX.isNaN ? 0 : rawX, 0), maxX)
+            let clampedY = min(max(rawY.isNaN ? 0 : rawY, 0), maxY)
+            let x = max(0, min(Int(clampedX), pixelWidth - 1))
+            let y = max(0, min(Int(clampedY), pixelHeight - 1))
+            let offset = y * bytesPerRow + x * 4
             return base.loadUnaligned(fromByteOffset: offset, as: SIMD4<UInt8>.self)
         }
     }

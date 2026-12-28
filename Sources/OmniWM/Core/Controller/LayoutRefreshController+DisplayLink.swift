@@ -21,6 +21,32 @@ private final class DisplayLinkWeakTarget: NSObject {
     }
 }
 
+private final class ScreenChangeWeakObserver: NSObject {
+    weak var controller: LayoutRefreshController?
+
+    init(_ controller: LayoutRefreshController, name: Notification.Name) {
+        self.controller = controller
+        super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(screenParametersDidChange),
+            name: name,
+            object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func screenParametersDidChange() {
+        guard let controller else { return }
+        Task { @MainActor [weak controller] in
+            controller?.handleScreenParametersChanged()
+        }
+    }
+}
+
 extension LayoutRefreshController {
     enum DisplayLinkStopReason {
         case idle
@@ -31,14 +57,11 @@ extension LayoutRefreshController {
 
     func setup() {
         detectRefreshRates()
-        layoutState.screenChangeObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.handleScreenParametersChanged()
-            }
+        if layoutState.screenChangeObserver == nil {
+            layoutState.screenChangeObserver = ScreenChangeWeakObserver(
+                self,
+                name: NSApplication.didChangeScreenParametersNotification
+            )
         }
         startWallpaperStoreObservation()
     }
@@ -91,7 +114,7 @@ extension LayoutRefreshController {
         return link
     }
 
-    private func handleScreenParametersChanged() {
+    fileprivate func handleScreenParametersChanged() {
         if case .workspaceSwitch = controller?.mouseEventHandler.state.activeGestureMode {
             controller?.mouseEventHandler.abortActiveGestureIfNeeded()
         }

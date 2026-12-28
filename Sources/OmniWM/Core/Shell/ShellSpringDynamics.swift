@@ -62,12 +62,24 @@ enum ShellSpringDynamics {
         residual: Double,
         speed speedLimit: Double
     ) -> Double {
+        guard spring.mass.isFinite, spring.mass > 0,
+              spring.stiffness.isFinite, spring.stiffness > 0,
+              spring.damping.isFinite, spring.damping > 0,
+              residual.isFinite, residual > 0,
+              speedLimit.isFinite, speedLimit > 0
+        else { return 0 }
+        for lane in displacement.indices {
+            guard displacement[lane].isFinite, velocity[lane].isFinite else { return 0 }
+        }
         let decay = spring.damping / spring.mass / 2
         let frequencySquared = spring.stiffness / spring.mass
+        guard decay.isFinite, decay > 0, frequencySquared.isFinite, frequencySquared > 0 else { return 0 }
         let rate = decay * decay > frequencySquared
             ? frequencySquared / (decay + sqrt(decay * decay - frequencySquared))
             : decay
+        guard rate.isFinite, rate > 0 else { return 0 }
         let reach = 2 / (exp(1) * rate)
+        guard reach.isFinite else { return 0 }
         let drift = velocity + decay * displacement
         let restoring = decay * velocity + frequencySquared * displacement
         var excess = 1.0
@@ -81,7 +93,7 @@ enum ShellSpringDynamics {
             )
         }
         let limit = 2 * log(excess) / rate
-        guard limit > 0 else { return 0 }
+        guard limit.isFinite, limit > 0 else { return 0 }
         let samples = 512
         let step = limit / Double(samples)
         let carried = position(at: step, displacement: 1, initialVelocity: 0, spring: spring)

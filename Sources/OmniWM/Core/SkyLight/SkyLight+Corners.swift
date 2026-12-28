@@ -144,8 +144,8 @@ extension SkyLight {
         guard count == 1 || count == 4 else { return nil }
 
         func radius(at index: CFIndex) -> CGFloat? {
-            let pointer = CFArrayGetValueAtIndex(values, index)
-            let value = unsafeBitCast(pointer, to: CFTypeRef.self)
+            guard let pointer = CFArrayGetValueAtIndex(values, index) else { return nil }
+            let value = Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue() as CFTypeRef
             guard CFGetTypeID(value) == CFNumberGetTypeID() else { return nil }
             var radius = 0.0
             guard CFNumberGetValue(unsafeDowncast(value, to: CFNumber.self), .doubleType, &radius),

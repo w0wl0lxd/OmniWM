@@ -32,14 +32,14 @@ final class ShellDataFeedEfficiencyTests: XCTestCase {
         XCTAssertEqual(inputReads, 0)
         XCTAssertFalse(devices.wifi.isListening)
         XCTAssertFalse(devices.connection.isListening)
-        XCTAssertEqual(devices.privacy.listenerCount, 0)
+        XCTAssertFalse(devices.privacy.isListening)
 
         feed.start()
         XCTAssertTrue(feed.observesPowerSources)
         XCTAssertEqual(inputReads, 1)
         XCTAssertTrue(devices.wifi.isListening)
         XCTAssertTrue(devices.connection.isListening)
-        XCTAssertGreaterThanOrEqual(devices.privacy.listenerCount, 2)
+        XCTAssertTrue(devices.privacy.isListening)
     }
 
     func testStartWithoutDemandDoesNotSampleBatteryOrFormatClock() {

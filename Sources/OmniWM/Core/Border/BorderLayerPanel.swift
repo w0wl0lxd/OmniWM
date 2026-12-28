@@ -61,10 +61,12 @@ class BorderLayerPanel: NSPanel {
     }
 
     init?(frame: CGRect, prefersNativeRim: Bool = BorderLayerPanel.nativeRimFollowsWindowCorners) {
+        let contentRect = frame.integral
+        guard Self.isValidFrame(frame), Self.isValidFrame(contentRect) else { return nil }
         usesNativeRim = prefersNativeRim && omniwm_layer_border_available()
         omniwm_window_manager_begin_coordinator_capture()
         super.init(
-            contentRect: frame.integral,
+            contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -160,26 +162,25 @@ class BorderLayerPanel: NSPanel {
     ) {
         let moving = presentation?.isMoving ?? isMoving
         placementIsMoving = moving
-        let stableBacking = (presentation != nil || moving) && displayClip == nil
-        let backingFrame = stableBacking ? SurfacePanelGeometry.backingFrame(for: surfaceFrame)
-            : displayClip.map { surfaceFrame.integral.intersection($0) } ?? surfaceFrame.integral
-        let contentOrigin = stableBacking ? surfaceFrame.origin : backingFrame.origin
-        let nextFrame = stableBacking && presentation == nil
-            ? CGRect(origin: surfaceFrame.origin, size: backingFrame.size) : backingFrame
-        let placed = placedFrame == nextFrame || placeInWindowServer(nextFrame)
-        if !placed {
-            super.setFrame(backingFrame, display: false, animate: false)
-            placedFrame = backingFrame
+        guard let placement = Self.resolveFramePlacement(
+            surfaceFrame: surfaceFrame,
+            displayClip: displayClip,
+            presentation: presentation,
+            moving: moving
+        ) else {
+            hideContainerLayer()
+            return
         }
-        let origin = placed ? contentOrigin : backingFrame.origin
-        let layerFrame = targetFrame.offsetBy(dx: -origin.x, dy: -origin.y)
-        let effectsFrame = surfaceFrame.offsetBy(dx: -origin.x, dy: -origin.y)
-        guard borderLayer.frame != layerFrame || effects.root.frame != effectsFrame else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        borderLayer.frame = layerFrame
-        effects.root.frame = effectsFrame
-        CATransaction.commit()
+        let placed = placedFrame == placement.nextFrame || placeInWindowServer(placement.nextFrame)
+        if !placed {
+            super.setFrame(placement.backingFrame, display: false, animate: false)
+            placedFrame = placement.backingFrame
+        }
+        let origin = placed ? placement.contentOrigin : placement.backingFrame.origin
+        applyLayerFrames(
+            layerFrame: targetFrame.offsetBy(dx: -origin.x, dy: -origin.y),
+            effectsFrame: surfaceFrame.offsetBy(dx: -origin.x, dy: -origin.y)
+        )
     }
 
     func invalidatePlacement() {
@@ -266,6 +267,68 @@ class BorderLayerPanel: NSPanel {
 }
 
 extension BorderLayerPanel {
+    private struct FramePlacement {
+        let backingFrame: CGRect
+        let nextFrame: CGRect
+        let contentOrigin: CGPoint
+    }
+
+    private static func isValidFrame(_ rect: CGRect) -> Bool {
+        guard !rect.isNull, !rect.isInfinite, !rect.isEmpty else { return false }
+        return rect.origin.x.isFinite && rect.origin.y.isFinite
+            && rect.size.width.isFinite && rect.size.height.isFinite
+    }
+
+    private static func resolveFramePlacement(
+        surfaceFrame: CGRect,
+        displayClip: CGRect?,
+        presentation: BorderPresentation?,
+        moving: Bool
+    ) -> FramePlacement? {
+        let backingFrame: CGRect
+        let nextFrame: CGRect
+        let contentOrigin: CGPoint
+        if displayClip == nil, presentation != nil || moving {
+            backingFrame = SurfacePanelGeometry.backingFrame(for: surfaceFrame)
+            contentOrigin = surfaceFrame.origin
+            nextFrame = presentation == nil
+                ? CGRect(origin: surfaceFrame.origin, size: backingFrame.size)
+                : backingFrame
+        } else {
+            let integral = surfaceFrame.integral
+            backingFrame = displayClip.map { integral.intersection($0) } ?? integral
+            contentOrigin = backingFrame.origin
+            nextFrame = backingFrame
+        }
+        guard isValidFrame(backingFrame), isValidFrame(nextFrame),
+              contentOrigin.x.isFinite, contentOrigin.y.isFinite
+        else { return nil }
+        return FramePlacement(backingFrame: backingFrame, nextFrame: nextFrame, contentOrigin: contentOrigin)
+    }
+
+    private func hideContainerLayer() {
+        guard !containerLayer.isHidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        containerLayer.isHidden = true
+        CATransaction.commit()
+    }
+
+    private func applyLayerFrames(layerFrame: CGRect, effectsFrame: CGRect) {
+        guard Self.isValidFrame(layerFrame), Self.isValidFrame(effectsFrame) else {
+            hideContainerLayer()
+            return
+        }
+        let needsUnhide = containerLayer.isHidden
+        guard needsUnhide || borderLayer.frame != layerFrame || effects.root.frame != effectsFrame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if needsUnhide { containerLayer.isHidden = false }
+        borderLayer.frame = layerFrame
+        effects.root.frame = effectsFrame
+        CATransaction.commit()
+    }
+
     func updateEffects(
         geometry: BorderConfig.ResolvedGeometry,
         cornerRadii: WindowCornerRadii,

@@ -311,7 +311,8 @@ final class SettingsStore {
         let lastWorking = loaded || outcome.notice?.tomlImportFailure != nil ? nil : persistence.loadLastWorkingCopy()
         transitionConfigNotice(to: lastWorking == nil ? outcome.notice : outcome.notice?.usingLastWorkingSettings)
         applyExport(lastWorking ?? outcome.export ?? SettingsExport.defaults())
-        shellPermissions.loadLocalApprovals(in: runtimeState.directoryURL, matching: outcome.export?.shellPermissions)
+        let loadedApprovals = loaded ? outcome.export?.shellPermissions : nil
+        shellPermissions.loadLocalApprovals(in: runtimeState.directoryURL, matching: loadedApprovals)
         persistence.recordAppliedExport(toExport())
         connectFormulaEdits(to: persistence)
         persistence.setExternalChangeHandler { [weak self] outcome in
@@ -442,6 +443,8 @@ extension SettingsStore {
         monitors.routingMode = export.routing.mode
         monitors.arrangements = export.routing.arrangements
         monitors.ranking = MonitorRanking.normalized(export.monitorRanking)
+        monitors.unmanaged = MonitorRanking.normalized(export.unmanagedMonitors)
+        monitors.arrangesAutomatically = export.arrangesMonitorsAutomatically
         gaps.apply(export.gaps)
 
         niri.apply(export.niri, baseline: SettingsStore.defaultExport.niri)

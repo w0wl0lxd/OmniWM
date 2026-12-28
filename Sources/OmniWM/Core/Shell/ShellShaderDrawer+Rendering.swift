@@ -59,12 +59,26 @@ extension ShellShaderDrawer {
     }
 
     static func scale(for size: CGSize, backingScale: CGFloat) -> CGFloat {
+        guard size.width.isFinite, size.height.isFinite, backingScale.isFinite,
+              size.width > 0, size.height > 0, backingScale > 0
+        else { return 0 }
         let longest = max(size.width, size.height)
-        guard longest.isFinite, longest * backingScale > CGFloat(maximumPixels) else { return backingScale }
+        guard longest * backingScale > CGFloat(maximumPixels) else { return backingScale }
         return CGFloat(maximumPixels).nextDown / longest
     }
 
     static func pixels(of size: CGSize, scale: CGFloat) -> (Int, Int) {
-        (Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up)))
+        guard size.width.isFinite, size.height.isFinite, scale.isFinite,
+              size.width > 0, size.height > 0, scale > 0
+        else { return (0, 0) }
+        let scaledWidth = (size.width * scale).rounded(.up)
+        let scaledHeight = (size.height * scale).rounded(.up)
+        guard scaledWidth.isFinite, scaledHeight.isFinite,
+              scaledWidth > 0, scaledHeight > 0,
+              scaledWidth < CGFloat(Int.max), scaledHeight < CGFloat(Int.max),
+              let width = Int(exactly: scaledWidth),
+              let height = Int(exactly: scaledHeight)
+        else { return (0, 0) }
+        return (width, height)
     }
 }

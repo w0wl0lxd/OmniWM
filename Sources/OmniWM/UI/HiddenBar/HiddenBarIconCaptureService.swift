@@ -225,20 +225,26 @@ enum HiddenBarIconCaptureService {
         default:
             break
         }
-        var pixel: [UInt8] = [0, 0, 0, 0]
-        pixel.withUnsafeMutableBytes { buffer in
+        let maxDimension = 64
+        let width = min(image.width, maxDimension)
+        let height = min(image.height, maxDimension)
+        var alphaPixels = [UInt8](repeating: 0, count: width * height)
+        var didRender = false
+        alphaPixels.withUnsafeMutableBytes { buffer in
             guard let context = CGContext(
                 data: buffer.baseAddress,
-                width: 1,
-                height: 1,
+                width: width,
+                height: height,
                 bitsPerComponent: 8,
-                bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                bytesPerRow: width,
+                space: nil,
+                bitmapInfo: CGBitmapInfo(alpha: .alphaOnly)
             ) else { return }
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            context.interpolationQuality = .low
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            didRender = true
         }
-        return pixel[3] == 0
+        guard didRender else { return false }
+        return !alphaPixels.contains { $0 != 0 }
     }
 }

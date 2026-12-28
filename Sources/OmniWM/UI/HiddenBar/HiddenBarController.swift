@@ -463,7 +463,7 @@ extension HiddenBarController {
     private func cancelActivationIfCurrent(_ activation: ActiveActivation, removeReveal: Bool) {
         guard activeActivation == activation else { return }
         if removeReveal {
-            temporarilyRevealed.remove(activation.bundleID)
+            concealUnlessHeld(activation.bundleID)
         }
         activationGeneration += 1
         activationTask?.cancel()

@@ -188,6 +188,9 @@ extension CalendarReader {
         calendar: Calendar
     ) -> ShellCalendarMonth {
         let title = DateFormatter()
+        title.calendar = calendar
+        title.timeZone = calendar.timeZone
+        title.locale = calendar.locale ?? .autoupdatingCurrent
         title.setLocalizedDateFormatFromTemplate("MMMM y")
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let first = calendar.firstWeekday - 1

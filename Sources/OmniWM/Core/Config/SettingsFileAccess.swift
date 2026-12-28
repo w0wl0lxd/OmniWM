@@ -175,10 +175,15 @@ enum SettingsFileAccess {
         return try readContents(at: targetURL).data
     }
 
-    private static func writeExclusive(_ data: Data, to url: URL, synchronize: Bool = true) throws {
+    private static func writeExclusive(
+        _ data: Data,
+        to url: URL,
+        permissions: mode_t = S_IRUSR | S_IWUSR,
+        synchronize: Bool = true
+    ) throws {
         let fileDescriptor = url.withUnsafeFileSystemRepresentation { path -> CInt in
             guard let path else { return -1 }
-            return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
+            return Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, permissions)
         }
         guard fileDescriptor >= 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -187,7 +192,7 @@ enum SettingsFileAccess {
         let handle = FileHandle(fileDescriptor: fileDescriptor, closeOnDealloc: true)
         do {
             try handle.write(contentsOf: data)
-            if Darwin.fchmod(fileDescriptor, S_IRUSR | S_IWUSR) != 0 {
+            if Darwin.fchmod(fileDescriptor, permissions) != 0 {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
             if synchronize { try handle.synchronize() }
@@ -207,7 +212,15 @@ enum SettingsFileAccess {
     }
 
     static func writeAtomically(_ data: Data, at targetURL: URL) throws {
-        try data.write(to: targetURL, options: .atomic)
+        var existingStatus = stat()
+        let hasExisting = targetURL.withUnsafeFileSystemRepresentation { path -> Bool in
+            guard let path else { return false }
+            return Darwin.lstat(path, &existingStatus) == 0
+        }
+        let permissions: mode_t = hasExisting
+            ? (existingStatus.st_mode & 0o777)
+            : (S_IRUSR | S_IWUSR)
+        try replaceAtomically(data, at: targetURL, permissions: permissions, synchronize: true)
     }
 
     private static func restrictToOwner(_ url: URL) throws {
@@ -227,9 +240,19 @@ enum SettingsFileAccess {
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: S_IRWXU]
         )
         try restrictToOwner(directory)
+        try replaceAtomically(data, at: targetURL, permissions: S_IRUSR | S_IWUSR, synchronize: false)
+    }
+
+    private static func replaceAtomically(
+        _ data: Data,
+        at targetURL: URL,
+        permissions: mode_t,
+        synchronize: Bool
+    ) throws {
+        let directory = targetURL.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".\(targetURL.lastPathComponent).\(UUID().uuidString).tmp")
         do {
-            try writeExclusive(data, to: temporary, synchronize: false)
+            try writeExclusive(data, to: temporary, permissions: permissions, synchronize: synchronize)
             let renamed = temporary.withUnsafeFileSystemRepresentation { source in
                 targetURL.withUnsafeFileSystemRepresentation { target in
                     guard let source, let target else { return CInt(-1) }

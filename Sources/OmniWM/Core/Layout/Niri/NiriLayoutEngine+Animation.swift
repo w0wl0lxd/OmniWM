@@ -23,7 +23,7 @@ extension NiriLayoutEngine {
             )
         }
 
-        let activeIdx = state.activeColumnIndex
+        let activeIdx = state.activeColumnIndex.clamped(to: 0 ... max(0, cols.count - 1))
         let primarySpan = switch context.orientation {
         case .horizontal: cols[removedIdx].cachedWidth
         case .vertical: cols[removedIdx].cachedHeight
@@ -55,6 +55,8 @@ extension NiriLayoutEngine {
         } else if removedIdx == activeIdx {
             let newActiveIdx = min(activeIdx, max(0, postRemovalCount - 1))
             state.activeColumnIndex = newActiveIdx
+        } else {
+            state.activeColumnIndex = activeIdx.clamped(to: 0 ... max(0, postRemovalCount - 1))
         }
         state.activatePrevColumnOnRemoval = nil
         return ColumnRemovalResult(
@@ -235,7 +237,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 
@@ -286,7 +288,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 

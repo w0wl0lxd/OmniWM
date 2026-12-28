@@ -45,8 +45,19 @@ enum MouseWarpGeometry {
             if alignment != .proportional, let sourceSize, let targetSize {
                 let sourceMillimeters = horizontal ? sourceSize.height : sourceSize.width
                 let targetMillimeters = horizontal ? targetSize.height : targetSize.width
-                if sourceLength > 0, targetLength > 0, targetMillimeters > 0 {
-                    scale = (sourceMillimeters / sourceLength) / (targetMillimeters / targetLength)
+                if sourceLength > 0,
+                   sourceLength.isFinite,
+                   targetLength > 0,
+                   targetLength.isFinite,
+                   sourceMillimeters > 0,
+                   sourceMillimeters.isFinite,
+                   targetMillimeters > 0,
+                   targetMillimeters.isFinite
+                {
+                    let computedScale = (sourceMillimeters / sourceLength) / (targetMillimeters / targetLength)
+                    if computedScale.isFinite, computedScale > 0 {
+                        scale = computedScale
+                    }
                 }
             }
             self.init(alignment: alignment, sourceLength: sourceLength, scale: scale)

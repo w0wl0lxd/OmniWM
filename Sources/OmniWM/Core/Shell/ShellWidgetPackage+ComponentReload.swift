@@ -60,12 +60,8 @@ extension ShellWidgetPackage {
             requestReload(for: ShellReloadRequestKey(source, fonts: fonts))
             return
         }
+        omni_vm_recheck_problems(script.vm)
         if !plan.widgets.isEmpty || !plan.modules.isEmpty {
-            let edited = plan.modules.contains { $0.source != nil && loadedModules.contains($0.path) }
-            guard !edited || omni_vm_problem_count(script.vm) == 0 else {
-                requestReload(for: ShellReloadRequestKey(source, fonts: fonts))
-                return
-            }
             guard await reloadComponents(plan, source: source, fonts: fonts, in: script) else { return }
         }
         clearReloadRequest()
@@ -77,9 +73,11 @@ extension ShellWidgetPackage {
             return
         }
         for (key, instance) in script.instances {
+            states[key]?.drawsOldOptions = true
             await renderVisible(key, instance)
             guard !closing, self.script === script else { return }
         }
+        if script.instances.isEmpty { outbox.drewNewOptions(name: name, generation: generation) }
     }
 
     private func reloadComponents(

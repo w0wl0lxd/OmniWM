@@ -28,7 +28,9 @@ extension WorkspaceNavigationHandler {
 
     @discardableResult
     func moveColumnToWorkspaceByIndex(index: Int) -> ExternalCommandResult {
-        guard let rawWorkspaceID = WorkspaceIDPolicy.rawID(from: max(0, index) + 1) else { return .invalidArguments }
+        guard index >= 0, index < Int.max,
+              let rawWorkspaceID = WorkspaceIDPolicy.rawID(from: index + 1)
+        else { return .invalidArguments }
         return moveColumnToWorkspace(rawWorkspaceID: rawWorkspaceID)
     }
 
@@ -111,7 +113,8 @@ extension WorkspaceNavigationHandler {
         toWorkspaceIndex index: Int
     ) -> StructuralMutationOutcome {
         guard let controller,
-              let rawWorkspaceId = WorkspaceIDPolicy.rawID(from: max(0, index) + 1),
+              index >= 0, index < Int.max,
+              let rawWorkspaceId = WorkspaceIDPolicy.rawID(from: index + 1),
               let targetWorkspaceId = controller.workspaceManager.workspaceId(
                   for: rawWorkspaceId,
                   createIfMissing: false

@@ -105,11 +105,12 @@ final class WorkspaceSwipeMotionTests: XCTestCase {
         let motion = WorkspaceSwipeMotion(cumulativeUnits: 0, timestamp: 1.00)
         XCTAssertTrue(motion.update(cumulativeUnits: 5, timestamp: 1.04))
         XCTAssertTrue(motion.update(cumulativeUnits: 10, timestamp: 1.08))
-        XCTAssertTrue(motion.update(cumulativeUnits: 90, timestamp: 1.12))
+        XCTAssertTrue(motion.update(cumulativeUnits: 10, timestamp: 1.20))
+        XCTAssertTrue(motion.update(cumulativeUnits: 100, timestamp: 1.24))
 
-        XCTAssertTrue(motion.release(timestamp: 1.14, allowFlick: true, animationTime: 1.14))
+        XCTAssertTrue(motion.release(timestamp: 1.26, allowFlick: true, animationTime: 1.26))
         XCTAssertEqual(motion.target, 1)
-        XCTAssertGreaterThan(motion.velocity(at: 1.14), 5.0)
+        XCTAssertGreaterThan(motion.velocity(at: 1.26), 5.0)
     }
 
     func testQuickFlickCommitsBeforeHalfway() {

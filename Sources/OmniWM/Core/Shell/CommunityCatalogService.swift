@@ -61,12 +61,23 @@ final class CommunityCatalogService {
         if let last = runtimeState.communityLastCheckedAt, now.timeIntervalSince(last) < Self.automaticCheckInterval {
             return
         }
-        runtimeState.communityLastCheckedAt = now
         let catalog = CommunityCatalog(
             configuration: configuration, source: source, service: self, officialSource: officialSource,
             flexRecipes: flexRecipes
         )
         await catalog.load(refreshingStyles: true, includesBrowsedRepositories: false)
+        if !Task.isCancelled, didLoadFreshContent(from: catalog) {
+            runtimeState.communityLastCheckedAt = now
+        }
+    }
+
+    private func didLoadFreshContent(from catalog: CommunityCatalog) -> Bool {
+        guard catalog.problem == nil else { return false }
+        if catalog.index != nil { return true }
+        return catalog.styleRequests(includingBrowsed: false).contains {
+            guard let snapshot = styles.snapshot(for: $0.key) else { return false }
+            return snapshot.batch != nil && snapshot.problem == nil
+        }
     }
 
     private func show(_ updates: Int) {

@@ -829,13 +829,13 @@ void release(lua_State *L, ServiceState &state, ServiceRequest &request) {
     request = ServiceRequest{};
 }
 
-void cancel(lua_State *L, ServiceState &state, ServiceRequest &request) {
-    if (request.cancelled) { return; }
+bool cancel(lua_State *L, ServiceState &state, ServiceRequest &request) {
+    if (request.cancelled) { return true; }
     OwnerState &owner = state.owners[request.owner.owner];
     bool persist = request.kind == OMNI_SERVICE_RESOURCE && request.resourcePersistence;
     if (request.dispatched || request.kind == OMNI_SERVICE_STORE || persist) {
         if (state.cancellations.size() >= maximumCancellations) {
-            luaL_error(L, "service cancellation queue must be drained");
+            return false;
         }
         state.cancellations.push_back({request.kind, request.owner, request.id, owner.revision, owner.name,
             request.kind == OMNI_SERVICE_STORE ? owner.storeBytes
@@ -846,28 +846,32 @@ void cancel(lua_State *L, ServiceState &state, ServiceRequest &request) {
         lua_unref(L, request.callbackRef);
         lua_unref(L, request.contextRef);
         request.callbackRef = request.contextRef = LUA_NOREF;
-        return;
+        return true;
     }
     if (request.kind == OMNI_SERVICE_STORE) {
         owner.storeRequest = 0;
     }
     release(L, state, request);
+    return true;
 }
 
-void flushRetiredStore(lua_State *L, ServiceState &state, size_t slot) {
+bool flushRetiredStore(ServiceState &state, size_t slot) {
     OwnerState &owner = state.owners[slot];
-    if (!owner.live || owner.storeRequest != 0 || (owner.revision == owner.committedRevision && owner.storeError.empty())) { return; }
+    if (!owner.live || owner.storeRequest != 0 || (owner.revision == owner.committedRevision && owner.storeError.empty())) { return true; }
     if (state.cancellations.size() >= maximumCancellations) {
-        luaL_error(L, "service cancellation queue must be drained");
+        return false;
     }
     state.cancellations.push_back({OMNI_SERVICE_STORE, token(state, slot), 0, owner.revision, owner.name, owner.storeBytes});
+    return true;
 }
 
 int cancelHandle(lua_State *L) {
     auto *handle = static_cast<ServiceHandle *>(luaL_checkudata(L, 1, handleMetatable));
     ServiceState &state = services(L);
     if (ServiceRequest *request = requestFor(state, handle->owner, handle->id)) {
-        cancel(L, state, *request);
+        if (!cancel(L, state, *request)) {
+            luaL_error(L, "service cancellation queue must be drained");
+        }
     }
     return 0;
 }
@@ -1704,7 +1708,9 @@ void retireWindowRequests(omni_vm *vm, uint32_t display) {
     ServiceState &state = *vm->package.services;
     for (auto &request : state.requests) {
         if (request.live && request.kind == OMNI_SERVICE_WINDOW && request.source.display == display) {
-            cancel(vm->thread, state, request);
+            if (!cancel(vm->thread, state, request)) {
+                release(vm->thread, state, request);
+            }
         }
     }
 }
@@ -1787,10 +1793,20 @@ void componentServiceOwner(lua_State *L, int object, bool alive, bool provider, 
         if (existing > 0) {
             OwnerState &owner = state.owners[existing];
             retireRenderOwner(vm, {state.generation, static_cast<uint32_t>(existing), owner.epoch});
-            flushRetiredStore(L, state, static_cast<size_t>(existing));
+            if (!flushRetiredStore(state, static_cast<size_t>(existing)) && vm->inCall) {
+                luaL_error(L, "service cancellation queue must be drained");
+            }
             for (ServiceRequest &request : state.requests) {
                 if (request.live && request.owner.owner == static_cast<uint32_t>(existing)) {
-                    cancel(L, state, request);
+                    if (!cancel(L, state, request)) {
+                        if (vm->inCall) {
+                            luaL_error(L, "service cancellation queue must be drained");
+                        }
+                        if (request.kind == OMNI_SERVICE_STORE) {
+                            owner.storeRequest = 0;
+                        }
+                        release(L, state, request);
+                    }
                 }
             }
             state.seeds[owner.name] = {owner.storeBytes, owner.storeError};
@@ -2642,12 +2658,11 @@ omni_status omni_vm_complete_desktop(omni_vm *vm, omni_owner_token owner, uint64
 }
 
 bool omni_vm_cancel_service(omni_vm *vm, omni_owner_token owner, uint64_t id) noexcept {
-    if (vm->inCall) { return false; }
+    if (vm == nullptr || vm->inCall) { return false; }
     try {
         ServiceState &state = *vm->package.services;
         if (ServiceRequest *request = requestFor(state, owner, id)) {
-            cancel(vm->thread, state, *request);
-            return true;
+            return cancel(vm->thread, state, *request);
         }
     } catch (...) {
     }
@@ -2655,12 +2670,22 @@ bool omni_vm_cancel_service(omni_vm *vm, omni_owner_token owner, uint64_t id) no
 }
 
 omni_status omni_vm_close_services(omni_vm *vm) noexcept {
+    if (vm == nullptr) { return OMNI_ERR_INTERNAL; }
     if (vm->inCall) { return OMNI_ERR_REENTRANT; }
     try {
         ServiceState &state = *vm->package.services;
-        for (size_t slot = 0; slot < state.owners.size(); slot++) { flushRetiredStore(vm->thread, state, slot); }
+        bool overflow = false;
+        for (size_t slot = 0; slot < state.owners.size(); slot++) {
+            if (!flushRetiredStore(state, slot)) { overflow = true; }
+        }
         for (ServiceRequest &request : state.requests) {
-            if (request.live) { cancel(vm->thread, state, request); }
+            if (request.live && !cancel(vm->thread, state, request)) {
+                overflow = true;
+                if (request.kind == OMNI_SERVICE_STORE) {
+                    state.owners[request.owner.owner].storeRequest = 0;
+                }
+                release(vm->thread, state, request);
+            }
         }
         for (OwnerState &owner : state.owners) {
             clearResources(vm->thread, owner);
@@ -2668,7 +2693,7 @@ omni_status omni_vm_close_services(omni_vm *vm) noexcept {
             owner.reservations = 0;
         }
         state.seeds.clear();
-        return OMNI_OK;
+        return overflow ? OMNI_ERR_RUNTIME : OMNI_OK;
     } catch (...) {
         return OMNI_ERR_INTERNAL;
     }

@@ -192,6 +192,7 @@ extension ShellWidgetHost {
             guard let state = widgets[name] else { continue }
             receive(delivery, for: state, layoutChanged: &layoutChanged, recovered: &recovered)
             if state.checkedGeneration != state.generation { unchecked = true }
+            if delivery.drewNewOptions { dropUnusedPictures(of: state) }
         }
         publishDemand()
         if layoutChanged {
@@ -251,7 +252,7 @@ extension ShellWidgetHost {
             layoutChanged = updateFailures() || layoutChanged
             recovered = true
         }
-        state.text.ingest(delivery.strings, count: delivery.stringCount)
+        state.text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         applyTrees(delivery, for: state, layoutChanged: &layoutChanged)
         settleFailedSurfaces(of: state)
         acknowledge(delivery, for: state, excludingTrees: true)

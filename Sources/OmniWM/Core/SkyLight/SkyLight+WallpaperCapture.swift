@@ -10,13 +10,15 @@ extension SkyLight {
     private static let nativePixelDesktopCaptureOptions: UInt32 = (1 << 11) | (1 << 8) | (1 << 19)
 
     func captureWallpaper(in frame: CGRect) -> CGImage? {
-        captureOnScreenWindows(options: Self.wallpaperCaptureOptions) { windows, capture in
+        guard frame.size.hasFinitePositiveDimensions() else { return nil }
+        return captureOnScreenWindows(options: Self.wallpaperCaptureOptions) { windows, capture in
             Self.captureWallpaper(in: windows, frame: frame, capture: capture)
         }
     }
 
     func captureDesktop(in frame: CGRect) -> CGImage? {
-        captureOnScreenWindows(options: Self.nativePixelDesktopCaptureOptions) { windows, capture in
+        guard frame.size.hasFinitePositiveDimensions() else { return nil }
+        return captureOnScreenWindows(options: Self.nativePixelDesktopCaptureOptions) { windows, capture in
             Self.captureDesktop(in: windows, frame: frame, capture: capture)
         }
     }
@@ -24,12 +26,14 @@ extension SkyLight {
     private func captureOnScreenWindows(
         options: UInt32, _ body: ([[String: Any]], (UInt32) -> CGImage?) -> CGImage?
     ) -> CGImage? {
-        guard let capture = surfaces.captureWindowList,
+        let cid = getMainConnectionID()
+        guard cid != 0,
+              let capture = surfaces.captureWindowList,
               let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
         else { return nil }
         return body(windows) { id in
             var windowId = id
-            guard let images = capture(getMainConnectionID(), &windowId, 1, options)?
+            guard let images = capture(cid, &windowId, 1, options)?
                 .takeRetainedValue() else { return nil }
             return Self.firstCapturedImage(in: images)
         }
@@ -53,6 +57,7 @@ extension SkyLight {
         frame: CGRect,
         capture: (UInt32) -> CGImage?
     ) -> CGImage? {
+        guard frame.size.hasFinitePositiveDimensions() else { return nil }
         for wallpaper in wallpaperWindows(in: windows, frame: frame) {
             guard let image = capture(wallpaper.id), let cropped = crop(image, from: wallpaper.frame, to: frame),
                   hasVisibleWallpaperContent(cropped) else { continue }
@@ -76,7 +81,9 @@ extension SkyLight {
         frame: CGRect,
         capture: (UInt32) -> CGImage?
     ) -> CGImage? {
-        guard let wallpaper = captureWallpaper(in: windows, frame: frame, capture: capture) else { return nil }
+        guard frame.size.hasFinitePositiveDimensions(),
+              let wallpaper = captureWallpaper(in: windows, frame: frame, capture: capture)
+        else { return nil }
         let itemsBackToFront = windows.reversed().compactMap { window in
             visibleWindow(window, levels: desktopItemLevels).flatMap { $0.frame.intersects(frame) ? $0 : nil }
         }

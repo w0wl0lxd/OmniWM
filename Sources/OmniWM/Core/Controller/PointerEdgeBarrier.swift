@@ -183,13 +183,13 @@ final class PointerEdgeBarrier: Sendable {
         tapState.withLock { $0.placement }
     }
 
-    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds]) {
+    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds], claimed: Bool) {
         state.withLock { current in
             current.recognizer.externalDisplays = bounds
             current.recognizer.reset()
             current.liveDragPush = .init()
         }
-        tapState.withLock { $0.setPlacement(bounds.isEmpty ? .headInsertEventTap : .tailAppendEventTap) }
+        tapState.withLock { $0.setPlacement(claimed ? .tailAppendEventTap : .headInsertEventTap) }
     }
 
     func publishBarRevealTargets(_ targets: [WorkspaceBarAutoHideTarget]) {
@@ -238,6 +238,10 @@ final class PointerEdgeBarrier: Sendable {
             current.isStarted = false
             current.topology.isEnabled = false
             current.recognizer.reset()
+            current.liveDragHold = nil
+            current.liveDragPush = .init()
+            current.liveDragHolding = false
+            current.resizeHold = nil
         }
         tapState.withLock { $0.requestStop() }
     }
@@ -400,6 +404,10 @@ final class PointerEdgeBarrier: Sendable {
 }
 
 extension PointerEdgeBarrier {
+    var topology: PointerEdgeTopology {
+        state.withLock { $0.topology }
+    }
+
     var liveDragHold: LiveDragHold? {
         state.withLock { $0.liveDragHold }
     }
@@ -421,6 +429,7 @@ extension PointerEdgeBarrier {
         let cgLocation = event.location
         let motionX = event.getDoubleValueField(.mouseEventDeltaX)
         let now = clock()
+        var crossedHold: LiveDragHold?
         let (decision, flipY) = state.withLock { current -> (LiveDragHold.Decision, CGFloat) in
             let flipY = current.topology.flipY
             guard current.topology.isEnabled, let hold = current.liveDragHold else {
@@ -439,8 +448,10 @@ extension PointerEdgeBarrier {
                 topology: current.topology
             )
             switch decision {
-            case .cross,
-                 .letThrough:
+            case .cross:
+                crossedHold = hold
+                return (decision, flipY)
+            case .letThrough:
                 current.liveDragHold = nil
                 current.liveDragPush = .init()
             case .pass,
@@ -457,13 +468,21 @@ extension PointerEdgeBarrier {
             }
             return (decision, flipY)
         }
-        return applyLiveDragDecision(decision, to: event, flipY: flipY)
+        return applyLiveDragDecision(
+            decision,
+            to: event,
+            flipY: flipY,
+            crossedHold: crossedHold,
+            at: cgLocation
+        )
     }
 
     private func applyLiveDragDecision(
         _ decision: LiveDragHold.Decision,
         to event: CGEvent,
-        flipY: CGFloat
+        flipY: CGFloat,
+        crossedHold: LiveDragHold?,
+        at cgLocation: CGPoint
     ) -> Unmanaged<CGEvent>? {
         switch decision {
         case .pass:
@@ -482,8 +501,23 @@ extension PointerEdgeBarrier {
                 "live-drag-hold cross to=\(target) warp=\(TraceFormat.point(warpPoint)) raw=\(error.rawValue)"
             )
             guard error == .success else { return Unmanaged.passUnretained(event) }
-            state.withLock {
-                $0.recognizer.noteCursorMoved(to: destination, monitor: target, at: clock())
+            let now = clock()
+            let released = state.withLock { current -> Bool in
+                var wasHolding = false
+                if let crossedHold, current.liveDragHold == crossedHold {
+                    current.liveDragHold = nil
+                    current.liveDragPush = .init()
+                    wasHolding = current.liveDragHolding
+                    current.liveDragHolding = false
+                }
+                current.recognizer.noteCursorMoved(to: destination, monitor: target, at: now)
+                return wasHolding
+            }
+            if released, let crossedHold {
+                MouseTrace.record(
+                    "live-drag-hold release monitor=\(crossedHold.monitorId) "
+                        + "held=\(crossedHold.heldDirections) at=\(TraceFormat.point(cgLocation))"
+                )
             }
             EventIntake.post(.pointerEdgeCrossed(target: target))
             event.location = warpPoint

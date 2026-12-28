@@ -210,6 +210,10 @@ struct PointerEdgeRecognizer: Sendable {
         if let current {
             lastMonitorId = current.id
             lastSampleAt = sample.timestamp
+            if !inside, current.id != source.id {
+                cooldownUntil = max(cooldownUntil, sample.timestamp + PointerEdgeTopology.warpCooldownNs)
+                return .pass
+            }
         }
         let warpSource = current ?? source
         guard !coolingDown, let zone = MouseWarpGeometry.crossing(

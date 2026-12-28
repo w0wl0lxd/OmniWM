@@ -20,6 +20,7 @@ struct AppAXWindowRebindCommitOperation: Sendable {
     func perform(job: RunLoopJob) throws -> Bool {
         guard let observer = state.axObserver.valueIfExists else { throw CancellationError() }
         var additionalUnpublishedSubscriptions: [AppAXWindowSubscription] = []
+        var removedSourceSubscription: AppAXWindowSubscription?
         var committedCache = false
         defer {
             if !committedCache, let observer {
@@ -30,12 +31,16 @@ struct AppAXWindowRebindCommitOperation: Sendable {
                     subscribedWindows: state.subscribedWindows,
                     pendingNotificationRemovals: state.pendingNotificationRemovals
                 )
+                if let removedSourceSubscription {
+                    restoreUncommittedSourceSubscription(removedSourceSubscription, observer: observer)
+                }
             }
         }
         guard try validateDestination(observer: observer, job: job),
               let destination = try prepareSubscription(
                   observer: observer,
                   additionalUnpublishedSubscriptions: &additionalUnpublishedSubscriptions,
+                  removedSourceSubscription: &removedSourceSubscription,
                   job: job
               )
         else { return false }
@@ -115,12 +120,17 @@ struct AppAXWindowRebindCommitOperation: Sendable {
     private func prepareSubscription(
         observer: AXObserver?,
         additionalUnpublishedSubscriptions: inout [AppAXWindowSubscription],
+        removedSourceSubscription: inout AppAXWindowSubscription?,
         job: RunLoopJob
     ) throws -> Destination? {
         let destinationSubscription: AppAXWindowSubscription?
         if binding.hasLifecycleObserver {
             guard let observer else { return nil }
-            guard try retagSourceIfNeeded(observer: observer, job: job) else { return nil }
+            guard try retagSourceIfNeeded(
+                observer: observer,
+                removedSourceSubscription: &removedSourceSubscription,
+                job: job
+            ) else { return nil }
             let installation = try AppAXContext.addWindowNotifications(
                 observer: observer,
                 window: newWindow,
@@ -159,7 +169,11 @@ struct AppAXWindowRebindCommitOperation: Sendable {
         return Destination(subscription: destinationSubscription)
     }
 
-    private func retagSourceIfNeeded(observer: AXObserver, job: RunLoopJob) throws -> Bool {
+    private func retagSourceIfNeeded(
+        observer: AXObserver,
+        removedSourceSubscription: inout AppAXWindowSubscription?,
+        job: RunLoopJob
+    ) throws -> Bool {
         if binding.requiresRetag {
             guard let subscribedWindows = state.subscribedWindows.valueIfExists else {
                 throw CancellationError()
@@ -180,6 +194,7 @@ struct AppAXWindowRebindCommitOperation: Sendable {
                 observerKey: axCallbackObserverKey(observer)
             )
             state.subscribedWindows[sourceSubscription.windowId] = nil
+            removedSourceSubscription = sourceSubscription
             try AppAXContext.drainPendingNotificationRemovals(
                 state.pendingNotificationRemovals,
                 observer: observer,
@@ -196,5 +211,60 @@ struct AppAXWindowRebindCommitOperation: Sendable {
             }
         }
         return true
+    }
+
+    private func restoreUncommittedSourceSubscription(
+        _ sourceSubscription: AppAXWindowSubscription,
+        observer: AXObserver
+    ) {
+        guard let windows = state.windows.valueIfExists,
+              let subscribedWindows = state.subscribedWindows.valueIfExists,
+              let currentElement = windows[sourceSubscription.windowId],
+              CFEqual(currentElement, sourceSubscription.element),
+              subscribedWindows[sourceSubscription.windowId] == nil
+        else {
+            return
+        }
+        try? AppAXContext.drainPendingNotificationRemovals(
+            state.pendingNotificationRemovals,
+            observer: observer,
+            checkCancellation: {}
+        )
+        guard let pendingRemovals = state.pendingNotificationRemovals.valueIfExists,
+              !AppAXContext.hasPendingNotificationRemoval(
+                  for: sourceSubscription.element,
+                  in: pendingRemovals
+              )
+        else {
+            return
+        }
+        let observerKey = axCallbackObserverKey(observer)
+        guard let installation = try? AppAXContext.addWindowNotifications(
+            observer: observer,
+            window: AXWindowRef(element: sourceSubscription.element, windowId: sourceSubscription.windowId),
+            ownedSubscription: nil,
+            alreadyRegisteredPolicy: .replace,
+            checkCancellation: {},
+            recordPendingRemovals: {
+                AppAXContext.appendPendingNotificationRemovals(
+                    $0,
+                    to: state.pendingNotificationRemovals,
+                    observerKey: observerKey
+                )
+            }
+        ) else {
+            return
+        }
+        AppAXContext.appendPendingNotificationRemovals(
+            installation.pendingRemovals,
+            to: state.pendingNotificationRemovals,
+            observerKey: observerKey
+        )
+        guard let restored = installation.subscription,
+              state.subscribedWindows.valueIfExists != nil
+        else {
+            return
+        }
+        state.subscribedWindows[sourceSubscription.windowId] = restored
     }
 }

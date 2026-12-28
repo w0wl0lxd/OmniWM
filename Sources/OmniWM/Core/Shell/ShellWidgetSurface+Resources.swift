@@ -44,7 +44,10 @@ extension ShellWidgetSurface {
                 handle: handle
             )
             if let binding = entry.binding { entry.image = images.bitmap(binding) ?? previous }
-        } catch { entry.error = String(describing: error) }
+        } catch {
+            entry.image = nil
+            entry.error = String(describing: error)
+        }
         resourceImages[handle.slot] = entry
         return .image(slot: handle.slot, image: entry.image, animation: animation(for: handle))
     }
@@ -58,11 +61,15 @@ extension ShellWidgetSurface {
         guard layout.core.contains(handle), var entry = resourceImages[handle.slot],
               entry.handle == handle, entry.binding == binding, binding.isActive else { return }
         entry.error = error
-        if let image { entry.image = image }
-        resourceImages[handle.slot] = entry
         if let image {
+            entry.image = image
+        } else if error != nil {
+            entry.image = nil
+        }
+        resourceImages[handle.slot] = entry
+        if image != nil || error != nil {
             scene.submit(
-                [.image(slot: handle.slot, image: image, animation: animation(for: handle))],
+                [.image(slot: handle.slot, image: entry.image, animation: animation(for: handle))],
                 animated: animates && motionPolicy.animationsEnabled
             )
         }

@@ -20,7 +20,7 @@ local TAB = tokens.icon.medium + tokens.body.medium * 1.25 + 2 * tokens.dashboar
 local TAB_BAR = TAB + tokens.dashboard.indicatorGap + tokens.dashboard.indicator + 1
 
 type Size = { w: number, h: number }
-type Tab = { id: string, icon: string, label: () -> string, pane: { size: Size | (Context) -> Size, tab: (Context) -> any } }
+type Tab = { id: string, icon: string, label: string, pane: { size: Size | (Context) -> Size, tab: (Context) -> any } }
 
 local function tabs(): { Tab }
     return {
@@ -36,6 +36,17 @@ function render(ctx: Context)
     return ui.box{ w = 0, h = 0 }
 end
 
+local function scroll(ctx: Context, event, count: number)
+    if event.phase == "began" then
+        ctx.state.swiped = false
+    end
+    if event.dy == 0 or event.phase and ctx.state.swiped then
+        return
+    end
+    ctx.state.swiped = true
+    ctx.state.tab = math.clamp((ctx.state.tab or 1) + (event.dy < 0 and 1 or -1), 1, count)
+end
+
 local function tabBar(list: { Tab }, current: number, width: number)
     local tabWidth = width / #list
     local row = { w = width, h = TAB, gap = 0 }
@@ -44,9 +55,7 @@ local function tabBar(list: { Tab }, current: number, width: number)
         row[index] = ui.column{ key = entry.id, w = tabWidth, h = TAB, gap = 0, radius = tokens.rounding.medium,
             hover = (active and "accent" or "foreground") .. "/0.08",
             onClick = function(ctx) ctx.state.tab = index end,
-            onScroll = function(ctx, event)
-                ctx.state.tab = math.clamp((ctx.state.tab or 1) + (event.dy < 0 and 1 or -1), 1, #list)
-            end,
+            onScroll = function(ctx, event) scroll(ctx, event, #list) end,
             surface.icon(entry.icon, { size = tokens.icon.medium, color = active and "accent" or "secondaryForeground",
                 filled = active }),
             ui.text{ text = entry.label, font = "Google Sans Flex", size = tokens.body.medium,

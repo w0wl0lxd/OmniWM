@@ -20,7 +20,7 @@ final class SponsorsWindowController {
     func show() {
         presenter.present(
             title: "Omni Sponsors",
-            styleMask: [.titled, .resizable, .fullSizeContentView],
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
             contentSize: NSSize(width: 1280, height: 1040),
             minSize: NSSize(width: 760, height: 640),
             configure: { window in
@@ -36,6 +36,9 @@ final class SponsorsWindowController {
                         presenter?.close()
                     }
                 )
+                .onExitCommand { [weak presenter] in
+                    presenter?.close()
+                }
             }
         )
     }

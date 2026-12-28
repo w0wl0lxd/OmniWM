@@ -188,14 +188,7 @@ final class SurfaceScene {
             }
         }
 
-        guard let window = NSApplication.shared.window(withWindowNumber: windowNumber),
-              let id = windowIDByObject[ObjectIdentifier(window)],
-              var node = nodesByID[id], node.window === window
-        else { return false }
-        node.windowNumber = windowNumber
-        nodesByID[id] = node
-        surfaceIDsByWindowNumber[windowNumber, default: []].insert(id)
-        return true
+        return backfillWindowNumberIfNeeded(windowNumber)
     }
 
     func containsInteractive(
@@ -242,6 +235,9 @@ final class SurfaceScene {
 
     func isCaptureEligible(windowNumber: Int) -> Bool {
         guard windowNumber > 0 else { return false }
+        if !hasLiveWindowNode(for: windowNumber) {
+            backfillWindowNumberIfNeeded(windowNumber)
+        }
         guard let ids = surfaceIDsByWindowNumber[windowNumber], !ids.isEmpty else { return true }
         return !ids.contains { id in
             guard let node = nodesByID[id], node.policy.capturePolicy == .excluded else { return false }
@@ -288,6 +284,34 @@ final class SurfaceScene {
     private func node(for window: NSWindow) -> SurfaceNode? {
         guard let id = windowIDByObject[ObjectIdentifier(window)] else { return nil }
         return nodesByID[id]
+    }
+
+    private func hasLiveWindowNode(for windowNumber: Int) -> Bool {
+        surfaceIDsByWindowNumber[windowNumber]?.contains { id in
+            guard let node = nodesByID[id] else { return false }
+            return node.windowObjectIdentifier != nil && node.window != nil
+        } ?? false
+    }
+
+    @discardableResult
+    private func backfillWindowNumberIfNeeded(_ windowNumber: Int) -> Bool {
+        guard let window = NSApplication.shared.window(withWindowNumber: windowNumber),
+              let id = windowIDByObject[ObjectIdentifier(window)],
+              var node = nodesByID[id], node.window === window
+        else { return false }
+        if let previous = node.windowNumber, previous != windowNumber, previous > 0 {
+            var previousIDs = surfaceIDsByWindowNumber[previous] ?? []
+            previousIDs.remove(id)
+            if previousIDs.isEmpty {
+                surfaceIDsByWindowNumber.removeValue(forKey: previous)
+            } else {
+                surfaceIDsByWindowNumber[previous] = previousIDs
+            }
+        }
+        node.windowNumber = windowNumber
+        nodesByID[id] = node
+        surfaceIDsByWindowNumber[windowNumber, default: []].insert(id)
+        return true
     }
 
     private func isFrontmostInteractiveWindow(_ window: NSWindow) -> Bool {

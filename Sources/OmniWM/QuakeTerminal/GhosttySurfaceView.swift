@@ -45,6 +45,7 @@ final class GhosttySurfaceView: NSView {
     private var lastAppliedDisplayId: UInt32?
     private var occlusionHandlerForTests: ((Bool) -> Void)?
     private var displayHooksForTests: GhosttySurfaceDisplayTestHooks?
+    private var isSynchronizingSplitFocus = false
 
     private let windowInteraction = QuakeWindowInteraction()
 
@@ -233,10 +234,26 @@ final class GhosttySurfaceView: NSView {
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
-        if result, let surface = ghosttySurface {
-            ghostty_surface_set_focus(surface, true)
+        guard result else { return false }
+        if !isSynchronizingSplitFocus {
+            syncSplitContainerFocusIfNeeded()
+            if let surface = ghosttySurface {
+                ghostty_surface_set_focus(surface, true)
+            }
         }
-        return result
+        return true
+    }
+
+    private func syncSplitContainerFocusIfNeeded() {
+        guard let container = superview as? QuakeSplitContainer,
+              container.focusedView !== self,
+              container.contains(view: self)
+        else {
+            return
+        }
+        isSynchronizingSplitFocus = true
+        defer { isSynchronizingSplitFocus = false }
+        container.focus(view: self)
     }
 
     override func resignFirstResponder() -> Bool {
@@ -268,6 +285,12 @@ final class GhosttySurfaceView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if let container = superview as? QuakeSplitContainer,
+           container.focusedView !== self,
+           container.contains(view: self)
+        {
+            container.focus(view: self)
+        }
         if !windowInteraction.handleMouseDown(event, in: self) {
             handleMouseButton(event, button: GHOSTTY_MOUSE_LEFT, state: GHOSTTY_MOUSE_PRESS)
         }
@@ -469,8 +492,28 @@ extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
 
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         guard let window else { return .zero }
-        let screenFrame = window.convertToScreen(frame)
-        return NSRect(x: screenFrame.minX, y: screenFrame.minY, width: 0, height: 0)
+        let viewRect: NSRect
+        if let surface = ghosttySurface {
+            var x: Double = 0
+            var y: Double = 0
+            var width: Double = 0
+            var height: Double = 0
+            ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+            if x.isFinite, y.isFinite, width.isFinite, height.isFinite {
+                viewRect = NSRect(
+                    x: CGFloat(x),
+                    y: bounds.height - CGFloat(y),
+                    width: range.length == 0 ? 0 : max(CGFloat(width), 1),
+                    height: max(CGFloat(height), 1)
+                )
+            } else {
+                viewRect = .zero
+            }
+        } else {
+            viewRect = .zero
+        }
+        let windowRect = convert(viewRect, to: nil)
+        return window.convertToScreen(windowRect)
     }
 
     func characterIndex(for point: NSPoint) -> Int {

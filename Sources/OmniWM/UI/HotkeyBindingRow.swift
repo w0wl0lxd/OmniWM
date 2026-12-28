@@ -343,6 +343,7 @@ private struct HotkeyModeKeyControl: View {
                 KeyRecorderView(
                     accessibilityLabel: "Recording mode key for \(commandName)",
                     allowsBareKeys: true,
+                    allowsMouseButtons: false,
                     onCapture: onCaptured,
                     onCancel: onCancel
                 )

@@ -66,7 +66,18 @@ extension FlexRecipeStore {
         guard current.receipt == expected else { throw Failure("\(payload.name) changed. Review it again.") }
         guard current.version != version else { throw Failure("\(payload.name) \(version) is already installed") }
         let parent = current.folder.deletingLastPathComponent()
-        let staging = try await Self.stage(payload, version: version, catalog: catalog, in: parent)
+        let staging: URL
+        do {
+            staging = try await Self.stage(payload, version: version, catalog: catalog, in: parent)
+        } catch {
+            rmdir(parent.path)
+            throw error
+        }
+        guard recipes.first(where: { $0.name == payload.name }) == current, current.enabled else {
+            try? FileManager.default.removeItem(at: staging)
+            rmdir(parent.path)
+            throw Failure("\(payload.name) changed. Review the update again.")
+        }
         var staged = try placeStaged(staging, name: payload.name, version: version, in: parent)
         staged.enabled = true
         return (current, staged)
@@ -111,7 +122,11 @@ extension FlexRecipeStore {
     private func reserveFolder(for name: String) throws -> URL {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let parent = root.appendingPathComponent(name, isDirectory: true)
-        guard mkdir(parent.path, S_IRWXU | S_IRWXG | S_IRWXO) == 0 else { throw Self.occupied(name) }
+        guard mkdir(parent.path, S_IRWXU | S_IRWXG | S_IRWXO) == 0 else {
+            let code = errno
+            if code == EEXIST { throw Self.occupied(name) }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
         return parent
     }
 

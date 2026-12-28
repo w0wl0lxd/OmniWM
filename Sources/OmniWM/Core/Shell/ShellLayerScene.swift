@@ -129,6 +129,7 @@ final class ShellLayerScene: @unchecked Sendable {
     var scales: [Int32: CGFloat] = [:]
     var rotations: [Int32: CGFloat] = [:]
     var quarters: Set<Int32> = []
+    var radii: [Int32: CGFloat] = [:]
     var loops: [Int32: (loop: ShellLoop, size: CGSize)] = [:]
     var marqueeSlots: [Int32] = []
     var marquees: [Int32: ShellMarquee] = [:]
@@ -198,9 +199,9 @@ final class ShellLayerScene: @unchecked Sendable {
             applyFrame(slot, rect, preset: preset, animated: animated)
         case let .paint(slot, paint, preset):
             applyPaint(slot, paint, preset: preset, animated: animated)
-        case let .text(slot, text, style, color, width, rows, smooth, preset):
-            let image = rasterize(text, style: style, color: color, maxWidth: width, lines: rows, fontSmoothing: smooth)
-            replaceContents(slot, image, preset: preset, animated: animated)
+        case .text,
+             .shapedText:
+            applyText(command, animated: animated)
         case let .image(slot, image, preset, frames):
             applyImage(slot, image, frames: frames, preset: preset, animated: animated)
         case let .picture(slot, picture, preset):
@@ -381,6 +382,7 @@ extension ShellLayerScene {
         scales.removeValue(forKey: slot)
         rotations.removeValue(forKey: slot)
         quarters.remove(slot)
+        radii.removeValue(forKey: slot)
         loops.removeValue(forKey: slot)
         imageFrames.removeValue(forKey: slot)
         pictures.slots.removeValue(forKey: slot)
@@ -425,14 +427,14 @@ extension ShellLayerScene {
             finishAllPresenceExits()
             finishShapeTracks()
         case let .reveal(slot, token, plan):
-            presence.revealPlans[slot] = (plan, token)
-            if plan.target != 0 { presence.dirtyReveals.insert(slot) }
+            planReveal(slot, token: token, plan)
         case .insert,
              .remove,
              .move,
              .frame,
              .paint,
              .text,
+             .shapedText,
              .image,
              .picture,
              .value,

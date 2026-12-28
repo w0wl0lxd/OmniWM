@@ -54,14 +54,19 @@ extension AXWindowService {
 
             guard result == .success,
                   let values,
-                  CFArrayGetCount(values) > WindowTypeAttributeIndex.modal.rawValue
+                  CFArrayGetCount(values) == attributes.count
             else {
                 return (AXWindowDecisionEvidence.unavailable(appPolicy: appPolicy, bundleId: bundleId).facts, nil)
             }
 
+            let fullscreenValue = AXAttributeValue.value(at: WindowTypeAttributeIndex.fullscreen.rawValue, in: values)
+            let fullscreenAttribute: Bool?? = attributeReadWentUnanswered(fullscreenValue)
+                ? nil
+                : .some(fullscreenValue as? Bool)
+
             return (
                 collectedWindowFacts(values, appPolicy: appPolicy, bundleId: bundleId, includeTitle: includeTitle),
-                .some(AXAttributeValue.value(at: WindowTypeAttributeIndex.fullscreen.rawValue, in: values) as? Bool)
+                fullscreenAttribute
             )
         }
     }
@@ -76,8 +81,13 @@ extension AXWindowService {
             AXAttributeValue.value(at: index.rawValue, in: values)
         }
 
+        let anyAttributeUnanswered = (0 ..< CFArrayGetCount(values)).contains {
+            attributeReadWentUnanswered(AXAttributeValue.value(at: $0, in: values))
+        }
         let fullscreenButtonValue = attributeValue(.fullScreenButton)
-        let buttonState = fullscreenButtonState(fullscreenButtonValue)
+        let buttonState = anyAttributeUnanswered
+            ? (enabled: nil as Bool?, succeeded: false)
+            : fullscreenButtonState(fullscreenButtonValue)
         return makeWindowFacts(
             AXWindowFactAttributeValues(
                 role: AXAttributeValue.stringValue(attributeValue(.role)),
@@ -93,7 +103,7 @@ extension AXWindowService {
             ),
             appPolicy: appPolicy,
             bundleId: bundleId,
-            attributeFetchSucceeded: buttonState.succeeded
+            attributeFetchSucceeded: buttonState.succeeded && !anyAttributeUnanswered
         )
     }
 
@@ -136,7 +146,18 @@ extension AXWindowService {
         bundleId: String?,
         attributeFetchSucceeded: Bool
     ) -> AXWindowFacts {
-        AXWindowFacts(
+        let rawValues: [Any?] = [
+            attributes.closeButton,
+            attributes.fullscreenButton,
+            attributes.zoomButton,
+            attributes.minimizeButton,
+            attributes.main,
+            attributes.modal
+        ]
+        let anyAttributeUnanswered = rawValues.contains { value in
+            attributeReadWentUnanswered(value.map { $0 as CFTypeRef })
+        }
+        return AXWindowFacts(
             role: attributes.role,
             subrole: attributes.subrole,
             title: attributes.title,
@@ -147,7 +168,7 @@ extension AXWindowService {
             hasMinimizeButton: resolvedAttribute(attributes.minimizeButton),
             appPolicy: appPolicy,
             bundleId: bundleId,
-            attributeFetchSucceeded: attributeFetchSucceeded,
+            attributeFetchSucceeded: attributeFetchSucceeded && !anyAttributeUnanswered,
             isMain: attributes.main as? Bool,
             isModal: attributes.modal as? Bool
         )

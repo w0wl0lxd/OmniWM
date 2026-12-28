@@ -37,9 +37,12 @@ struct WorkspaceSwipeGlass {
     }
 
     static func blurred(_ wallpaper: CGImage, displaySize: CGSize) -> CGImage? {
-        let width = Int((displaySize.width / pointsPerPixel).rounded(.up))
-        let height = Int((displaySize.height / pointsPerPixel).rounded(.up))
-        guard width > 0, height > 0,
+        guard displaySize.width.isFinite, displaySize.height.isFinite,
+              displaySize.width > 0, displaySize.height > 0,
+              wallpaper.width > 0, wallpaper.height > 0,
+              let width = Int(exactly: (displaySize.width / pointsPerPixel).rounded(.up)),
+              let height = Int(exactly: (displaySize.height / pointsPerPixel).rounded(.up)),
+              width > 0, height > 0,
               let source = makeContext(width: width, height: height),
               let result = makeContext(width: width, height: height)
         else { return nil }

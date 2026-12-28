@@ -97,7 +97,6 @@ enum TrackpadGestureIntent {
     }
 
     static let workspaceSwipeTriggerUnits: CGFloat = 140.0
-    static let workspaceSwipeReleaseVelocityFloor: Double = 800.0
 
     static func effectiveWorkspaceSwipeAxis(
         _ config: Config,
@@ -278,8 +277,8 @@ enum TrackpadGestureIntent {
         let y = start.y + (currentTouch.y - startTouch.y) * monitorFrame.height * sensitivity
         guard clampToMonitor else { return CGPoint(x: x, y: y) }
         return CGPoint(
-            x: x.clamped(to: monitorFrame.minX ... (monitorFrame.maxX - 1)),
-            y: y.clamped(to: monitorFrame.minY ... (monitorFrame.maxY - 1))
+            x: x.clamped(to: monitorFrame.minX ... max(monitorFrame.minX, monitorFrame.maxX - 1)),
+            y: y.clamped(to: monitorFrame.minY ... max(monitorFrame.minY, monitorFrame.maxY - 1))
         )
     }
 
@@ -295,13 +294,5 @@ enum TrackpadGestureIntent {
         case .vertical:
             return naturalDirection ? displacement > 0 : displacement < 0
         }
-    }
-
-    static func releaseFlickDisplacement(cumulativeAxisUnits: CGFloat, velocity: Double) -> CGFloat? {
-        guard abs(velocity) >= workspaceSwipeReleaseVelocityFloor else { return nil }
-        if cumulativeAxisUnits != 0, (velocity > 0) != (cumulativeAxisUnits > 0) {
-            return nil
-        }
-        return CGFloat(velocity)
     }
 }

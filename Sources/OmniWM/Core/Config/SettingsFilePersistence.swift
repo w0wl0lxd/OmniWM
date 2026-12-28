@@ -284,13 +284,20 @@ extension SettingsFilePersistence {
 
     private func writeSynchronously(_ save: Save) {
         guard let edit = save.prepared else {
-            self.save(save.export, origins: save.origins)
+            do {
+                try saveImmediately(save.export, origins: save.origins)
+                onSaveNotice?(documentNotice)
+            } catch {
+                formulaAfterSave = nil
+                Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
+            }
             return
         }
         do {
             try finish(save, edit: edit, candidate: SettingsLuauDocument(edit.patch.source, at: fileURL))
             onSaveNotice?(documentNotice)
         } catch {
+            formulaAfterSave = nil
             rejectEdit(error, restore: edit.patch.question == nil)
             handlePossibleSettingsFileChange()
         }
@@ -301,7 +308,7 @@ extension SettingsFilePersistence {
             try commit(edit, document: candidate, export: save.export)
             return
         }
-        guard confirmation.canPresent != nil else { return }
+        guard confirmation.canPresent?() == true else { throw SettingsFileEdit.formulaRequiresConfirmation }
         guard SettingsFileAccess.currentFingerprint(at: fileURL) == edit.previous, edit.modules.isCurrent,
               candidate.modules.isCurrent
         else {
@@ -348,12 +355,21 @@ extension SettingsFilePersistence {
         saveTask = nil
         guard let save = pendingSave else { return confirmation.question == nil }
         pendingSave = nil
+        var expectedExport = save.export
         writeSynchronously(save)
         if let desired = formulaAfterSave {
             formulaAfterSave = nil
+            expectedExport = desired.export
             scheduleSave(desired.export, originsSincePending: desired.origins)
+            if let followUp = pendingSave {
+                saveTask?.cancel()
+                saveTask = nil
+                pendingSave = nil
+                expectedExport = followUp.export
+                writeSynchronously(followUp)
+            }
         }
-        return pendingSave == nil && confirmation.question == nil && appliedExport == save.export
+        return pendingSave == nil && confirmation.question == nil && appliedExport == expectedExport
     }
 }
 

@@ -64,6 +64,7 @@ enum ShellPictureStore {
     }
 
     static func image(_ picture: ShellPicture, width: Int, height: Int, space: CGColorSpace) -> CGImage? {
+        guard width > 0, height > 0, width <= Int.max / detail, height <= Int.max / detail else { return nil }
         let plain = Key(source: picture.source, width: width, height: height)
         var key = plain
         key.tint = picture.tint
@@ -98,15 +99,19 @@ enum ShellPictureStore {
         var rect = CGRect(x: 0, y: 0, width: max(key.width, key.height), height: max(key.width, key.height))
         switch key.source {
         case let .symbol(name, style):
-            guard let symbol = symbol(name, style: style) else { return nil }
+            guard let symbol = symbol(name, style: style),
+                  let size = enlarged(symbol.size, key)
+            else { return nil }
             source = symbol
-            rect.size = enlarged(symbol.size, key)
+            rect.size = size
         case let .mark(mark):
+            guard let size = enlarged(mark.size, key) else { return nil }
             source = mark
-            rect.size = enlarged(mark.size, key)
+            rect.size = size
         case let .lockedMark(mark, tint):
+            guard let size = enlarged(mark.size, key) else { return nil }
             source = OmniWMBrandMark.lockedImage(template: mark, tint: tint)
-            rect.size = enlarged(mark.size, key)
+            rect.size = size
         case let .icon(icon, _):
             source = icon
         }
@@ -123,12 +128,18 @@ enum ShellPictureStore {
             ))
     }
 
-    private static func enlarged(_ size: CGSize, _ key: Key) -> CGSize {
+    private static func enlarged(_ size: CGSize, _ key: Key) -> CGSize? {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0,
+              key.width > 0, key.height > 0
+        else { return nil }
         let fit = CGFloat(detail) * min(CGFloat(key.width) / size.width, CGFloat(key.height) / size.height)
-        return CGSize(width: size.width * fit, height: size.height * fit)
+        let scaled = CGSize(width: size.width * fit, height: size.height * fit)
+        guard scaled.width.isFinite, scaled.height.isFinite, scaled.width > 0, scaled.height > 0 else { return nil }
+        return scaled
     }
 
     private static func shrink(_ image: CGImage, width: Int, height: Int) -> CGImage {
+        guard width > 0, height > 0, image.width > 0, image.height > 0 else { return image }
         let fit = min(CGFloat(width) / CGFloat(image.width), CGFloat(height) / CGFloat(image.height))
         guard fit < 1, let context = context(like: image, width: width, height: height) else { return image }
         let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)

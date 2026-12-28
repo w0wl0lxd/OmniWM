@@ -43,9 +43,11 @@ public final class AppBootstrapState {
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public nonisolated(unsafe) weak static var sharedBootstrap: AppBootstrapState?
+    weak static var shared: AppDelegate?
 
     override public init() {
         super.init()
+        Self.shared = self
     }
 
     var welcomeWindowController = WelcomeWindowController.shared
@@ -55,13 +57,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updateCoordinator: (any AppUpdateCoordinating)?
     private var runtimeStateStore: RuntimeStateStore?
     private var launchOverlayController: LaunchOverlayController?
-    private var settingsConfigNoticeController: SettingsConfigNoticeController?
+    private(set) var settingsConfigNoticeController: SettingsConfigNoticeController?
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
     private var launchOverlayFinished = false
     private var launchPermissionsWindowController: LaunchPermissionsWindowController?
     private var didFinishBootstrap = false
-    private var terminationPending = false
+    private(set) var terminationPending = false
     var terminationSignalSources: [any DispatchSourceSignal] = []
     var activeLaunchConflictModalQuit: (@MainActor () -> Void)?
     var receivedTerminationSignal = false
@@ -292,7 +294,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         let shouldPresent = MonitorSetupPresentationPolicy.shouldAutomaticallyPresent(
             status: settings.monitorSetupStatus,
-            monitors: monitors,
+            monitors: settings.monitors.managedDisplays(in: monitors),
             launchOverlayFinished: launchOverlayFinished
         )
         guard shouldPresent, !welcomeWindowController.isVisible else {
@@ -377,11 +379,13 @@ extension AppDelegate {
     private func refreshConfigNotice() {
         guard launchOverlayFinished else { return }
         settingsConfigNoticeController?.refresh()
+        AppDelegate.sharedBootstrap?.controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func launchOverlayDidFinish(runtimeState: RuntimeStateStore, controller: WMController) {
         launchOverlayFinished = true
         settingsConfigNoticeController?.refresh()
+        startOfferingDisplayArrangement(controller: controller)
         presentWelcomeIfNeeded(runtimeState: runtimeState, controller: controller)
     }
 

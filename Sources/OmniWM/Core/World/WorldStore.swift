@@ -12,6 +12,7 @@ final class WorldStore {
     private(set) var seq: UInt64 = 0
     private(set) var focus = FocusSessionSnapshot()
     private(set) var viewports: [WorkspaceDescriptor.ID: ViewportState] = [:]
+    private var fullscreenViewportRestoreCount = 0
     private(set) var scratchpads = ScratchpadState()
     private(set) var hiddenAppPIDs: Set<pid_t> = []
     private var appVisibilityGenerationByPID: [pid_t: UInt64] = [:]
@@ -286,7 +287,11 @@ final class WorldStore {
             lifetimeAuthority: lifetimeAuthority,
             managedReplacementMetadata: metadata
         )
-        reconcileNiriMembership(for: token, keeping: mode == .tiling ? workspaceId : nil, monitors: monitors)
+        let authoritativeWorkspaceId = mode == .tiling ? workspaceId : nil
+        if fullscreenViewportRestoreCount > 0 {
+            clearFullscreenViewportRestore(for: token, keeping: authoritativeWorkspaceId)
+        }
+        reconcileNiriMembership(for: token, keeping: authoritativeWorkspaceId, monitors: monitors)
         refreshProjectionExclusions(in: previousWorkspace.map { [$0, workspaceId] } ?? [workspaceId])
     }
 
@@ -321,6 +326,9 @@ final class WorldStore {
         guard case let .windowRemoved(token, workspaceId, source) = event else { return }
         let removedEntry = model.removeWindow(key: token)
         spaceTopology.windowSpace.removeValue(forKey: token.windowId)
+        if fullscreenViewportRestoreCount > 0 {
+            clearFullscreenViewportRestore(for: token)
+        }
         reconcileNiriMembership(for: token, keeping: nil, monitors: monitors)
         if source == .externalTransfer, let workspaceId { dwindleEngine?.removeWindow(token: token, from: workspaceId) }
         if let removedEntry,
@@ -380,15 +388,26 @@ extension WorldStore {
 
     func assignNiriBatchWorkspace(_ workspace: WorkspaceDescriptor.ID, to token: WindowToken) {
         assertInCommit("assignNiriBatchWorkspace")
+        if hasFullSpanViewportRestore || fullscreenViewportRestoreCount > 0,
+           let previousWorkspace = model.workspace(for: token),
+           previousWorkspace != workspace
+        {
+            discardFullSpanViewportRestore(in: previousWorkspace)
+            clearFullscreenViewportRestore(for: token, keeping: workspace)
+        }
         model.updateWorkspace(for: token, workspace: workspace)
     }
 
     func updateWorkspace(for token: WindowToken, workspace: WorkspaceDescriptor.ID, monitors: [Monitor]) {
         assertInCommit("updateWorkspace")
         model.updateWorkspace(for: token, workspace: workspace)
+        let authoritativeWorkspaceId = model.mode(for: token) == .tiling ? workspace : nil
+        if fullscreenViewportRestoreCount > 0 {
+            clearFullscreenViewportRestore(for: token, keeping: authoritativeWorkspaceId)
+        }
         reconcileNiriMembership(
             for: token,
-            keeping: model.mode(for: token) == .tiling ? workspace : nil,
+            keeping: authoritativeWorkspaceId,
             monitors: monitors
         )
     }
@@ -396,9 +415,13 @@ extension WorldStore {
     func setMode(_ mode: TrackedWindowMode, for token: WindowToken, monitors: [Monitor]) {
         assertInCommit("setMode")
         model.setMode(mode, for: token)
+        let authoritativeWorkspaceId = mode == .tiling ? model.workspace(for: token) : nil
+        if fullscreenViewportRestoreCount > 0 {
+            clearFullscreenViewportRestore(for: token, keeping: authoritativeWorkspaceId)
+        }
         reconcileNiriMembership(
             for: token,
-            keeping: mode == .tiling ? model.workspace(for: token) : nil,
+            keeping: authoritativeWorkspaceId,
             monitors: monitors
         )
     }
@@ -409,7 +432,7 @@ extension WorldStore {
     }
 
     private func rekeyFullscreenViewportRestore(from oldToken: WindowToken, to newToken: WindowToken) {
-        guard oldToken != newToken else { return }
+        guard oldToken != newToken, fullscreenViewportRestoreCount > 0 else { return }
         var matchingWorkspaceIds: [WorkspaceDescriptor.ID] = []
         for (id, viewport) in viewports where viewport.fullscreenViewportRestore?.token == oldToken {
             matchingWorkspaceIds.append(id)
@@ -419,6 +442,25 @@ extension WorldStore {
             viewports[id]?.fullscreenViewportRestore = NiriFullscreenViewportRestore(
                 token: newToken, offset: restore.offset, geometry: restore.geometry
             )
+        }
+    }
+
+    private func clearFullscreenViewportRestore(
+        for token: WindowToken,
+        keeping authoritativeWorkspaceId: WorkspaceDescriptor.ID? = nil
+    ) {
+        guard fullscreenViewportRestoreCount > 0 else { return }
+        var matchingWorkspaceIds: [WorkspaceDescriptor.ID] = []
+        for (id, viewport) in viewports
+            where id != authoritativeWorkspaceId && viewport.fullscreenViewportRestore?.token == token
+        {
+            matchingWorkspaceIds.append(id)
+        }
+        for id in matchingWorkspaceIds {
+            if viewports[id]?.fullscreenViewportRestore != nil {
+                viewports[id]?.fullscreenViewportRestore = nil
+                fullscreenViewportRestoreCount -= 1
+            }
         }
     }
 
@@ -432,11 +474,9 @@ extension WorldStore {
         )
         discardFullSpanViewportRestore(whenChangingFocusTo: focusSession)
         if let previous = focus.selectedManagedToken,
-           previous != focusSession.selectedManagedToken,
-           let workspaceId = model.workspace(for: previous),
-           viewports[workspaceId]?.fullscreenViewportRestore?.token == previous
+           previous != focusSession.selectedManagedToken
         {
-            viewports[workspaceId]?.fullscreenViewportRestore = nil
+            clearFullscreenViewportRestore(for: previous)
         }
         focus = focusSession
     }
@@ -492,10 +532,17 @@ extension WorldStore {
         switch viewportPlan {
         case let .set(workspaceId, state):
             let previous = viewports.updateValue(state, forKey: workspaceId)
+            let hadRestore = previous?.fullscreenViewportRestore != nil
+            let hasRestore = state.fullscreenViewportRestore != nil
+            if hadRestore != hasRestore {
+                fullscreenViewportRestoreCount += hasRestore ? 1 : -1
+            }
             if previous?.selectedNodeId != state.selectedNodeId { discardFullSpanViewportRestore(in: workspaceId) }
         case let .remove(workspaceIds):
             for workspaceId in workspaceIds {
-                viewports.removeValue(forKey: workspaceId)
+                if viewports.removeValue(forKey: workspaceId)?.fullscreenViewportRestore != nil {
+                    fullscreenViewportRestoreCount -= 1
+                }
             }
         }
     }

@@ -26,6 +26,7 @@ final class DisplayConfigurationObserver: NSObject {
     typealias EventHandler = @MainActor (DisplayEvent) -> Void
     typealias ConfigurationChangeHandler = @MainActor (ConfigurationChange) -> Void
 
+    var onSampleWithoutChange: (@MainActor () -> Void)?
     private var onEvent: EventHandler?
     private var onConfigurationChange: ConfigurationChangeHandler?
     private var previousMonitors: [Monitor.ID: Monitor] = [:]
@@ -141,6 +142,10 @@ final class DisplayConfigurationObserver: NSObject {
             return false
         }
         let currentById = Dictionary(uniqueKeysWithValues: currentMonitors.map { ($0.id, $0) })
+        guard currentById != previousMonitors else {
+            onSampleWithoutChange?()
+            return true
+        }
         let currentIds = Set(currentById.keys)
         let previousIds = Set(previousMonitors.keys)
 

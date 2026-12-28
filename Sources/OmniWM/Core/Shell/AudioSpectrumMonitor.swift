@@ -11,12 +11,54 @@ struct AudioSpectrumCapture: Sendable {
     var request: @Sendable (_ answered: @escaping @Sendable () -> Void) -> Bool
     var open: @Sendable (_ queue: DispatchSerialQueue, _ changed: @escaping @Sendable () -> Void) throws
         -> any AudioSpectrumSource
+    var listen: (@Sendable (_ queue: DispatchSerialQueue, _ changed: @escaping @Sendable () -> Void)
+        -> (@Sendable () -> Void)?)?
+
+    init(
+        bands: ShellSpectrumBands = .live,
+        status: @escaping @Sendable () -> AppVolumeAccess,
+        request: @escaping @Sendable (_ answered: @escaping @Sendable () -> Void) -> Bool,
+        open: @escaping @Sendable (_ queue: DispatchSerialQueue, _ changed: @escaping @Sendable () -> Void) throws
+            -> any AudioSpectrumSource,
+        listen: (@Sendable (_ queue: DispatchSerialQueue, _ changed: @escaping @Sendable () -> Void)
+            -> (@Sendable () -> Void)?)? = nil
+    ) {
+        self.bands = bands
+        self.status = status
+        self.request = request
+        self.open = open
+        self.listen = listen
+    }
 
     static let live = AudioSpectrumCapture(
         status: { AudioCapturePermission.status ?? .granted },
         request: { answered in AudioCapturePermission.request { _ in answered() } },
-        open: { queue, changed in try AudioSpectrumTap(queue: queue, changed: changed) }
+        open: { queue, changed in try AudioSpectrumTap(queue: queue, changed: changed) },
+        listen: { queue, changed in
+            guard let listener = AudioPropertyListener.listen(
+                to: AudioObjectID(kAudioObjectSystemObject),
+                address: ShellAudio.defaultOutputAddress,
+                queue: queue,
+                block: { _, _ in changed() }
+            ) else { return nil }
+            let box = UncheckedListenerBox(listener: listener, queue: queue)
+            return { box.remove() }
+        }
     )
+}
+
+private final class UncheckedListenerBox: @unchecked Sendable {
+    private let listener: AudioPropertyListener
+    private let queue: DispatchSerialQueue
+
+    init(listener: AudioPropertyListener, queue: DispatchSerialQueue) {
+        self.listener = listener
+        self.queue = queue
+    }
+
+    func remove() {
+        listener.remove(on: queue)
+    }
 }
 
 @MainActor
@@ -80,6 +122,7 @@ actor AudioSpectrumEngine {
     private var requestingAccess = false
     private var answeredAccess = false
     private var source: (any AudioSpectrumSource)?
+    private var stopOutputListener: (@Sendable () -> Void)?
     private var analyzer: ShellSpectrumAnalyzer?
     private var timer: DispatchSourceTimer?
     private var ticks = 0
@@ -94,6 +137,12 @@ actor AudioSpectrumEngine {
         self.deliver = deliver
     }
 
+    isolated deinit {
+        stopOutputListener?()
+        stopOutputListener = nil
+        close()
+    }
+
     func update(version: Int, listening: Bool) {
         guard version > self.version else { return }
         self.version = version
@@ -104,11 +153,22 @@ actor AudioSpectrumEngine {
     }
 
     private func reconcile() {
-        guard listening else { return close() }
+        guard listening else {
+            stopOutputListener?()
+            stopOutputListener = nil
+            return close()
+        }
         let access = checkAccess()
         guard access == .granted else {
+            stopOutputListener?()
+            stopOutputListener = nil
             close()
             return report(ShellSpectrum(access: access))
+        }
+        if stopOutputListener == nil, let listen = capture.listen {
+            stopOutputListener = listen(queue) { [weak self] in
+                self?.assumeIsolated { $0.outputChanged() }
+            }
         }
         guard source == nil else { return }
         do {
@@ -205,8 +265,6 @@ final class AudioSpectrumTap: AudioSpectrumSource {
     private static let capacity: UInt32 = 1 << 15
 
     private let session: AudioTapSession
-    private let queue: DispatchSerialQueue
-    private var listener: AudioPropertyListener?
 
     var sampleRate: Double {
         session.sampleRate
@@ -216,7 +274,7 @@ final class AudioSpectrumTap: AudioSpectrumSource {
         omni_audio_ring_position(session.client)
     }
 
-    init(queue: DispatchSerialQueue, changed: @escaping @Sendable () -> Void) throws {
+    init(queue _: DispatchSerialQueue, changed _: @escaping @Sendable () -> Void) throws {
         guard let output = ShellAudio.defaultOutput().flatMap(ShellAudio.uid(of:)) else {
             throw AudioTapSession.Failure.output
         }
@@ -230,11 +288,6 @@ final class AudioSpectrumTap: AudioSpectrumSource {
             client: { omni_audio_ring_create($0, Self.capacity) },
             destroy: omni_audio_ring_destroy
         )
-        self.queue = queue
-        listener = AudioPropertyListener.listen(
-            to: AudioObjectID(kAudioObjectSystemObject), address: ShellAudio.defaultOutputAddress, queue: queue,
-            block: { _, _ in changed() }
-        )
     }
 
     func read(from start: UInt64, into samples: UnsafeMutableBufferPointer<Float>) -> Bool {
@@ -243,8 +296,6 @@ final class AudioSpectrumTap: AudioSpectrumSource {
     }
 
     func stop() {
-        listener?.remove(on: queue)
-        listener = nil
         session.stop()
     }
 }

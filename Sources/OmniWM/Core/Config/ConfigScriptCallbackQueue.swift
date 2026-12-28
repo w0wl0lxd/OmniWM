@@ -100,7 +100,7 @@ final class ConfigScriptCallbackQueue {
     static func enqueue(
         _ function: Int, in queue: inout ConfigScriptCallbackQueue?, controller: WMController
     ) -> ExternalCommandResult {
-        guard let queue, let reads = queue.declarations[function]?.reads else { return .notFound }
+        guard let queue, !queue.isRetired, let reads = queue.declarations[function]?.reads else { return .notFound }
         return queue.enqueue(function, reads: reads, controller: controller)
     }
 
@@ -114,6 +114,7 @@ final class ConfigScriptCallbackQueue {
     private func enqueue(
         _ function: Int, reads: ConfigScriptReads, controller: WMController
     ) -> ExternalCommandResult {
+        guard !isRetired else { return .notFound }
         guard hasCapacity else { return .windowActionFailed }
         outstandingPresses += 1
         _ = append(Work(trigger: .function(function, capture(reads: reads, controller: controller))))

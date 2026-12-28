@@ -23,6 +23,43 @@ package struct ClaimPublication: Sendable {
     }
 }
 
+private struct ClaimScanStamp: Equatable {
+    let inode: UInt64
+    let size: Int64
+    let mode: mode_t
+    let uid: uid_t
+    let mtimeSeconds: Int
+    let mtimeNanoseconds: Int
+    let ctimeSeconds: Int
+    let ctimeNanoseconds: Int
+
+    init?(path: String) {
+        var info = stat()
+        guard Darwin.lstat(path, &info) == 0 else { return nil }
+        inode = UInt64(info.st_ino)
+        size = Int64(info.st_size)
+        mode = info.st_mode
+        uid = info.st_uid
+        mtimeSeconds = info.st_mtimespec.tv_sec
+        mtimeNanoseconds = info.st_mtimespec.tv_nsec
+        ctimeSeconds = info.st_ctimespec.tv_sec
+        ctimeNanoseconds = info.st_ctimespec.tv_nsec
+    }
+
+    var isLoadable: Bool {
+        mode & S_IFMT == S_IFREG
+            && uid == geteuid()
+            && mode & ClaimFile.permissionMask == ClaimFile.fileMode
+            && size <= Int64(ClaimWire.maximumFileBytes)
+    }
+}
+
+private enum ClaimAcceptOutcome {
+    case accepted
+    case rejected
+    case deferredAtCapacity
+}
+
 package actor ClaimSession {
     package nonisolated let id: UUID
     private let paths: ClaimPaths
@@ -33,7 +70,7 @@ package actor ClaimSession {
     private var directorySource: (any DispatchSourceFileSystemObject)?
     private var exitSources: [UUID: any DispatchSourceProcess] = [:]
     private var producers: [UUID: ProducerClaims] = [:]
-    private var stamps: [UUID: ClaimFileStamp] = [:]
+    private var stamps: [UUID: ClaimScanStamp] = [:]
     private var acknowledgements: [UUID: Data] = [:]
     private var tasks: [Task<Void, Never>] = []
     private var revision: UInt64 = 0
@@ -96,12 +133,16 @@ package actor ClaimSession {
         guard !isClosed else { return snapshot }
         let next = revision + 1
         var changed = false
-        let present = scan(changed: &changed)
+        let names = ClaimFile.names(in: paths.claims)
+        let present = names.map { Set($0.compactMap(ClaimWire.producerID(fileName:))) }
         for producerID in Array(producers.keys) {
             guard let accepted = producers[producerID] else { continue }
             if present?.contains(producerID) != false, accepted.process.isLive { continue }
             withdraw(producerID)
             changed = true
+        }
+        if let names {
+            scan(names: names, changed: &changed)
         }
         if let present { stamps = stamps.filter { present.contains($0.key) } }
         if changed {
@@ -203,41 +244,50 @@ package actor ClaimSession {
         tasks = adopted
     }
 
-    private func scan(changed: inout Bool) -> Set<UUID>? {
-        guard let names = ClaimFile.names(in: paths.claims) else { return nil }
-        var present = Set<UUID>()
+    private func scan(names: [String], changed: inout Bool) {
         for name in names {
             guard let producerID = ClaimWire.producerID(fileName: name) else { continue }
             let path = paths.claims + "/" + name
-            present.insert(producerID)
-            guard let stamp = ClaimFile.stamp(path) else { continue }
+            guard let stamp = ClaimScanStamp(path: path) else { continue }
             guard stamps[producerID] != stamp else { continue }
-            stamps[producerID] = stamp
-            guard let data = ClaimFile.load(path),
-                  let claims = ClaimWire.claims(from: data, producerID: producerID, session: id),
-                  accept(claims)
-            else { continue }
-            changed = true
+            guard stamp.isLoadable else {
+                stamps[producerID] = stamp
+                continue
+            }
+            guard let data = ClaimFile.load(path) else { continue }
+            guard let claims = ClaimWire.claims(from: data, producerID: producerID, session: id) else {
+                stamps[producerID] = stamp
+                continue
+            }
+            switch accept(claims) {
+            case .accepted:
+                stamps[producerID] = stamp
+                changed = true
+            case .rejected:
+                stamps[producerID] = stamp
+            case .deferredAtCapacity:
+                break
+            }
         }
-        return present
     }
 
-    private func accept(_ claims: ProducerClaims) -> Bool {
+    private func accept(_ claims: ProducerClaims) -> ClaimAcceptOutcome {
         let producerID = claims.producerID
         if let current = producers[producerID] {
             guard current.process == claims.process, claims.generation > current.generation else {
-                return false
+                return .rejected
             }
         } else {
-            guard producers.count < ClaimWire.maximumProducers, claims.process.isLive else { return false }
+            guard claims.process.isLive else { return .rejected }
+            guard producers.count < ClaimWire.maximumProducers else { return .deferredAtCapacity }
             exitSources[producerID] = Self.makeExitSource(pid: claims.process.pid, queue: queue, wake: wake)
             guard claims.process.isLive else {
                 exitSources.removeValue(forKey: producerID)?.cancel()
-                return false
+                return .rejected
             }
         }
         producers[producerID] = claims
-        return true
+        return .accepted
     }
 
     private func withdraw(_ producerID: UUID) {

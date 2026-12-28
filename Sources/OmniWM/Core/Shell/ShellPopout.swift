@@ -253,11 +253,18 @@ final class ShellPopout {
         anchor = currentAnchor
         placedAnchor = anchor.frame
         let gap = surface.attaches ? 0 : PopupAttachment.gap
-        let attachment = fitsAroundAnchor
-            ? Self.fittedAttachment(anchor: anchor, size: size, visibleFrame: screen.visibleFrame, gap: gap)
-            : Self.attachment(anchor: anchor, edge: edge, screen: screen.frame)
+        var size = size
+        var attachment = attachment(for: size, gap: gap)
+        let room = attachment.availableSize(in: screen.visibleFrame, gap: gap).width
+        let width = size.width > room ? room : .infinity
+        let limit = surface.layout.core.rootLimit
+        if limit.width != Float(width) {
+            surface.setRootLimit(CGSize(width: width, height: CGFloat(limit.height)))
+            size.height = surface.naturalSize.height
+            attachment = self.attachment(for: size, gap: gap)
+        }
         let fitted = Self.fitted(size, attachment: attachment, visibleFrame: screen.visibleFrame, gap: gap)
-        surface.setRootLimit(fitted == size ? nil : fitted)
+        surface.setRootLimit(CGSize(width: width, height: fitted.height < size.height ? fitted.height : .infinity))
         let geometry = ShellPopoutGeometry.make(
             content: attachment.frame(size: fitted, visibleFrame: screen.visibleFrame, gap: gap),
             anchor: anchor,
@@ -275,6 +282,12 @@ final class ShellPopout {
             morph: morph
         )
         updatePassThrough(panel)
+    }
+
+    private func attachment(for size: CGSize, gap: CGFloat) -> PopupAttachment {
+        fitsAroundAnchor
+            ? Self.fittedAttachment(anchor: anchor, size: size, visibleFrame: screen.visibleFrame, gap: gap)
+            : Self.attachment(anchor: anchor, edge: edge, screen: screen.frame)
     }
 
     var isShaped: Bool {
@@ -324,6 +337,7 @@ final class ShellPopout {
         surface.blurDeclaredFocus()
         onKeyboardFocus?(false)
         surface.cancelInput()
+        surface.hideTooltip()
         dismissal.stop()
         removePointerMonitors()
         surface.onShapeChange = nil

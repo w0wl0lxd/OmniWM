@@ -30,6 +30,8 @@ struct KeyRecorderView: NSViewRepresentable {
         nsView.allowsBareKeys = allowsBareKeys
         nsView.allowsMouseButtons = allowsMouseButtons
         nsView.isHyperActive = isHyperActive
+        nsView.onCapture = onCapture
+        nsView.onCancel = onCancel
         nsView.updateAccessibility()
     }
 }
@@ -225,6 +227,9 @@ class KeyRecorderNSView: NSView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown else { return false }
+        if let window, window.firstResponder !== self {
+            return false
+        }
         return handleKeyEvent(event)
     }
 

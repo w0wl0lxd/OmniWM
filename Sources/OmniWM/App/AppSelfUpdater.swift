@@ -104,9 +104,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
         self.opener = opener
         self.terminate = terminate
         self.isTerminationDeferred = isTerminationDeferred ?? {
-            guard let delegate = NSApp?.delegate as? AppDelegate else { return false }
-            return Mirror(reflecting: delegate).children
-                .first { $0.label == "terminationPending" }?.value as? Bool == true
+            AppDelegate.shared?.terminationPending == true
         }
     }
 

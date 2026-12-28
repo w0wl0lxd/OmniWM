@@ -52,7 +52,14 @@ extension WorkspaceManager {
             monitorSessions: nextMonitorSessions
         )
 
-        noteInvalidation(workspaceIds: [workspace1Id, workspace2Id], domains: [.workspace, .layout, .focus])
+        var invalidatedWorkspaceIds: Set<WorkspaceDescriptor.ID> = [workspace1Id, workspace2Id]
+        if let displaced1 = visibleBefore[monitor1.id] {
+            invalidatedWorkspaceIds.insert(displaced1)
+        }
+        if let displaced2 = visibleBefore[monitor2.id] {
+            invalidatedWorkspaceIds.insert(displaced2)
+        }
+        noteInvalidation(workspaceIds: invalidatedWorkspaceIds, domains: [.workspace, .layout, .focus])
         schedulePersistedWindowRestoreCatalogSave()
         if let previousPlacement {
             publishSwappedWorkspaceMoves(
@@ -174,6 +181,14 @@ extension WorkspaceManager {
                     sessions: monitorSessions,
                     transferInteraction: false
                 )
+                if let dwindleEngine = self.dwindleEngine {
+                    if dwindleEngine.existingState(for: workspace1Id) != nil {
+                        dwindleEngine.invalidateCachedFrames(in: workspace1Id)
+                    }
+                    if dwindleEngine.existingState(for: workspace2Id) != nil {
+                        dwindleEngine.invalidateCachedFrames(in: workspace2Id)
+                    }
+                }
                 self.invalidateWorkspaceProjectionCaches()
             },
             resolvePlan: { plan, _, _ in plan }

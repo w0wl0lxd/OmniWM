@@ -196,7 +196,7 @@ omni_status omni_settings_evaluate(const char *filename, omni_config_span source
     omni_settings_table table, omni_read_module readModule, omni_config_location *site, char *error, size_t capacity) noexcept {
     using namespace omni_detail;
     using namespace Luau;
-    if (!filename || source.length > OMNI_CONFIG_BYTE_LIMIT || !site || !field || !formula || !constructor || !comment || !returnSite || !table || !heap_limit || !budget) {
+    if (!filename || (!source.data && source.length) || source.length > OMNI_CONFIG_BYTE_LIMIT || !site || !field || !formula || !constructor || !comment || !returnSite || !table || !heap_limit || !budget) {
         copyMessage("invalid settings input or source exceeds 1 MiB", error, capacity);
         return OMNI_ERR_COMPILE;
     }

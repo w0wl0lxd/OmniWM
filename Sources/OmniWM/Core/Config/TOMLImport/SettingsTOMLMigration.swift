@@ -90,7 +90,8 @@ enum SettingsTOMLMigration {
     }
 
     private static func migrateMonitorRouting(_ raw: inout [String: TOMLNode], report: inout TOMLImportReport) throws {
-        guard case let .array(rows) = raw["monitorRoutingOverrides"] else {
+        guard let legacyOverrides = raw["monitorRoutingOverrides"] else { return }
+        guard case let .array(rows) = legacyOverrides else {
             throw DecodingError.dataCorrupted(.init(
                 codingPath: [DynamicCodingKey("monitorRoutingOverrides")],
                 debugDescription: "Expected an array of monitor routing overrides."
@@ -98,11 +99,17 @@ enum SettingsTOMLMigration {
         }
         let data = try TOMLEncoder().encode(["monitorRoutingOverrides": TOMLNode.array(rows)])
         _ = try TOMLDecoder().decode(LegacyRouting.self, from: data)
-        guard case .table(var routing) = raw["routing"] else {
-            throw DecodingError.dataCorrupted(.init(
-                codingPath: [DynamicCodingKey("routing")],
-                debugDescription: "Cannot migrate monitorRoutingOverrides without a routing table."
-            ))
+        var routing: [String: TOMLNode]
+        if let existingRouting = raw["routing"] {
+            guard case let .table(table) = existingRouting else {
+                throw DecodingError.dataCorrupted(.init(
+                    codingPath: [DynamicCodingKey("routing")],
+                    debugDescription: "Cannot migrate monitorRoutingOverrides without a routing table."
+                ))
+            }
+            routing = table
+        } else {
+            routing = [:]
         }
         guard routing["arrangements"] == nil else {
             throw DecodingError.dataCorrupted(.init(

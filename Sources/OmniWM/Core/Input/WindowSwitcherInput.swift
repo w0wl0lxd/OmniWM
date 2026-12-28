@@ -46,7 +46,9 @@ struct WindowSwitcherInput {
     }
 
     mutating func beginExternalSession(holding flags: CGEventFlags) {
-        heldModifiers = flags.intersection(Self.releaseModifiers)
+        let modifiers = flags.intersection(Self.releaseModifiers)
+        guard !modifiers.isEmpty else { return }
+        heldModifiers = modifiers
         activeSource = .external
         generation &+= 1
     }
@@ -71,7 +73,7 @@ struct WindowSwitcherInput {
         keyCode: Int,
         flags: CGEventFlags,
         isRepeat: Bool,
-        canBegin: Bool,
+        canBegin: @autoclosure () -> Bool,
         source: Source = .shortcut
     ) -> Decision {
         switch type {
@@ -80,7 +82,9 @@ struct WindowSwitcherInput {
             suppressedKeys.removeValue(forKey: keyCode)
             return Decision(consumed: true)
         case .flagsChanged:
-            guard activeSource == source, !flags.contains(heldModifiers) else { return Decision() }
+            guard activeSource == source,
+                  heldModifiers.isEmpty || !flags.contains(heldModifiers)
+            else { return Decision() }
             activeSource = nil
             return Decision(action: .commit)
         case .keyDown:
@@ -91,7 +95,7 @@ struct WindowSwitcherInput {
     }
 
     private mutating func handleKeyDown(
-        keyCode: Int, flags: CGEventFlags, isRepeat: Bool, canBegin: Bool, source: Source
+        keyCode: Int, flags: CGEventFlags, isRepeat: Bool, canBegin: () -> Bool, source: Source
     ) -> Decision {
         if let owner = suppressedKeys[keyCode], owner != source { return Decision() }
         if activeSource == source {
@@ -100,8 +104,8 @@ struct WindowSwitcherInput {
             return decision
         }
         if suppressedKeys[keyCode] == source { return Decision(consumed: true) }
-        guard activeSource == nil, source == .shortcut, canBegin, keyCode == kVK_Tab, !isRepeat,
-              let shortcut = shortcut(for: flags)
+        guard activeSource == nil, source == .shortcut, keyCode == kVK_Tab, !isRepeat,
+              let shortcut = shortcut(for: flags), canBegin()
         else { return Decision() }
         heldModifiers = flags.contains(.maskCommand) ? .maskCommand : .maskAlternate
         activeSource = .shortcut

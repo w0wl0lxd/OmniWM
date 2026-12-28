@@ -128,21 +128,17 @@ final class QuakeClipboardPromptCoordinator {
         location: ghostty_clipboard_e,
         contents: [GhosttyClipboardContent]
     ) {
-        guard let text = GhosttyClipboardContent.firstPlainText(in: contents) else { return }
+        guard !contents.isEmpty else { return }
+        let payload = GhosttyClipboardPayload(contents: contents, available: [])
         presentClipboardPrompt(
             for: view,
             kind: .write,
-            contents: text
+            contents: payload.preview,
+            previewImage: payload.previewImage
         ) { [weak self] allowed, _ in
             guard allowed else { return }
-            self?.writeClipboard(location: location, text: text)
+            self?.writeClipboard(location: location, contents: contents)
         }
-    }
-
-    private func writeClipboard(location: ghostty_clipboard_e, text: String) {
-        guard let pasteboard = NSPasteboard.ghostty(location) else { return }
-        pasteboard.declareTypes([.string], owner: nil)
-        pasteboard.setString(text, forType: .string)
     }
 
     private func presentClipboardPrompt(

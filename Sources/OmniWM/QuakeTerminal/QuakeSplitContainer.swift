@@ -148,10 +148,11 @@ final class QuakeSplitContainer: NSView {
     }
 
     func handleDividerDrag(info: SplitNode.DividerInfo, delta: CGFloat) {
+        guard let splitSize = splitBoundsSize(at: info.address, in: bounds.size) else { return }
         let totalSize: CGFloat
         switch info.direction {
-        case .horizontal: totalSize = bounds.width
-        case .vertical: totalSize = bounds.height
+        case .horizontal: totalSize = splitSize.width
+        case .vertical: totalSize = splitSize.height
         }
 
         guard totalSize.isFinite, totalSize > 0, delta.isFinite else { return }
@@ -161,6 +162,33 @@ final class QuakeSplitContainer: NSView {
 
         root = root.updatingRatio(at: info.address, newRatio: newRatio)
         relayout()
+    }
+
+    private func splitBoundsSize(at address: SplitNode.SplitAddress, in size: NSSize) -> NSSize? {
+        var currentNode = root
+        var currentSize = size
+        for step in address {
+            guard case let .split(direction, ratio, left, right) = currentNode else {
+                return nil
+            }
+            let clampedRatio = min(max(ratio, 0.1), 0.9)
+            switch (direction, step) {
+            case (.horizontal, .left):
+                currentSize.width *= clampedRatio
+                currentNode = left
+            case (.horizontal, .right):
+                currentSize.width -= currentSize.width * clampedRatio
+                currentNode = right
+            case (.vertical, .left):
+                currentSize.height *= clampedRatio
+                currentNode = left
+            case (.vertical, .right):
+                currentSize.height -= currentSize.height * clampedRatio
+                currentNode = right
+            }
+        }
+        guard case .split = currentNode else { return nil }
+        return currentSize
     }
 }
 

@@ -47,10 +47,14 @@ extension NiriLayoutEngine {
         state: inout ViewportState,
         targetRowIndex: Int? = nil
     ) -> NiriNode? {
-        if let target = moveSelectionVertical(
-            direction: verticalDirection,
+        let withinDirection = context.orientation == .horizontal ? verticalDirection : horizontalDirection
+        let crossDirection = context.orientation == .horizontal ? horizontalDirection : verticalDirection
+
+        if let target = moveSelectionWithinContainer(
+            direction: withinDirection,
             currentSelection: currentSelection,
-            in: context.workspaceId
+            orientation: context.orientation,
+            workspaceId: context.workspaceId
         ) {
             ensureSelectionVisible(
                 node: target,
@@ -60,12 +64,13 @@ extension NiriLayoutEngine {
             return target
         }
 
-        return moveSelectionHorizontal(
-            direction: horizontalDirection,
+        return moveSelectionCrossContainer(
+            direction: crossDirection,
             currentSelection: currentSelection,
             context: context,
             state: &state,
-            targetRowIndex: targetRowIndex
+            orientation: context.orientation,
+            targetSiblingIndex: targetRowIndex
         )
     }
 
@@ -225,10 +230,12 @@ extension NiriLayoutEngine {
         state: inout ViewportState
     ) -> NiriNode? {
         assertSanctionedMutation()
-        if let target = moveSelectionVertical(
-            direction: .down,
+        let withinDirection: Direction = context.orientation == .horizontal ? .down : .right
+        if let target = moveSelectionWithinContainer(
+            direction: withinDirection,
             currentSelection: currentSelection,
-            in: context.workspaceId
+            orientation: context.orientation,
+            workspaceId: context.workspaceId
         ) {
             ensureSelectionVisible(
                 node: target,
@@ -251,10 +258,12 @@ extension NiriLayoutEngine {
         state: inout ViewportState
     ) -> NiriNode? {
         assertSanctionedMutation()
-        if let target = moveSelectionVertical(
-            direction: .up,
+        let withinDirection: Direction = context.orientation == .horizontal ? .up : .left
+        if let target = moveSelectionWithinContainer(
+            direction: withinDirection,
             currentSelection: currentSelection,
-            in: context.workspaceId
+            orientation: context.orientation,
+            workspaceId: context.workspaceId
         ) {
             ensureSelectionVisible(
                 node: target,
@@ -298,7 +307,9 @@ extension NiriLayoutEngine {
         guard !windows.isEmpty else { return nil }
 
         let clampedVisualIndex = min(max(visualIndex, 0), windows.count - 1)
-        let projectedStorageIndex = windows.count - 1 - clampedVisualIndex
+        let projectedStorageIndex = context.orientation == .horizontal
+            ? (windows.count - 1 - clampedVisualIndex)
+            : clampedVisualIndex
         let target = windows[projectedStorageIndex]
         guard let durableStorageIndex = currentColumn.windowNodes.firstIndex(where: { $0 === target }) else {
             return nil

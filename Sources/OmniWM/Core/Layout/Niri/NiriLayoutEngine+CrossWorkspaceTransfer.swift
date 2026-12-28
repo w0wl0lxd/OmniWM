@@ -26,6 +26,19 @@ struct NiriTransferredColumn {
     let windows: [NiriWindow]
     let activeIndex: Int
     let sizing: NiriContainerSizingState?
+    let displayMode: ColumnDisplay
+
+    init(
+        windows: [NiriWindow],
+        activeIndex: Int,
+        sizing: NiriContainerSizingState?,
+        displayMode: ColumnDisplay? = nil
+    ) {
+        self.windows = windows
+        self.activeIndex = activeIndex
+        self.sizing = sizing
+        self.displayMode = displayMode ?? (windows.count > 1 ? .tabbed : .normal)
+    }
 
     var activeWindow: NiriWindow {
         windows[activeIndex]
@@ -134,6 +147,7 @@ extension NiriLayoutEngine {
         let windows = column.windowNodes
         guard !windows.isEmpty else { return nil }
         let sizing = containerSizingState(for: column)
+        let displayMode = column.displayMode
         let activeIndex = min(column.activeTileIdx, windows.count - 1)
         let wasSingleWindow = singleWindowLayoutContext(in: workspaceId) != nil
         let selection = selectionAfterDetachingColumn(
@@ -145,7 +159,12 @@ extension NiriLayoutEngine {
         adjustActiveColumnIndexAfterRemoval(of: index, in: workspaceId, state: &sourceState)
         clearManualSpanOverridesOnSingleWindowEntry(in: workspaceId, wasSingleWindow: wasSingleWindow)
         sourceState.selectedNodeId = selection
-        return NiriTransferredColumn(windows: windows, activeIndex: activeIndex, sizing: sizing)
+        return NiriTransferredColumn(
+            windows: windows,
+            activeIndex: activeIndex,
+            sizing: sizing,
+            displayMode: displayMode
+        )
     }
 
     func detachWindowForTransfer(
@@ -221,9 +240,7 @@ extension NiriLayoutEngine {
             column.appendChild(window)
             workspaceState.index(window)
         }
-        if transferred.windows.count > 1 {
-            column.displayMode = .tabbed
-        }
+        column.displayMode = transferred.displayMode
         column.setActiveTileIdx(transferred.activeIndex)
         updateTabbedColumnVisibility(column: column)
         state.selectedNodeId = transferred.activeWindow.id
@@ -242,7 +259,7 @@ extension NiriLayoutEngine {
               let targetIndex = column.children.firstIndex(where: { $0 === target })
         else {
             attachTransferredColumn(
-                NiriTransferredColumn(windows: [window], activeIndex: 0, sizing: nil),
+                NiriTransferredColumn(windows: [window], activeIndex: 0, sizing: nil, displayMode: .normal),
                 atDurableColumnIndex: nil,
                 in: workspaceId,
                 state: &state

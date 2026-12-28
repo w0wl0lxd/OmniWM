@@ -160,7 +160,17 @@ extension ShellSettingsPreview {
                 ),
                 size: size, scale: scale
             )
+            let radius = cornerRadius(request: request)
+            context.saveGState()
+            context.addPath(CGPath(
+                roundedRect: CGRect(origin: .zero, size: size),
+                cornerWidth: radius,
+                cornerHeight: radius,
+                transform: nil
+            ))
+            context.clip()
             context.draw(background, in: CGRect(origin: .zero, size: size))
+            context.restoreGState()
         }
     }
 

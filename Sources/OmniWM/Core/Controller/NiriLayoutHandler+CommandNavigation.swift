@@ -134,10 +134,11 @@ extension NiriLayoutHandler {
         )
             -> NiriNode?
     ) {
-        guard let controller else { return }
-        guard let engine = controller.niriEngine else { return }
-        guard let wsId = controller.activeWorkspace()?.id else { return }
-        guard let monitor = controller.workspaceManager.monitor(for: wsId) else { return }
+        guard let controller,
+              let engine = controller.niriEngine,
+              let wsId = controller.activeWorkspace()?.id,
+              let monitor = controller.workspaceManager.monitor(for: wsId)
+        else { return }
 
         var state = controller.workspaceManager.niriViewportState(for: wsId)
         guard let currentNode = navigationSelection(engine: engine, workspaceId: wsId, state: &state) else {
@@ -145,21 +146,39 @@ extension NiriLayoutHandler {
             return
         }
 
-        let gap = controller.innerGap(for: monitor)
-        let workingFrame = controller.niriWorkingFrame(for: monitor)
-        let motion = controller.motionPolicy.snapshot()
-        let orientation = controller.settings.monitors.effectiveOrientation(for: monitor)
         let context = NiriInteractionContext(
             workspaceId: wsId,
-            motion: motion,
-            workingFrame: workingFrame,
-            gaps: gap,
-            orientation: orientation
+            motion: controller.motionPolicy.snapshot(),
+            workingFrame: controller.niriWorkingFrame(for: monitor),
+            gaps: controller.innerGap(for: monitor),
+            orientation: controller.settings.monitors.effectiveOrientation(for: monitor)
         )
         guard let newNode = controller.workspaceManager.withEngineMutationScope(label: "focus_navigation", {
             navigationAction(engine, currentNode, context, &state)
         }) else {
             onNoTarget?()
+            return
+        }
+        let isPrimaryNavigation = engine.column(of: currentNode) !== engine.column(of: newNode)
+        completeCombinedNavigation(
+            newNode,
+            workspaceId: wsId,
+            isPrimaryNavigation: isPrimaryNavigation,
+            state: &state
+        )
+    }
+
+    private func completeCombinedNavigation(
+        _ newNode: NiriNode,
+        workspaceId wsId: WorkspaceDescriptor.ID,
+        isPrimaryNavigation: Bool,
+        state: inout ViewportState
+    ) {
+        guard let controller else { return }
+        if let windowNode = newNode as? NiriWindow,
+           controller.isManagedWindowSuppressedByMacOS(windowNode.token)
+        {
+            requestLayoutCommandRelayout(in: wsId)
             return
         }
         controller.niriLayoutHandler.activateNode(
@@ -168,10 +187,14 @@ extension NiriLayoutHandler {
                 activateWindow: false,
                 ensureVisible: false,
                 layoutRefresh: false,
-                axFocus: false
+                axFocus: false,
+                startAnimation: false
             )
         )
-        _ = controller.workspaceManager.applySessionPatch(
+        if isPrimaryNavigation, case let .spring(config) = state.offsetTransition.kind {
+            state.offsetTransition.kind = .navigationSpring(config)
+        }
+        let committed = controller.workspaceManager.applySessionPatch(
             .init(
                 workspaceId: wsId,
                 viewportState: state,
@@ -179,7 +202,9 @@ extension NiriLayoutHandler {
                 plannedSeq: controller.workspaceManager.worldSeq
             )
         )
-        let isPrimaryNavigation = engine.column(of: currentNode) !== engine.column(of: newNode)
+        if committed, state.hasPendingOffsetAnimation {
+            controller.layoutRefreshController.startScrollAnimation(for: wsId)
+        }
         focusSelectedWindowAndRequestRelayout(
             in: wsId, raisesWindow: false, defersRetryRaise: true, requiresWorkerRaise: !isPrimaryNavigation,
             queuesCoveredFocus: isPrimaryNavigation

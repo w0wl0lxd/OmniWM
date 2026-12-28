@@ -135,7 +135,8 @@ extension NiriLayoutEngine {
             of: sourceColumnIndex, in: sourceWorkspaceId, state: &sourceState
         )
         insertArrivingColumn(column, in: targetWorkspaceId, state: &targetState)
-        column.invalidateCachedPrimarySpan(orientation: destination.orientation)
+        column.invalidateCachedPrimarySpan(orientation: .horizontal)
+        column.invalidateCachedPrimarySpan(orientation: .vertical)
         animateColumnArrival(column, context: targetContext, state: targetState)
 
         for window in movedWindows {
@@ -147,13 +148,12 @@ extension NiriLayoutEngine {
         sourceState.selectedNodeId = sourceSelection
         finishColumnDeparture(departure, state: &sourceState)
 
-        targetState.selectedNodeId = column.firstChild()?.id
-
-        let firstWindowToken = movedWindows.first?.token
+        let targetWindow = movedWindows.first ?? column.activeWindow
+        targetState.selectedNodeId = targetWindow?.id
 
         return WorkspaceMoveResult(
             newFocusNodeId: sourceSelection,
-            movedToken: firstWindowToken,
+            movedToken: targetWindow?.token,
             targetWorkspaceId: targetWorkspaceId
         )
     }

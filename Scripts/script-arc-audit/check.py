@@ -117,10 +117,10 @@ NIRI_SCROLL_NATIVE_COSTS = {
     "native/scroll-accepted": (101, 106, 6, 8, 73, 58),
     "native/scroll-clamped": (101, 106, 6, 8, 73, 58),
     "native/scroll-refused": (63, 68, 1, 1, 39, 31),
-    "reconcile/single": (228, 296, 13, 13, 117, 138),
-    "reconcile/packed": (425, 512, 15, 15, 164, 175),
-    "reconcile/excluded": (438, 531, 20, 20, 177, 194),
-    "reconcile/centered": (433, 520, 15, 15, 168, 177),
+    "reconcile/single": (228, 294, 12, 12, 117, 137),
+    "reconcile/packed": (425, 510, 14, 14, 164, 174),
+    "reconcile/excluded": (438, 529, 19, 19, 177, 193),
+    "reconcile/centered": (433, 518, 14, 14, 168, 176),
 }
 ROUTES.update(WORKSPACE_ACTION_COSTS)
 ROUTES.update(NIRI_SCROLL_NATIVE_COSTS)
@@ -134,9 +134,9 @@ GESTURE_PREVIEW_COSTS = {
 ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
 RULE_APPLY_COSTS = {
-    "focused": ((4, 7, 2, 4, 4, 8), (411, 507, 32, 32, 594, 636), (385, 473, 32, 32, 580, 618)),
-    "by-id": ((4, 7, 2, 4, 4, 9), (401, 497, 32, 32, 586, 628), (385, 473, 32, 32, 580, 618)),
-    "pid": ((4, 7, 2, 4, 4, 9), (716, 870, 56, 56, 1091, 1166), (697, 843, 56, 56, 1085, 1156)),
+    "focused": ((4, 7, 2, 4, 4, 8), (408, 503, 31, 31, 590, 634), (382, 469, 31, 31, 576, 616)),
+    "by-id": ((4, 7, 2, 4, 4, 9), (398, 493, 31, 31, 582, 626), (382, 469, 31, 31, 576, 616)),
+    "pid": ((4, 7, 2, 4, 4, 9), (710, 862, 54, 54, 1083, 1162), (691, 835, 54, 54, 1077, 1152)),
     "refused": ((4, 7, 2, 5, 4, 9), (82, 118, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
 }
 RULE_APPLY_CONTROL = "rule/apply-absent"
@@ -353,25 +353,25 @@ PLACEMENT_ADMISSION_ROUTES = ("absent", "unmatched", "below", "tab", "redirect",
 PLACEMENT_ADMISSION_PHASES = ("event", "admit", "plan", "submit")
 PLACEMENT_ADMISSION_COSTS = {
     ('absent', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
-    ('absent', 'admit'): (264, 359, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 357, 370, 0),
-    ('absent', 'plan'): (595, 761, 55, 56, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 277, 0),
-    ('absent', 'submit'): (480, 567, 58, 66, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 505, 526, 0),
+    ('absent', 'admit'): (258, 352, 48, 57, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 347, 362, 0),
+    ('absent', 'plan'): (595, 759, 54, 55, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 276, 0),
+    ('absent', 'submit'): (468, 553, 56, 64, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 485, 510, 0),
     ('below', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
-    ('below', 'admit'): (269, 365, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 359, 372, 0),
-    ('below', 'plan'): (610, 779, 58, 59, 47, 0, 0, 7, 11, 0, 0, 0, 0, 1, 0, 249, 287, 0),
-    ('below', 'submit'): (480, 567, 58, 66, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 505, 526, 0),
+    ('below', 'admit'): (263, 358, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 349, 364, 0),
+    ('below', 'plan'): (610, 777, 57, 58, 47, 0, 0, 7, 11, 0, 0, 0, 0, 1, 0, 249, 286, 0),
+    ('below', 'submit'): (468, 553, 56, 64, 6, 0, 4, 29, 36, 1, 0, 0, 0, 0, 0, 485, 510, 0),
     ('tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
-    ('tab', 'admit'): (269, 365, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 359, 372, 0),
-    ('tab', 'plan'): (492, 633, 42, 42, 41, 0, 0, 7, 12, 0, 0, 0, 0, 1, 0, 223, 251, 0),
-    ('tab', 'submit'): (766, 975, 102, 108, 10, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 822, 900, 0),
+    ('tab', 'admit'): (263, 358, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 349, 364, 0),
+    ('tab', 'plan'): (492, 631, 41, 41, 41, 0, 0, 7, 12, 0, 0, 0, 0, 1, 0, 223, 250, 0),
+    ('tab', 'submit'): (748, 954, 99, 105, 10, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 792, 876, 0),
     ('redirect', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
-    ('redirect', 'admit'): (271, 366, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 365, 380, 0),
-    ('redirect', 'plan'): (562, 728, 55, 56, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 277, 0),
-    ('redirect', 'submit'): (479, 562, 55, 61, 6, 0, 4, 26, 35, 1, 0, 0, 0, 0, 0, 506, 526, 0),
+    ('redirect', 'admit'): (265, 359, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 355, 372, 0),
+    ('redirect', 'plan'): (562, 726, 54, 55, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 276, 0),
+    ('redirect', 'submit'): (467, 548, 53, 59, 6, 0, 4, 26, 35, 1, 0, 0, 0, 0, 0, 486, 510, 0),
     ('native-tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
-    ('native-tab', 'admit'): (264, 359, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 357, 370, 0),
-    ('native-tab', 'plan'): (570, 854, 76, 78, 69, 0, 0, 6, 16, 0, 0, 0, 0, 5, 0, 246, 359, 0),
-    ('native-tab', 'submit'): (559, 735, 82, 88, 10, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 575, 645, 0),
+    ('native-tab', 'admit'): (258, 352, 48, 57, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 347, 362, 0),
+    ('native-tab', 'plan'): (570, 852, 75, 77, 69, 0, 0, 6, 16, 0, 0, 0, 0, 5, 0, 246, 358, 0),
+    ('native-tab', 'submit'): (547, 721, 80, 86, 10, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 555, 629, 0),
 }
 PLACEMENT_ADMISSION_WORK = {
     ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),
@@ -516,9 +516,13 @@ SCRIPT_WORKER_MALLOCS = ("Mallocs on the script worker are left out: Luau's page
                          "incremental collector's phase, not the listeners' reads.")
 DWINDLE_TREE_HOLDS = {
     "splits": ({"R": 2, "L": 2}, "Each split retains both children while the walk recurses into them."),
-    "leaves": ({"R": 2, "L": 2, "bR": 1, "bL": 1},
-               ("Each leaf retains its tile through the copy of its node kind and holds its member array across "
-               "the caller's leaf callback.")),
+    "leaves": (
+        {"R": 2, "L": 2, "bR": 1, "bL": 1},
+        (
+            "Each leaf retains its tile through the copy of its node kind and holds its member array across "
+            "the caller's leaf callback."
+        ),
+    ),
 }
 EXACT_COSTS = {
     **{(route, phase): RESIDENT_KEY_STORAGE for route in (*WAKE_TRANSFERS, "key/owned-busy")
@@ -1133,11 +1137,15 @@ def check_costs(output):
             "producer": (transfers, transfers, "Only resuming a parked worker transfers task ownership."),
             "dequeue": (transfers * MAIN_EXECUTOR_JOB_TRANSFER, transfers * MAIN_EXECUTOR_JOB_TRANSFER,
                         "Only an idle worker enters a main-executor job to dequeue."),
-            "completion": (MAIN_EXECUTOR_JOB_TRANSFER,
-                           MAIN_EXECUTOR_JOB_TRANSFER + CALLBACK_OWNER_RELEASE + CONTROLLER_RELEASE_AFTER_HOP
-                           + PARK_EXECUTOR_RELEASE,
-                           ("The returning job borrows the executor. The worker releases its script owner and controller "
-                           "after the hop and its main actor isolation reference when parking.")),
+            "completion": (
+                MAIN_EXECUTOR_JOB_TRANSFER,
+                MAIN_EXECUTOR_JOB_TRANSFER + CALLBACK_OWNER_RELEASE + CONTROLLER_RELEASE_AFTER_HOP
+                + PARK_EXECUTOR_RELEASE,
+                (
+                    "The returning job borrows the executor. The worker releases its script owner and controller "
+                    "after the hop and its main actor isolation reference when parking."
+                ),
+            ),
         }
         for phase, (retains, releases, reason) in phase_ownership.items():
             counts = table[route, phase]
@@ -1325,8 +1333,14 @@ def debugger_output(lldb, binary, fixture, option, commands, *, deadline):
     if remaining is not None and remaining <= 0:
         sys.exit(f"LLDB time budget exhausted before {option}")
     try:
-        result = subprocess.run(args + ["--", binary, fixture, option], check=False, timeout=remaining,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        result = subprocess.run(
+            args + ["--", binary, fixture, option],
+            timeout=remaining,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            check=False,
+        )
     except subprocess.TimeoutExpired as error:
         output = (error.stdout or b"").decode(errors="replace")
         sys.exit(f"LLDB probes exceeded {GITHUB_DEBUGGER_BASELINE_SECONDS}s during {option}\n{output}")
@@ -1422,11 +1436,15 @@ def check_detail_platform_reads(probe):
         "breakpoint set -s libScriptARC.dylib -n script_arc_begin",
         "breakpoint set -s libScriptARC.dylib -n script_arc_end",
         "run",
-        ('expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSScreen") '
-        'methodForSelector:(SEL)(void*)sel_registerName("screens")]'),
+        (
+            'expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSScreen") '
+            'methodForSelector:(SEL)(void*)sel_registerName("screens")]'
+        ),
         "breakpoint set -a $0 -G true",
-        ('expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSRunningApplication") '
-        'methodForSelector:(SEL)(void*)sel_registerName("runningApplicationWithProcessIdentifier:")]'),
+        (
+            'expression -l objc++ -- (unsigned long)[(Class)(void*)objc_getClass("NSRunningApplication") '
+            'methodForSelector:(SEL)(void*)sel_registerName("runningApplicationWithProcessIdentifier:")]'
+        ),
         "breakpoint set -a $1 -G true",
     ]
     numbers = list(range(1, len(probes) + 1)) + [len(probes) + 3, len(probes) + 4]

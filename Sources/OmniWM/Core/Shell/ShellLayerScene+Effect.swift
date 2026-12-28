@@ -5,7 +5,7 @@ import QuartzCore
 
 extension ShellLayerScene {
     func applyEffect(_ slot: Int32, input: ShellGroupEffectInput?) {
-        guard let input, input.program.failure == nil else {
+        guard let input, !input.program.hasFailed else {
             if let effect = effects.removeValue(forKey: slot) {
                 shaders?.remove(slot)
                 effect.restore()
@@ -67,6 +67,7 @@ extension ShellLayerScene {
              let .frame(slot, _, _),
              let .paint(slot, _, _),
              let .text(slot, _, _, _, _, _, _, _),
+             let .shapedText(slot, _, _, _, _),
              let .image(slot, _, _, _),
              let .picture(slot, _, _),
              let .value(slot, _, _, _, _),

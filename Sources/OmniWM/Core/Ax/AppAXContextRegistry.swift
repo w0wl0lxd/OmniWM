@@ -63,6 +63,7 @@ enum AppAXContextRegistry {
     private(set) static var contexts: [pid_t: AppAXContext] = [:]
     private static var macOSHiddenPIDs: Set<pid_t> = []
     private static var windowTitleNotifications = false
+    static var systemSettingsPid: pid_t?
     private(set) static var nativeSuppressedWindowTokens: Set<WindowToken> = []
     private static var inFlightCreations: [pid_t: InFlightCreation] = [:]
     static var contextCreator: @MainActor (NSRunningApplication, pid_t, UInt64) async throws -> AppAXContext? = {
@@ -143,7 +144,7 @@ enum AppAXContextRegistry {
                 context.destroy()
                 return .success(nil)
             }
-            registerCreatedContext(context, pid: pid)
+            registerCreatedContext(context, nsApp: nsApp, pid: pid)
             return .success(context)
         } catch {
             return .failure(error)
@@ -151,12 +152,18 @@ enum AppAXContextRegistry {
     }
 
     @MainActor
-    private static func registerCreatedContext(_ context: AppAXContext, pid: pid_t) {
+    private static func registerCreatedContext(
+        _ context: AppAXContext,
+        nsApp: NSRunningApplication,
+        pid: pid_t
+    ) {
         context.setMacOSAppHidden(macOSHiddenPIDs.contains(pid), for: [])
         for token in nativeSuppressedWindowTokens where token.pid == pid {
             context.setWindowNativeSuppressed(true, for: token.windowId)
         }
-        if windowTitleNotifications {
+        let isSystemSettings = nsApp.bundleIdentifier == DisplaySettingsPage.bundleId
+        if isSystemSettings { systemSettingsPid = pid }
+        if windowTitleNotifications || isSystemSettings {
             context.setWindowTitleNotifications(true)
         }
         contexts[pid] = context
@@ -228,6 +235,7 @@ enum AppAXContextRegistry {
             inFlight.finish(with: .success(nil))
         }
         for context in Array(contexts.values) { context.destroy() }
+        systemSettingsPid = nil
         macOSHiddenPIDs.removeAll()
         nativeSuppressedWindowTokens.removeAll()
         if let completion { workerLifetime.whenFinished(completion) }
@@ -247,7 +255,7 @@ enum AppAXContextRegistry {
     static func setWindowTitleNotifications(_ enabled: Bool) {
         guard enabled != windowTitleNotifications else { return }
         windowTitleNotifications = enabled
-        for context in contexts.values {
+        for context in contexts.values where context.pid != systemSettingsPid {
             context.setWindowTitleNotifications(enabled)
         }
     }
@@ -288,6 +296,8 @@ enum AppAXContextRegistry {
     }
 
     static func remove(_ context: AppAXContext) {
-        if contexts[context.pid] === context { contexts.removeValue(forKey: context.pid) }
+        guard contexts[context.pid] === context else { return }
+        contexts.removeValue(forKey: context.pid)
+        if systemSettingsPid == context.pid { systemSettingsPid = nil }
     }
 }

@@ -19,7 +19,12 @@ final class ServiceLifecycleManager {
     weak var controller: WMController?
     let topologyInventory: NativeSpaceInventoryController
     var monitorConfiguration: MonitorConfigurationHandler
+    var displayArranger: DisplayArranger
+    var isObservingDisplayArrangementSettings = false
+    var offerDisplayArrangement: (([DisplayPosition]?) -> Void)?
+    var isMonitorSetupOpen = false
     var externalClaims: ExternalClaims?
+    var withheldDisplays = WithheldDisplays()
     var claimsTransition: Task<Void, Never>?
 
     private var workspaceObservation = WorkspaceEventObservation()
@@ -41,6 +46,7 @@ final class ServiceLifecycleManager {
         let topologyInventory = NativeSpaceInventoryController(controller: controller)
         self.topologyInventory = topologyInventory
         monitorConfiguration = MonitorConfigurationHandler(controller: controller, inventory: topologyInventory)
+        displayArranger = Self.makeDisplayArranger(for: controller)
     }
 
     func start() {
@@ -56,6 +62,7 @@ final class ServiceLifecycleManager {
         let initialPermissionGranted = AccessibilityPermissionMonitor.shared.isGranted
         controller.updateAccessibilityPermissionGranted(initialPermissionGranted)
         setupSeparateSpacesObserver()
+        observeDisplayArrangementSettings()
         maybeStartServices()
         startPermissionMonitoring()
     }
@@ -88,7 +95,7 @@ final class ServiceLifecycleManager {
         }
     }
 
-    private func maybeStartServices() {
+    private func maybeStartServices(afterArrangingDisplays: Bool = false) {
         guard let controller, !isStoppingForUser, !quitRequested else { return }
         controller.updateDisplaySpacesMode(SkyLight.shared.displaysHaveSeparateSpaces)
         if controller.displaySpacesMode == .disabled {
@@ -100,7 +107,10 @@ final class ServiceLifecycleManager {
         }
         guard !controller.hasStartedServices,
               controller.desiredEnabled,
-              AccessibilityPermissionMonitor.shared.isGranted
+              AccessibilityPermissionMonitor.shared.isGranted,
+              afterArrangingDisplays || displayArranger.isSettled(otherwise: { [weak self] in
+                  self?.maybeStartServices(afterArrangingDisplays: true)
+              })
         else { return }
         startServices()
     }

@@ -81,15 +81,15 @@ extension LayoutRefreshController {
             let bottomLeft = CGPoint(x: monitorFrame.minX, y: monitorFrame.minY)
 
             let rightPoints = [
-                CGPoint(x: bottomRight.x + 2, y: bottomRight.y - yOff),
-                CGPoint(x: bottomRight.x - xOff, y: bottomRight.y + 2),
-                CGPoint(x: bottomRight.x + 2, y: bottomRight.y + 2)
+                CGPoint(x: bottomRight.x + 2, y: bottomRight.y + yOff),
+                CGPoint(x: bottomRight.x - xOff, y: bottomRight.y - 2),
+                CGPoint(x: bottomRight.x + 2, y: bottomRight.y - 2)
             ]
 
             let leftPoints = [
-                CGPoint(x: bottomLeft.x - 2, y: bottomLeft.y - yOff),
-                CGPoint(x: bottomLeft.x + xOff, y: bottomLeft.y + 2),
-                CGPoint(x: bottomLeft.x - 2, y: bottomLeft.y + 2)
+                CGPoint(x: bottomLeft.x - 2, y: bottomLeft.y + yOff),
+                CGPoint(x: bottomLeft.x + xOff, y: bottomLeft.y - 2),
+                CGPoint(x: bottomLeft.x - 2, y: bottomLeft.y - 2)
             ]
 
             func sideScore(_ points: [CGPoint]) -> Int {

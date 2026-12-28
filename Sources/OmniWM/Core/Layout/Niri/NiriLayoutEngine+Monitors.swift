@@ -11,13 +11,16 @@ extension NiriLayoutEngine {
         orientation: Monitor.Orientation? = nil
     ) -> NiriMonitor {
         if let existing = monitors[monitorId] {
-            if let orientation {
+            if let orientation, existing.orientation != orientation {
                 existing.updateOrientation(orientation)
+                invalidateCachedPrimarySpans(in: existing)
+                rebuildPlacementContexts()
             }
             return existing
         }
         let niriMonitor = NiriMonitor(monitor: monitor, orientation: orientation)
         monitors[monitorId] = niriMonitor
+        rebuildPlacementContexts()
         return niriMonitor
     }
 
@@ -27,32 +30,64 @@ extension NiriLayoutEngine {
 
     func updateMonitors(_ newMonitors: [Monitor], orientations: [Monitor.ID: Monitor.Orientation] = [:]) {
         assertSanctionedMutation()
+        var changed = false
         for monitor in newMonitors {
             if let niriMonitor = monitors[monitor.id] {
+                changed = changed || niriMonitor.frame != monitor.frame
+                    || niriMonitor.visibleFrame != monitor.visibleFrame
                 let orientation = orientations[monitor.id]
                 let geometryChanged = niriMonitor.updateOutputSize(monitor: monitor, orientation: orientation)
                 guard geometryChanged else { continue }
-                for root in niriMonitor.workspaceRoots.values {
-                    for column in root.columns {
-                        column.invalidateCachedPrimarySpans()
-                    }
-                }
+                invalidateCachedPrimarySpans(in: niriMonitor)
             }
         }
 
         let newIds = Set(newMonitors.map(\.id))
+        let previousCount = monitors.count
         monitors = monitors.filter { newIds.contains($0.key) }
+        if changed || monitors.count != previousCount { rebuildPlacementContexts() }
+    }
+
+    func withholdDisplays(_ displays: [ExternalDisplayBounds]) {
+        assertSanctionedMutation()
+        withheldDisplays = displays
+        rebuildPlacementContexts()
+    }
+
+    private func rebuildPlacementContexts() {
+        placementContexts.removeAll(keepingCapacity: true)
+        for monitor in monitors.values {
+            placementContexts.append(HiddenPlacementMonitorContext(monitor))
+        }
+        for display in withheldDisplays {
+            placementContexts.append(HiddenPlacementMonitorContext(withheld: display))
+        }
     }
 
     func cleanupRemovedMonitor(_ monitorId: Monitor.ID) {
         assertSanctionedMutation()
-        monitors.removeValue(forKey: monitorId)
+        if monitors.removeValue(forKey: monitorId) != nil { rebuildPlacementContexts() }
     }
 
     func updateMonitorOrientations(_ orientations: [Monitor.ID: Monitor.Orientation]) {
         assertSanctionedMutation()
+        var changed = false
         for (monitorId, orientation) in orientations {
-            monitors[monitorId]?.updateOrientation(orientation)
+            guard let niriMonitor = monitors[monitorId],
+                  niriMonitor.orientation != orientation
+            else { continue }
+            niriMonitor.updateOrientation(orientation)
+            invalidateCachedPrimarySpans(in: niriMonitor)
+            changed = true
+        }
+        if changed { rebuildPlacementContexts() }
+    }
+
+    private func invalidateCachedPrimarySpans(in niriMonitor: NiriMonitor) {
+        for root in niriMonitor.workspaceRoots.values {
+            for column in root.columns {
+                column.invalidateCachedPrimarySpans()
+            }
         }
     }
 

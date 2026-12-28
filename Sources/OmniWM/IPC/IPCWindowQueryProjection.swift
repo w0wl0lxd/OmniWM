@@ -17,8 +17,8 @@ struct IPCWindowQueryProjection {
 
         var boundsId: UInt32? {
             switch entry.target {
-            case let .external(reference): UInt32(reference.windowId)
-            case .steamUpdater: UInt32(entry.windowId)
+            case let .external(reference): UInt32(exactly: reference.windowId)
+            case .steamUpdater: UInt32(exactly: entry.windowId)
             case .hosted: nil
             }
         }
@@ -126,7 +126,8 @@ struct IPCWindowQueryProjection {
                     && controller.workspaceManager.isAppHidden(pid: entry.pid)
                 let isVisible = needsVisibility
                     && entry.isModelVisible(workspaceShown: workspaceShown, appHidden: isAppHidden)
-                    && (windowOrderedInProvider(UInt32(entry.windowId)) ?? true)
+                    && (entry.target.hostedMetadata != nil
+                        || (UInt32(exactly: entry.windowId).flatMap(windowOrderedInProvider) ?? true))
                 guard selectors.visible != true || isVisible else { continue }
                 if matches.isEmpty { matches.reserveCapacity(entries.count) }
                 matches.append(Match(
@@ -167,8 +168,8 @@ struct IPCWindowQueryProjection {
             app: IPCQuerySelection.include("app", in: fields)
                 ? hosted.map { IPCAppRef(name: $0.title, bundleId: $0.appId) }
                 ?? IPCAppRef(appInfo: controller.appInfoCache.info(for: entry.pid)) : nil,
-            title: IPCQuerySelection.include("title", in: fields) ? hosted?.title ?? AXWindowService
-                .titlePreferFast(windowId: UInt32(entry.windowId)) : nil,
+            title: IPCQuerySelection.include("title", in: fields) ? hosted?.title
+                ?? UInt32(exactly: entry.windowId).flatMap(AXWindowService.titlePreferFast(windowId:)) : nil,
             frame: frame.map(IPCRect.init),
             mode: IPCQuerySelection.include("mode", in: fields) ? IPCWindowMode(mode: entry.mode) : nil,
             layoutReason: IPCQuerySelection
@@ -197,8 +198,10 @@ struct IPCWindowQueryProjection {
     }
 
     private func windowFrame(_ match: borrowing Match, bounds: [UInt32: CGRect]) -> CGRect? {
-        guard let id = match.boundsId else { return controller.shellAppWindowManager.frame(for: match.entry.token) }
-        if let frame = bounds[id] { return ScreenCoordinateSpace.toAppKit(rect: frame) }
+        if match.entry.target.hostedMetadata != nil {
+            return controller.shellAppWindowManager.frame(for: match.entry.token)
+        }
+        if let id = match.boundsId, let frame = bounds[id] { return ScreenCoordinateSpace.toAppKit(rect: frame) }
         return match.entry.target == .steamUpdater ? match.entry.observedState.frame : nil
     }
 

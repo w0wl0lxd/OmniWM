@@ -7,6 +7,7 @@ import SwiftUI
 struct ShellDesktopEditorPage: View {
     @State private var editor: ShellDesktopEditor
     @State private var expandedPreview = false
+    @State private var cancelDialogTask: Task<Void, Never>?
     @Environment(SettingsNavigationModel.self) private var navigation
     @Environment(\.shellDesktopEditorReady) private var ready
 
@@ -80,14 +81,28 @@ struct ShellDesktopEditorPage: View {
             _ in editor.refreshMonitors()
         }
         .confirmationDialog("Save changes before continuing?", isPresented: Binding(
-            get: { editor.pendingTransition != nil }, set: { _ in }
+            get: { editor.pendingTransition != nil },
+            set: { presented in
+                guard !presented, editor.pendingTransition != nil else { return }
+                cancelDialogTask?.cancel()
+                cancelDialogTask = Task {
+                    guard !Task.isCancelled else { return }
+                    await editor.resolve(.cancel)
+                }
+            }
         )) {
-            Button("Save") { Task { await editor.resolve(.save) } }
-            Button("Discard", role: .destructive) { Task { await editor.resolve(.discard) } }
-            Button("Cancel", role: .cancel) { Task { await editor.resolve(.cancel) } }
+            Button("Save") { resolveTransition(.save) }
+            Button("Discard", role: .destructive) { resolveTransition(.discard) }
+            Button("Cancel", role: .cancel) { resolveTransition(.cancel) }
         } message: {
             Text("Your unsaved changes stay here until you save or discard them.")
         }
+    }
+
+    private func resolveTransition(_ resolution: ShellDesktopEditor.Resolution) {
+        cancelDialogTask?.cancel()
+        cancelDialogTask = nil
+        Task { await editor.resolve(resolution) }
     }
 
     private var scope: some View {
@@ -217,8 +232,15 @@ struct ShellDesktopEditorPage: View {
     }
 }
 
+private struct ShellDesktopEditorReadyKey: EnvironmentKey {
+    static let defaultValue: ShellDesktopEditorObserver? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var shellDesktopEditorReady: ShellDesktopEditorObserver?
+    var shellDesktopEditorReady: ShellDesktopEditorObserver? {
+        get { self[ShellDesktopEditorReadyKey.self] }
+        set { self[ShellDesktopEditorReadyKey.self] = newValue }
+    }
 }
 
 @MainActor

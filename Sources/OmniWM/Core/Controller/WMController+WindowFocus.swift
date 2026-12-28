@@ -82,9 +82,11 @@ extension WMController {
         windowId: Int,
         axRef: AXWindowRef
     ) -> Bool {
-        guard canFocusWindow(pid: pid, windowId: windowId) else { return false }
+        guard canFocusWindow(pid: pid, windowId: windowId),
+              let cgWindowId = UInt32(exactly: windowId)
+        else { return false }
         MainThreadAXSpanTrace.measure(.fronting, pid: pid, windowId: windowId) {
-            windowFocusOperations.focusSpecificWindow(pid, UInt32(windowId), axRef.element)
+            windowFocusOperations.focusSpecificWindow(pid, cgWindowId, axRef.element)
             windowFocusOperations.raiseWindow(axRef.element)
         }
         return true
@@ -92,8 +94,10 @@ extension WMController {
 
     @discardableResult
     func submitWindowFocus(pid: pid_t, windowId: Int, axRef: AXWindowRef) -> Bool {
-        guard canFocusWindow(pid: pid, windowId: windowId) else { return false }
-        windowFocusOperations.submitFocusSpecificWindow(pid, UInt32(windowId), axRef.element)
+        guard canFocusWindow(pid: pid, windowId: windowId),
+              let cgWindowId = UInt32(exactly: windowId)
+        else { return false }
+        windowFocusOperations.submitFocusSpecificWindow(pid, cgWindowId, axRef.element)
         return true
     }
 
@@ -103,8 +107,10 @@ extension WMController {
         windowId: Int,
         axRef: AXWindowRef
     ) -> Bool {
-        guard canFocusWindow(pid: pid, windowId: windowId) else { return false }
-        windowFocusOperations.focusSpecificWindow(pid, UInt32(windowId), axRef.element)
+        guard canFocusWindow(pid: pid, windowId: windowId),
+              let cgWindowId = UInt32(exactly: windowId)
+        else { return false }
+        windowFocusOperations.focusSpecificWindow(pid, cgWindowId, axRef.element)
         return true
     }
 
@@ -116,7 +122,8 @@ extension WMController {
                 return
             }
         }
-        windowFocusOperations.orderWindow(UInt32(windowId))
+        guard let cgWindowId = UInt32(exactly: windowId) else { return }
+        windowFocusOperations.orderWindow(cgWindowId)
     }
 
     func preferredKeyboardFocusFrame(for token: WindowToken) -> CGRect? {

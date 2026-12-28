@@ -15,8 +15,12 @@ extension LayoutRefreshController {
         guard parkingObstacles != displays else { return }
         parkingObstacles = displays
         guard let controller else { return }
+        let manager = controller.workspaceManager
+        if let engine = manager.niriEngine {
+            manager.withEngineMutationScope { engine.withholdDisplays(displays) }
+            requestRelayout(reason: .monitorSettingsChanged)
+        }
         if !displays.isEmpty {
-            let manager = controller.workspaceManager
             controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
             var displaced: [(WindowToken, CGRect)] = []
             manager.windowQueries.forEachEntry(&displaced) { matches, entry in

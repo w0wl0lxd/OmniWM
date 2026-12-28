@@ -22,6 +22,9 @@ extension WorkspaceManager {
         if preservePrevious, let currentMonitorId = focusSessionSnapshot.interactionMonitorId {
             previousMonitorId = currentMonitorId
         }
+        if previousMonitorId == monitorId {
+            previousMonitorId = nil
+        }
         recordReconcileEvent(
             .interactionMonitorChanged(
                 monitorId: monitorId,
@@ -53,7 +56,7 @@ extension WorkspaceManager {
             validMonitorIds.contains($0) ? $0 : nil
         } ?? monitors.first?.id
         let newPreviousInteractionMonitorId = focusSessionSnapshot.previousInteractionMonitorId.flatMap {
-            validMonitorIds.contains($0) ? $0 : nil
+            validMonitorIds.contains($0) && $0 != newInteractionMonitorId ? $0 : nil
         }
 
         let changed = focusSessionSnapshot.interactionMonitorId != newInteractionMonitorId

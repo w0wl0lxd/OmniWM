@@ -111,6 +111,8 @@ final class WorkspaceBarManager {
         if let commandPaletteColorsObserver {
             NotificationCenter.default.removeObserver(commandPaletteColorsObserver)
         }
+        hoverPreview?.shutdown()
+        renamePanel?.dismiss()
     }
 
     init(
@@ -303,10 +305,14 @@ final class WorkspaceBarManager {
         controller?.mouseEventHandler.reconcileMouseMoveSubscription()
         notificationBadgeTargetsByMonitor.removeAll()
         clearAllTransientInteractions()
+        hoverPreview?.shutdown()
+        renamePanel?.close()
+        renamePanel = nil
         for monitorId in Array(barsByMonitor.keys) {
             removeBarForMonitor(monitorId)
         }
         if !keepingShell {
+            hoverPreview = nil
             stopShellHost()
         }
         syncNotificationBadges()

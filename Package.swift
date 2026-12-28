@@ -29,7 +29,7 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(url: "https://github.com/mattt/swift-toml.git", revision: "827506c90475e82d5a7f191f950fb3025cbdc0d6")
+        .package(url: "https://github.com/mattt/swift-toml.git", revision: "106f2af6c9a1d045c3109afdcbda7a860e8697a1")
     ],
     targets: [
         .binaryTarget(
@@ -79,6 +79,13 @@ let package = Package(
         .target(
             name: "OmniWMLauncherSPI",
             path: "Sources/OmniWMLauncherSPI",
+            cSettings: [
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .target(
+            name: "OmniWMIndicatorSPI",
+            path: "Sources/OmniWMIndicatorSPI",
             cSettings: [
                 .treatAllWarnings(as: .error)
             ]
@@ -173,6 +180,7 @@ let package = Package(
                 "OmniWMIPC",
                 "OmniWMAudioTap",
                 "OmniWMCatalog",
+                "OmniWMIndicatorSPI",
                 "OmniWMLayerCorners",
                 "OmniWMLauncherSPI",
                 "OmniWMWiFiSPI",

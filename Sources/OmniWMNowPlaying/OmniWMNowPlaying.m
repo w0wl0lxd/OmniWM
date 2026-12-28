@@ -25,6 +25,7 @@ static OmniGetPID getPID;
 static OmniSendCommand sendCommand;
 static OmniSetElapsed setElapsed;
 static dispatch_queue_t queue;
+static dispatch_source_t reader;
 static NSString *lastLine;
 static uint64_t lastArtwork;
 static BOOL emitInFlight;
@@ -246,7 +247,7 @@ void omni_now_playing_run(void *interpreter, void *code) {
             }];
         }
     }
-    dispatch_source_t reader = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, STDIN_FILENO, 0, queue);
+    reader = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, STDIN_FILENO, 0, queue);
     dispatch_source_set_event_handler(reader, ^{
         read_input();
     });

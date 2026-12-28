@@ -3,8 +3,14 @@
 
 import Foundation
 import OmniWMScriptHost
+import Synchronization
 
 extension ShellWidgetPackage {
+    nonisolated func post(_ message: ShellWidgetMessage, to mailbox: AsyncStream<ShellWidgetMessage>.Continuation) {
+        mailbox.yield(message)
+        posted.add(1, ordering: .releasing)
+    }
+
     func receive(_ message: ShellWidgetMessage) async {
         if case let .capture(request) = message {
             await receiveCapture(request)
@@ -27,6 +33,7 @@ extension ShellWidgetPackage {
         await process(message, in: script, changed: changed)
         guard !closing, self.script === script else { return }
         await retireStringsIfNeeded(script)
+        publishProblems(in: script)
         flushConfigurationRequests()
     }
 
@@ -40,8 +47,8 @@ extension ShellWidgetPackage {
             interval = next
         case let .bars(bars):
             await sync(bars, in: script)
-        case let .window(context):
-            await syncWindow(context, in: script)
+        case let .window(offer):
+            await syncWindow(offer, in: script)
         case let .removeWindow(id):
             removeWindow(id, in: script)
         case let .catalog(enabled, catalog, schema):
@@ -91,10 +98,13 @@ extension ShellWidgetPackage {
     private func updateSettings(_ next: [UInt8], in script: ShellScript) async {
         guard next != settings else { return }
         settings = next
+        omni_vm_recheck_problems(script.vm)
         for (key, instance) in script.instances {
             applySettings(instance)
+            states[key]?.drawsOldOptions = true
             await renderVisible(key, instance, changed: ShellDataKey.settings.bit)
         }
+        if script.instances.isEmpty { outbox.drewNewOptions(name: name, generation: generation) }
     }
 
     private func acknowledgeDropped(_ message: ShellWidgetMessage) {
@@ -386,8 +396,8 @@ extension ShellWidgetPackage {
         publishBackgroundDemand()
     }
 
-    private func syncWindow(_ context: ShellWindowContext, in script: ShellScript) async {
-        guard context.width.isFinite, context.height.isFinite,
+    private func syncWindow(_ offer: ShellWindowOffer, in script: ShellScript) async {
+        guard let context = offer.take(), context.width.isFinite, context.height.isFinite,
               context.width > 0, context.height > 0, ShellComponentCatalog.validName(context.viewName) else { return }
         let key = ShellInstanceKey.window(context.id)
         guard states[key]?.window != context else { return }

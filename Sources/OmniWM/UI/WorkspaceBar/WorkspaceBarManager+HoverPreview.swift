@@ -8,6 +8,7 @@ extension WorkspaceBarManager {
         let key: WorkspaceBarHitTarget
         let monitor: Monitor.ID
         let anchor: ShellAnchor
+        var isHovered = true
     }
 
     struct HoverPlacement {
@@ -22,6 +23,7 @@ extension WorkspaceBarManager {
         guard settings.workspaceBar.enabled && settings.workspaceBar.resolvedHoverPreviewsEnabled else {
             hoverPreview?.shutdown()
             hoverPreview = nil
+            shellPreview = nil
             return
         }
         guard hoverPreview == nil else { return }
@@ -37,13 +39,20 @@ extension WorkspaceBarManager {
         preview.onSelect = { [weak controller] handle in
             controller?.focusWindowFromBar(handle: handle)
         }
-        preview.onVisibilityChanged = { [weak self] in self?.refreshAutoHide() }
+        preview.onVisibilityChanged = { [weak self] in
+            guard let self else { return }
+            if hoverPreview?.visibleTarget == nil, let preview = shellPreview, !preview.isHovered {
+                shellPreview = nil
+                hoverPreview?.hoverEnded(preview.key)
+            }
+            refreshAutoHide()
+        }
         hoverPreview = preview
     }
 
     func shellPreviewChanged(_ request: ShellPreviewRequest) {
         let key = shellPreviewKey(request)
-        if let key, let anchor = request.anchor, let current = shellPreview, current.key == key,
+        if let key, let anchor = request.anchor, let current = shellPreview, current.isHovered, current.key == key,
            current.monitor == request.monitor
         {
             shellPreview = ShellPreview(key: key, monitor: request.monitor, anchor: anchor)
@@ -52,9 +61,16 @@ extension WorkspaceBarManager {
             }
             return
         }
-        if let previous = shellPreview {
-            shellPreview = nil
-            hoverPreview?.hoverEnded(previous.key)
+        if var previous = shellPreview {
+            if previous.isHovered {
+                hoverPreview?.hoverEnded(previous.key)
+            }
+            if key == nil, hoverPreview?.visibleTarget?.key == previous.key {
+                previous.isHovered = false
+                shellPreview = previous
+            } else {
+                shellPreview = nil
+            }
         }
         guard let key, let anchor = request.anchor else { return }
         shellPreview = ShellPreview(key: key, monitor: request.monitor, anchor: anchor)

@@ -24,7 +24,10 @@ extension WorkspaceBarManager {
     }
 
     func coversNativeMenuBarItems(on monitor: Monitor, resolved: ResolvedBarSettings) -> Bool {
-        guard resolved.notchMode == .fillLeftOfNotch, let overflow = menuBarOverflow?.overflow else { return false }
+        guard WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved) == .overlappingMenuBar,
+              resolved.notchMode == .fillLeftOfNotch,
+              let overflow = menuBarOverflow?.overflow
+        else { return false }
         let frame = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: true)
             .frame(fittingLength: 0, monitor: monitor, resolved: resolved)
         return overflow.covers(ScreenCoordinateSpace.toWindowServer(rect: frame))

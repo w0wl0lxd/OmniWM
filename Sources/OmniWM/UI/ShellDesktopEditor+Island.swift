@@ -176,8 +176,9 @@ extension ShellDesktopEditor {
         operation: @escaping @MainActor (ShellComponentValue) -> ShellIslandLayout.Operation
     ) {
         let profile = selectedStyle
-        let write: @MainActor (ShellComponentValue) async throws -> Void = { [self] in
-            _ = try await configuration.island(operation($0), profile: profile)
+        let write: @MainActor (ShellComponentValue) async throws -> Void = { [weak self] value in
+            guard let self else { return }
+            _ = try await configuration.island(operation(value), profile: profile)
             if continuous { await reload() }
         }
         if continuous { writes.submit(value, for: target, write: write) }

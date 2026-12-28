@@ -59,7 +59,7 @@ final class WorkspaceBarSettings {
     }
 
     var notchActiveZoneWidth = WorkspaceBarSettings.defaults.notchActiveZoneWidth {
-        didSet { onChange?() }
+        didSet { normalize(\.notchActiveZoneWidth, in: 100 ... 400, fallback: Self.defaults.notchActiveZoneWidth) }
     }
 
     var fillLeftOfNotchWidth = WorkspaceBarSettings.defaults.fillLeftOfNotchWidth {
@@ -135,16 +135,22 @@ final class WorkspaceBarSettings {
     }
 
     var height = WorkspaceBarSettings.defaults.height {
-        didSet { onChange?() }
+        didSet {
+            guard height.isFinite else {
+                height = Self.defaults.height
+                return
+            }
+            onChange?()
+        }
     }
 
     var backgroundOpacity = WorkspaceBarSettings.defaults.backgroundOpacity {
-        didSet { onChange?() }
+        didSet { normalize(\.backgroundOpacity, in: 0 ... 1, fallback: Self.defaults.backgroundOpacity) }
     }
 
     var inactiveIconOpacity = WorkspaceBarSettings.defaults.inactiveIconOpacity {
         didSet {
-            let normalized = Self.normalizedInactiveIconOpacity(inactiveIconOpacity)
+            let normalized = Self.normalizedNumber(inactiveIconOpacity, in: 0 ... 1)
             guard normalized == inactiveIconOpacity else {
                 inactiveIconOpacity = normalized
                 return
@@ -170,11 +176,11 @@ final class WorkspaceBarSettings {
     }
 
     var xOffset = WorkspaceBarSettings.defaults.xOffset {
-        didSet { onChange?() }
+        didSet { normalize(\.xOffset, in: -10000 ... 10000, fallback: Self.defaults.xOffset) }
     }
 
     var yOffset = WorkspaceBarSettings.defaults.yOffset {
-        didSet { onChange?() }
+        didSet { normalize(\.yOffset, in: -10000 ... 10000, fallback: Self.defaults.yOffset) }
     }
 
     var accentColor = WorkspaceBarSettings.defaults.accentColor {
@@ -190,10 +196,12 @@ final class WorkspaceBarSettings {
             var normalized = monitorOverrides
             var changed = false
             for index in normalized.indices {
-                let opacity = Self.normalizedInactiveIconOpacity(normalized[index].inactiveIconOpacity)
-                if normalized[index].inactiveIconOpacity != opacity {
-                    normalized[index].inactiveIconOpacity = opacity
-                    changed = true
+                for entry in MonitorBarSettings.numberKeys {
+                    let value = Self.normalizedNumber(normalized[index][keyPath: entry.path], in: entry.range)
+                    if normalized[index][keyPath: entry.path] != value {
+                        normalized[index][keyPath: entry.path] = value
+                        changed = true
+                    }
                 }
             }
             if changed {
@@ -223,7 +231,7 @@ extension WorkspaceBarSettings {
         windowLevel = bar.windowLevel
         position = bar.position
         notchMode = bar.notchMode
-        notchActiveZoneWidth = min(max(bar.notchActiveZoneWidth, 100), 400)
+        notchActiveZoneWidth = bar.notchActiveZoneWidth
         fillLeftOfNotchWidth = bar.fillLeftOfNotchWidth
         fullWidth = bar.fullWidth
         fullWidthNotchMode = bar.fullWidthNotchMode
@@ -470,8 +478,26 @@ extension WorkspaceBarSettings {
         return min(max(value.rounded(), 1), 60)
     }
 
-    private static func normalizedInactiveIconOpacity(_ value: Double?) -> Double? {
+    private func normalize(
+        _ keyPath: ReferenceWritableKeyPath<WorkspaceBarSettings, Double>,
+        in range: ClosedRange<Double>,
+        fallback: Double
+    ) {
+        let normalized = Self.normalizedNumber(self[keyPath: keyPath], in: range, fallback: fallback)
+        guard normalized == self[keyPath: keyPath] else {
+            self[keyPath: keyPath] = normalized
+            return
+        }
+        onChange?()
+    }
+
+    private static func normalizedNumber(_ value: Double, in range: ClosedRange<Double>, fallback: Double) -> Double {
+        guard value.isFinite else { return fallback }
+        return min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    private static func normalizedNumber(_ value: Double?, in range: ClosedRange<Double>) -> Double? {
         guard let value, value.isFinite else { return nil }
-        return min(max(value, 0), 1)
+        return min(max(value, range.lowerBound), range.upperBound)
     }
 }

@@ -143,6 +143,9 @@ actor IPCApplicationBridge {
     @MainActor
     private static func subscribeResponse(for subscribe: IPCSubscribeRequest, id: String) -> IPCResponse {
         let channels = IPCAutomationManifest.expandedChannels(for: subscribe)
+        guard !channels.isEmpty else {
+            return .failure(id: id, kind: .subscribe, code: .invalidArguments)
+        }
         return .success(
             id: id,
             kind: .subscribe,

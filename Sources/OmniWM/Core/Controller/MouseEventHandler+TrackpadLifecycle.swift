@@ -48,6 +48,9 @@ extension MouseEventHandler {
         tapInputs.gesturePhase = .committed
         if case let .workspaceSwitch(axis) = mode {
             beginWorkspaceSwipe(axis: axis, metrics: metrics, timestamp: timestamp)
+            state.workspaceSwipeCommitTravel = workspaceSwipeTravel(
+                axis, x: metrics.cumulativeX, y: metrics.cumulativeY
+            )
         } else {
             controller.layoutRefreshController.workspaceSwipe.otherGestureRecognized(on: lockedContext.monitorId)
         }
@@ -279,14 +282,18 @@ extension MouseEventHandler {
         guard let controller, allowFlick, !state.workspaceSwipeFired,
               controller.layoutRefreshController.workspaceSwipe.flight?.committing != true
         else { return }
-        guard let displacement = TrackpadGestureIntent.releaseFlickDisplacement(
-                  cumulativeAxisUnits: cumulative,
-                  velocity: state.workspaceSwipeTracker.velocity(atRelease: timestamp)
-                      * Double(state.workspaceSwipeSensitivity)
-              ),
+        let commitTravel = state.workspaceSwipeCommitTravel
+        let direction = commitTravel < 0 ? -1.0 : 1.0
+        let travel = cumulative - commitTravel
+        let velocity = state.workspaceSwipeTracker.velocity(atRelease: timestamp)
+            * Double(state.workspaceSwipeSensitivity)
+        guard WorkspaceSwipeMotion.projectedProgress(
+                  from: Double(travel) * direction / WorkspaceSwipeMotion.travelUnits,
+                  velocity: velocity * direction / WorkspaceSwipeMotion.travelUnits
+              ) >= WorkspaceSwipeMotion.commitProgress,
               let isNext = TrackpadGestureIntent.isNextWorkspace(
                   axis: axis,
-                  displacement: displacement,
+                  displacement: commitTravel,
                   naturalDirection: controller.settings.gestures.invertDirection
               )
         else { return }
@@ -450,5 +457,6 @@ extension MouseEventHandler {
         state.workspaceSwipePresented = false
         state.workspaceSwipeFired = false
         state.workspaceSwipeSensitivity = 1
+        state.workspaceSwipeCommitTravel = 0
     }
 }

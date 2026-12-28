@@ -127,7 +127,8 @@ extension ShellDesktopEditor {
         _ value: Value?, key: String, table: String = "workspaceBar", continuous: Bool = false
     ) {
         let profile = selectedStyle
-        let write: @MainActor (Value?) async throws -> Void = { [self] in
+        let write: @MainActor (Value?) async throws -> Void = { [weak self] in
+            guard let self else { return }
             try await configuration.set($0, key: key, table: table, profile: profile)
             if continuous { await reload() }
         }
@@ -150,7 +151,8 @@ extension ShellDesktopEditor {
         apply: @escaping @MainActor (inout MonitorBarSettings, Value) -> Void
     ) {
         let profile = selectedStyle
-        let write: @MainActor (Value) async throws -> Void = { [self] value in
+        let write: @MainActor (Value) async throws -> Void = { [weak self] value in
+            guard let self else { return }
             try await configuration.updateMonitor(monitor, profile: profile) { apply(&$0, value) }
             if continuous { await reload() }
         }
@@ -179,7 +181,8 @@ extension ShellDesktopEditor {
 
     func setWidget(_ value: ShellComponentValue?, widget: String, key: String, continuous: Bool = false) {
         let profile = selectedStyle
-        let write: @MainActor (ShellComponentValue?) async throws -> Void = { [self] in
+        let write: @MainActor (ShellComponentValue?) async throws -> Void = { [weak self] in
+            guard let self else { return }
             try await configuration.setWidgetValue($0, widget: widget, key: key, profile: profile)
             if continuous { await reload() }
         }

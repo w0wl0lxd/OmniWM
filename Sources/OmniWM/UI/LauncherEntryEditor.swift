@@ -119,6 +119,9 @@ struct LauncherEntryEditor: View {
                             prompt: Text("Argument value")
                         )
                         Button("Remove") {
+                            guard entry.arguments.indices.contains(index),
+                                  argumentSources.indices.contains(index)
+                            else { return }
                             entry.arguments.remove(at: index)
                             argumentSources.remove(at: index)
                         }

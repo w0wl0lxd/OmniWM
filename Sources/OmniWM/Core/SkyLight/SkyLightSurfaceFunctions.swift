@@ -30,6 +30,10 @@ struct SkyLightSurfaceFunctions {
     typealias FlushWindowContentRegionFunc = @convention(c) (Int32, UInt32, CFTypeRef?) -> CGError
     typealias NewRegionWithRectFunc = @convention(c) (UnsafePointer<CGRect>, UnsafeMutablePointer<CFTypeRef?>)
         -> CGError
+    typealias NewRegionWithRectListFunc = @convention(c) (
+        UnsafePointer<CGRect>, Int32, UnsafeMutablePointer<CFTypeRef?>
+    ) -> CGError
+    typealias SetWindowEventShapeFunc = @convention(c) (Int32, UInt32, CFTypeRef?) -> CGError
     typealias TransactionSetWindowLevelFunc = @convention(c) (CFTypeRef, UInt32, Int32) -> Void
     typealias TransactionSetWindowShapeFunc = @convention(c) (CFTypeRef, UInt32, Float, Float, CFTypeRef) -> Void
     typealias SetWindowLayerContextFunc = @convention(c) (Int32, UInt32, AnyObject) -> CGError
@@ -64,6 +68,8 @@ struct SkyLightSurfaceFunctions {
     var copyWindowProperty: CopyWindowPropertyFunc?
     var flushWindowContentRegion: FlushWindowContentRegionFunc
     var newRegionWithRect: NewRegionWithRectFunc
+    var newRegionWithRectList: NewRegionWithRectListFunc?
+    var setWindowEventShape: SetWindowEventShapeFunc?
     var transactionSetWindowLevel: TransactionSetWindowLevelFunc
     var transactionSetWindowShape: TransactionSetWindowShapeFunc?
     var setWindowLayerContext: SetWindowLayerContextFunc?
@@ -93,6 +99,8 @@ struct SkyLightSurfaceFunctions {
             as: FlushWindowContentRegionFunc.self
         )
         newRegionWithRect = resolver.resolve("CGSNewRegionWithRect", as: NewRegionWithRectFunc.self)
+        newRegionWithRectList = resolver.resolveOptional("CGSNewRegionWithRectList", as: NewRegionWithRectListFunc.self)
+        setWindowEventShape = resolver.resolveOptional("SLSSetWindowEventShape", as: SetWindowEventShapeFunc.self)
         transactionSetWindowLevel = resolver.resolve(
             "SLSTransactionSetWindowLevel",
             as: TransactionSetWindowLevelFunc.self

@@ -38,8 +38,13 @@ final class AXFrameObserverRegistry {
     }
 
     func rekey(oldWindowId: Int, newWindowId: Int) {
+        guard oldWindowId != newWindowId else { return }
         if let requestId = observerRequestIdByWindowId.removeValue(forKey: oldWindowId) {
-            observerRequestIdByWindowId[newWindowId] = requestId
+            if let displacedRequestId = observerRequestIdByWindowId.updateValue(requestId, forKey: newWindowId),
+               displacedRequestId != requestId
+            {
+                pendingFrameObserversByRequestId.removeValue(forKey: displacedRequestId)
+            }
             if var pendingObserver = pendingFrameObserversByRequestId[requestId] {
                 pendingObserver.windowId = newWindowId
                 pendingObserver.expectedWindow = AXWindowRef(
