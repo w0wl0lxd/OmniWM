@@ -135,7 +135,13 @@ final class WorkspaceBarSettings {
     }
 
     var height = WorkspaceBarSettings.defaults.height {
-        didSet { normalize(\.height, in: 1 ... 200, fallback: Self.defaults.height) }
+        didSet {
+            guard height.isFinite, height >= 1 else {
+                height = Self.defaults.height
+                return
+            }
+            onChange?()
+        }
     }
 
     var backgroundOpacity = WorkspaceBarSettings.defaults.backgroundOpacity {

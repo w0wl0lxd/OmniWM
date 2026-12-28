@@ -299,7 +299,6 @@ final class ShellAppRuntime {
         if delivery.epoch != epoch {
             epoch = delivery.epoch
             text = ShellTextStore()
-            for slot in slots.values { slot.surface.reset(text: text) }
         }
         text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
     }

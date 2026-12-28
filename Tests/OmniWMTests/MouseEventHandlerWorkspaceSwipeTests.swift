@@ -147,8 +147,8 @@ final class MouseEventHandlerWorkspaceSwipeTests: XCTestCase {
     }
 
     func testReleaseFallbackVelocityFollowsSurfaceAspect() throws {
-        XCTAssertFalse(try releaseFallbackFires(sensitivity: 1, aspect: 1), "500 u/s is below the flick floor")
-        XCTAssertTrue(try releaseFallbackFires(sensitivity: 1, aspect: 2), "Aspect scaling lifts it to 1000 u/s")
+        XCTAssertFalse(try releaseFallbackFires(sensitivity: 0.5, aspect: 1), "250 u/s is below the release threshold")
+        XCTAssertTrue(try releaseFallbackFires(sensitivity: 0.5, aspect: 2), "Aspect scaling lifts it to 500 u/s")
     }
 
     private func releaseFallbackFires(sensitivity: Double, aspect: CGFloat) throws -> Bool {

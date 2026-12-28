@@ -67,7 +67,7 @@ extension SurfaceCore {
         if count > 1, sums {
             height += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
-        return Self.nonNegativeFinite(height + padding.top + padding.bottom)
+        return Self.nonNegativeFinite(height + (padding.top + padding.bottom))
     }
 
     mutating func fitRow(_ slotIndex: Int, style: LayoutStyle, to width: Float) -> Float {
@@ -86,7 +86,7 @@ extension SurfaceCore {
             child = nextSibling[childIndex]
         }
         return Self.nonNegativeFinite(
-            height + Self.nonNegativeFinite(style.padding.top) + Self.nonNegativeFinite(style.padding.bottom)
+            height + (Self.nonNegativeFinite(style.padding.top) + Self.nonNegativeFinite(style.padding.bottom))
         )
     }
 
@@ -115,7 +115,7 @@ extension SurfaceCore {
             let childIndex = Int(child)
             if shrinks(childIndex) {
                 let natural = measured[childIndex].width
-                fitted[childIndex].width = Self.nonNegativeFinite(natural - missing * (natural / flexible))
+                fitted[childIndex].width = Self.nonNegativeFinite(natural - missing * natural / flexible)
             }
             child = nextSibling[childIndex]
         }

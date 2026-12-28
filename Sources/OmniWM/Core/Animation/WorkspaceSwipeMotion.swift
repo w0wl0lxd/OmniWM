@@ -5,7 +5,7 @@ import Foundation
 
 final class WorkspaceSwipeMotion {
     static let travelUnits = 300.0
-    static let releaseHistory: TimeInterval = 0.150
+    static let releaseHistory: TimeInterval = SwipeTracker.defaultHistoryLimit
     static let commitProgress = 0.5
     static let progressBounds = -0.30 ... 1.30
     private static let resistance = 0.55
@@ -18,7 +18,7 @@ final class WorkspaceSwipeMotion {
         velocityEpsilon: 0.01
     )
 
-    private let tracker = SwipeTracker()
+    private let tracker = SwipeTracker(historyLimit: releaseHistory)
     private var originUnits: Double
     private var baselineProgress = 0.0
     private var trackedProgress = 0.0

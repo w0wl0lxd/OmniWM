@@ -12,6 +12,7 @@ final class WorldStore {
     private(set) var seq: UInt64 = 0
     private(set) var focus = FocusSessionSnapshot()
     private(set) var viewports: [WorkspaceDescriptor.ID: ViewportState] = [:]
+    private var fullscreenViewportRestoreCount = 0
     private(set) var scratchpads = ScratchpadState()
     private(set) var hiddenAppPIDs: Set<pid_t> = []
     private var appVisibilityGenerationByPID: [pid_t: UInt64] = [:]
@@ -436,7 +437,7 @@ extension WorldStore {
     }
 
     private func rekeyFullscreenViewportRestore(from oldToken: WindowToken, to newToken: WindowToken) {
-        guard oldToken != newToken else { return }
+        guard oldToken != newToken, fullscreenViewportRestoreCount > 0 else { return }
         var matchingWorkspaceIds: [WorkspaceDescriptor.ID] = []
         for (id, viewport) in viewports where viewport.fullscreenViewportRestore?.token == oldToken {
             matchingWorkspaceIds.append(id)
@@ -453,6 +454,7 @@ extension WorldStore {
         for token: WindowToken,
         keeping authoritativeWorkspaceId: WorkspaceDescriptor.ID? = nil
     ) {
+        guard fullscreenViewportRestoreCount > 0 else { return }
         var matchingWorkspaceIds: [WorkspaceDescriptor.ID] = []
         for (id, viewport) in viewports
             where id != authoritativeWorkspaceId && viewport.fullscreenViewportRestore?.token == token
@@ -460,7 +462,10 @@ extension WorldStore {
             matchingWorkspaceIds.append(id)
         }
         for id in matchingWorkspaceIds {
-            viewports[id]?.fullscreenViewportRestore = nil
+            if viewports[id]?.fullscreenViewportRestore != nil {
+                viewports[id]?.fullscreenViewportRestore = nil
+                fullscreenViewportRestoreCount -= 1
+            }
         }
     }
 
@@ -473,13 +478,6 @@ extension WorldStore {
     ) {
         if wasTiling, let previousWorkspaceId, previousWorkspaceId != authoritativeWorkspaceId {
             discardFullSpanViewportRestore(in: previousWorkspaceId)
-        }
-        if let engine = niriEngine {
-            for staleWorkspaceId in engine.workspaceIds(containing: token)
-                where staleWorkspaceId != authoritativeWorkspaceId
-            {
-                discardFullSpanViewportRestore(in: staleWorkspaceId)
-            }
         }
         clearFullscreenViewportRestore(for: token, keeping: authoritativeWorkspaceId)
         reconcileNiriMembership(
@@ -557,10 +555,17 @@ extension WorldStore {
         switch viewportPlan {
         case let .set(workspaceId, state):
             let previous = viewports.updateValue(state, forKey: workspaceId)
+            let hadRestore = previous?.fullscreenViewportRestore != nil
+            let hasRestore = state.fullscreenViewportRestore != nil
+            if hadRestore != hasRestore {
+                fullscreenViewportRestoreCount += hasRestore ? 1 : -1
+            }
             if previous?.selectedNodeId != state.selectedNodeId { discardFullSpanViewportRestore(in: workspaceId) }
         case let .remove(workspaceIds):
             for workspaceId in workspaceIds {
-                viewports.removeValue(forKey: workspaceId)
+                if viewports.removeValue(forKey: workspaceId)?.fullscreenViewportRestore != nil {
+                    fullscreenViewportRestoreCount -= 1
+                }
             }
         }
     }

@@ -148,12 +148,12 @@ extension NiriLayoutEngine {
         sourceState.selectedNodeId = sourceSelection
         finishColumnDeparture(departure, state: &sourceState)
 
-        let activeWindow = column.activeWindow ?? movedWindows.first
-        targetState.selectedNodeId = activeWindow?.id
+        let targetWindow = movedWindows.first ?? column.activeWindow
+        targetState.selectedNodeId = targetWindow?.id
 
         return WorkspaceMoveResult(
             newFocusNodeId: sourceSelection,
-            movedToken: activeWindow?.token,
+            movedToken: targetWindow?.token,
             targetWorkspaceId: targetWorkspaceId
         )
     }

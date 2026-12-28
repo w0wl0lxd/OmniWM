@@ -86,8 +86,6 @@ final class WorkspaceCatalog {
                     workspaceIdByName.removeValue(forKey: previous.name)
                 }
                 workspaceIdByName[workspace.name] = workspace.id
-            }
-            if previous != workspace {
                 cachedSortedWorkspaces = nil
             }
             return
@@ -114,8 +112,6 @@ final class WorkspaceCatalog {
                 workspaceIdByName.removeValue(forKey: oldName)
             }
             workspaceIdByName[workspace.name] = workspaceId
-        }
-        if previous != workspace {
             cachedSortedWorkspaces = nil
         }
         return (previous, workspace)
