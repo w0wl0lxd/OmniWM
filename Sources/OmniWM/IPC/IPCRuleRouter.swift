@@ -142,7 +142,7 @@ final class IPCRuleRouter {
     }
 
     private func apply(_ target: IPCRuleApplyTarget) async -> Result<IPCRulesQueryResult, IPCErrorCode> {
-        let targets: Set<WindowRuleReevaluationTarget>
+        var targets: Set<WindowRuleReevaluationTarget>
         switch reevaluationTargets(for: target) {
         case let .success(resolved): targets = resolved
         case let .failure(code): return .failure(code)
@@ -150,7 +150,12 @@ final class IPCRuleRouter {
 
         var suppressions: [IPCRuleLayoutSuppression] = []
         var outcome = await reevaluate(targets, suppressions: &suppressions)
-        if target == .all, outcome.stale {
+        if outcome.stale {
+            suppressions.removeAll()
+            switch reevaluationTargets(for: target) {
+            case let .success(resolved): targets = resolved
+            case let .failure(code): return .failure(code)
+            }
             outcome = await reevaluate(targets, suppressions: &suppressions)
             guard !outcome.stale else { return .failure(.busy) }
         }

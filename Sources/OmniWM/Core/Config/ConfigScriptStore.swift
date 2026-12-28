@@ -48,16 +48,10 @@ final class ConfigScriptStore: Sendable {
     }
 
     func committed() -> Result<Snapshot, ConfigScriptStoreError> {
-        state.withLock { state in
-            if let state, case .success = state { return state }
-            let loaded = Self.read(fileURL)
-            if case .success = loaded { state = loaded }
-            return loaded
-        }
+        state.withLock { committedLocked(&$0) }
     }
 
     func commit(_ snapshot: Snapshot) throws(ConfigScriptStoreError) {
-        if case let .success(current) = committed(), current == snapshot { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data: Data
@@ -67,12 +61,26 @@ final class ConfigScriptStore: Sendable {
             throw .unwritable(error.localizedDescription)
         }
         guard data.count <= Self.byteLimit else { throw .tooLarge }
-        do {
-            try SettingsFileAccess.replacePrivately(data, at: fileURL)
-        } catch {
-            throw .unwritable(error.localizedDescription)
+        let writeError: ConfigScriptStoreError? = state.withLock { state in
+            if case let .success(current) = committedLocked(&state), current == snapshot { return nil }
+            do {
+                try SettingsFileAccess.replacePrivately(data, at: fileURL)
+            } catch {
+                return .unwritable(error.localizedDescription)
+            }
+            state = .success(snapshot)
+            return nil
         }
-        state.withLock { $0 = .success(snapshot) }
+        if let writeError { throw writeError }
+    }
+
+    private func committedLocked(
+        _ state: inout Result<Snapshot, ConfigScriptStoreError>?
+    ) -> Result<Snapshot, ConfigScriptStoreError> {
+        if let state, case .success = state { return state }
+        let loaded = Self.read(fileURL)
+        if case .success = loaded { state = loaded }
+        return loaded
     }
 
     static func key(_ span: omni_config_span) throws(ConfigScriptError) -> String {

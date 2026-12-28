@@ -207,7 +207,7 @@ enum SettingsFileAccess {
     }
 
     static func writeAtomically(_ data: Data, at targetURL: URL) throws {
-        try data.write(to: targetURL, options: .atomic)
+        try replaceAtomically(data, at: targetURL, synchronize: true)
     }
 
     private static func restrictToOwner(_ url: URL) throws {
@@ -227,9 +227,14 @@ enum SettingsFileAccess {
             at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: S_IRWXU]
         )
         try restrictToOwner(directory)
+        try replaceAtomically(data, at: targetURL, synchronize: false)
+    }
+
+    private static func replaceAtomically(_ data: Data, at targetURL: URL, synchronize: Bool) throws {
+        let directory = targetURL.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".\(targetURL.lastPathComponent).\(UUID().uuidString).tmp")
         do {
-            try writeExclusive(data, to: temporary, synchronize: false)
+            try writeExclusive(data, to: temporary, synchronize: synchronize)
             let renamed = temporary.withUnsafeFileSystemRepresentation { source in
                 targetURL.withUnsafeFileSystemRepresentation { target in
                     guard let source, let target else { return CInt(-1) }

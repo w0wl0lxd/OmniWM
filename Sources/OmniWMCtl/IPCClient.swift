@@ -65,19 +65,16 @@ struct IPCClient {
     }
 
     func openConnection() throws -> IPCClientConnection {
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            throw IPCClientError.socketCreationFailed(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        let utf8Path = Array(socketPath.utf8)
+        guard !utf8Path.contains(0) else {
+            throw IPCClientError.connectFailed(socketPath: socketPath, code: .EINVAL)
         }
-        configureSocket(fd)
 
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
 
-        let utf8Path = Array(socketPath.utf8)
         let pathCapacity = MemoryLayout.size(ofValue: address.sun_path)
         guard utf8Path.count < pathCapacity else {
-            close(fd)
             throw IPCClientError.socketPathTooLong(socketPath)
         }
 
@@ -88,23 +85,55 @@ struct IPCClient {
             }
         }
 
-        let addressLength = socklen_t(MemoryLayout<sockaddr_un>.size)
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
-                connect(fd, pointer, addressLength)
-            }
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw IPCClientError.socketCreationFailed(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
 
-        guard result == 0 else {
-            let error = POSIXErrorCode(rawValue: errno) ?? .ECONNREFUSED
+        do {
+            configureSocket(fd)
+            try connectSocket(fd, address: &address)
+            try verifyPeerMatchesCurrentUser(fd)
+        } catch {
             close(fd)
-            throw IPCClientError.connectFailed(socketPath: socketPath, code: error)
+            throw error
         }
 
         return IPCClientConnection(
             handle: FileHandle(fileDescriptor: fd, closeOnDealloc: true),
             authorizationToken: resolvedAuthorizationToken()
         )
+    }
+
+    private func connectSocket(_ fd: Int32, address: inout sockaddr_un) throws {
+        let addressLength = socklen_t(MemoryLayout<sockaddr_un>.size)
+        while true {
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
+                    connect(fd, pointer, addressLength)
+                }
+            }
+            if result == 0 || errno == EISCONN {
+                return
+            }
+            if errno == EINTR {
+                continue
+            }
+            let error = POSIXErrorCode(rawValue: errno) ?? .ECONNREFUSED
+            throw IPCClientError.connectFailed(socketPath: socketPath, code: error)
+        }
+    }
+
+    private func verifyPeerMatchesCurrentUser(_ fd: Int32) throws {
+        var peerUserID: uid_t = 0
+        var peerGroupID: gid_t = 0
+        guard getpeereid(fd, &peerUserID, &peerGroupID) == 0 else {
+            let error = POSIXErrorCode(rawValue: errno) ?? .EACCES
+            throw IPCClientError.connectFailed(socketPath: socketPath, code: error)
+        }
+        guard peerUserID == geteuid() else {
+            throw IPCClientError.connectFailed(socketPath: socketPath, code: .EACCES)
+        }
     }
 
     private func configureSocket(_ fd: Int32) {
@@ -168,27 +197,47 @@ actor IPCClientConnection {
         self.maxFrameBytes = maxFrameBytes
     }
 
-    func send(_ request: IPCRequest) throws {
+    func send(_ request: IPCRequest, timeout: Duration? = .seconds(15)) throws {
         let fileDescriptor = try openDescriptor()
         let data = try IPCWire.encodeRequestLine(request.authorizing(with: authorizationToken))
+        let deadlineNanoseconds = timeout.map { Self.deadlineNanoseconds(for: $0) }
         try data.withUnsafeBytes { bytes in
+            guard let baseAddress = bytes.baseAddress else { return }
             var offset = 0
             while offset < bytes.count {
-                let count = Darwin.write(
-                    fileDescriptor,
-                    bytes.baseAddress?.advanced(by: offset),
-                    bytes.count - offset
+                if let deadlineNanoseconds {
+                    try waitForEvent(Int16(POLLOUT), fileDescriptor: fileDescriptor, until: deadlineNanoseconds)
+                }
+                let count = Self.writeChunk(
+                    to: fileDescriptor,
+                    pointer: baseAddress.advanced(by: offset),
+                    count: bytes.count - offset,
+                    nonBlocking: deadlineNanoseconds != nil
                 )
                 if count > 0 {
                     offset += count
                 } else if count < 0, errno == EINTR {
                     continue
+                } else if count < 0, deadlineNanoseconds != nil, errno == EAGAIN || errno == EWOULDBLOCK {
+                    continue
                 } else {
-                    let error = POSIXErrorCode(rawValue: errno) ?? .EIO
+                    let error: POSIXErrorCode = count == 0 ? .EIO : (POSIXErrorCode(rawValue: errno) ?? .EIO)
                     throw POSIXError(error)
                 }
             }
         }
+    }
+
+    private static func writeChunk(
+        to fileDescriptor: Int32,
+        pointer: UnsafeRawPointer,
+        count: Int,
+        nonBlocking: Bool
+    ) -> Int {
+        if nonBlocking {
+            return Darwin.send(fileDescriptor, pointer, count, MSG_DONTWAIT)
+        }
+        return Darwin.write(fileDescriptor, pointer, count)
     }
 
     func readResponse(timeout: Duration? = .seconds(15)) throws -> IPCResponse {
@@ -247,17 +296,7 @@ actor IPCClientConnection {
     }
 
     private func readNextLine(timeout: Duration?) throws -> LineFrame? {
-        let deadlineNanoseconds = timeout.map { duration -> UInt64 in
-            let (seconds, attoseconds) = duration.components
-            let (secNanos, secOverflow) = UInt64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000_000)
-            let subsecNanos = UInt64(max(0, attoseconds)) / 1_000_000_000
-            let (totalNanos, totalOverflow) = secNanos.addingReportingOverflow(subsecNanos)
-            if secOverflow || totalOverflow {
-                return UInt64.max
-            }
-            let (deadline, deadlineOverflow) = DispatchTime.now().uptimeNanoseconds.addingReportingOverflow(totalNanos)
-            return deadlineOverflow ? UInt64.max : deadline
-        }
+        let deadlineNanoseconds = timeout.map { Self.deadlineNanoseconds(for: $0) }
 
         while true {
             if let newlineIndex = readBuffer.firstIndex(of: 0x0A) {
@@ -296,7 +335,7 @@ actor IPCClientConnection {
     private func appendChunk(deadlineNanoseconds: UInt64?) throws -> Bool {
         let fileDescriptor = try openDescriptor()
         if let deadlineNanoseconds {
-            try waitForReadable(fileDescriptor: fileDescriptor, until: deadlineNanoseconds)
+            try waitForEvent(Int16(POLLIN), fileDescriptor: fileDescriptor, until: deadlineNanoseconds)
         }
 
         return try withUnsafeMutableBytes(of: &readScratch) { bytes in
@@ -319,7 +358,11 @@ actor IPCClientConnection {
         }
     }
 
-    private func waitForReadable(fileDescriptor: Int32, until deadlineNanoseconds: UInt64) throws {
+    private func waitForEvent(
+        _ events: Int16,
+        fileDescriptor: Int32,
+        until deadlineNanoseconds: UInt64
+    ) throws {
         while true {
             let now = DispatchTime.now().uptimeNanoseconds
             guard now < deadlineNanoseconds else {
@@ -329,7 +372,7 @@ actor IPCClientConnection {
                 UInt64(Int32.max),
                 (deadlineNanoseconds - now + 999_999) / 1_000_000
             )
-            var descriptor = pollfd(fd: fileDescriptor, events: Int16(POLLIN), revents: 0)
+            var descriptor = pollfd(fd: fileDescriptor, events: events, revents: 0)
             let result = Darwin.poll(&descriptor, 1, Int32(remainingMilliseconds))
             if result > 0 {
                 if (descriptor.revents & Int16(POLLNVAL)) != 0 {
@@ -346,6 +389,18 @@ actor IPCClientConnection {
             let error = POSIXErrorCode(rawValue: errno) ?? .EIO
             throw POSIXError(error)
         }
+    }
+
+    private static func deadlineNanoseconds(for duration: Duration) -> UInt64 {
+        let (seconds, attoseconds) = duration.components
+        let (secNanos, secOverflow) = UInt64(max(0, seconds)).multipliedReportingOverflow(by: 1_000_000_000)
+        let subsecNanos = UInt64(max(0, attoseconds)) / 1_000_000_000
+        let (totalNanos, totalOverflow) = secNanos.addingReportingOverflow(subsecNanos)
+        if secOverflow || totalOverflow {
+            return UInt64.max
+        }
+        let (deadline, deadlineOverflow) = DispatchTime.now().uptimeNanoseconds.addingReportingOverflow(totalNanos)
+        return deadlineOverflow ? UInt64.max : deadline
     }
 
     private static func validateUTF8(_ bytes: Span<UInt8>) throws {

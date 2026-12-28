@@ -60,6 +60,9 @@ final class IPCServer: IPCServerLifecycle {
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var acceptCancelGroup: DispatchGroup?
+    private var acceptSourceResumed = false
+    private var ownsSocketFile = false
+    private var ownsSecretFile = false
 
     @MainActor
     init(
@@ -88,22 +91,28 @@ final class IPCServer: IPCServerLifecycle {
         try Self.removeExistingSocketIfNeeded(at: socketPath)
 
         do {
-            try writeAuthorizationToken()
-        } catch {
-            Log.ipc.errorPrivate(
-                "Failed to write IPC authorization token",
-                detail: "\(secretPath): \(error.localizedDescription)"
-            )
-            throw error
-        }
-
-        do {
-            try bindAndStartAcceptSource()
+            try bindAndPrepareAcceptSource()
         } catch {
             Log.ipc.error("Failed to bind IPC socket at \(socketPath): \(error.localizedDescription)")
             stop()
             throw error
         }
+
+        do {
+            try writeAuthorizationToken()
+            queue.sync {
+                ownsSecretFile = true
+            }
+        } catch {
+            Log.ipc.errorPrivate(
+                "Failed to write IPC authorization token",
+                detail: "\(secretPath): \(error.localizedDescription)"
+            )
+            stop()
+            throw error
+        }
+
+        resumeAcceptSource()
 
         controller.ipcApplicationBridge = bridge
         Log.ipc.notice("IPC server listening on \(self.socketPath)")
@@ -124,13 +133,14 @@ final class IPCServer: IPCServerLifecycle {
         stopAcceptSourceAndCleanup()
     }
 
-    private func bindAndStartAcceptSource() throws {
+    private func bindAndPrepareAcceptSource() throws {
         var bindError: Error?
         queue.sync {
             do {
                 let listeningSocket = try Self.makeListeningSocket(at: socketPath)
                 let fd = listeningSocket.relinquish()
                 listenFD = fd
+                ownsSocketFile = true
 
                 let cancelGroup = DispatchGroup()
                 cancelGroup.enter()
@@ -139,13 +149,21 @@ final class IPCServer: IPCServerLifecycle {
                 source.setCancelHandler(handler: Self.makeCancelSourceHandler(fd: fd, cancelGroup: cancelGroup))
                 acceptCancelGroup = cancelGroup
                 acceptSource = source
-                source.resume()
+                acceptSourceResumed = false
             } catch {
                 bindError = error
             }
         }
         if let bindError {
             throw bindError
+        }
+    }
+
+    private func resumeAcceptSource() {
+        queue.sync {
+            guard let source = acceptSource, !acceptSourceResumed else { return }
+            acceptSourceResumed = true
+            source.resume()
         }
     }
 
@@ -156,12 +174,25 @@ final class IPCServer: IPCServerLifecycle {
             acceptSource = nil
             let group = acceptCancelGroup
             acceptCancelGroup = nil
+            let wasResumed = acceptSourceResumed
+            acceptSourceResumed = false
+            let shouldUnlinkSocket = ownsSocketFile
+            ownsSocketFile = false
+            let shouldUnlinkSecret = ownsSecretFile
+            ownsSecretFile = false
 
-            _ = unlink(socketPath)
-            _ = unlink(secretPath)
+            if shouldUnlinkSocket {
+                _ = unlink(socketPath)
+            }
+            if shouldUnlinkSecret {
+                _ = unlink(secretPath)
+            }
 
             guard let source else { return nil }
             source.cancel()
+            if !wasResumed {
+                source.resume()
+            }
             return group
         }
         cancelGroup?.wait()
@@ -191,10 +222,13 @@ final class IPCServer: IPCServerLifecycle {
         while true {
             let clientFD = accept(listenFD, nil, nil)
             if clientFD < 0 {
-                if errno == EAGAIN || errno == EWOULDBLOCK {
+                let code = errno
+                if code == EINTR || code == ECONNABORTED {
+                    continue
+                }
+                if code == EAGAIN || code == EWOULDBLOCK {
                     break
                 }
-                let code = errno
                 Log.ipc.error("IPC accept failed on \(socketPath): errno=\(code)")
                 return
             }
@@ -280,26 +314,33 @@ final class IPCServer: IPCServerLifecycle {
         configureSocket(socket.rawValue, nonBlocking: true)
 
         var address = try socketAddress(for: path)
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
-                connect(socket.rawValue, pointer, socklen_t(MemoryLayout<sockaddr_un>.size))
+        while true {
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { pointer in
+                    connect(socket.rawValue, pointer, socklen_t(MemoryLayout<sockaddr_un>.size))
+                }
             }
-        }
 
-        if result == 0 {
-            return true
-        }
+            if result == 0 {
+                return true
+            }
 
-        let error = POSIXErrorCode(rawValue: errno) ?? .EIO
-        switch error {
-        case .ECONNREFUSED,
-             .ENOENT:
-            return false
-        case .EINPROGRESS,
-             .EAGAIN:
-            return true
-        default:
-            throw POSIXError(error)
+            let code = errno
+            if code == EINTR {
+                continue
+            }
+
+            let error = POSIXErrorCode(rawValue: code) ?? .EIO
+            switch error {
+            case .ECONNREFUSED,
+                 .ENOENT:
+                return false
+            case .EINPROGRESS,
+                 .EAGAIN:
+                return true
+            default:
+                throw POSIXError(error)
+            }
         }
     }
 

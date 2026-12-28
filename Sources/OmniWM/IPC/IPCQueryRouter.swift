@@ -239,7 +239,7 @@ final class IPCQueryRouter {
             let withheld = [(claimed, true), (lifecycle.withheldDisplays.unmanaged, false)]
             for (monitors, isClaimed) in withheld {
                 for monitor in Monitor.sortedByPosition(monitors)
-                    where matchesDisplayQuery(monitor, selectors: request.selectors, currentMonitorId: currentMonitorId)
+                    where matchesDisplayQuery(monitor, selectors: request.selectors, currentMonitorId: nil)
                 {
                     displays.append(displaySnapshot(
                         from: monitor, currentMonitorId: nil, fields: fieldSet, externallyClaimed: isClaimed

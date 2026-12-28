@@ -37,18 +37,22 @@ struct ConfigScriptSources {
 
     init(entry: URL?, packageRoot: URL? = nil, fileDigests: [String: String]? = nil) {
         self.entry = entry
-        self.packageRoot = packageRoot
+        self.packageRoot = packageRoot.map(Self.canonicalPackageRoot(for:))
         self.fileDigests = fileDigests
     }
 
     init(entry: URL?, sourceByteCount: Int, packageRoot: URL? = nil) {
-        self.packageRoot = packageRoot
+        self.packageRoot = packageRoot.map(Self.canonicalPackageRoot(for:))
         self.entry = entry?.standardizedFileURL
         totalBytes = sourceByteCount
         if let entry = self.entry {
             logicalIDs[entry] = 0
             if let resolved = try? SettingsFileAccess.canonicalURL(for: entry) { resolvedIDs[resolved] = 0 }
         }
+    }
+
+    private static func canonicalPackageRoot(for url: URL) -> URL {
+        (try? SettingsFileAccess.canonicalURL(for: url)) ?? url.resolvingSymlinksInPath().standardizedFileURL
     }
 
     mutating func resolve(
@@ -136,11 +140,7 @@ struct ConfigScriptSources {
         guard component != ".", component != ".." else {
             throw ConfigScriptError(line: nil, message: "require expects a .luau module file.")
         }
-        let suffix = (component as NSString).pathExtension
-        guard suffix.isEmpty || suffix == "luau" else {
-            throw ConfigScriptError(line: nil, message: "Only .luau modules can be required.")
-        }
-        let file = suffix.isEmpty ? path + ".luau" : path
+        let file = component.hasSuffix(".luau") ? path : path + ".luau"
         return importer.deletingLastPathComponent().appendingPathComponent(file, isDirectory: false).standardizedFileURL
     }
 

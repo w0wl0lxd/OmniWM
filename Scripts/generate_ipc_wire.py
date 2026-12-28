@@ -1,12 +1,14 @@
 import argparse
 import json
 import os
-import tempfile
-from ipc_wire_models import read_models
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
+
+from ipc_wire_models import read_models
+
 root = pathlib.Path(__file__).resolve().parents[1]
 models = root / 'Sources/OmniWMIPC'
 schemas, automation_types = read_models(models, root / 'Sources/OmniWMAutomation')
@@ -17,7 +19,7 @@ primitive = {'String', 'Int', 'Int32', 'Int64', 'UInt', 'UInt32', 'UInt64', 'Boo
 
 def camel(value):
     words = value.split('-')
-    return words[0] + ''.join((x.title() for x in words[1:]))
+    return words[0] + ''.join(x.title() for x in words[1:])
 
 def field(value, typ):
     return (value, typ)
@@ -46,7 +48,7 @@ def overload(typ, body):
     output.append(f'    mutating func value(_ value: borrowing {typ}) throws {{\n' + '\n'.join(body) + '\n    }')
 
 def enum_object(typ, cases):
-    total = sum((len(object_lines(fields)) for (_, fields) in cases)) + len(cases) + 2
+    total = sum(len(object_lines(fields)) for (_, fields) in cases) + len(cases) + 2
     if total > 48:
         body = ['        switch value {']
         for (pattern, fields) in cases:
@@ -54,15 +56,15 @@ def enum_object(typ, cases):
             name = name[0].lower() + name[1:]
             parameters = {}
 
-            def collect(values):
+            def collect(values, params=parameters):
                 for entry in values.values():
                     if isinstance(entry, dict):
-                        collect(entry)
+                        collect(entry, params)
                     elif re.fullmatch('[a-zA-Z_]\\w*', entry[0]):
-                        parameters[entry[0]] = entry[1]
+                        params[entry[0]] = entry[1]
             collect(fields)
             arguments = ', '.join(parameters)
-            signature = ', '.join((f'_ {key}: borrowing {ft}' for (key, ft) in parameters.items()))
+            signature = ', '.join(f'_ {key}: borrowing {ft}' for (key, ft) in parameters.items())
             output.append(f'    mutating func {name}({signature}) throws {{\n' + '\n'.join(object_lines(fields)) + '\n    }')
             body += ['        case ' + pattern + ':', f'            try {name}({arguments})']
         overload(typ, body + ['        }'])
@@ -96,7 +98,7 @@ def generate(typ):
         return
     assert 'fields' in schema or 'empty' in schema, typ
     fields = {k: field('value.' + k, t) for (k, t) in sorted(schema.get('fields', {}).items())}
-    if len(object_lines(fields)) > 47 or sum((ft.endswith('?') for (_, ft) in fields.values())) > 8:
+    if len(object_lines(fields)) > 47 or sum(ft.endswith('?') for (_, ft) in fields.values()) > 8:
         body = ['        begin(123)', '        var first = true']
         entries = list(fields.items())
         for (index, start) in enumerate(range(0, len(entries), 6)):
@@ -114,7 +116,7 @@ def payload_root(typ):
         payloads = [(camel(k), v) for (k, v) in schemas[typ]['tagged'].items()]
     else:
         fields = {'authorizationToken': field('value.authorizationToken', 'String?'), 'id': field('value.id', 'String'), 'kind': field('value.kind', 'IPCRequestKind'), 'version': field('value.version', 'Int')}
-        payloads = re.findall('^        case (\\w+)\\((\\w+)\\)$', (models / 'IPCRequest.swift').read_text(), re.M)
+        payloads = re.findall('^        case (\\w+)\\((\\w+)\\)$', (models / 'IPCRequest.swift').read_text(), re.MULTILINE)
     body = ['        begin(123)', '        var first = true']
     for key in sorted(list(fields) + ['payload']):
         if key == 'payload':
@@ -176,7 +178,7 @@ def command():
             if not found:
                 transformed.append(line)
                 continue
-            parameters = dict((part.strip().split(': ', 1) for part in found.group(1).split(',')))
+            parameters = dict(part.strip().split(': ', 1) for part in found.group(1).split(','))
             types = {'direction': 'IPCDirection', 'layout': 'IPCWorkspaceLayout', 'paletteMode': 'IPCCommandPaletteMode', 'sizeChange': 'IPCSizeChange', 'resizeOperation': 'IPCResizeOperation', 'axis': 'IPCResizeAxis', 'operation': 'IPCResizeOperation', 'workspaceNumber': 'Int', 'enabled': 'Bool', 'dimmingDirection': 'IPCInactiveDimmingDirection', 'strength': 'Double'}
             names = {'paletteMode': 'mode', 'sizeChange': 'change', 'resizeOperation': 'operation', 'dimmingDirection': 'direction'}
             if 'integer' in parameters:

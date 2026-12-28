@@ -4,6 +4,38 @@
 import Darwin
 import Foundation
 import OmniWMIPC
+import Synchronization
+
+private enum PeerCloseRegistration {
+    case armed(Int32)
+    case peerClosed
+    case failed
+}
+
+private struct PeerCloseMonitor: @unchecked Sendable {
+    let kqueueDescriptor: Int32
+    let source: DispatchSourceRead
+}
+
+private enum PeerCloseMonitorStore {
+    private static let monitors = Mutex<[UUID: PeerCloseMonitor]>([:])
+
+    static func contains(_ id: UUID) -> Bool {
+        monitors.withLock { $0[id] != nil }
+    }
+
+    static func kqueueDescriptor(for id: UUID) -> Int32? {
+        monitors.withLock { $0[id]?.kqueueDescriptor }
+    }
+
+    static func insert(_ monitor: PeerCloseMonitor, for id: UUID) {
+        monitors.withLock { $0[id] = monitor }
+    }
+
+    static func remove(for id: UUID) -> PeerCloseMonitor? {
+        monitors.withLock { $0.removeValue(forKey: id) }
+    }
+}
 
 extension IPCConnection {
     func handleReadable() {
@@ -46,7 +78,13 @@ extension IPCConnection {
         }
 
         guard let line else {
-            if inputFinished, eventTasks.isEmpty { beginGracefulClose() }
+            if inputFinished {
+                if eventTasks.isEmpty {
+                    beginGracefulClose()
+                } else {
+                    ensurePeerCloseMonitor()
+                }
+            }
             return
         }
 
@@ -61,6 +99,9 @@ extension IPCConnection {
 
     func finishProcessing() {
         isProcessing = false
+        if !eventTasks.isEmpty {
+            ensurePeerCloseMonitor()
+        }
         resumeReads()
         drainRequests()
     }
@@ -106,7 +147,7 @@ extension IPCConnection {
     }
 
     func enqueue(_ data: Data) {
-        guard !isClosed, !data.isEmpty else { return }
+        guard !isClosed, !isClosing, !data.isEmpty else { return }
         pendingWrites.append(data)
         pendingWriteBytes += data.count
 
@@ -126,8 +167,8 @@ extension IPCConnection {
             resumeWrites()
             if backlogStartedAt == nil {
                 backlogStartedAt = .now()
-                scheduleStallWatchdog()
             }
+            scheduleStallWatchdog()
         }
     }
 
@@ -161,6 +202,9 @@ extension IPCConnection {
                     pendingWrites.removeFirst()
                     pendingWriteOffset = 0
                 }
+                if !pendingWrites.isEmpty {
+                    backlogStartedAt = .now()
+                }
                 continue
             }
             if written < 0, errno == EINTR { continue }
@@ -171,9 +215,9 @@ extension IPCConnection {
     }
 
     func scheduleStallWatchdog() {
-        guard !stallWatchdogScheduled else { return }
+        guard !stallWatchdogScheduled, let backlogStartedAt else { return }
         stallWatchdogScheduled = true
-        ioQueue.asyncAfter(deadline: .now() + limits.writeStallTimeout) { [weak self] in
+        ioQueue.asyncAfter(deadline: backlogStartedAt + limits.writeStallTimeout) { [weak self] in
             self?.assumeIsolated { $0.checkWriteStall() }
         }
     }
@@ -193,7 +237,9 @@ extension IPCConnection {
     func beginGracefulClose() {
         guard !isClosed, !isClosing else { return }
         isClosing = true
+        stopEventSubscriptions()
         cancelReadSource()
+        cancelPeerCloseMonitor()
         if pendingWrites.isEmpty {
             finalizeClose()
         } else {
@@ -215,6 +261,18 @@ extension IPCConnection {
         guard !isClosed else { return }
         isClosed = true
 
+        stopEventSubscriptions()
+        cancelReadSource()
+        cancelPeerCloseMonitor()
+        cancelWriteSource()
+
+        if pendingSourceCancellations == 0 {
+            try? handle.close()
+        }
+        notifyClosed()
+    }
+
+    private func stopEventSubscriptions() {
         for registration in eventRegistrations.values {
             bridge.releaseStreamDemand(registration)
         }
@@ -223,14 +281,92 @@ extension IPCConnection {
         let tasks = Array(eventTasks.values)
         eventTasks.removeAll()
         for task in tasks { task.cancel() }
+    }
 
-        cancelReadSource()
-        cancelWriteSource()
+    func ensurePeerCloseMonitor() {
+        guard !isClosed, !isClosing, !eventTasks.isEmpty, fileDescriptor >= 0 else { return }
+        guard !PeerCloseMonitorStore.contains(id) else { return }
 
-        if pendingSourceCancellations == 0 {
-            try? handle.close()
+        switch Self.registerPeerCloseKqueue(for: fileDescriptor) {
+        case .failed:
+            return
+        case .peerClosed:
+            closeImmediately()
+        case let .armed(kq):
+            let source = DispatchSource.makeReadSource(fileDescriptor: kq, queue: ioQueue)
+            source.setEventHandler { [weak self] in
+                self?.assumeIsolated { $0.handlePeerCloseEvent() }
+            }
+            source.setCancelHandler { [self] in
+                _ = Darwin.close(kq)
+                assumeIsolated { $0.sourceDidCancel() }
+            }
+            PeerCloseMonitorStore.insert(PeerCloseMonitor(kqueueDescriptor: kq, source: source), for: id)
+            pendingSourceCancellations += 1
+            source.resume()
         }
-        notifyClosed()
+    }
+
+    private nonisolated static func registerPeerCloseKqueue(for fileDescriptor: Int32) -> PeerCloseRegistration {
+        let kq = Darwin.kqueue()
+        guard kq >= 0 else { return .failed }
+
+        let descriptorFlags = fcntl(kq, F_GETFD, 0)
+        if descriptorFlags >= 0 {
+            _ = fcntl(kq, F_SETFD, descriptorFlags | FD_CLOEXEC)
+        }
+
+        var change = kevent(
+            ident: UInt(fileDescriptor),
+            filter: Int16(EVFILT_WRITE),
+            flags: UInt16(EV_ADD | EV_CLEAR),
+            fflags: 0,
+            data: 0,
+            udata: nil
+        )
+        var event = kevent()
+        var zeroTimeout = timespec(tv_sec: 0, tv_nsec: 0)
+        var count: Int32 = 0
+        while true {
+            count = kevent(kq, &change, 1, &event, 1, &zeroTimeout)
+            if count < 0, errno == EINTR { continue }
+            break
+        }
+        guard count >= 0, count == 0 || (event.flags & UInt16(EV_ERROR)) == 0 else {
+            _ = Darwin.close(kq)
+            return .failed
+        }
+        if count > 0, (event.flags & UInt16(EV_EOF)) != 0 {
+            _ = Darwin.close(kq)
+            return .peerClosed
+        }
+        return .armed(kq)
+    }
+
+    func handlePeerCloseEvent() {
+        guard !isClosed, let kq = PeerCloseMonitorStore.kqueueDescriptor(for: id) else { return }
+
+        var event = kevent()
+        var zeroTimeout = timespec(tv_sec: 0, tv_nsec: 0)
+        while true {
+            let count = kevent(kq, nil, 0, &event, 1, &zeroTimeout)
+            if count < 0 {
+                if errno == EINTR { continue }
+                return
+            }
+            if count == 0 {
+                return
+            }
+            if (event.flags & UInt16(EV_EOF)) != 0 {
+                closeImmediately()
+                return
+            }
+        }
+    }
+
+    func cancelPeerCloseMonitor() {
+        guard let monitor = PeerCloseMonitorStore.remove(for: id) else { return }
+        monitor.source.cancel()
     }
 
     func sourceDidCancel() {
