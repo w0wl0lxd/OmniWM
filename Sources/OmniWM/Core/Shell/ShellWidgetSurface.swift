@@ -36,7 +36,7 @@ final class ShellWidgetSurface {
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
-    var onMissingPicture: (@MainActor (String) -> Void)?
+    var onMissingPicture: (@MainActor (ShellMissingPicture) -> Void)?
     var onShaderFailureChange: (@MainActor () -> Void)?
     var programsChanged = false
     var shaderFailure: ShaderFailure?
@@ -148,6 +148,7 @@ final class ShellWidgetSurface {
 
     var gesturePosition = CGPoint.zero
     var gesturePointer = CGPoint.zero
+    var scrollOwner: (handle: ElementHandle, isList: Bool)?
     var sliding = ElementHandle.none
     var dragStart: (handle: ElementHandle, point: CGPoint)?
     var dragging = false
@@ -155,7 +156,9 @@ final class ShellWidgetSurface {
     var inputAppearances: [ElementHandle: ShellOwnedInputAppearance] = [:]
     var pinnedInput: ShellTextInput?
     var pinnedInputKey: UInt64 = 0
-    weak var text: ShellTextStore?
+    var text: ShellTextStore? {
+        layout.text
+    }
 
     struct IconKey: Hashable {
         let source: IconSource
@@ -170,18 +173,22 @@ final class ShellWidgetSurface {
         var textureURL: URL?
     }
 
-    struct AssetImageBinding {
+    struct FileImageBinding {
         let handle: ElementHandle
         let source: String
-        var url: URL?
-        var frames: ShellImageFrames?
+        let url: URL?
+        let frames: ShellImageFrames?
+
+        var isAsset: Bool {
+            source.hasPrefix(ShellAsset.prefix)
+        }
     }
 
     let directories: [URL]
     let shaderDirectories: [URL]
     var shaders: [Int32: ShaderBinding] = [:]
     var effects: [Int32: EffectBinding] = [:]
-    var assetImages: [Int32: AssetImageBinding] = [:]
+    var fileImages: [Int32: FileImageBinding] = [:]
     var assetFolders: [String: URL] = [:] {
         didSet {
             if assetFolders != oldValue { refreshAssets() }
@@ -222,7 +229,7 @@ final class ShellWidgetSurface {
             self?.revealSettled(slot, token: token)
         }
         let missing: @MainActor @Sendable (String, Int) -> Void = { [weak self] name, drawing in
-            self?.report("There is no symbol named \"\(name)\".", from: drawing)
+            self?.report(ShellMissingPicture(symbol: name), from: drawing)
         }
         ShellLayerScene.engineQueue.async { [scene] in
             scene.onManipulationSettled = settled
@@ -274,7 +281,9 @@ extension ShellWidgetSurface {
         return ShellPopoutChrome(
             glass: paint.material == OMNI_MATERIAL_GLASS,
             clear: paint.material == OMNI_MATERIAL_CLEAR,
-            radius: paint.cornerRadius > 0 ? CGFloat(paint.cornerRadius) : ShellPopoutChrome().radius
+            radius: ShellLayerScene.cut(
+                paint.cornerRadius > 0 ? CGFloat(paint.cornerRadius) : ShellPopoutChrome().radius, to: size
+            )
         )
     }
 
@@ -288,6 +297,7 @@ extension ShellWidgetSurface {
         let followerExits = followerExitBindings()
         let scrollLimit = rootScroll?.limit
         let priorSize = view.barAnchor == nil ? CGSize.zero : size
+        let restartsText = self.text !== text
         guard layout.apply(output, text: text, visibleBounds: visibleBounds) else {
             acknowledgeGesture(through: gestureAcknowledgement)
             return false
@@ -298,10 +308,9 @@ extension ShellWidgetSurface {
             view.resizeBar(from: priorSize, to: size, alignment: alignment)
         }
         let anchored = anchor.flatMap(keep)
-        if self.text !== text { keyDeclaration = 0
+        if restartsText { keyDeclaration = 0
             declaredKeys = []
         }
-        self.text = text
         updateInputDeclarations()
         reconcileInput()
         updateDeclaredKeys()
@@ -435,8 +444,7 @@ extension ShellWidgetSurface {
         pinnedInput?.unbind()
         textInputs.removeAll(keepingCapacity: true)
         inputAppearances.removeAll(keepingCapacity: true)
-        self.text = text
-        layout.reset()
+        layout.reset(text: text)
         glassShapeHandles.removeAll(keepingCapacity: true)
         hasHoverHandlers = false
         gestureTrackRecipes.removeAll(keepingCapacity: true)
@@ -444,7 +452,7 @@ extension ShellWidgetSurface {
         outsidePressTargets.removeAll(keepingCapacity: true)
         if !shaders.isEmpty { programsChanged = true }
         shaders.removeAll()
-        assetImages.removeAll()
+        fileImages.removeAll()
         previewFrame = nil
         if previewed.slot >= 0 {
             previewed = .none

@@ -1356,6 +1356,23 @@
       ]
     },
     {
+      "name": "Privacy",
+      "kind": "type",
+      "topic": "context-data",
+      "anchor": "api-privacy",
+      "declaration": "export type Privacy = {\n    microphone: boolean,\n    camera: boolean,\n    screenRecording: boolean?,\n    systemAudio: boolean?,\n    location: boolean?,\n    apps: { [string]: { string } },\n    recent: { [string]: { string } },\n}",
+      "fields": [
+        "microphone",
+        "camera",
+        "screenRecording",
+        "systemAudio",
+        "location",
+        "apps",
+        "recent"
+      ],
+      "related": []
+    },
+    {
       "name": "WiFi",
       "kind": "type",
       "topic": "context-data",
@@ -1500,7 +1517,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-data",
-      "declaration": "export type Data = {\n    clock: string,\n    date: string,\n    seconds: number,\n    cpu: number?,\n    memory: number,\n    battery: number?,\n    charging: boolean,\n    gpu: number?,\n    disk: number?,\n    network: { down: number, up: number }?,\n    volume: number?,\n    muted: boolean?,\n    vars: { [string]: string },\n    weather: Weather?,\n    workspace: string,\n    app: string,\n    bundle: string,\n    title: string,\n    workspaces: { Workspace },\n    bar: Bar,\n    settings: { [string]: any }?,\n    hiddenBar: HiddenBar,\n    system: System?,\n    outputs: { AudioOutput }?,\n    audioApps: AudioApps?,\n    media: Media?,\n    calendar: Calendar?,\n    power: Power?,\n    inputSource: InputSource?,\n    privacy: { microphone: boolean, camera: boolean }?,\n    wifi: WiFi?,\n    bluetooth: Bluetooth?,\n    user: { name: string, account: string, avatar: string? }?,\n    thermal: { cpu: number?, gpu: number?, gpuName: string? }?,\n    networkHistory: { down: { number }, up: { number }, received: number, sent: number }?,\n    appearance: (\"light\" | \"dark\")?,\n    lyrics: Lyrics?,\n    spectrum: { access: \"unknown\" | \"granted\" | \"denied\", bars: { number }, bpm: number? }?,\n    tempo: number?,\n    island: Island?,\n    components: { ComponentInfo }?,\n    catalog: { ComponentCatalogEntry }?,\n    settingsSchema: { [string]: ComponentOption }?,\n    reminders: Reminders?,\n    badges: { [string]: string },\n    menuApp: { pid: number, name: string, bundle: string }?,\n    notifications: Notifications?,\n    awake: Awake?,\n    microphone: Microphone?,\n    brightness: Brightness?,\n    connection: Connection?,\n    commandPalette: CommandPalette?,\n    nightShift: NightShift?,\n    wifiNetworks: WiFiNetworks?,\n    barWindowLayout: boolean?,\n    visibleContainers: number?,\n    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,\n    cpuDetail: CPUDetail?,\n    memoryDetail: MemoryDetail?,\n    diskActivity: DiskActivity?,\n    sensors: Sensors?,\n    statusItems: StatusItems,\n}",
+      "declaration": "export type Data = {\n    clock: string,\n    date: string,\n    seconds: number,\n    cpu: number?,\n    memory: number,\n    battery: number?,\n    charging: boolean,\n    gpu: number?,\n    disk: number?,\n    network: { down: number, up: number }?,\n    volume: number?,\n    muted: boolean?,\n    vars: { [string]: string },\n    weather: Weather?,\n    workspace: string,\n    app: string,\n    bundle: string,\n    title: string,\n    workspaces: { Workspace },\n    bar: Bar,\n    settings: { [string]: any }?,\n    hiddenBar: HiddenBar,\n    system: System?,\n    outputs: { AudioOutput }?,\n    audioApps: AudioApps?,\n    media: Media?,\n    calendar: Calendar?,\n    power: Power?,\n    inputSource: InputSource?,\n    privacy: Privacy?,\n    wifi: WiFi?,\n    bluetooth: Bluetooth?,\n    user: { name: string, account: string, avatar: string? }?,\n    thermal: { cpu: number?, gpu: number?, gpuName: string? }?,\n    networkHistory: { down: { number }, up: { number }, received: number, sent: number }?,\n    appearance: (\"light\" | \"dark\")?,\n    lyrics: Lyrics?,\n    spectrum: { access: \"unknown\" | \"granted\" | \"denied\", bars: { number }, bpm: number? }?,\n    tempo: number?,\n    island: Island?,\n    components: { ComponentInfo }?,\n    catalog: { ComponentCatalogEntry }?,\n    settingsSchema: { [string]: ComponentOption }?,\n    reminders: Reminders?,\n    badges: { [string]: string },\n    menuApp: { pid: number, name: string, bundle: string }?,\n    notifications: Notifications?,\n    awake: Awake?,\n    microphone: Microphone?,\n    brightness: Brightness?,\n    connection: Connection?,\n    commandPalette: CommandPalette?,\n    nightShift: NightShift?,\n    wifiNetworks: WiFiNetworks?,\n    barWindowLayout: boolean?,\n    visibleContainers: number?,\n    thaw: { running: boolean, hiddenExpanded: boolean, thawBarOpen: boolean }?,\n    cpuDetail: CPUDetail?,\n    memoryDetail: MemoryDetail?,\n    diskActivity: DiskActivity?,\n    sensors: Sensors?,\n    statusItems: StatusItems,\n}",
       "fields": [
         "clock",
         "date",
@@ -1577,6 +1594,7 @@
         "Calendar",
         "Power",
         "InputSource",
+        "Privacy",
         "WiFi",
         "Bluetooth",
         "Lyrics",
@@ -1605,7 +1623,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-format",
-      "declaration": "export type Format = {\n    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),\n    number: (value: number, digits: number?) -> string,\n    percent: (fraction: number, digits: number?) -> string,\n    bytes: (count: number, style: (\"memory\" | \"file\")?) -> string,\n    date: (seconds: number, template: string, zone: string?) -> string?,\n    offset: (seconds: number, zone: string?) -> number?,\n}",
+      "declaration": "export type Format = {\n    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, letterSpacing: number?, lineHeight: number?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),\n    number: (value: number, digits: number?) -> string,\n    percent: (fraction: number, digits: number?) -> string,\n    bytes: (count: number, style: (\"memory\" | \"file\")?) -> string,\n    date: (seconds: number, template: string, zone: string?) -> string?,\n    offset: (seconds: number, zone: string?) -> number?,\n}",
       "fields": [
         "measure",
         "number",
@@ -2016,6 +2034,22 @@
       ]
     },
     {
+      "name": "Pad",
+      "kind": "type",
+      "topic": "layout-styling",
+      "anchor": "api-pad",
+      "declaration": "export type Pad = {\n    read x: number?, read y: number?,\n    read left: number?, read right: number?, read top: number?, read bottom: number?,\n}",
+      "fields": [
+        "x",
+        "y",
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ],
+      "related": []
+    },
+    {
       "name": "ElementProps",
       "kind": "type",
       "topic": "layout-styling",
@@ -2127,12 +2161,13 @@
       "kind": "type",
       "topic": "layout-styling",
       "anchor": "api-stackprops",
-      "declaration": "export type StackProps = ElementProps & {\n    read pad: number?,\n}",
+      "declaration": "export type StackProps = ElementProps & {\n    read pad: (number | Pad)?,\n}",
       "fields": [
         "pad"
       ],
       "related": [
-        "ElementProps"
+        "ElementProps",
+        "Pad"
       ]
     },
     {
@@ -2140,10 +2175,11 @@
       "kind": "type",
       "topic": "layout-styling",
       "anchor": "api-props",
-      "declaration": "export type Props = StackProps & {\n    read gap: number?,\n    read center: boolean?,\n}",
+      "declaration": "export type Props = StackProps & {\n    read gap: number?,\n    read center: boolean?,\n    read stretch: boolean?,\n}",
       "fields": [
         "gap",
-        "center"
+        "center",
+        "stretch"
       ],
       "related": [
         "StackProps"
@@ -2168,7 +2204,7 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-textprops",
-      "declaration": "export type TextProps = ElementProps & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read maxWidth: number?,\n    read lines: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n}",
+      "declaration": "export type TextProps = ElementProps & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read maxWidth: number?,\n    read lines: number?,\n    read letterSpacing: number?,\n    read lineHeight: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n    read wrap: boolean?,\n}",
       "fields": [
         "text",
         "style",
@@ -2178,9 +2214,12 @@
         "weight",
         "maxWidth",
         "lines",
+        "letterSpacing",
+        "lineHeight",
         "fontSmoothing",
         "color",
-        "reserve"
+        "reserve",
+        "wrap"
       ],
       "related": [
         "ElementProps",
@@ -2350,7 +2389,7 @@
       "kind": "type",
       "topic": "effects-shaders",
       "anchor": "api-glassprops",
-      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    pad: number?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
+      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    pad: (number | Pad)?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
       "fields": [
         "key",
         "w",
@@ -2384,6 +2423,7 @@
         "shadowOffset"
       ],
       "related": [
+        "Pad",
         "Align",
         "Animate",
         "Enter",

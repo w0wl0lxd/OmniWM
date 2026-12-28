@@ -5,6 +5,8 @@ import Foundation
 
 final class WorkspaceSwipeMotion {
     static let travelUnits = 300.0
+    static let releaseHistory: TimeInterval = 0.150
+    static let commitProgress = 0.5
     static let progressBounds = -0.30 ... 1.30
     private static let resistance = 0.55
     private static let stretch = 0.30
@@ -37,6 +39,10 @@ final class WorkspaceSwipeMotion {
     static func settlingConfig(motion: MotionSnapshot, travelPixels: Double?) -> SpringConfig {
         let config = motion.scaled(springConfig)
         return travelPixels.map { config.settlingInPoints(travel: $0) } ?? config
+    }
+
+    static func projectedProgress(from progress: Double, velocity: Double) -> Double {
+        progress - velocity / projectionDecay
     }
 
     func progress(at timestamp: TimeInterval) -> Double {
@@ -78,8 +84,8 @@ final class WorkspaceSwipeMotion {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
         let velocity = allowFlick ? tracker.velocity(atRelease: timestamp) : 0
-        let projected = trackedProgress - velocity / Self.projectionDecay
-        let destination = allowFlick && projected >= 0.5 ? 1.0 : 0.0
+        let projected = Self.projectedProgress(from: trackedProgress, velocity: velocity)
+        let destination = allowFlick && projected >= Self.commitProgress ? 1.0 : 0.0
         TrackpadScrollTrace.record(.workspacePresentation(
             renderer: "preview", action: "released", progress: trackedProgress, velocity: velocity,
             projectedProgress: projected, target: destination, allowFlick: allowFlick

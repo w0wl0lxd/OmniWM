@@ -69,6 +69,7 @@ extension WMController {
             if !motionPolicy.animationsEnabled { surfaceReconciler.cancelWorkspaceBorderFade() }
             layoutRefreshController.workspaceSwipe.syncAvailability()
             workspaceBarManager.refreshShellShaders()
+            shellAppWindowManager.refreshMotion()
         }
     }
 

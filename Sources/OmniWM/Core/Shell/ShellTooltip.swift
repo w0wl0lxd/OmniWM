@@ -9,7 +9,7 @@ final class ShellTooltip {
     private static let padding = CGSize(width: 8, height: 4)
     static let noticeDuration: TimeInterval = 2
 
-    private let panel: NSPanel
+    let panel: NSPanel
     private let label: NSTextField
     private(set) var dismissalTimer: Timer?
 
@@ -26,7 +26,6 @@ final class ShellTooltip {
             backing: .buffered,
             defer: true
         )
-        panel.level = .popUpMenu
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -58,7 +57,7 @@ final class ShellTooltip {
         panel.isVisible ? label.stringValue : nil
     }
 
-    func show(_ text: String, at location: CGPoint) {
+    func show(_ text: String, at location: CGPoint, above level: NSWindow.Level) {
         guard !text.isEmpty else {
             hide()
             return
@@ -75,6 +74,7 @@ final class ShellTooltip {
             origin = Self.clampedOrigin(origin, size: frameSize, in: visible)
         }
         panel.setFrame(CGRect(origin: origin, size: frameSize), display: true)
+        panel.level = max(level, .popUpMenu)
         panel.orderFrontRegardless()
     }
 
@@ -98,7 +98,7 @@ final class ShellTooltip {
             hide()
             return
         }
-        show(text, at: location)
+        show(text, at: location, above: .popUpMenu)
         if let dismissalTimer {
             dismissalTimer.fireDate = Date(timeIntervalSinceNow: Self.noticeDuration)
             return

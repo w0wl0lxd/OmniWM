@@ -117,7 +117,7 @@ enum ShellSettingsPreviewRaster {
     static func render(
         _ trees: [ShellSettingsPreviewRenderer.Tree], theme: ShellTheme,
         dark: Bool, scale: CGFloat, limit: CGSize?, rootMaterial: Bool = true,
-        fit: (([CGSize]) -> CGFloat)? = nil, onMissingPicture: (@MainActor (String) -> Void)? = nil
+        fit: (([CGSize]) -> CGFloat)? = nil, onMissingPicture: (@MainActor (ShellMissingPicture) -> Void)? = nil
     ) async throws -> [Image] {
         let scale = limit.map { ShellSettingsPreviewResolution.scale(size: $0, requested: scale) } ?? scale
         let resources = ShellResources(
@@ -135,7 +135,6 @@ enum ShellSettingsPreviewRaster {
             let surface = ShellWidgetSurface(scale: scale, resources: resources, directories: tree.directories)
             surface.drawsRootMaterial = rootMaterial
             surface.assetFolders = tree.packages
-            surface.text = text
             surface.onMissingPicture = onMissingPicture
             if let limit { surface.layout.setRootLimit(Size2(width: Float(limit.width), height: Float(limit.height))) }
             guard surface.layout.apply(tree.wire, text: text) else {

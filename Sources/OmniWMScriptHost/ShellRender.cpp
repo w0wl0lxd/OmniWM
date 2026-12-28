@@ -35,6 +35,7 @@ enum Atom : int16_t {
     AtomGap,
     AtomPadding,
     AtomCenter,
+    AtomStretch,
     AtomFill,
     AtomBorder,
     AtomBorderWidth,
@@ -153,6 +154,8 @@ enum Atom : int16_t {
     AtomWrap,
     AtomMarquee,
     AtomFontSmoothing,
+    AtomLetterSpacing,
+    AtomLineHeight,
     AtomBlend,
     AtomLight,
     AtomShape,
@@ -170,7 +173,7 @@ struct Name {
 };
 
 const Name atomNames[AtomCount] = {
-    {"kind", 4}, {"key", 3}, {"axis", 4}, {"w", 1}, {"h", 1}, {"grow", 4}, {"gap", 3}, {"pad", 3}, {"center", 6},
+    {"kind", 4}, {"key", 3}, {"axis", 4}, {"w", 1}, {"h", 1}, {"grow", 4}, {"gap", 3}, {"pad", 3}, {"center", 6}, {"stretch", 7},
     {"fill", 4}, {"border", 6}, {"borderWidth", 11}, {"radius", 6}, {"opacity", 7}, {"text", 4}, {"reserve", 7},
     {"style", 5}, {"color", 5}, {"name", 4}, {"value", 5}, {"onClick", 7}, {"hover", 5},
     {"animate", 7}, {"app", 3}, {"popout", 6}, {"source", 6}, {"values", 6}, {"fps", 3},
@@ -192,6 +195,7 @@ const Name atomNames[AtomCount] = {
     {"shadowOffset", 12}, {"pulse", 5}, {"backdrop", 8}, {"rim", 3}, {"gradient", 8},
     {"follow", 6}, {"hit", 3}, {"followRadius", 12},
     {"editable", 8}, {"wrap", 4}, {"marquee", 7}, {"fontSmoothing", 13},
+    {"letterSpacing", 13}, {"lineHeight", 10},
     {"blend", 5}, {"light", 5}, {"shape", 5}, {"thickness", 9}, {"spectrum", 8},
     {"id", 2}, {"view", 4}, {"props", 5},
 };
@@ -245,15 +249,16 @@ constexpr AtomSet commonFields = hostFields | offsetFields | AtomSet{
     AtomCursor, AtomShadowOffset, AtomPulse,
 };
 constexpr AtomSet stackFields = commonFields | AtomSet{AtomPadding};
-constexpr AtomSet boxFields = stackFields | AtomSet{AtomGap, AtomCenter};
-constexpr AtomSet textFields{AtomText, AtomStyle, AtomFont, AtomSize, AtomWeight, AtomColor};
+constexpr AtomSet boxFields = stackFields | AtomSet{AtomGap, AtomCenter, AtomStretch};
+constexpr AtomSet textFields{AtomText, AtomStyle, AtomFont, AtomSize, AtomWeight, AtomColor, AtomWrap};
 constexpr ElementType elementTypes[] = {
     {"ui.row", boxFields | AtomSet{AtomMarquee, AtomMaxWidth}},
     {"ui.column", boxFields},
     {"ui.stack", stackFields},
     {"ui.box", boxFields},
     {"ui.text", commonFields | textFields
-        | AtomSet{AtomReserve, AtomFilled, AtomLines, AtomMaxWidth, AtomFontSmoothing}},
+        | AtomSet{AtomReserve, AtomFilled, AtomLines, AtomMaxWidth, AtomFontSmoothing, AtomLetterSpacing,
+            AtomLineHeight}},
     {"ui.symbol", commonFields | AtomSet{AtomName, AtomSize, AtomWeight, AtomColor}},
     {"ui.icon", commonFields | AtomSet{AtomApp, AtomWindow, AtomPid, AtomPlaceholder, AtomSize, AtomWeight, AtomColor}},
     {"ui.image", commonFields | AtomSet{AtomImage, AtomThumbnail, AtomPlaying, AtomSpeed}},
@@ -263,7 +268,7 @@ constexpr ElementType elementTypes[] = {
     {"ui.slider", commonFields | AtomSet{AtomValue, AtomColor, AtomOnChange}},
     {"ui.path", commonFields | AtomSet{AtomD, AtomViewBox, AtomEvenOdd, AtomMask}},
     {"ui.input", commonFields | textFields
-        | AtomSet{AtomPlaceholder, AtomMultiline, AtomEditable, AtomWrap, AtomMaxLength, AtomFocus, AtomOnChange,
+        | AtomSet{AtomPlaceholder, AtomMultiline, AtomEditable, AtomMaxLength, AtomFocus, AtomOnChange,
             AtomOnCommit, AtomOnCancel, AtomOnFocus}},
     {"ui.glass", hostFields | offsetFields | AtomSet{
         AtomKey, AtomWidth, AtomHeight, AtomGrow, AtomPadding, AtomScale, AtomRotate, AtomOpacity, AtomAnimate,
@@ -281,10 +286,8 @@ struct FieldCheck {
     int atom = AtomCount;
     int partAtom = AtomCount;
     const char *part = nullptr;
-    uint64_t unknown = 0;
 
-    void read(int next, const char *name) {
-        if (next < 0) { unknown = unknown * 31 + reinterpret_cast<uintptr_t>(name); }
+    void read(int next) {
         atom = next < 0 ? AtomCount : next;
         seen.insert(atom);
     }
@@ -308,20 +311,20 @@ struct FieldCheck {
     }
 };
 
-static_assert(sizeof(omni_wire_node) == 448);
-static_assert(offsetof(omni_wire_node, resource_drag_ref) == 376);
-static_assert(offsetof(omni_wire_node, resource_drag_action) == 380);
-static_assert(offsetof(omni_wire_node, resource_image_ref) == 352);
-static_assert(offsetof(omni_wire_node, texture_ref) == 372);
-static_assert(offsetof(omni_wire_node, manipulation_commit) == 392);
-static_assert(offsetof(omni_wire_node, effect_ref) == 396);
-static_assert(offsetof(omni_wire_node, behavior_flags) == 400);
-static_assert(offsetof(omni_wire_node, manipulation_follow) == 404);
-static_assert(offsetof(omni_wire_node, reveal) == 408);
-static_assert(offsetof(omni_wire_node, morph) == 412);
-static_assert(offsetof(omni_wire_node, shape_follow) == 416);
-static_assert(offsetof(omni_wire_node, pulse) == 424);
-static_assert(offsetof(omni_wire_node, shadow_offset_y) == 444);
+static_assert(sizeof(omni_wire_node) == 464);
+static_assert(offsetof(omni_wire_node, resource_drag_ref) == 392);
+static_assert(offsetof(omni_wire_node, resource_drag_action) == 396);
+static_assert(offsetof(omni_wire_node, resource_image_ref) == 368);
+static_assert(offsetof(omni_wire_node, texture_ref) == 388);
+static_assert(offsetof(omni_wire_node, manipulation_commit) == 408);
+static_assert(offsetof(omni_wire_node, effect_ref) == 412);
+static_assert(offsetof(omni_wire_node, behavior_flags) == 416);
+static_assert(offsetof(omni_wire_node, manipulation_follow) == 420);
+static_assert(offsetof(omni_wire_node, reveal) == 424);
+static_assert(offsetof(omni_wire_node, morph) == 428);
+static_assert(offsetof(omni_wire_node, shape_follow) == 432);
+static_assert(offsetof(omni_wire_node, pulse) == 440);
+static_assert(offsetof(omni_wire_node, shadow_offset_y) == 460);
 
 constexpr uint32_t bodyRecipeFields = 1u << 30;
 constexpr uint32_t shapeRecipeFields = 1u << 31;
@@ -377,6 +380,9 @@ constexpr size_t maximumNodes = 4096;
 constexpr size_t maximumLogs = 32;
 constexpr double maximumExtent = 1.0e6;
 constexpr double maximumDuration = 30;
+constexpr double maximumLetterSpacing = 100;
+constexpr double minimumLineHeight = 1;
+constexpr double maximumLineHeight = 655;
 constexpr int maximumDepth = 64;
 constexpr uint32_t maximumEncodeSteps = 65536;
 constexpr int maximumValueDepth = 16;
@@ -469,6 +475,8 @@ struct RenderUnit {
     std::array<ActionPublication, OMNI_ACTION_HISTORY> actions{};
     int valueRef = LUA_NOREF;
     omni_status failure = OMNI_OK;
+    std::vector<std::string> problems;
+    bool failing = false;
     bool live = true;
     bool actionDirty = false;
     bool actionChanged = false;
@@ -1103,7 +1111,10 @@ void recipeFields(lua_State *L, int table, std::initializer_list<const char *> f
         bool valid = key != nullptr && std::any_of(fields.begin(), fields.end(), [&](const char *field) {
             return std::strlen(field) == length && std::memcmp(field, key, length) == 0;
         });
-        if (!valid) { luaL_error(L, "%s contains an unsupported field", name); }
+        if (!valid) {
+            const char *field = lua_tolstring(L, -2, nullptr);
+            luaL_error(L, "%s contains an unsupported field \"%s\"", name, field == nullptr ? luaL_typename(L, -2) : field);
+        }
         lua_pop(L, 2);
     }
 }
@@ -1846,6 +1857,21 @@ bool flagValue(lua_State *L, FieldCheck &check) {
     return lua_toboolean(L, -1);
 }
 
+void readPadding(lua_State *L, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
+    if (!lua_istable(L, -1)) {
+        std::fill_n(node.padding, 4, floatValue(L, -1, check));
+        return;
+    }
+    luaL_checkstack(L, 4, "pad");
+    recipeFields(L, lua_gettop(L), {"x", "y", "left", "right", "top", "bottom"}, "pad", instance);
+    const float x = inputField(L, "x", 0, -maximumExtent, maximumExtent);
+    const float y = inputField(L, "y", 0, -maximumExtent, maximumExtent);
+    node.padding[0] = inputField(L, "left", x, -maximumExtent, maximumExtent);
+    node.padding[1] = inputField(L, "top", y, -maximumExtent, maximumExtent);
+    node.padding[2] = inputField(L, "right", x, -maximumExtent, maximumExtent);
+    node.padding[3] = inputField(L, "bottom", y, -maximumExtent, maximumExtent);
+}
+
 void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     switch (atom) {
     case AtomKind: node.kind = static_cast<uint8_t>(unsignedValue(L, -1, 255)); break;
@@ -1858,8 +1884,13 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
     case AtomHeight: node.height = floatValue(L, -1, check); break;
     case AtomGrow: node.grow = std::fmax(0.0f, floatValue(L, -1, check)); break;
     case AtomGap: node.gap = floatValue(L, -1, check); break;
-    case AtomPadding: node.padding = floatValue(L, -1, check); break;
+    case AtomPadding: readPadding(L, node, instance, check); break;
     case AtomCenter: node.center_cross = flagValue(L, check) ? 1 : 0; break;
+    case AtomStretch:
+        if (flagValue(L, check)) {
+            node.behavior_flags |= OMNI_NODE_BEHAVIOR_STRETCH;
+        }
+        break;
     case AtomFill: colorField(L, check, node.fill, node.fill_role); break;
     case AtomBorder: colorField(L, check, node.stroke, node.stroke_role); break;
     case AtomBorderWidth: node.stroke_width = floatValue(L, -1, check); break;
@@ -1901,6 +1932,16 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         break;
     case AtomSize: node.text_size = static_cast<uint16_t>(std::lround(countValue(L, check, 655.35) * 100)); break;
     case AtomMaxWidth: node.max_width = std::fmax(0.0f, floatValue(L, -1, check)); break;
+    case AtomLetterSpacing:
+        node.letter_spacing = static_cast<int16_t>(std::lround(
+            std::clamp(numberValue(L, -1, check), -maximumLetterSpacing, maximumLetterSpacing) * 100
+        ));
+        break;
+    case AtomLineHeight: {
+        double height = countValue(L, check, maximumLineHeight);
+        node.line_height = height > 0 ? static_cast<uint16_t>(std::lround(std::fmax(height, minimumLineHeight) * 100)) : 0;
+        break;
+    }
     case AtomWindow:
         node.icon_ref = textField(L, instance, check);
         node.flags = static_cast<uint16_t>((node.flags & ~OMNI_NODE_ICON_MASK) | OMNI_NODE_ICON_WINDOW);
@@ -2075,7 +2116,7 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         break;
     case AtomWrap:
         if (!lua_isboolean(L, -1)) { luaL_error(L, "wrap must be a boolean"); }
-        if (!lua_toboolean(L, -1)) { node.behavior_flags |= OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP; }
+        node.behavior_flags |= lua_toboolean(L, -1) ? OMNI_NODE_BEHAVIOR_WRAP : OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP;
         break;
     case AtomFocus:
         if (!lua_isboolean(L, -1)) { luaL_error(L, "focus must be a boolean"); }
@@ -2227,10 +2268,15 @@ void setEmptyPlaces(omni_wire_node &node, uint32_t count) {
 void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth, bool placesOffsets);
 bool sameInput(lua_State *L, int left, int right, int depth);
 
+std::string componentProblem(const char *id, const char *message) {
+    return "ui.component \"" + std::string(id != nullptr ? id : "") + "\": " + message;
+}
+
 struct ComponentFailureInput {
     ShellPackage *package;
     int contextRef;
     const char *message;
+    std::string *problem;
 };
 
 int reportComponentFailureEntry(lua_State *L) {
@@ -2239,16 +2285,22 @@ int reportComponentFailureEntry(lua_State *L) {
     lua_getref(L, input->contextRef);
     lua_rawgetfield(L, -1, "instance");
     lua_remove(L, -2);
+    if (input->problem != nullptr) {
+        lua_rawgetfield(L, -1, "id");
+        *input->problem = componentProblem(lua_tostring(L, -1), input->message);
+        lua_pop(L, 1);
+    }
     lua_pushstring(L, input->message);
     lua_call(L, 2, 0);
     return 0;
 }
 
 omni_status reportComponentFailure(omni_vm *vm, lua_State *L, int contextRef, const char *message,
-                                   uint64_t budget, char *error, size_t capacity) {
+                                   uint64_t budget, char *error, size_t capacity,
+                                   std::string *problem = nullptr) {
     char detail[513];
     copyMessage(message != nullptr ? message : "component failed", detail, sizeof detail);
-    ComponentFailureInput input{&vm->package, contextRef, detail};
+    ComponentFailureInput input{&vm->package, contextRef, detail, problem};
     lua_settop(L, 0);
     lua_pushcfunction(L, reportComponentFailureEntry, "reportComponentFailure");
     lua_pushlightuserdata(L, &input);
@@ -2258,6 +2310,12 @@ omni_status reportComponentFailure(omni_vm *vm, lua_State *L, int contextRef, co
         status = finish(vm, L, lua_pcall(L, 1, 0, 0), error, capacity);
     }
     return enforceBudget(vm, status, error, capacity);
+}
+
+void setProblems(lua_State *L, RenderUnit &unit, std::vector<std::string> problems) {
+    if (unit.problems == problems) { return; }
+    unit.problems = std::move(problems);
+    static_cast<omni_vm *>(lua_callbacks(L)->userdata)->problems.revision++;
 }
 
 void encodeNode(lua_State *L, int index, omni_instance *instance, int depth, bool placesOffsets) {
@@ -2430,6 +2488,9 @@ std::string unusedField(int atom) {
     if (atom == AtomMaxWidth) {
         return "\"maxWidth\" does nothing here. It works on ui.text, and on ui.row with marquee = true.";
     }
+    if (atom == AtomWrap) {
+        return "\"wrap\" does nothing here. It works on ui.input, and on ui.text without reserve or a quarter turn.";
+    }
     std::vector<std::string> owners;
     for (const ElementType &type : elementTypes) {
         if (type.fields.contains(atom)) { owners.push_back(type.name); }
@@ -2483,6 +2544,7 @@ std::string acceptedValues(int atom, const char *part, const char *text, size_t 
     case AtomD: otherwise = "Use text."; break;
     case AtomLoop: otherwise = "Use { from, to, seconds }."; break;
     case AtomCenter:
+    case AtomStretch:
     case AtomFilled:
     case AtomTrail:
     case AtomScroll:
@@ -2574,14 +2636,14 @@ uint64_t mistakeKey(const omni_wire_node &node, uint64_t field) {
 
 void reportMistakes(lua_State *L, int index, const omni_wire_node &node, const FieldCheck &check,
                     const AtomSet &mistakes, bool placesOffsets, int places, ScriptProblems &problems) {
-    if (problems.full()) { return; }
     luaL_checkstack(L, 5, "mistakes");
     const AtomSet &fields = elementType(node).fields;
     bool leafWithChildren = places != 0 && node.kind > 1 && node.kind != 11;
     for (size_t word = 0; word < std::size(mistakes.words); word++) {
         for (uint64_t bits = mistakes.words[word]; bits != 0; bits &= bits - 1) {
             int atom = static_cast<int>(word * 64) + __builtin_ctzll(bits);
-            bool misplaced = !fields.contains(atom) || (atom == AtomMaxWidth && !check.wrong.contains(atom));
+            bool misplaced = !fields.contains(atom) || atom == AtomWrap
+                || (atom == AtomMaxWidth && !check.wrong.contains(atom));
             if (atom == AtomCount || (misplaced && leafWithChildren && boxFields.contains(atom))) { continue; }
             bool ignored = misplaced || (!placesOffsets && offsetFields.contains(atom));
             uint64_t key = mistakeKey(node, static_cast<uint64_t>(atom) + (ignored ? 0 : wrongValueHash(L, index, atom, check) * AtomCount));
@@ -2590,9 +2652,7 @@ void reportMistakes(lua_State *L, int index, const omni_wire_node &node, const F
                 : ignored ? unusedOffset(atom) : wrongValue(L, index, atom, check)));
         }
     }
-    uint64_t names = mistakeKey(node, check.unknown);
-    if (!mistakes.contains(AtomCount) || !problems.isNew(names)) { return; }
-    problems.remember(names);
+    if (!mistakes.contains(AtomCount)) { return; }
     int iterator = 0;
     while ((iterator = lua_rawiter(L, index, iterator)) >= 0) {
         int atom = 0;
@@ -2610,12 +2670,12 @@ void reportMistakes(lua_State *L, int index, const omni_wire_node &node, const F
 }
 
 void reportChild(lua_State *L, int index, const omni_wire_node &node, int place, ScriptProblems &problems) {
-    uint64_t key = mistakeKey(node, AtomCount);
+    size_t length = 0;
+    const char *text = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &length) : nullptr;
+    uint64_t key = mistakeKey(node, AtomCount * (2 * static_cast<uint64_t>(place) + (text == nullptr ? 0 : 1)));
     if (!problems.isNew(key)) { return; }
     luaL_checkstack(L, 3, "mistakes");
     std::string message = elementLabel(L, index, node) + "child " + std::to_string(place);
-    size_t length = 0;
-    const char *text = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &length) : nullptr;
     message += text == nullptr ? " is not an element." : " is " + quoted(text, length) + ", not an element.";
     if (text != nullptr && node.kind == 2) { message += " Did you mean text = " + quoted(text, length) + "?"; }
     problems.add(key, std::move(message));
@@ -2853,7 +2913,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
         if (lua_type(L, -2) == LUA_TSTRING) {
             int atom = -1;
             const char *name = lua_tostringatom(L, -2, &atom);
-            check.read(atom, name);
+            check.read(atom);
             readField(L, atom, node, instance, check);
         } else if (lua_type(L, -2) == LUA_TNUMBER) {
             double place = lua_tonumber(L, -2);
@@ -2863,6 +2923,12 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     }
     AtomSet mistakes = check.mistakes(elementType(node).fields, placesOffsets);
     if (node.max_width > 0 && node.kind == 0 && (node.behavior_flags & OMNI_NODE_MARQUEE) == 0) { mistakes.insert(AtomMaxWidth); }
+    if (node.kind == 2) {
+        node.behavior_flags &= ~OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP;
+        if ((node.behavior_flags & OMNI_NODE_BEHAVIOR_WRAP) != 0
+            && (node.reserve != 0 || (node.style & OMNI_STYLE_QUARTER) != 0)) { mistakes.insert(AtomWrap); }
+    }
+    if (node.kind != 2 || mistakes.contains(AtomWrap)) { node.behavior_flags &= ~OMNI_NODE_BEHAVIOR_WRAP; }
     if (!mistakes.empty()) { reportMistakes(L, index, node, check, mistakes, placesOffsets, places, instance->vm->problems); }
     if ((node.behavior_flags & bodyRecipeFields) != 0 && node.kind != 11) { luaL_error(L, "backdrop, rim and gradient require ui.glass"); }
     if ((node.behavior_flags & shapeRecipeFields) != 0 && node.kind != 12) { luaL_error(L, "follow, followRadius and hit require ui.shape"); }
@@ -2900,7 +2966,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
         node.input_flags |= OMNI_INPUT_FOCUSABLE;
     }
     if (node.kind != 10 && (node.behavior_flags & (OMNI_NODE_BEHAVIOR_INPUT_READ_ONLY | OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP)) != 0) {
-        luaL_error(L, "editable and wrap require ui.input");
+        luaL_error(L, "editable requires ui.input, and wrap requires ui.input or ui.text");
     }
     if ((node.resource_drop_action != 0 || node.resource_hover_action != 0) && node.resource_accepts == 0) {
         luaL_error(L, "onDrop and onDropHover require accepts");
@@ -3424,18 +3490,23 @@ int componentActivity(lua_State *L) {
     return 1;
 }
 
-void invalidateMetadata(omni_vm *vm) {
-    auto dirty = [&](RenderUnit &unit) {
-        if ((unit.cache.deps & vm->package.componentsBit) != 0) { unit.dirty = true; }
-    };
+template <typename Visitor>
+void visitUnits(omni_vm *vm, Visitor visit) {
     for (omni_instance *instance : vm->package.instances) {
         if (instance == nullptr) { continue; }
         for (RetainedSurface &surface : instance->retained) {
-            dirty(surface.root);
-            for (auto &entry : surface.units) { dirty(*entry.second); }
+            visit(surface.root);
+            for (auto &entry : surface.units) { visit(*entry.second); }
         }
-        for (auto &entry : instance->activities) { dirty(*entry.second); }
+        for (auto &entry : instance->activities) { visit(*entry.second); }
     }
+}
+
+void invalidateMetadata(omni_vm *vm) {
+    vm->problems.revision++;
+    visitUnits(vm, [&](RenderUnit &unit) {
+        if ((unit.cache.deps & vm->package.componentsBit) != 0) { unit.dirty = true; }
+    });
 }
 
 int componentMessage(lua_State *L) {
@@ -3467,6 +3538,15 @@ int componentSet(lua_State *L) {
             ComponentOwnerScope scope(L, vm->package, 1);
             invalidateOwner(vm, scriptOwner(L));
         } else { invalidateMetadata(vm); }
+    }
+    return 0;
+}
+
+int componentReport(lua_State *L) {
+    std::vector<std::string> &evaluated = static_cast<omni_vm *>(lua_callbacks(L)->userdata)->problems.evaluated;
+    std::string problem = componentProblem(luaL_checkstring(L, 1), luaL_checkstring(L, 2));
+    if (evaluated.size() < OMNI_PROBLEM_LIMIT && std::find(evaluated.begin(), evaluated.end(), problem) == evaluated.end()) {
+        evaluated.push_back(std::move(problem));
     }
     return 0;
 }
@@ -3641,6 +3721,7 @@ void clearUnit(lua_State *L, RenderUnit &unit, RetainedSurface *surface = nullpt
     unit.functionRef = unit.contextRef = LUA_NOREF;
     unit.actionDirty = unit.actionChanged = false;
     unit.failure = OMNI_OK;
+    setProblems(L, unit, {});
 }
 
 void clearMountInputs(lua_State *L, RetainedSurface &surface) {
@@ -3770,8 +3851,12 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
             instance->encoding = nullptr;
             instance->retaining = nullptr;
             instance->componentContextIndex = 0;
+            instance->vm->problems.origin = {};
         }
     } encoding{instance};
+    const ProblemOrigin evaluated{unit.owner.owner, instance->id, fnv1a(unit.name.data(), unit.name.size()) * 31 + view + 1};
+    vm->problems.origin = evaluated;
+    vm->problems.evaluated.clear();
     instance->deps = 0;
     instance->encoding = &scratch;
     instance->retaining = &surface;
@@ -3812,9 +3897,12 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
             stats->unit_status = status;
         }
     }
+    vm->problems.drop([&](const ProblemOrigin &origin) { return origin == evaluated; });
     if (status == OMNI_OK) {
         if (unit.failure != OMNI_OK) { surface.forcePublish = true; }
         unit.failure = OMNI_OK;
+        unit.failing = false;
+        setProblems(L, unit, std::move(vm->problems.evaluated));
         for (MountInput &input : surface.pendingInputs) {
             if (reachable.find(input.unit) == reachable.end()) { continue; }
             RenderUnit &mounted = *surface.units.at(input.unit);
@@ -3858,7 +3946,12 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
         clearCache(L, scratch);
         if (!root && status != OMNI_ERR_MEMORY && status != OMNI_ERR_INTERNAL) {
             const char *detail = error != nullptr && capacity > 0 ? error : "component unit failed";
-            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity);
+            std::string problem;
+            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity, &problem);
+            if (status == OMNI_OK && !std::exchange(unit.failing, true)) {
+                vm->problems.evaluated.push_back(std::move(problem));
+                setProblems(L, unit, std::move(vm->problems.evaluated));
+            }
         }
     }
     lua_settop(L, 0);
@@ -4006,6 +4099,8 @@ omni_status evaluateActivity(omni_instance *instance, RenderUnit &unit, uint64_t
         int value = lua_ref(L, 1);
         lua_unref(L, unit.valueRef);
         unit.valueRef = value;
+        unit.failing = false;
+        setProblems(L, unit, {});
         scratch.deps = instance->deps;
         scratch.ready = true;
         clearCache(L, unit.cache);
@@ -4016,7 +4111,11 @@ omni_status evaluateActivity(omni_instance *instance, RenderUnit &unit, uint64_t
         mergeFailureDependencies(unit.cache, scratch, instance->deps);
         if (status != OMNI_ERR_MEMORY && status != OMNI_ERR_INTERNAL) {
             const char *detail = error != nullptr && capacity > 0 ? error : "component activity failed";
-            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity);
+            std::string problem;
+            status = reportComponentFailure(vm, L, unit.contextRef, detail, budget, error, capacity, &problem);
+            if (status == OMNI_OK && !std::exchange(unit.failing, true)) {
+                setProblems(L, unit, {std::move(problem)});
+            }
             unit.dirty = false;
         }
     }
@@ -4361,9 +4460,9 @@ bool assembleNodes(RetainedSurface &surface, const ViewOutput &cache, size_t sta
                    size_t depth, ViewOutput &output, uint64_t &deps, const InternTable &strings,
                    std::array<uint64_t, maximumDepth + 1> &ancestors, const char *&failure,
                    bool decorative = false, bool effected = false) {
+    deps |= cache.deps;
     if (start == end) { return true; }
     if (depth > maximumDepth) { return false; }
-    deps |= cache.deps;
     uint32_t empty = 0;
     for (size_t index = start; index < end;) {
         auto mount = std::lower_bound(cache.mounts.begin(), cache.mounts.end(), index,
@@ -4508,6 +4607,7 @@ omni_status assembleSurface(omni_instance *instance, RetainedSurface &surface, o
     output.ready = true;
     stats->kind = OMNI_RENDER_ASSEMBLE;
     stats->render.deps = deps;
+    if (output.output.empty()) { instance->vm->problems.revision++; }
     publishOutput(instance, output, &stats->render, surface.forcePublish);
     for (auto &entry : surface.units) { entry.second->visited = 0; }
     markMountedUnits(surface, surface.root.cache);
@@ -4734,6 +4834,7 @@ void invalidateOwner(omni_vm *vm, omni_owner_token owner) {
 }
 
 void retireRenderOwner(omni_vm *vm, omni_owner_token owner) {
+    vm->problems.drop([&](const ProblemOrigin &origin) { return origin.owner == owner.owner; });
     for (omni_instance *instance : vm->package.instances) {
         if (instance == nullptr) { continue; }
         for (RetainedSurface &surface : instance->retained) {
@@ -4746,6 +4847,7 @@ void retireRenderOwner(omni_vm *vm, omni_owner_token owner) {
                     publication = ActionPublication{};
                 }
                 unit.live = false;
+                setProblems(vm->thread, unit, {});
                 unit.dirty = false;
                 unit.actionDirty = false;
             }
@@ -4782,6 +4884,7 @@ void installComponentHost(lua_State *L, ShellPackage &package) {
         {"mount", componentMount}, {"renderer", componentRenderer},
         {"activities", componentActivities}, {"activity", componentActivity},
         {"set", componentSet}, {"alive", componentAlive}, {"tag", componentTag}, {"message", componentMessage},
+        {"report", componentReport},
         {"configure", componentConfigure}, {"reloader", componentReloader}, {"receiver", componentReceiver}, {"publish", componentPublish}, {"requireComponent", requireComponent},
     };
     for (const auto &[name, function] : functions) {
@@ -4897,7 +5000,10 @@ int popoutAction(lua_State *L) {
         "or call omniwm.run(\"shell toggle <widget>\").";
     auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
     uint64_t key = fnv1a("ui.popout", 9);
+    ProblemOrigin origin = vm->problems.origin;
+    if (origin.view == 0) { vm->problems.origin.owner = scriptOwner(L).owner; }
     if (vm->problems.isNew(key)) { vm->problems.add(key, message); }
+    vm->problems.origin = origin;
     return 0;
 }
 
@@ -5230,9 +5336,11 @@ int measureText(lua_State *L) {
     node.lines = 1;
     if (!lua_isnoneornil(L, 2)) {
         luaL_checktype(L, 2, LUA_TTABLE);
-        recipeFields(L, 2, {"font", "size", "weight", "maxWidth", "lines", "quarter"}, "format.measure", instance);
+        recipeFields(L, 2, {"font", "size", "weight", "letterSpacing", "lineHeight", "maxWidth", "lines", "quarter"},
+                     "format.measure", instance);
         const std::pair<const char *, int> fields[] = {
             {"font", AtomFont}, {"size", AtomSize}, {"weight", AtomWeight},
+            {"letterSpacing", AtomLetterSpacing}, {"lineHeight", AtomLineHeight},
             {"maxWidth", AtomMaxWidth}, {"lines", AtomLines},
         };
         for (const auto &[name, atom] : fields) {
@@ -5252,7 +5360,8 @@ int measureText(lua_State *L) {
     omni_vm *vm = instance->vm;
     uint32_t style = static_cast<uint32_t>(node.style)
         | (static_cast<uint32_t>(node.text_size) << OMNI_STYLE_SIZE_SHIFT);
-    vm->measurer(vm->measurerContext, text, length, style, node.max_width, node.lines, &width, &height);
+    vm->measurer(vm->measurerContext, text, length, style, node.letter_spacing, node.line_height, node.max_width, node.lines,
+                 &width, &height);
     lua_pushnumber(L, width);
     lua_pushnumber(L, height);
     return 2;
@@ -5633,6 +5742,8 @@ void omni_instance_destroy(omni_instance *instance) noexcept {
     }
     try {
         retireWindowRequests(instance->vm, instance->id);
+        instance->vm->problems.recheck();
+        instance->vm->problems.drop([&](const ProblemOrigin &origin) { return origin.view != 0 && origin.instance == instance->id; });
         ShellPackage &package = instance->vm->package;
         size_t slot = instance->id & 0xFFFF;
         if (slot < package.instances.size() && package.instances[slot] == instance) {
@@ -5755,16 +5866,49 @@ omni_status omni_instance_set_value(omni_instance *instance, const char *key, co
     }
 }
 
-size_t omni_vm_problem_count(const omni_vm *vm) noexcept {
-    return vm->problems.messages.size();
+void listProblems(omni_vm *vm) {
+    std::vector<std::string> &listed = vm->problems.listed;
+    listed.clear();
+    auto add = [&](const std::string &message) {
+        if (listed.size() < OMNI_PROBLEM_LIMIT
+            && std::find(listed.begin(), listed.end(), message) == listed.end()) { listed.push_back(message); }
+    };
+    auto addAll = [&](const RenderUnit &unit) { std::for_each(unit.problems.begin(), unit.problems.end(), add); };
+    for (const omni_instance *instance : vm->package.instances) {
+        if (instance == nullptr) { continue; }
+        for (const auto &entry : instance->activities) { addAll(*entry.second); }
+        for (size_t view = 0; view < viewCount; view++) {
+            const RetainedSurface &surface = instance->retained[view];
+            if (!surface.active && instance->views[view].output.empty()) { continue; }
+            if (surface.visible || !surface.root.dirty) { addAll(surface.root); }
+            for (const auto &entry : surface.units) { addAll(*entry.second); }
+        }
+    }
+    for (const auto *problems : {&vm->problems.kept, &vm->problems.found}) {
+        for (const ScriptProblem &problem : *problems) { add(problem.message); }
+    }
+}
+
+uint64_t omni_vm_problem_revision(const omni_vm *vm) noexcept {
+    return vm->problems.revision;
+}
+
+void omni_vm_recheck_problems(omni_vm *vm) noexcept {
+    vm->problems.recheck();
+    visitUnits(vm, [](RenderUnit &unit) { unit.failing = false; });
+}
+
+size_t omni_vm_problem_count(omni_vm *vm) noexcept {
+    listProblems(vm);
+    return vm->problems.listed.size();
 }
 
 const char *omni_vm_problem(const omni_vm *vm, size_t index, size_t *length) noexcept {
-    if (index >= vm->problems.messages.size()) {
+    if (index >= vm->problems.listed.size()) {
         *length = 0;
         return nullptr;
     }
-    const std::string &message = vm->problems.messages[index];
+    const std::string &message = vm->problems.listed[index];
     *length = message.size();
     return message.data();
 }
@@ -6059,6 +6203,7 @@ void omni_instance_clear_messages(omni_instance *instance) noexcept {
 void omni_instance_discard_output(omni_instance *instance, omni_view view) noexcept {
     if (static_cast<unsigned>(view) < viewCount) {
         instance->views[view].output.clear();
+        instance->vm->problems.revision++;
         clearSelections(instance->vm->main, instance->views[view]);
         instance->retained[view].assemble = true;
     }
@@ -6070,6 +6215,7 @@ omni_status omni_instance_begin_update(omni_instance *instance, omni_view view, 
     try {
         RetainedSurface &surface = instance->retained[view];
         surface.active = true;
+        if (surface.visible != visible) { instance->vm->problems.revision++; }
         surface.visible = visible;
         surface.pass++;
         instance->activityPass++;

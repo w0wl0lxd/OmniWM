@@ -98,6 +98,20 @@ enum MonitorRouting {
         }
     }
 
+    static func reachesEveryDisplay(_ monitors: [Monitor], neighbor: (Monitor, Direction) -> Monitor?) -> Bool {
+        monitors.allSatisfy { start in
+            var reached: Set<Monitor.ID> = [start.id]
+            var pending = [start]
+            while let source = pending.popLast() {
+                for direction in [Direction.left, .right, .up, .down] {
+                    guard let next = neighbor(source, direction), reached.insert(next.id).inserted else { continue }
+                    pending.append(next)
+                }
+            }
+            return reached.count == monitors.count
+        }
+    }
+
     static func completeLayout(
         _ layout: [MonitorRoutingSettings],
         for monitors: [Monitor]
@@ -121,25 +135,73 @@ enum MonitorRouting {
     }
 
     static func seedLayout(from monitors: [Monitor]) -> [MonitorRoutingSettings] {
-        let columns = axisRanks(monitors.lazy.map(\.frame.midX), by: <)
-        let rows = axisRanks(monitors.lazy.map(\.frame.midY), by: >)
-        return monitors.map { monitor in
+        let frames = monitors.map(\.deskFrame)
+        let finiteIndices = frames.indices.filter { frames[$0].midX.isFinite && frames[$0].midY.isFinite }
+        guard finiteIndices.count == monitors.count else {
+            let finiteMonitors = finiteIndices.map { monitors[$0] }
+            let finiteLayout = seedFiniteLayout(from: finiteMonitors)
+            var columns = [Int](repeating: 0, count: monitors.count)
+            var rows = [Int](repeating: 0, count: monitors.count)
+            for (offset, index) in finiteIndices.enumerated() {
+                columns[index] = finiteLayout[offset].gridColumn
+                rows[index] = finiteLayout[offset].gridRow
+            }
+            return layout(monitors, columns: columns, rows: rows)
+        }
+        return seedFiniteLayout(from: monitors)
+    }
+
+    private static func seedFiniteLayout(from monitors: [Monitor]) -> [MonitorRoutingSettings] {
+        func shareARow(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+            lhs.minY < rhs.maxY && rhs.minY < lhs.maxY
+        }
+        let frames = monitors.map(\.deskFrame)
+        let rows = lines(of: frames, sortedBy: { $0.midY > $1.midY }, together: shareARow)
+        let columns = lines(of: frames, sortedBy: { $0.midX < $1.midX }, together: { lhs, rhs in
+            lhs.minX < rhs.maxX && rhs.minX < lhs.maxX && !shareARow(lhs, rhs)
+        })
+        let layout = self.layout(monitors, columns: columns, rows: rows)
+        if reachesEveryDisplay(on: layout, monitors) { return layout }
+        let inARow = lines(of: frames, sortedBy: { $0.midX < $1.midX }, together: { _, _ in false })
+        return self.layout(monitors, columns: inARow, rows: monitors.map { _ in 0 })
+    }
+
+    private static func layout(_ monitors: [Monitor], columns: [Int], rows: [Int]) -> [MonitorRoutingSettings] {
+        monitors.indices.map { index in
             MonitorRoutingSettings(
-                monitorName: monitor.name,
-                monitorDisplayUUID: monitor.displayUUID,
-                monitorDisplayId: monitor.displayId,
-                gridColumn: columns[monitor.frame.midX] ?? 0,
-                gridRow: rows[monitor.frame.midY] ?? 0
+                monitorName: monitors[index].name,
+                monitorDisplayUUID: monitors[index].displayUUID,
+                monitorDisplayId: monitors[index].displayId,
+                gridColumn: columns[index],
+                gridRow: rows[index]
             )
         }
     }
 
-    private static func axisRanks(
-        _ values: some Sequence<CGFloat>,
-        by precedes: (CGFloat, CGFloat) -> Bool
-    ) -> [CGFloat: Int] {
-        let coordinates = Set(values.lazy.filter(\.isFinite)).sorted(by: precedes)
-        return Dictionary(uniqueKeysWithValues: zip(coordinates, coordinates.indices))
+    private static func reachesEveryDisplay(on layout: [MonitorRoutingSettings], _ monitors: [Monitor]) -> Bool {
+        guard let grid = Grid(layout: layout, monitors: monitors) else { return true }
+        return reachesEveryDisplay(monitors) { monitor, direction in
+            guard case let .monitor(next) = grid.adjacent(from: monitor.id, direction: direction, wrapAround: false)
+            else { return nil }
+            return next
+        }
+    }
+
+    private static func lines(
+        of frames: [CGRect], sortedBy isBefore: (CGRect, CGRect) -> Bool, together: (CGRect, CGRect) -> Bool
+    ) -> [Int] {
+        var lines = [Int](repeating: 0, count: frames.count)
+        var members: [Int] = []
+        var line = 0
+        for index in frames.indices.sorted(by: { isBefore(frames[$0], frames[$1]) }) {
+            if !members.allSatisfy({ together(frames[$0], frames[index]) }) {
+                members = []
+                line += 1
+            }
+            members.append(index)
+            lines[index] = line
+        }
+        return lines
     }
 }
 

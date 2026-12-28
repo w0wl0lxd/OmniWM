@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import ApplicationServices
 import Foundation
 import QuartzCore
@@ -92,6 +93,13 @@ enum TitleBarHitTest {
         static var live: ProbeIO {
             ProbeIO()
         }
+    }
+
+    @MainActor
+    static func isTitleBar(of window: NSWindow, at location: CGPoint) -> Bool {
+        let point = window.convertPoint(fromScreen: location)
+        return point.y >= window.contentLayoutRect.maxY
+            && window.contentView?.superview?.hitTest(point)?.mouseDownCanMoveWindow == true
     }
 
     static func hitsTabControl<Element>(

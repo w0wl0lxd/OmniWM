@@ -235,7 +235,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 
@@ -286,7 +286,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 

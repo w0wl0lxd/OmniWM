@@ -44,6 +44,10 @@ final class MouseEventHandler {
         AXWindowService.framePreferFast($0)
     }
 
+    var hostedWindowFrameProvider: @MainActor (WindowToken) -> CGRect? = {
+        SkyLight.shared.getWindowBounds(UInt32($0.windowId)).map(ScreenCoordinateSpace.toAppKit(rect:))
+    }
+
     var nativeWindowFrameFallbackProvider: @MainActor (AXWindowRef) -> CGRect? = {
         try? AXWindowService.frame($0)
     }
@@ -53,7 +57,13 @@ final class MouseEventHandler {
     }
 
     var topmostWindowIdProvider: @MainActor (CGPoint) -> Int? = {
-        MouseEventHandler.topmostWindowId(at: $0)
+        MouseEventHandler.topmostWindowId(at: $0) {
+            MouseEventHandler._instance?.controller?.shellAppWindowManager.window(withWindowNumber: $0) != nil
+        }
+    }
+
+    var mouseWindowIdProvider: @MainActor (CGPoint) -> Int = {
+        NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0)
     }
 
     init(controller: WMController) {

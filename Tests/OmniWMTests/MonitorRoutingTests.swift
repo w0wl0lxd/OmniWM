@@ -199,10 +199,11 @@ final class MonitorRoutingTests: XCTestCase {
                 frame: CGRect(x: -CGFloat.infinity, y: CGFloat.infinity, width: 20, height: 20)
             ),
             makeMonitor(2, "Low", frame: CGRect(x: 0, y: 0, width: 20, height: 20)),
-            makeMonitor(3, "High", frame: CGRect(x: 200, y: 200, width: 20, height: 20))
+            makeMonitor(3, "High", frame: CGRect(x: 0, y: 200, width: 20, height: 20)),
+            makeMonitor(4, "Right", frame: CGRect(x: 200, y: 200, width: 20, height: 20))
         ])
-        XCTAssertEqual(layout.map(\.gridColumn), [0, 0, 1])
-        XCTAssertEqual(layout.map(\.gridRow), [0, 1, 0])
+        XCTAssertEqual(layout.map(\.gridColumn), [0, 0, 0, 1])
+        XCTAssertEqual(layout.map(\.gridRow), [0, 1, 0, 0])
     }
 
     func testInvalidCustomLayoutsFallBackToMacOS() {

@@ -142,7 +142,7 @@ extension MouseEventHandler {
         discardNativeTitleBarDragState()
         if drag.phase != .armed || drag.receivedFrameChange || pressWasDragged,
            let controller,
-           controller.workspaceManager.entry(for: drag.token)?.mode == .tiling
+           let entry = controller.workspaceManager.entry(for: drag.token), entry.mode == .tiling, entry.axRef != nil
         {
             controller.axManager.invalidateAppliedFrame(for: drag.token.windowId)
             controller.axManager.forceApplyNextFrame(for: drag.token.windowId)
@@ -153,6 +153,14 @@ extension MouseEventHandler {
         state.nativeTitleBarDrag?.token.windowId == windowId
             || state.nativeTitleBarDragFallbackToken?.windowId == windowId
             || state.nativeResizeCorrectionsByWindowId[windowId] != nil
+    }
+
+    func holdsNativeTitleBarDrag(windowId: Int) -> Bool {
+        if let drag = state.nativeTitleBarDrag {
+            return drag.token.windowId == windowId && (drag.phase == .armed || drag.phase == .dragging)
+        }
+        return state.nativeTitleBarDragFallbackToken?.windowId == windowId
+            && !state.nativeTitleBarDragFallbackReleased
     }
 
     func discardNativeTitleBarDrag(for token: WindowToken) {
@@ -177,7 +185,11 @@ extension MouseEventHandler {
 
     func requestNativeTitleBarDragCorrection(for entry: WindowState) {
         guard let controller else { return }
-        controller.axManager.forceApplyNextFrame(for: entry.windowId)
+        if entry.axRef == nil {
+            state.nativeTitleBarDrag = nil
+        } else {
+            controller.axManager.forceApplyNextFrame(for: entry.windowId)
+        }
         controller.layoutRefreshController.requestImmediateRelayout(
             reason: .interactiveGesture,
             affectedWorkspaceIds: [entry.workspaceId]

@@ -142,7 +142,9 @@ final class CommandPaletteShellPresenter {
 
     func setVisible(_ visible: Bool) {
         surface.setVisible(visible)
-        if !visible { retireDesktopSession() }
+        guard !visible else { return }
+        surface.restingPointer = nil
+        retireDesktopSession()
     }
 
     func close() {
@@ -293,7 +295,7 @@ final class CommandPaletteShellPresenter {
             surface.scene.holdCommits()
             surface.reset(text: text)
         }
-        text.ingest(delivery.strings, count: delivery.stringCount)
+        text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         surface.sequence = tree.sequence
         guard surface.apply(tree.nodes, text: text, gestureAcknowledgement: acknowledgement, keeping: anchor) else {
             applying = false

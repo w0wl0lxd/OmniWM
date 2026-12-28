@@ -824,7 +824,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                             let expectedHelp: String? = switch name {
                             case "input-source": "ABC"
                             case "launcher": "Toggle Command Palette"
-                            case "privacy": "Microphone in use, Camera in use"
+                            case "privacy": "Camera in use\nMicrophone in use"
                             case "stats" where profile == "celestial": "Performance"
                             default: nil
                             }
@@ -4639,7 +4639,7 @@ final class ShellStyleLayoutTests: XCTestCase {
             XCTAssertEqual(widget.surface.size, CGSize(width: 240, height: 165), profile)
             let tree = widget.renderPopout()
             let scroll = try XCTUnwrap(tree.first { $0.content.scrolls }, profile)
-            XCTAssertEqual(scroll.layout.padding, 8, profile)
+            XCTAssertEqual(scroll.layout.padding, Insets(left: 8, top: 8, right: 8, bottom: 8), profile)
             XCTAssertEqual(scroll.layout.gap, 0, profile)
             let strings = widget.strings(OMNI_VIEW_POPOUT)
             for string in [

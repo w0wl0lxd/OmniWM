@@ -40,6 +40,7 @@ extension ShellWidgetSurface {
     }
 
     func effectCommands(text: ShellTextStore, refresh: Bool = false) -> [ShellLayerCommand] {
+        guard layout.core.effectCount > 0 || !effects.isEmpty else { return [] }
         var commands: [ShellLayerCommand] = []
         var bindings: [Int32: EffectBinding] = [:]
         let display = view.window?.screen?.displayId
@@ -86,8 +87,8 @@ extension ShellWidgetSurface {
     }
 
     var failedShader: ShellShaderProgram? {
-        shaders.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
-            ?? effects.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
+        shaders.filter { $0.value.program.failure != nil }.min { $0.key < $1.key }?.value.program
+            ?? effects.filter { $0.value.program.failure != nil }.min { $0.key < $1.key }?.value.program
     }
 
     func noteShaderFailure() {
@@ -105,7 +106,8 @@ extension ShellWidgetSurface {
     }
 
     func refreshShaders(includingAssets: Bool = true) {
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())], animated: false)
+        let titles = layout.core.elements(matching: \.marquee).map { paintCommand($0, interactionPaint($0)) }
+        scene.submit([.spectrumMotion(motionPolicy.snapshot())] + titles, animated: false)
         guard !shaders.isEmpty || !effects.isEmpty else { return }
         var commands: [ShellLayerCommand] = []
         for (slot, binding) in shaders where layout.core.contains(binding.handle)
