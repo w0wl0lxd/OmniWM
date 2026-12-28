@@ -468,13 +468,13 @@ struct HiddenWindowPlacementResolver {
     private let monitors: [HiddenPlacementMonitorContext]
 
     private let obstacles: [ExternalDisplayBounds]
-    private let keepAliveReservations: [ParkingEdgeReservationKey: ParkingEdgeKeepAliveReservation]
+    private let keepAliveReservations: [ParkingEdgeReservationKey: ParkingEdgeKeepAliveReservation]?
 
     init(
         monitor: HiddenPlacementMonitorContext,
         monitors: [HiddenPlacementMonitorContext],
         obstacles: [ExternalDisplayBounds] = [],
-        keepAliveReservations: [ParkingEdgeReservationKey: ParkingEdgeKeepAliveReservation] = [:]
+        keepAliveReservations: [ParkingEdgeReservationKey: ParkingEdgeKeepAliveReservation]? = nil
     ) {
         self.monitor = monitor
         self.monitors = monitors
@@ -639,6 +639,8 @@ struct HiddenWindowPlacementResolver {
         orientation: Monitor.Orientation
     ) -> CGFloat {
         guard orientation == .horizontal,
+              let keepAliveReservations,
+              !keepAliveReservations.isEmpty,
               let reservation = keepAliveReservations[ParkingEdgeReservationKey(monitorId: host.id, edge: edge)],
               !reservation.isEmpty
         else {
@@ -690,6 +692,8 @@ struct HiddenWindowPlacementResolver {
         orientation: Monitor.Orientation
     ) -> CGFloat {
         guard orientation == .horizontal,
+              let keepAliveReservations,
+              !keepAliveReservations.isEmpty,
               let reservation = keepAliveReservations[ParkingEdgeReservationKey(monitorId: host.id, edge: edge)],
               !reservation.isEmpty
         else {

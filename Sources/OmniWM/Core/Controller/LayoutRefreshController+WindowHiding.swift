@@ -74,10 +74,12 @@ extension LayoutRefreshController {
         }
         guard let origin = liveFrameHideOrigin(
             for: frame,
-            entry: entry,
+            token: entry.token,
+            isKeepAliveExempt: entry.ruleEffects.exemptFromParkingOcclusion,
             monitor: monitor,
             side: side,
             reason: reason,
+            controller: controller,
             keepAlivePlan: resolvedKeepAlivePlan
         ) else {
             return .unavailable
@@ -374,7 +376,7 @@ extension LayoutRefreshController {
                        monitor: target.monitor,
                        side: target.side,
                        reusableFrame: observedFrame,
-                       keepAlivePlan: keepAlivePlan,
+                       keepAlivePlan: hasAnyKeepAlive ? keepAlivePlan : nil,
                        controller: controller
                    )
                 { continue }
@@ -432,7 +434,7 @@ extension LayoutRefreshController {
         monitor: Monitor,
         side: HideSide,
         reusableFrame: CGRect,
-        keepAlivePlan: KeepAliveParkingPlan,
+        keepAlivePlan: KeepAliveParkingPlan?,
         controller: borrowing WMController
     ) -> Bool {
         let moveEpsilon: CGFloat = 0.01
@@ -442,15 +444,18 @@ extension LayoutRefreshController {
               abs(verifiedFrame.origin.y - reusableFrame.origin.y) < moveEpsilon,
               verifiedFrame.size == reusableFrame.size
         else { return false }
-        guard !keepAlivePlan.reservationsByEdge.isEmpty || entry.ruleEffects.exemptFromParkingOcclusion else {
+        guard entry.ruleEffects.exemptFromParkingOcclusion || (keepAlivePlan?.reservationsByEdge.isEmpty == false)
+        else {
             return true
         }
         guard let expectedOrigin = liveFrameHideOrigin(
             for: reusableFrame,
-            entry: entry,
+            token: entry.token,
+            isKeepAliveExempt: entry.ruleEffects.exemptFromParkingOcclusion,
             monitor: monitor,
             side: side,
             reason: .workspaceInactive,
+            controller: controller,
             keepAlivePlan: keepAlivePlan
         ) else { return false }
         return abs(reusableFrame.origin.x - expectedOrigin.x) < moveEpsilon
@@ -796,30 +801,62 @@ extension LayoutRefreshController {
 
     func liveFrameHideOrigin(
         for frame: CGRect,
-        entry: WindowState? = nil,
+        monitor: Monitor,
+        side: HideSide,
+        reason: HideReason
+    ) -> CGPoint? {
+        guard let controller else { return nil }
+        return liveFrameHideOrigin(
+            for: frame,
+            monitor: monitor,
+            side: side,
+            reason: reason,
+            controller: controller
+        )
+    }
+
+    func liveFrameHideOrigin(
+        for frame: CGRect,
+        token: WindowToken? = nil,
+        isKeepAliveExempt: Bool = false,
         monitor: Monitor,
         side: HideSide,
         reason: HideReason,
+        controller: borrowing WMController,
         keepAlivePlan: KeepAliveParkingPlan? = nil
     ) -> CGPoint? {
-        guard let controller else { return nil }
-        if let entry, entry.ruleEffects.exemptFromParkingOcclusion {
-            let plan = keepAlivePlan ?? keepAliveParkingPlan(
-                overrides: [
-                    PendingKeepAliveOverride(
-                        entry: entry,
-                        monitor: monitor,
-                        side: side,
-                        reason: reason,
-                        frameOverride: frame
+        let reservations: [ParkingEdgeReservationKey: ParkingEdgeKeepAliveReservation]?
+        if isKeepAliveExempt || keepAlivePlan != nil || controller.workspaceManager.hasParkingOcclusionExemptWindows {
+            if isKeepAliveExempt, let token {
+                let plan: KeepAliveParkingPlan
+                if let keepAlivePlan {
+                    plan = keepAlivePlan
+                } else if let entry = controller.workspaceManager.entry(for: token) {
+                    plan = keepAliveParkingPlan(
+                        overrides: [
+                            PendingKeepAliveOverride(
+                                entry: entry,
+                                monitor: monitor,
+                                side: side,
+                                reason: reason,
+                                frameOverride: frame
+                            )
+                        ]
                     )
-                ]
-            )
-            if let placement = plan.placementsByToken[entry.token] {
-                return placement.origin
+                } else {
+                    plan = currentKeepAliveParkingPlan()
+                }
+                if let placement = plan.placementsByToken[token] {
+                    return placement.origin
+                }
+                reservations = plan.reservationsByEdge.isEmpty ? nil : plan.reservationsByEdge
+            } else {
+                let activePlan = keepAlivePlan ?? currentKeepAliveParkingPlan()
+                reservations = activePlan.reservationsByEdge.isEmpty ? nil : activePlan.reservationsByEdge
             }
+        } else {
+            reservations = nil
         }
-        let activePlan = keepAlivePlan ?? currentKeepAliveParkingPlan()
         let (requestedEdge, orthogonalOrigin) = hideAxisParameters(
             for: frame,
             monitor: monitor,
@@ -831,7 +868,7 @@ extension LayoutRefreshController {
             monitor: HiddenPlacementMonitorContext(monitor),
             monitors: controller.workspaceManager.hiddenPlacementMonitors,
             obstacles: parkingObstacles,
-            keepAliveReservations: activePlan.reservationsByEdge
+            keepAliveReservations: reservations
         ).placement(
             for: frame.size,
             requestedEdge: requestedEdge,

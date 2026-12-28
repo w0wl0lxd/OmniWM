@@ -702,7 +702,8 @@ final class KeepAliveParkingTests: XCTestCase {
         Self.disableLayoutChrome(on: controller)
         controller.hasStartedServices = true
         defer { controller.hasStartedServices = false }
-        let tiledContext = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 54_002))
+        let createdTiledContext = try await AppAXContextRegistry.getOrCreate(.current, pid: 54_002)
+        let tiledContext = try XCTUnwrap(createdTiledContext)
         defer { tiledContext.destroy() }
 
         let monitor = Self.makeMonitor(

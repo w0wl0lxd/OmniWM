@@ -114,10 +114,12 @@ extension LayoutRefreshController {
               controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == entry.workspaceId,
               let parkOrigin = liveFrameHideOrigin(
                   for: observedFrame,
-                  entry: entry,
+                  token: entry.token,
+                  isKeepAliveExempt: entry.ruleEffects.exemptFromParkingOcclusion,
                   monitor: monitor,
                   side: side,
-                  reason: .layoutTransient
+                  reason: .layoutTransient,
+                  controller: controller
               ),
               !observedFrame.size.isWithinFrameTolerance(of: parkFrame.size) || !observedFrame.approximatelyEqual(
                   to: CGRect(origin: parkOrigin, size: observedFrame.size),
@@ -234,19 +236,23 @@ extension LayoutRefreshController {
             let expectedOrigin: CGPoint? = if entry.ruleEffects.exemptFromParkingOcclusion {
                 activePlan.placementsByToken[entry.token]?.origin ?? liveFrameHideOrigin(
                     for: frame,
-                    entry: entry,
+                    token: entry.token,
+                    isKeepAliveExempt: true,
                     monitor: resolved.monitor,
                     side: resolved.side,
                     reason: resolved.reason,
+                    controller: controller,
                     keepAlivePlan: activePlan
                 )
             } else {
                 liveFrameHideOrigin(
                     for: frame,
-                    entry: entry,
+                    token: entry.token,
+                    isKeepAliveExempt: false,
                     monitor: resolved.monitor,
                     side: resolved.side,
                     reason: resolved.reason,
+                    controller: controller,
                     keepAlivePlan: activePlan
                 )
             }

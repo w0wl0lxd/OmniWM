@@ -38,7 +38,7 @@ enum SurfaceDerivation {
     static func deriveParkingEdgeMasks(
         monitors: [Monitor],
         spaceTopology: SpaceTopology,
-        keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation] = [:]
+        keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation]? = nil
     ) -> [DesiredParkingEdgeMask] {
         let width: CGFloat = 1
         var masks: [DesiredParkingEdgeMask] = []
@@ -59,13 +59,15 @@ enum SurfaceDerivation {
 
             let leftKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)
             let leftFrame = CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height)
-            let leftCaps = keepAliveReservations.isEmpty
-                ? (nil, nil)
-                : keepAliveCapPair(
+            let leftCaps: (CGRect?, CGRect?) = if let keepAliveReservations, !keepAliveReservations.isEmpty {
+                keepAliveCapPair(
                     for: leftFrame,
                     side: .left,
                     reservation: keepAliveReservations[leftKey] ?? .zero
                 )
+            } else {
+                (nil, nil)
+            }
             masks.append(
                 DesiredParkingEdgeMask(
                     key: leftKey,
@@ -77,13 +79,15 @@ enum SurfaceDerivation {
 
             let rightKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
             let rightFrame = CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
-            let rightCaps = keepAliveReservations.isEmpty
-                ? (nil, nil)
-                : keepAliveCapPair(
+            let rightCaps: (CGRect?, CGRect?) = if let keepAliveReservations, !keepAliveReservations.isEmpty {
+                keepAliveCapPair(
                     for: rightFrame,
                     side: .right,
                     reservation: keepAliveReservations[rightKey] ?? .zero
                 )
+            } else {
+                (nil, nil)
+            }
             masks.append(
                 DesiredParkingEdgeMask(
                     key: rightKey,

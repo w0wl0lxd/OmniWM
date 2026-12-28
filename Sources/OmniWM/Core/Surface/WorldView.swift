@@ -190,10 +190,10 @@ struct WorldView {
     }
 
     private func navigableParkingEdgeMasks() -> [DesiredParkingEdgeMask] {
-        let keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation] =
+        let keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation]? =
             controller.workspaceManager.hasParkingOcclusionExemptWindows
                 ? controller.layoutRefreshController.currentKeepAliveParkingPlan().maskReservations()
-                : [:]
+                : nil
         var masks = SurfaceDerivation.deriveParkingEdgeMasks(
             monitors: monitors,
             spaceTopology: spaceTopology,
@@ -267,7 +267,7 @@ struct WorldView {
         _ side: ParkingEdgeMaskKey.Side,
         on monitor: borrowing Monitor,
         navigation: ParkingEdgeNavigation?,
-        keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation],
+        keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation]?,
         masks: inout [DesiredParkingEdgeMask]
     ) {
         let key = ParkingEdgeMaskKey(monitorId: monitor.id, side: side)
@@ -275,24 +275,27 @@ struct WorldView {
             masks[index].navigation = navigation
         } else {
             var frame = side.frame(in: monitor.visibleFrame)
-            let leftReservation = keepAliveReservations[ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)] ?? .zero
-            let rightReservation = keepAliveReservations[
-                ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
-            ] ?? .zero
-            switch side {
-            case .top:
-                let leftInset: CGFloat = leftReservation.sanitizedTop > 0 ? 1 : 0
-                let rightInset: CGFloat = rightReservation.sanitizedTop > 0 ? 1 : 0
-                frame.origin.x += leftInset
-                frame.size.width = max(0, frame.size.width - leftInset - rightInset)
-            case .bottom:
-                let leftInset: CGFloat = leftReservation.sanitizedBottom > 0 ? 1 : 0
-                let rightInset: CGFloat = rightReservation.sanitizedBottom > 0 ? 1 : 0
-                frame.origin.x += leftInset
-                frame.size.width = max(0, frame.size.width - leftInset - rightInset)
-            case .left,
-                 .right:
-                break
+            if let keepAliveReservations, !keepAliveReservations.isEmpty {
+                let leftReservation = keepAliveReservations[ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)] ??
+                    .zero
+                let rightReservation = keepAliveReservations[
+                    ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
+                ] ?? .zero
+                switch side {
+                case .top:
+                    let leftInset: CGFloat = leftReservation.sanitizedTop > 0 ? 1 : 0
+                    let rightInset: CGFloat = rightReservation.sanitizedTop > 0 ? 1 : 0
+                    frame.origin.x += leftInset
+                    frame.size.width = max(0, frame.size.width - leftInset - rightInset)
+                case .bottom:
+                    let leftInset: CGFloat = leftReservation.sanitizedBottom > 0 ? 1 : 0
+                    let rightInset: CGFloat = rightReservation.sanitizedBottom > 0 ? 1 : 0
+                    frame.origin.x += leftInset
+                    frame.size.width = max(0, frame.size.width - leftInset - rightInset)
+                case .left,
+                     .right:
+                    break
+                }
             }
             guard !frame.isNull, !frame.isInfinite, frame.size.hasFinitePositiveDimensions() else { return }
             masks.append(DesiredParkingEdgeMask(key: key, frame: frame, navigation: navigation))
