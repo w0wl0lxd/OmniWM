@@ -198,13 +198,17 @@ final class ParkingEdgeMaskWindow: NSPanel {
               mask.frame.size.hasFinitePositiveDimensions()
         else {
             endHover()
-            syncKeepAliveCaps([])
+            if !keepAliveCaps.isEmpty {
+                syncKeepAliveCaps([])
+            }
             if isVisible {
                 orderOut(nil)
             }
             return
         }
-        syncKeepAliveCaps(mask.effectiveKeepAliveCapFrames)
+        if mask.hasKeepAliveCaps || !keepAliveCaps.isEmpty {
+            syncKeepAliveCaps(mask.effectiveKeepAliveCapFrames)
+        }
         let bodyFrame = mask.opaqueBodyFrame
         guard bodyFrame.size.hasFinitePositiveDimensions() else {
             if isVisible {

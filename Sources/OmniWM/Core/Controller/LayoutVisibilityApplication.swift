@@ -47,26 +47,38 @@ struct LayoutVisibilityApplication {
     }
 
     mutating func execute() {
-        if plan.isActiveWorkspace {
+        let trackKeepAlive = controller.workspaceManager.hasParkingOcclusionExemptWindows
+            || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
+            || !controller.lastKeepAliveClearanceByMonitor.isEmpty
+        if trackKeepAlive, plan.isActiveWorkspace {
             controller.seedKeepAliveLayoutClearanceIfNeeded(for: monitor)
         }
-        controller.withKeepAliveReconciliationDeferred {
-            prepareVisibility()
-            prepareRestores()
-            beginReveals()
-            guard let incoming = incomingColumnWindowIds() else {
-                applyHiddenEntries()
-                applyVisibleEntries()
-                return
-            }
-            refreshController.applyLayoutTransientHides(
-                hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
-                afterFrameWritesOf: incoming
-            ) {
-                applyVisibleEntries()
+        if trackKeepAlive {
+            controller.keepAliveReconciliationDeferralDepth += 1
+        }
+        defer {
+            if trackKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth = max(
+                    0,
+                    controller.keepAliveReconciliationDeferralDepth - 1
+                )
+                refreshController.reconcileKeepAliveState()
             }
         }
-        refreshController.reconcileKeepAliveState()
+        prepareVisibility()
+        prepareRestores()
+        beginReveals()
+        guard let incoming = incomingColumnWindowIds() else {
+            applyHiddenEntries()
+            applyVisibleEntries()
+            return
+        }
+        refreshController.applyLayoutTransientHides(
+            hiddenEntries, monitor: monitor, isAnimationTick: false, preserveWorkspaceInactive: false,
+            afterFrameWritesOf: incoming
+        ) {
+            applyVisibleEntries()
+        }
     }
 
     private mutating func applyVisibleEntries() {

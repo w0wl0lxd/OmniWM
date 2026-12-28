@@ -183,16 +183,44 @@ struct KeepAliveParkingPlan: Equatable {
                 continue
             }
 
-            // Balance across all zero-cost outer edges across monitors before stacking a second
-            // window onto any edge so bottom slots are only used when no free outer edge exists.
-            let balancedEdges = candidateEdges.enumerated().sorted { lhs, rhs in
-                let lhsKey = ParkingEdgeReservationKey(monitorId: lhs.element.host.id, edge: lhs.element.edge)
-                let rhsKey = ParkingEdgeReservationKey(monitorId: rhs.element.host.id, edge: rhs.element.edge)
-                let lhsCount = edgeStates[lhsKey]?.count ?? 0
-                let rhsCount = edgeStates[rhsKey]?.count ?? 0
-                if lhsCount != rhsCount { return lhsCount < rhsCount }
-                return lhs.offset < rhs.offset
-            }.map(\.element)
+            // Keep exempt windows on their own monitor's zero-cost outer edges first (balancing
+            // across empty own-monitor outer edges before using a bottom corner on the same edge),
+            // and only spill onto other monitors' outer edges when the own monitor has no zero-cost
+            // edge or every own-monitor corner slot is full.
+            let ownMonitorEdges = candidateEdges.filter { $0.host.id == candidate.monitor.id }
+            let externalMonitorEdges = candidateEdges.filter { $0.host.id != candidate.monitor.id }
+
+            func balancedByLoad(
+                _ edges: [(host: HiddenPlacementMonitorContext, edge: AxisHideEdge)]
+            ) -> [(host: HiddenPlacementMonitorContext, edge: AxisHideEdge)] {
+                edges.enumerated().sorted { lhs, rhs in
+                    let lhsKey = ParkingEdgeReservationKey(monitorId: lhs.element.host.id, edge: lhs.element.edge)
+                    let rhsKey = ParkingEdgeReservationKey(monitorId: rhs.element.host.id, edge: rhs.element.edge)
+                    let lhsCount = edgeStates[lhsKey]?.count ?? 0
+                    let rhsCount = edgeStates[rhsKey]?.count ?? 0
+                    if lhsCount != rhsCount { return lhsCount < rhsCount }
+                    return lhs.offset < rhs.offset
+                }.map(\.element)
+            }
+
+            let ownEmptyEdges = ownMonitorEdges.filter {
+                let key = ParkingEdgeReservationKey(monitorId: $0.host.id, edge: $0.edge)
+                return (edgeStates[key]?.count ?? 0) == 0
+            }
+            let ownFreeCornerEdges = ownMonitorEdges.filter {
+                let key = ParkingEdgeReservationKey(monitorId: $0.host.id, edge: $0.edge)
+                guard let state = edgeStates[key] else { return false }
+                return state.count > 0 && (!state.hasTopCorner || !state.hasBottomCorner)
+            }
+            let ownOverflowEdges = ownMonitorEdges.filter {
+                let key = ParkingEdgeReservationKey(monitorId: $0.host.id, edge: $0.edge)
+                guard let state = edgeStates[key] else { return false }
+                return state.hasTopCorner && state.hasBottomCorner
+            }
+            let balancedEdges = ownEmptyEdges
+                + balancedByLoad(ownFreeCornerEdges)
+                + balancedByLoad(externalMonitorEdges)
+                + balancedByLoad(ownOverflowEdges)
 
             var assignedPlacement: HiddenWindowPlacement?
             for target in balancedEdges {

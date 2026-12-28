@@ -181,7 +181,8 @@ struct WorldView {
         for index in masks.indices where masks[index].navigation != nil {
             masks.swapAt(kept, index)
             masks[kept].drawsMask = false
-            masks[kept].keepAliveCapFrames = []
+            masks[kept].firstKeepAliveCapFrame = nil
+            masks[kept].secondKeepAliveCapFrame = nil
             kept += 1
         }
         masks.removeSubrange(kept...)
@@ -189,9 +190,10 @@ struct WorldView {
     }
 
     private func navigableParkingEdgeMasks() -> [DesiredParkingEdgeMask] {
-        let keepAliveReservations = controller.layoutRefreshController
-            .currentKeepAliveParkingPlan()
-            .maskReservations()
+        let keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation] =
+            controller.workspaceManager.hasParkingOcclusionExemptWindows
+                ? controller.layoutRefreshController.currentKeepAliveParkingPlan().maskReservations()
+                : [:]
         var masks = SurfaceDerivation.deriveParkingEdgeMasks(
             monitors: monitors,
             spaceTopology: spaceTopology,

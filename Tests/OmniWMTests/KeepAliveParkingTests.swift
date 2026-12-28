@@ -697,11 +697,13 @@ final class KeepAliveParkingTests: XCTestCase {
         XCTAssertEqual(controller.keepAliveLayoutClearance(for: monitor), .zero)
     }
 
-    func testUnparkRestoresFloatingAndTiledExemptWindowsAndClearsCapAndLayoutClearance() throws {
+    func testUnparkRestoresFloatingAndTiledExemptWindowsAndClearsCapAndLayoutClearance() async throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "KeepAliveUnparkRestore")
         Self.disableLayoutChrome(on: controller)
         controller.hasStartedServices = true
         defer { controller.hasStartedServices = false }
+        let tiledContext = try XCTUnwrap(try await AppAXContextRegistry.getOrCreate(.current, pid: 54_002))
+        defer { tiledContext.destroy() }
 
         let monitor = Self.makeMonitor(
             displayId: 540,

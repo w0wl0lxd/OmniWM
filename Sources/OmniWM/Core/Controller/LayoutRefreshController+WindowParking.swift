@@ -149,6 +149,13 @@ extension LayoutRefreshController {
         else {
             return []
         }
+        if !force,
+           !controller.workspaceManager.hasParkingOcclusionExemptWindows,
+           controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty,
+           controller.lastKeepAliveClearanceByMonitor.isEmpty
+        {
+            return []
+        }
         controller.isReconcilingKeepAliveParking = true
         defer { controller.isReconcilingKeepAliveParking = false }
 

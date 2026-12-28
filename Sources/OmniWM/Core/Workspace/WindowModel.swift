@@ -24,6 +24,7 @@ final class WindowModel {
     var onMembershipChange: ((MembershipChange) -> Void)?
     private(set) var entryRevision: UInt64 = 0
     private(set) var entries: [WindowToken: WindowState] = [:]
+    private(set) var parkingOcclusionExemptCount: Int = 0
     private var windowIdToToken: [Int: WindowToken] = [:]
     private var handleByToken: [WindowToken: WindowHandle] = [:]
     private var admissions: UInt64 = 0
@@ -114,7 +115,12 @@ final class WindowModel {
                 updateEntry(token) { $0.managedReplacementMetadata = managedReplacementMetadata }
             }
             if readEntry(token, { $0.ruleEffects != ruleEffects }) ?? true {
+                let wasExempt = existing.ruleEffects.exemptFromParkingOcclusion
+                let isExempt = ruleEffects.exemptFromParkingOcclusion
                 updateEntry(token) { $0.ruleEffects = ruleEffects }
+                if wasExempt != isExempt {
+                    parkingOcclusionExemptCount += isExempt ? 1 : -1
+                }
                 constraintsCacheByToken.removeValue(forKey: token)
             }
             updateEntry(token) { $0.admissionHints = admissionHints }
@@ -135,6 +141,9 @@ final class WindowModel {
             admission: admissions
         )
         entries[token] = consume entry
+        if ruleEffects.exemptFromParkingOcclusion {
+            parkingOcclusionExemptCount += 1
+        }
         entryRevision &+= 1
         handleByToken.updateValue(WindowHandle(id: token), forKey: token)
         appendIndexes(for: token, workspaceId: workspace, mode: mode)
@@ -465,6 +474,9 @@ extension WindowModel {
         observedSizeEvidenceByToken.removeValue(forKey: key)
         guard let entry = entries[key] else { return nil }
         removeIndexes(for: entry, token: key, windowId: key.windowId)
+        if entry.ruleEffects.exemptFromParkingOcclusion {
+            parkingOcclusionExemptCount = max(0, parkingOcclusionExemptCount - 1)
+        }
         entries.removeValue(forKey: key)
         entryRevision &+= 1
         return entry

@@ -104,23 +104,88 @@ struct DesiredParkingEdgeMask: Equatable {
     let frame: CGRect
     var navigation: ParkingEdgeNavigation?
     var drawsMask = true
-    var keepAliveCapFrames: [CGRect] = []
+    var firstKeepAliveCapFrame: CGRect?
+    var secondKeepAliveCapFrame: CGRect?
 
-    var effectiveKeepAliveCapFrames: [CGRect] {
-        guard drawsMask else { return [] }
-        return keepAliveCapFrames.filter {
-            !$0.isNull && !$0.isInfinite && $0.origin.x.isFinite && $0.origin.y.isFinite
-                && $0.size.hasFinitePositiveDimensions()
+    init(
+        key: ParkingEdgeMaskKey,
+        frame: CGRect,
+        navigation: ParkingEdgeNavigation? = nil,
+        drawsMask: Bool = true,
+        firstKeepAliveCapFrame: CGRect? = nil,
+        secondKeepAliveCapFrame: CGRect? = nil
+    ) {
+        self.key = key
+        self.frame = frame
+        self.navigation = navigation
+        self.drawsMask = drawsMask
+        self.firstKeepAliveCapFrame = firstKeepAliveCapFrame
+        self.secondKeepAliveCapFrame = secondKeepAliveCapFrame
+    }
+
+    init(
+        key: ParkingEdgeMaskKey,
+        frame: CGRect,
+        navigation: ParkingEdgeNavigation? = nil,
+        drawsMask: Bool = true,
+        keepAliveCapFrames: [CGRect]
+    ) {
+        self.key = key
+        self.frame = frame
+        self.navigation = navigation
+        self.drawsMask = drawsMask
+        firstKeepAliveCapFrame = keepAliveCapFrames.first
+        secondKeepAliveCapFrame = keepAliveCapFrames.dropFirst().first
+    }
+
+    var keepAliveCapFrames: [CGRect] {
+        get {
+            var frames: [CGRect] = []
+            if let first = firstKeepAliveCapFrame {
+                frames.append(first)
+            }
+            if let second = secondKeepAliveCapFrame {
+                frames.append(second)
+            }
+            return frames
+        }
+        set {
+            firstKeepAliveCapFrame = newValue.first
+            secondKeepAliveCapFrame = newValue.dropFirst().first
         }
     }
 
+    var hasKeepAliveCaps: Bool {
+        drawsMask && (firstKeepAliveCapFrame != nil || secondKeepAliveCapFrame != nil)
+    }
+
+    private static func isValidKeepAliveCap(_ rect: CGRect) -> Bool {
+        !rect.isNull && !rect.isInfinite && rect.origin.x.isFinite && rect.origin.y.isFinite
+            && rect.size.hasFinitePositiveDimensions()
+    }
+
+    var effectiveKeepAliveCapFrames: [CGRect] {
+        guard hasKeepAliveCaps else { return [] }
+        var frames: [CGRect] = []
+        if let first = firstKeepAliveCapFrame, Self.isValidKeepAliveCap(first) {
+            frames.append(first)
+        }
+        if let second = secondKeepAliveCapFrame, Self.isValidKeepAliveCap(second) {
+            frames.append(second)
+        }
+        return frames
+    }
+
     var opaqueBodyFrame: CGRect {
-        let caps = effectiveKeepAliveCapFrames
-        guard !caps.isEmpty,
+        guard hasKeepAliveCaps,
               !frame.isNull, !frame.isInfinite,
               frame.origin.x.isFinite, frame.origin.y.isFinite,
               frame.size.hasFinitePositiveDimensions()
         else {
+            return frame
+        }
+        let caps = effectiveKeepAliveCapFrames
+        guard !caps.isEmpty else {
             return frame
         }
         var minX = frame.minX

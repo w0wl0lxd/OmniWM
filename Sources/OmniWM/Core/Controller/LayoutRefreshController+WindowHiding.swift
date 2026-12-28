@@ -226,11 +226,21 @@ extension LayoutRefreshController {
             observedFrame: observedFrame
         ) {
         case let .movable(plan, hiddenState):
-            controller.withKeepAliveReconciliationDeferred {
-                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-                controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
-                controller.axManager.suppressFrameWrites([frameEntry])
-                applyParkPositionPlans([plan], movablePlans: [plan], animationTick: false)
+            let deferKeepAlive = entry.ruleEffects.exemptFromParkingOcclusion
+                || controller.workspaceManager.hasParkingOcclusionExemptWindows
+                || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
+            if deferKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth += 1
+            }
+            controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+            controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
+            controller.axManager.suppressFrameWrites([frameEntry])
+            applyParkPositionPlans([plan], movablePlans: [plan], animationTick: false)
+            if deferKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth = max(
+                    0,
+                    controller.keepAliveReconciliationDeferralDepth - 1
+                )
             }
             if reconcileKeepAliveSiblings,
                entry.ruleEffects.exemptFromParkingOcclusion
@@ -240,11 +250,21 @@ extension LayoutRefreshController {
             }
             return true
         case let .alreadyHidden(plan, hiddenState):
-            controller.withKeepAliveReconciliationDeferred {
-                controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-                controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
-                controller.axManager.suppressFrameWrites([frameEntry])
-                applyParkPositionPlans([plan], movablePlans: [], animationTick: false)
+            let deferKeepAlive = entry.ruleEffects.exemptFromParkingOcclusion
+                || controller.workspaceManager.hasParkingOcclusionExemptWindows
+                || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
+            if deferKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth += 1
+            }
+            controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+            controller.axManager.cancelPendingFrameJobs([frameEntry], reason: "hide")
+            controller.axManager.suppressFrameWrites([frameEntry])
+            applyParkPositionPlans([plan], movablePlans: [], animationTick: false)
+            if deferKeepAlive {
+                controller.keepAliveReconciliationDeferralDepth = max(
+                    0,
+                    controller.keepAliveReconciliationDeferralDepth - 1
+                )
             }
             if reconcileKeepAliveSiblings,
                entry.ruleEffects.exemptFromParkingOcclusion
@@ -305,7 +325,9 @@ extension LayoutRefreshController {
         var movableParkPlans: [WindowPositionPlan] = []
         movableParkPlans.reserveCapacity(targets.count)
 
-        let batchHasExemptTarget = targets.contains {
+        let hasAnyKeepAlive = controller.workspaceManager.hasParkingOcclusionExemptWindows
+            || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
+        let batchHasExemptTarget = hasAnyKeepAlive && targets.contains {
             $0.entry.ruleEffects.exemptFromParkingOcclusion && $0.entry.target.hostedMetadata == nil
         }
         let batchKeepAliveOverrides: [PendingKeepAliveOverride] = batchHasExemptTarget
@@ -324,75 +346,84 @@ extension LayoutRefreshController {
                 )
             }
             : []
-        let keepAlivePlan = keepAliveParkingPlan(overrides: batchKeepAliveOverrides)
+        let keepAlivePlan: KeepAliveParkingPlan = hasAnyKeepAlive
+            ? keepAliveParkingPlan(overrides: batchKeepAliveOverrides)
+            : .empty
 
-        controller.withKeepAliveReconciliationDeferred {
-            withTerminalHideBounds(for: targets, eligible: !isAnimationTick && !trustsKnownFrames) { bounds in
-                for target in targets {
-                    let entry = target.entry
-                    if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
-                    let observation = parkBoundsObservation(
-                        for: target,
-                        epoch: observationEpoch,
-                        controller: controller
-                    )
-                    let observedFrame = parkFrame(
-                        entry.token,
-                        matching: observation,
-                        in: bounds,
-                        controller: controller
-                    )
-                    if reason == .workspaceInactive, observation != nil, let observedFrame,
-                       isSettledWorkspaceInactivePark(
-                           entry: entry,
-                           monitor: target.monitor,
-                           side: target.side,
-                           reusableFrame: observedFrame,
-                           keepAlivePlan: keepAlivePlan,
-                           controller: controller
-                       )
-                    { continue }
-                    hiddenJobs.append((entry.pid, entry.windowId))
-                    switch resolveHideOperation(
-                        for: entry,
-                        monitor: target.monitor, side: target.side,
-                        reason: reason,
-                        animationTick: isAnimationTick,
-                        trustsKnownFrames: trustsKnownFrames,
-                        preserveWorkspaceInactive: preserveWorkspaceInactive,
-                        observedFrame: observedFrame,
-                        observingParkBounds: observation,
-                        keepAlivePlan: keepAlivePlan,
-                        batchKeepAliveOverrides: batchKeepAliveOverrides
-                    ) {
-                    case let .movable(movePlan, hiddenState):
-                        controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-                        parkPlans.append(movePlan)
-                        movableParkPlans.append(movePlan)
-                    case let .alreadyHidden(plan, hiddenState):
-                        controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
-                        parkPlans.append(plan)
-                    case .unavailable:
-                        break
-                    }
+        if hasAnyKeepAlive {
+            controller.keepAliveReconciliationDeferralDepth += 1
+        }
+        withTerminalHideBounds(for: targets, eligible: !isAnimationTick && !trustsKnownFrames) { bounds in
+            for target in targets {
+                let entry = target.entry
+                if routeHostedHide(target, reason: reason, preserveInactive: preserveWorkspaceInactive) { continue }
+                let observation = parkBoundsObservation(
+                    for: target,
+                    epoch: observationEpoch,
+                    controller: controller
+                )
+                let observedFrame = parkFrame(
+                    entry.token,
+                    matching: observation,
+                    in: bounds,
+                    controller: controller
+                )
+                if reason == .workspaceInactive, observation != nil, let observedFrame,
+                   isSettledWorkspaceInactivePark(
+                       entry: entry,
+                       monitor: target.monitor,
+                       side: target.side,
+                       reusableFrame: observedFrame,
+                       keepAlivePlan: keepAlivePlan,
+                       controller: controller
+                   )
+                { continue }
+                hiddenJobs.append((entry.pid, entry.windowId))
+                switch resolveHideOperation(
+                    for: entry,
+                    monitor: target.monitor, side: target.side,
+                    reason: reason,
+                    animationTick: isAnimationTick,
+                    trustsKnownFrames: trustsKnownFrames,
+                    preserveWorkspaceInactive: preserveWorkspaceInactive,
+                    observedFrame: observedFrame,
+                    observingParkBounds: observation,
+                    keepAlivePlan: hasAnyKeepAlive ? keepAlivePlan : nil,
+                    batchKeepAliveOverrides: batchKeepAliveOverrides
+                ) {
+                case let .movable(movePlan, hiddenState):
+                    controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                    parkPlans.append(movePlan)
+                    movableParkPlans.append(movePlan)
+                case let .alreadyHidden(plan, hiddenState):
+                    controller.workspaceManager.setHiddenState(hiddenState, for: entry.token)
+                    parkPlans.append(plan)
+                case .unavailable:
+                    break
                 }
             }
-
-            if !hiddenJobs.isEmpty {
-                controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
-                controller.axManager.suppressFrameWrites(hiddenJobs)
-            }
-            beforeParking()
-            if !parkPlans.isEmpty {
-                applyParkPositionPlans(
-                    parkPlans, movablePlans: movableParkPlans,
-                    animationTick: isAnimationTick && !requiresNativePark, afterFrameWritesOf: awaitedWindowIds,
-                    waitsForPositionWrites: reason == .layoutTransient
-                )
-            }
         }
-        if batchHasExemptTarget || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty {
-            reconcileKeepAliveState()
+
+        if !hiddenJobs.isEmpty {
+            controller.axManager.cancelPendingFrameJobs(hiddenJobs, reason: "hide-batch")
+            controller.axManager.suppressFrameWrites(hiddenJobs)
+        }
+        beforeParking()
+        if !parkPlans.isEmpty {
+            applyParkPositionPlans(
+                parkPlans, movablePlans: movableParkPlans,
+                animationTick: isAnimationTick && !requiresNativePark, afterFrameWritesOf: awaitedWindowIds,
+                waitsForPositionWrites: reason == .layoutTransient
+            )
+        }
+        if hasAnyKeepAlive {
+            controller.keepAliveReconciliationDeferralDepth = max(
+                0,
+                controller.keepAliveReconciliationDeferralDepth - 1
+            )
+            if batchHasExemptTarget || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty {
+                reconcileKeepAliveState()
+            }
         }
     }
 
@@ -553,10 +584,16 @@ extension LayoutRefreshController {
 
     func keepAliveParkingPlan(overrides: [PendingKeepAliveOverride]) -> KeepAliveParkingPlan {
         guard let controller else { return .empty }
+        if overrides.isEmpty, !controller.workspaceManager.hasParkingOcclusionExemptWindows {
+            return .empty
+        }
         var hasExemptCandidate = overrides.contains {
             $0.entry.ruleEffects.exemptFromParkingOcclusion && $0.entry.axRef != nil
         }
         if !hasExemptCandidate {
+            guard controller.workspaceManager.hasParkingOcclusionExemptWindows else {
+                return .empty
+            }
             controller.workspaceManager.windowQueries.forEachEntry(&hasExemptCandidate) { found, entry in
                 if !found,
                    entry.ruleEffects.exemptFromParkingOcclusion,

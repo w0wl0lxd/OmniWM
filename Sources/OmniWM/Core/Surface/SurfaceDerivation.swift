@@ -59,29 +59,37 @@ enum SurfaceDerivation {
 
             let leftKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)
             let leftFrame = CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height)
+            let leftCaps = keepAliveReservations.isEmpty
+                ? (nil, nil)
+                : keepAliveCapPair(
+                    for: leftFrame,
+                    side: .left,
+                    reservation: keepAliveReservations[leftKey] ?? .zero
+                )
             masks.append(
                 DesiredParkingEdgeMask(
                     key: leftKey,
                     frame: leftFrame,
-                    keepAliveCapFrames: keepAliveCapFrames(
-                        for: leftFrame,
-                        side: .left,
-                        reservation: keepAliveReservations[leftKey] ?? .zero
-                    )
+                    firstKeepAliveCapFrame: leftCaps.0,
+                    secondKeepAliveCapFrame: leftCaps.1
                 )
             )
 
             let rightKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
             let rightFrame = CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
+            let rightCaps = keepAliveReservations.isEmpty
+                ? (nil, nil)
+                : keepAliveCapPair(
+                    for: rightFrame,
+                    side: .right,
+                    reservation: keepAliveReservations[rightKey] ?? .zero
+                )
             masks.append(
                 DesiredParkingEdgeMask(
                     key: rightKey,
                     frame: rightFrame,
-                    keepAliveCapFrames: keepAliveCapFrames(
-                        for: rightFrame,
-                        side: .right,
-                        reservation: keepAliveReservations[rightKey] ?? .zero
-                    )
+                    firstKeepAliveCapFrame: rightCaps.0,
+                    secondKeepAliveCapFrame: rightCaps.1
                 )
             )
         }
@@ -89,51 +97,69 @@ enum SurfaceDerivation {
         return masks
     }
 
-    static func keepAliveCapFrames(
+    private static func keepAliveCapPair(
         for edgeFrame: CGRect,
         side: ParkingEdgeMaskKey.Side,
         reservation: ParkingEdgeKeepAliveReservation
-    ) -> [CGRect] {
+    ) -> (CGRect?, CGRect?) {
         guard !reservation.isEmpty,
               !edgeFrame.isNull, !edgeFrame.isInfinite,
               edgeFrame.origin.x.isFinite, edgeFrame.origin.y.isFinite,
               edgeFrame.size.hasFinitePositiveDimensions()
         else {
-            return []
+            return (nil, nil)
         }
         switch side {
         case .left,
              .right:
             var remainingHeight = edgeFrame.height
-            var caps: [CGRect] = []
+            var first: CGRect?
+            var second: CGRect?
             let topHeight = min(reservation.sanitizedTop, remainingHeight)
             if topHeight > 0 {
-                caps.append(
-                    CGRect(
-                        x: edgeFrame.minX,
-                        y: edgeFrame.maxY - topHeight,
-                        width: edgeFrame.width,
-                        height: topHeight
-                    )
+                first = CGRect(
+                    x: edgeFrame.minX,
+                    y: edgeFrame.maxY - topHeight,
+                    width: edgeFrame.width,
+                    height: topHeight
                 )
                 remainingHeight -= topHeight
             }
             let bottomHeight = min(reservation.sanitizedBottom, remainingHeight)
             if bottomHeight > 0 {
-                caps.append(
-                    CGRect(
-                        x: edgeFrame.minX,
-                        y: edgeFrame.minY,
-                        width: edgeFrame.width,
-                        height: bottomHeight
-                    )
+                let bottomRect = CGRect(
+                    x: edgeFrame.minX,
+                    y: edgeFrame.minY,
+                    width: edgeFrame.width,
+                    height: bottomHeight
                 )
+                if first == nil {
+                    first = bottomRect
+                } else {
+                    second = bottomRect
+                }
             }
-            return caps
+            return (first, second)
         case .top,
              .bottom:
-            return []
+            return (nil, nil)
         }
+    }
+
+    static func keepAliveCapFrames(
+        for edgeFrame: CGRect,
+        side: ParkingEdgeMaskKey.Side,
+        reservation: ParkingEdgeKeepAliveReservation
+    ) -> [CGRect] {
+        let pair = keepAliveCapPair(for: edgeFrame, side: side, reservation: reservation)
+        var caps: [CGRect] = []
+        if let first = pair.0 {
+            caps.append(first)
+        }
+        if let second = pair.1 {
+            caps.append(second)
+        }
+        return caps
     }
 
     @MainActor

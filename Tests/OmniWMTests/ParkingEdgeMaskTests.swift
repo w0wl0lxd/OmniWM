@@ -326,6 +326,9 @@ final class ParkingEdgeMaskTests: XCTestCase {
         _ = WindowAdmissionTestSupport.track(activeFirst, in: workspaceOne, controller: controller)
         _ = WindowAdmissionTestSupport.track(activeSecond, in: workspaceOne, controller: controller)
         let engine = try XCTUnwrap(controller.niriEngine)
+        controller.workspaceManager.withEngineMutationScope(in: workspaceOne) {
+            _ = engine.syncWindows([activeFirst, activeSecond], in: workspaceOne, selectedNodeId: nil)
+        }
         XCTAssertTrue(engine.hasProjectedColumns(in: workspaceOne))
 
         let topKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .top)

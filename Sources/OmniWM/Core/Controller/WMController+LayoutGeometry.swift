@@ -50,6 +50,9 @@ extension WMController {
     }
 
     func keepAliveLayoutClearance(for monitor: Monitor) -> ParkingEdgeKeepAliveReservation {
+        guard workspaceManager.hasParkingOcclusionExemptWindows else {
+            return .zero
+        }
         guard workspaceManager.spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true else {
             return .zero
         }
@@ -60,6 +63,9 @@ extension WMController {
         for monitor: Monitor,
         using plan: borrowing KeepAliveParkingPlan
     ) -> ParkingEdgeKeepAliveReservation {
+        guard !plan.reservationsByEdge.isEmpty else {
+            return .zero
+        }
         guard workspaceManager.spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true else {
             return .zero
         }
@@ -67,8 +73,14 @@ extension WMController {
     }
 
     func seedKeepAliveLayoutClearanceIfNeeded(for monitor: Monitor) {
+        guard workspaceManager.hasParkingOcclusionExemptWindows || !lastKeepAliveClearanceByMonitor.isEmpty else {
+            return
+        }
         guard lastKeepAliveClearanceByMonitor[monitor.id] == nil else { return }
-        lastKeepAliveClearanceByMonitor[monitor.id] = keepAliveLayoutClearance(for: monitor)
+        let clearance = keepAliveLayoutClearance(for: monitor)
+        if !clearance.isEmpty {
+            lastKeepAliveClearanceByMonitor[monitor.id] = clearance
+        }
     }
 
     @discardableResult
@@ -76,6 +88,9 @@ extension WMController {
         using plan: borrowing KeepAliveParkingPlan,
         requestRelayoutIfNeeded: Bool = true
     ) -> Set<WorkspaceDescriptor.ID> {
+        guard !plan.reservationsByEdge.isEmpty || !lastKeepAliveClearanceByMonitor.isEmpty else {
+            return []
+        }
         var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
         var activeMonitorIds: Set<Monitor.ID> = []
         activeMonitorIds.reserveCapacity(workspaceManager.monitors.count)
@@ -85,15 +100,19 @@ extension WMController {
             let current = keepAliveLayoutClearance(for: monitor, using: plan)
             let previous = lastKeepAliveClearanceByMonitor[monitor.id] ?? .zero
             if current != previous {
-                lastKeepAliveClearanceByMonitor[monitor.id] = current
+                if current.isEmpty {
+                    lastKeepAliveClearanceByMonitor.removeValue(forKey: monitor.id)
+                } else {
+                    lastKeepAliveClearanceByMonitor[monitor.id] = current
+                }
                 if let activeWorkspace = workspaceManager.activeWorkspaceOrFirst(on: monitor.id) {
                     affectedWorkspaceIds.insert(activeWorkspace.id)
                 }
-            } else if lastKeepAliveClearanceByMonitor[monitor.id] == nil {
-                lastKeepAliveClearanceByMonitor[monitor.id] = current
+            } else if current.isEmpty {
+                lastKeepAliveClearanceByMonitor.removeValue(forKey: monitor.id)
             }
         }
-        if lastKeepAliveClearanceByMonitor.count != activeMonitorIds.count {
+        if lastKeepAliveClearanceByMonitor.keys.contains(where: { !activeMonitorIds.contains($0) }) {
             lastKeepAliveClearanceByMonitor = lastKeepAliveClearanceByMonitor.filter {
                 activeMonitorIds.contains($0.key)
             }
