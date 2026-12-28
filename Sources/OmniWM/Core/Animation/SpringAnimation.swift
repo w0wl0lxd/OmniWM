@@ -515,46 +515,39 @@ extension SpringAnimation {
         let delta: Double = 0.001
         var x0 = estimate
         var y0 = oscillate(x0, from: from, target: target, initialVelocity: initialVelocity, config: config)
-        var slope = (
-            oscillate(x0 + delta, from: from, target: target, initialVelocity: initialVelocity, config: config) - y0
-        ) / delta
 
-        guard slope.isFinite, abs(slope) > Double.ulpOfOne else {
-            return x0
-        }
-
-        var x1 = (target - y0 + slope * x0) / slope
-        guard x1.isFinite else { return 0 }
-        var y1 = oscillate(x1, from: from, target: target, initialVelocity: initialVelocity, config: config)
-
-        var iterations = 0
-        while abs(target - y1) > config.epsilon {
-            if iterations > 1000 {
-                return 0
-            }
-
-            x0 = x1
-            y0 = y1
-            slope = (
+        for _ in 0 ... 1001 {
+            let slope = (
                 oscillate(x0 + delta, from: from, target: target, initialVelocity: initialVelocity, config: config) - y0
             ) / delta
-
             guard slope.isFinite, abs(slope) > Double.ulpOfOne else {
-                return x0
+                return fallbackOverdampedDuration(x0: x0, estimate: estimate)
             }
 
-            x1 = (target - y0 + slope * x0) / slope
-            guard x1.isFinite else { return 0 }
-            y1 = oscillate(x1, from: from, target: target, initialVelocity: initialVelocity, config: config)
-
-            if !y1.isFinite {
-                return 0
+            let x1 = (target - y0 + slope * x0) / slope
+            guard x1.isFinite else {
+                return fallbackOverdampedDuration(x0: x0, estimate: estimate)
+            }
+            let y1 = oscillate(x1, from: from, target: target, initialVelocity: initialVelocity, config: config)
+            guard y1.isFinite else {
+                return fallbackOverdampedDuration(x0: x0, estimate: estimate)
             }
 
-            iterations += 1
+            if abs(target - y1) <= config.epsilon {
+                return max(0, x1)
+            }
+            x0 = x1
+            y0 = y1
         }
 
-        return max(0, x1)
+        return fallbackOverdampedDuration(x0: x0, estimate: estimate)
+    }
+
+    private static func fallbackOverdampedDuration(x0: Double, estimate: TimeInterval) -> TimeInterval {
+        if x0.isFinite, x0 > 0 {
+            return x0
+        }
+        return estimate.isFinite ? max(0, estimate) : 0
     }
 }
 
@@ -567,14 +560,19 @@ extension SpringAnimation {
         private let settleResidual: Double
 
         init(startTime: TimeInterval, config: SpringConfig, initialVelocity: Double = 0) {
-            self.startTime = startTime
+            let inputsAreFinite = startTime.isFinite && initialVelocity.isFinite
+            let finiteInitialVelocity = inputsAreFinite ? initialVelocity : 0
+            self.startTime = startTime.isFinite ? startTime : 0
             self.config = config
-            self.initialVelocity = initialVelocity
-            duration = SpringAnimation.duration(
-                from: 1, target: 0, initialVelocity: initialVelocity, config: config
-            )
+            self.initialVelocity = finiteInitialVelocity
+            let settleTime = inputsAreFinite && config.isFiniteAndConvergent
+                ? SpringAnimation.duration(
+                    from: 1, target: 0, initialVelocity: finiteInitialVelocity, config: config
+                )
+                : 0
+            duration = settleTime
             settleResidual = SpringAnimation.settleResidual(
-                after: duration, displacement: 1, initialVelocity: initialVelocity, config: config
+                after: settleTime, displacement: 1, initialVelocity: finiteInitialVelocity, config: config
             )
         }
 

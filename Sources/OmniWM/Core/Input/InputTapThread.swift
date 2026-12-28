@@ -13,9 +13,11 @@ private struct TouchCountProviderBox: Sendable {
 final class InputTapThread: @unchecked Sendable {
     private var thread: Thread?
     private var runLoopRef: CFRunLoop?
+    private var stopSourceRef: CFRunLoopSource?
     private var sessionTapRef: CFMachPort?
     private let condition = NSCondition()
     private var started = false
+    private var generation: UInt64 = 0
 
     private let filterLock = OSAllocatedUnfairLock(initialState: TapFilterSnapshot())
     private let touchCountLock = OSAllocatedUnfairLock(initialState: TouchCountProviderBox())
@@ -44,36 +46,82 @@ final class InputTapThread: @unchecked Sendable {
         defer { condition.unlock() }
         if !started {
             started = true
+            generation &+= 1
+            let currentGeneration = generation
             let tapThread = Thread { [weak self] in
-                guard let self else { return }
-                let currentRunLoop = CFRunLoopGetCurrent()
-                self.condition.lock()
-                self.runLoopRef = currentRunLoop
-                self.condition.signal()
-                self.condition.unlock()
-
-                var context = CFRunLoopSourceContext()
-                if let dummySource = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &context) {
-                    CFRunLoopAddSource(currentRunLoop, dummySource, .commonModes)
-                }
-
-                while !Thread.current.isCancelled {
-                    let result = CFRunLoopRunInMode(.defaultMode, 1.0e10, false)
-                    if result == .stopped || result == .finished {
-                        break
-                    }
-                }
+                self?.runTapThread(generation: currentGeneration)
             }
             tapThread.name = "app.omniwm.input-tap"
             tapThread.qualityOfService = .userInteractive
             self.thread = tapThread
             tapThread.start()
+        }
 
-            while runLoopRef == nil {
-                condition.wait()
+        while started && runLoopRef == nil {
+            condition.wait()
+        }
+        if let loop = runLoopRef {
+            return loop
+        }
+        return CFRunLoopGetCurrent()
+    }
+
+    private func runTapThread(generation currentGeneration: UInt64) {
+        guard let currentRunLoop = CFRunLoopGetCurrent() else {
+            abortStartup(for: currentGeneration)
+            return
+        }
+
+        var context = CFRunLoopSourceContext()
+        context.perform = { _ in
+            CFRunLoopStop(CFRunLoopGetCurrent())
+        }
+        let stopSource = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &context)
+        if let stopSource {
+            CFRunLoopAddSource(currentRunLoop, stopSource, .commonModes)
+        }
+        defer {
+            if let stopSource {
+                CFRunLoopSourceInvalidate(stopSource)
             }
         }
-        return runLoopRef!
+
+        guard publishRunLoop(currentRunLoop, stopSource: stopSource, generation: currentGeneration) else {
+            return
+        }
+
+        while !Thread.current.isCancelled {
+            let result = CFRunLoopRunInMode(.defaultMode, 1.0e10, false)
+            if result == .stopped || result == .finished {
+                break
+            }
+        }
+    }
+
+    private func abortStartup(for currentGeneration: UInt64) {
+        condition.lock()
+        if generation == currentGeneration {
+            started = false
+            thread = nil
+            condition.broadcast()
+        }
+        condition.unlock()
+    }
+
+    private func publishRunLoop(
+        _ currentRunLoop: CFRunLoop,
+        stopSource: CFRunLoopSource?,
+        generation currentGeneration: UInt64
+    ) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        guard started, generation == currentGeneration, !Thread.current.isCancelled else {
+            return false
+        }
+        runLoopRef = currentRunLoop
+        stopSourceRef = stopSource
+        condition.broadcast()
+        return true
     }
 
     func stop() {
@@ -85,14 +133,21 @@ final class InputTapThread: @unchecked Sendable {
             return
         }
         let loop = runLoopRef
+        let stopSource = stopSourceRef
         started = false
         runLoopRef = nil
+        stopSourceRef = nil
         sessionTapRef = nil
         thread = nil
+        condition.broadcast()
         condition.unlock()
 
         targetThread.cancel()
+        if let stopSource {
+            CFRunLoopSourceSignal(stopSource)
+        }
         if let loop {
+            CFRunLoopWakeUp(loop)
             CFRunLoopStop(loop)
         }
     }
@@ -102,21 +157,7 @@ extension InputTapThread {
     nonisolated func evaluateTap(type: CGEventType, event: CGEvent) -> CGEvent? {
         let snap = filterSnapshot
         if snap.isInputSuppressed {
-            if snap.activeCapture?.isMove == true {
-                if type == .leftMouseUp {
-                    releaseLeftMovePress(at: ScreenCoordinateSpace.toAppKit(point: event.location))
-                    return nil
-                }
-                if type == .leftMouseDragged { return nil }
-            }
-            if snap.ownsRightResizePress {
-                if type == .rightMouseUp {
-                    releaseRightResizePress(at: ScreenCoordinateSpace.toAppKit(point: event.location))
-                    return nil
-                }
-                if type == .rightMouseDragged { return nil }
-            }
-            return event
+            return evaluateSuppressedTap(type: type, event: event, snap: snap)
         }
 
         switch type {
@@ -149,6 +190,39 @@ extension InputTapThread {
         case .scrollWheel:
             return evaluateScrollWheel(event: event, snap: snap)
 
+        default:
+            return event
+        }
+    }
+
+    private nonisolated func evaluateSuppressedTap(
+        type: CGEventType,
+        event: CGEvent,
+        snap: TapFilterSnapshot
+    ) -> CGEvent? {
+        switch type {
+        case .leftMouseUp:
+            if snap.activeCapture?.isMove == true {
+                releaseLeftMovePress(at: ScreenCoordinateSpace.toAppKit(point: event.location))
+                return nil
+            }
+            if let capture = snap.activeCapture, capture.button == .left {
+                releaseSuppressedCapture(capture, at: ScreenCoordinateSpace.toAppKit(point: event.location))
+            }
+            return event
+        case .leftMouseDragged:
+            return snap.activeCapture?.isMove == true ? nil : event
+        case .rightMouseUp:
+            if snap.ownsRightResizePress {
+                releaseRightResizePress(at: ScreenCoordinateSpace.toAppKit(point: event.location))
+                return nil
+            }
+            if let capture = snap.activeCapture, capture.button == .right {
+                releaseSuppressedCapture(capture, at: ScreenCoordinateSpace.toAppKit(point: event.location))
+            }
+            return event
+        case .rightMouseDragged:
+            return snap.ownsRightResizePress ? nil : event
         default:
             return event
         }
@@ -251,6 +325,24 @@ extension InputTapThread {
     private nonisolated func releaseLeftMovePress(at location: CGPoint) {
         clearLeftMovePress()
         EventIntake.post(.modifierMouseMove(location, released: true))
+    }
+
+    private nonisolated func releaseSuppressedCapture(_ capture: TapFilterSnapshot.Capture, at location: CGPoint) {
+        updateFilterSnapshot {
+            if $0.activeCapture == capture { $0.activeCapture = nil }
+        }
+        let button = capture.button
+        if Thread.isMainThread {
+            MainActor.assumeIsolated {
+                MouseEventHandler._instance?.receiveTapMouseUp(at: location, button: button)
+            }
+        } else {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    MouseEventHandler._instance?.receiveTapMouseUp(at: location, button: button)
+                }
+            }
+        }
     }
 
     nonisolated func clearRightResizePress() {

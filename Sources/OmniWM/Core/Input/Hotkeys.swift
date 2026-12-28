@@ -343,8 +343,8 @@ extension HotkeyCenter {
     }
 
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
-           heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))
+        if type == .keyDown || type == .keyUp, isRunning, heldTapKeys.hasSuppressedKeys,
+           isHeldTapKey(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))
         {
             return handleHyperTriggerKeyEvent(type: type, event: event)
         }
@@ -373,6 +373,10 @@ extension HotkeyCenter {
         default:
             return Unmanaged.passUnretained(event)
         }
+    }
+
+    private func isHeldTapKey(_ keyCode: UInt32) -> Bool {
+        heldTapKeys.contains(keyCode) || heldTapKeys.suppressed.contains(keyCode)
     }
 
     private func handleHyperTriggerKeyEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {

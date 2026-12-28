@@ -344,9 +344,12 @@ extension MultitouchGestureSource {
 
     private func register(enumeration: MultitouchBinding.Enumeration) -> Bool {
         let generation = Self.allocateRegistrationGeneration()
-        guard devices.register(enumeration: enumeration, generation: generation) else { return false }
-        activeGeneration = generation
         rawFrameMailbox.activate(generation: generation)
+        guard devices.register(enumeration: enumeration, generation: generation) else {
+            rawFrameMailbox.invalidate()
+            return false
+        }
+        activeGeneration = generation
         if episodeReplacementState == .pending { episodeReplacementState = .completed }
         state = .running
         recordTraceSnapshot()

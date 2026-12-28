@@ -28,6 +28,20 @@ struct AppAXContextShutdown: Sendable {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(obs), .defaultMode)
         }
         if let focusObs = focusedWindowObserver.valueIfExists.flatMap({ $0 }) {
+            if let appElement = axApp.valueIfExists?.element {
+                AXUIElementSetMessagingTimeout(appElement, AXWindowService.synchronousReadMessagingTimeout)
+                defer { AXUIElementSetMessagingTimeout(appElement, 0) }
+                _ = AXObserverRemoveNotification(
+                    focusObs,
+                    appElement,
+                    kAXFocusedWindowChangedNotification as CFString
+                )
+                _ = AXObserverRemoveNotification(
+                    focusObs,
+                    appElement,
+                    kAXTitleChangedNotification as CFString
+                )
+            }
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(focusObs), .defaultMode)
         }
         AppAXEnhancedUISession.restoreIfOwed(in: axApp)

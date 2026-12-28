@@ -55,7 +55,7 @@ final class DecelerationAnimation {
 
     func isComplete(at time: TimeInterval) -> Bool {
         guard time.isFinite else { return true }
-        return time - startTime >= duration
+        return max(0, time - startTime) >= duration
     }
 
     func advanceTick(to time: TimeInterval) {

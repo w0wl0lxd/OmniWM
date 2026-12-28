@@ -15,12 +15,23 @@ struct CapsLockToggler: ~Copyable {
 
     @discardableResult
     mutating func toggle() -> Bool {
-        guard let connection = connection() else { return false }
-        var isLocked = false
-        guard IOHIDGetModifierLockState(connection, Int32(kIOHIDCapsLockState), &isLocked) == KERN_SUCCESS else {
-            return false
+        for _ in 0 ..< 2 {
+            guard let connection = connection() else { return false }
+            var isLocked = false
+            if IOHIDGetModifierLockState(connection, Int32(kIOHIDCapsLockState), &isLocked) == KERN_SUCCESS,
+               IOHIDSetModifierLockState(connection, Int32(kIOHIDCapsLockState), !isLocked) == KERN_SUCCESS
+            {
+                return true
+            }
+            closeConnection()
         }
-        return IOHIDSetModifierLockState(connection, Int32(kIOHIDCapsLockState), !isLocked) == KERN_SUCCESS
+        return false
+    }
+
+    private mutating func closeConnection() {
+        guard hidConnection != 0 else { return }
+        IOServiceClose(hidConnection)
+        hidConnection = 0
     }
 
     private mutating func connection() -> io_connect_t? {

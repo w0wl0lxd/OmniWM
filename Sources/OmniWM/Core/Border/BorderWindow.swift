@@ -482,7 +482,10 @@ extension BorderWindow {
                   deferredLevelTarget == targetToken, isVisible, wid != 0
             else {
                 if isVisible, let deferredLevelTarget {
-                    startDeferredLevelQuery(for: deferredLevelTarget, retrying: false)
+                    startDeferredLevelQuery(
+                        for: deferredLevelTarget,
+                        retrying: pendingTargetLevelRetryToken == deferredLevelTarget
+                    )
                 }
                 return
             }

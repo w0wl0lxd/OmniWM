@@ -169,12 +169,14 @@ private final class AccessibilityProbe {
             guard error == .success else { return nil }
             return found
         }) else { return nil }
-        let owner = window(of: element)
-        if let expectedWindow, let owner, !CFEqual(owner, expectedWindow) {
+        guard let owner = window(of: element) else {
+            return expectedWindow != nil ? TitleBarHit(role: nil, placement: .otherWindow) : nil
+        }
+        if let expectedWindow, !CFEqual(owner, expectedWindow) {
             return TitleBarHit(role: nil, placement: .otherWindow)
         }
         let role = string(element, kAXRoleAttribute)
-        guard let bar = owner.flatMap(barFrame(of:)) else {
+        guard let bar = barFrame(of: owner) else {
             return TitleBarHit(role: role)
         }
         guard bar.contains(location) else {
@@ -183,8 +185,11 @@ private final class AccessibilityProbe {
         let withinBar = frame(of: element).map { $0.maxY <= bar.maxY + 1 } ?? true
         if withinBar, role == kAXGroupRole, let parent = elementAttribute(element, kAXParentAttribute),
            TitleBarHitTest.hitsTabControl(
-               at: location, among: children(of: parent),
-               role: { self.string($0, kAXRoleAttribute) }, frame: frame(of:), children: children(of:)
+               at: location,
+               among: children(of: parent, recordsFailure: false),
+               role: { self.string($0, kAXRoleAttribute, recordsFailure: false) },
+               frame: { self.frame(of: $0, recordsFailure: false) },
+               children: { self.children(of: $0, recordsFailure: false) }
            )
         {
             return nil
@@ -221,7 +226,7 @@ private final class AccessibilityProbe {
     private func barFrame(of window: AXUIElement) -> CGRect? {
         guard let windowFrame = frame(of: window) else { return nil }
         var bar: CGRect?
-        if let close = elementAttribute(window, kAXCloseButtonAttribute).flatMap(frame(of:)) {
+        if let close = elementAttribute(window, kAXCloseButtonAttribute).flatMap({ frame(of: $0) }) {
             let depth = 2 * (close.minY - windowFrame.minY) + close.height
             bar = CGRect(x: windowFrame.minX, y: windowFrame.minY, width: windowFrame.width, height: depth)
         }
@@ -239,8 +244,8 @@ private final class AccessibilityProbe {
         return frame(of: toolbar)
     }
 
-    private func children(of element: AXUIElement) -> [AXUIElement] {
-        attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    private func children(of element: AXUIElement, recordsFailure: Bool = true) -> [AXUIElement] {
+        attribute(element, kAXChildrenAttribute, recordsFailure: recordsFailure) as? [AXUIElement] ?? []
     }
 
     private func attribute(_ element: AXUIElement, _ name: String, recordsFailure: Bool = true) -> CFTypeRef? {
@@ -262,10 +267,25 @@ private final class AccessibilityProbe {
         attribute(element, name, recordsFailure: recordsFailure) as? String
     }
 
-    private func frame(of element: AXUIElement) -> CGRect? {
-        guard let value = attribute(element, "AXFrame"), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var rect = CGRect.zero
-        guard AXValueGetValue(unsafeDowncast(value as AnyObject, to: AXValue.self), .cgRect, &rect) else { return nil }
-        return rect
+    private func frame(of element: AXUIElement, recordsFailure: Bool = true) -> CGRect? {
+        if let value = attribute(element, "AXFrame", recordsFailure: recordsFailure),
+           CFGetTypeID(value) == AXValueGetTypeID()
+        {
+            var rect = CGRect.zero
+            if AXValueGetValue(unsafeDowncast(value as AnyObject, to: AXValue.self), .cgRect, &rect) {
+                return rect
+            }
+        }
+        guard let positionValue = attribute(element, kAXPositionAttribute, recordsFailure: recordsFailure),
+              let sizeValue = attribute(element, kAXSizeAttribute, recordsFailure: recordsFailure),
+              CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID()
+        else { return nil }
+        var position = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(unsafeDowncast(positionValue as AnyObject, to: AXValue.self), .cgPoint, &position),
+              AXValueGetValue(unsafeDowncast(sizeValue as AnyObject, to: AXValue.self), .cgSize, &size)
+        else { return nil }
+        return CGRect(origin: position, size: size)
     }
 }

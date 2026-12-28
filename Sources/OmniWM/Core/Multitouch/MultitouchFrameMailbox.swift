@@ -128,6 +128,9 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
                frame.timestamp - value.ownerTimestamp > multitouchLiftTimeout
             {
                 value.touchingSlots &= ~(1 << UInt64(owner))
+                if owner != slot {
+                    value.physicalFingerCounts[owner] = 0
+                }
                 value.ownerSlot = nil
                 scheduled = enqueue(
                     .cancelled,

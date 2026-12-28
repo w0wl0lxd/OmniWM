@@ -24,6 +24,8 @@ actor SkyLightWindowStream {
         let isDenied: @Sendable () -> Bool
     }
 
+    private static let defaultFramesPerSecond = 5.0
+
     static let frameQueue = DispatchQueue(label: "app.omniwm.window-stream.frames", qos: .userInitiated)
     private static let startQueue = DispatchQueue(
         label: "app.omniwm.window-stream.start", qos: .userInitiated, attributes: .concurrent
@@ -51,7 +53,9 @@ actor SkyLightWindowStream {
     ) {
         self.token = token
         self.pixelSize = pixelSize
-        self.framesPerSecond = framesPerSecond
+        self.framesPerSecond = framesPerSecond.isFinite && framesPerSecond > 0
+            ? framesPerSecond
+            : Self.defaultFramesPerSecond
         self.functions = functions
         self.connection = connection
         self.onFrame = onFrame

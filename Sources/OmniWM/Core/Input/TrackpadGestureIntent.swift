@@ -277,8 +277,8 @@ enum TrackpadGestureIntent {
         let y = start.y + (currentTouch.y - startTouch.y) * monitorFrame.height * sensitivity
         guard clampToMonitor else { return CGPoint(x: x, y: y) }
         return CGPoint(
-            x: x.clamped(to: monitorFrame.minX ... (monitorFrame.maxX - 1)),
-            y: y.clamped(to: monitorFrame.minY ... (monitorFrame.maxY - 1))
+            x: x.clamped(to: monitorFrame.minX ... max(monitorFrame.minX, monitorFrame.maxX - 1)),
+            y: y.clamped(to: monitorFrame.minY ... max(monitorFrame.minY, monitorFrame.maxY - 1))
         )
     }
 

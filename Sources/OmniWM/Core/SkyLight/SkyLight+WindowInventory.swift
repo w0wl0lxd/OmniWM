@@ -208,15 +208,12 @@ extension SkyLight {
         try Task.checkCancellation()
         guard !isTransactionScopeActive, let connection = windowInfoConnection() else { return nil }
         let main = getMainConnectionID()
-        guard main != 0 else { return nil }
-        let create = transactions.transactionCreate
-        let commit = transactions.transactionCommit
+        guard main != 0, let marker = transactions.transactionCreate(main)?.takeRetainedValue() else { return nil }
+        let synchronous: Int32 = 1
+        transactions.transactionCommit(marker, synchronous)
         let query = windowInfoQuery(windowIds)
         return try await connection.perform { independent in
-            guard let marker = create(main)?.takeRetainedValue() else { return nil }
-            let synchronous: Int32 = 1
-            commit(marker, synchronous)
-            return query.read(connectionId: independent)
+            query.read(connectionId: independent)
         }
     }
 

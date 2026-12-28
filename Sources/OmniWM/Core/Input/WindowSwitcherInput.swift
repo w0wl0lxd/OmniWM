@@ -46,7 +46,9 @@ struct WindowSwitcherInput {
     }
 
     mutating func beginExternalSession(holding flags: CGEventFlags) {
-        heldModifiers = flags.intersection(Self.releaseModifiers)
+        let modifiers = flags.intersection(Self.releaseModifiers)
+        guard !modifiers.isEmpty else { return }
+        heldModifiers = modifiers
         activeSource = .external
         generation &+= 1
     }
@@ -80,7 +82,9 @@ struct WindowSwitcherInput {
             suppressedKeys.removeValue(forKey: keyCode)
             return Decision(consumed: true)
         case .flagsChanged:
-            guard activeSource == source, !flags.contains(heldModifiers) else { return Decision() }
+            guard activeSource == source,
+                  heldModifiers.isEmpty || !flags.contains(heldModifiers)
+            else { return Decision() }
             activeSource = nil
             return Decision(action: .commit)
         case .keyDown:
