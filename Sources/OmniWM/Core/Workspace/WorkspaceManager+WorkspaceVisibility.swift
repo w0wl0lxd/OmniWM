@@ -11,50 +11,175 @@ extension WorkspaceManager {
     ) -> Bool {
         guard !visibleMonitorByWorkspace.isEmpty else { return false }
         let context = monitorResolutionContext()
-        var sessions = monitorSessionSnapshots
+        let initialSessions = monitorSessionSnapshots
+        let moves = clearedRuntimeOverrideMoves(
+            visibleMonitorByWorkspace: visibleMonitorByWorkspace,
+            initialSessions: initialSessions,
+            context: context
+        )
+        guard !moves.isEmpty else { return false }
+
+        var sessions = initialSessions
         let managedFocusedWorkspaceId = nativeManagedFocusToken
             .flatMap { windowQueries.entry(for: $0)?.workspaceId }
 
+        vacateClearedRuntimeOverrideSources(moves, in: &sessions)
+        placeClearedRuntimeOverrideTargets(
+            moves,
+            in: &sessions,
+            managedFocusedWorkspaceId: managedFocusedWorkspaceId,
+            context: context
+        )
+        fillVacatedClearedRuntimeOverrideSources(
+            moves,
+            initialSessions: initialSessions,
+            in: &sessions,
+            context: context
+        )
+
+        guard sessions != monitorSessionSnapshots else { return false }
+        commitMonitorSessions(sessions)
+        return true
+    }
+
+    private func clearedRuntimeOverrideMoves(
+        visibleMonitorByWorkspace: [WorkspaceDescriptor.ID: Monitor.ID],
+        initialSessions: [Monitor.ID: MonitorSession],
+        context: MonitorResolutionContext
+    ) -> [ClearedOverrideVisibilityMove] {
+        var moves: [ClearedOverrideVisibilityMove] = []
         for workspaceId in visibleMonitorByWorkspace.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
             guard let sourceMonitorId = visibleMonitorByWorkspace[workspaceId],
-                  sessions[sourceMonitorId]?.visibleWorkspaceId == workspaceId,
+                  initialSessions[sourceMonitorId]?.visibleWorkspaceId == workspaceId,
                   let targetMonitorId = effectiveMonitor(for: workspaceId, context: context)?.id,
                   targetMonitorId != sourceMonitorId
             else {
                 continue
             }
+            moves.append(ClearedOverrideVisibilityMove(
+                workspaceId: workspaceId,
+                sourceMonitorId: sourceMonitorId,
+                targetMonitorId: targetMonitorId
+            ))
+        }
+        return moves
+    }
 
-            let sourceReplacementWorkspaceId = sourceReplacementWorkspaceId(
-                for: workspaceId,
-                on: sourceMonitorId,
+    private func vacateClearedRuntimeOverrideSources(
+        _ moves: [ClearedOverrideVisibilityMove],
+        in sessions: inout [Monitor.ID: MonitorSession]
+    ) {
+        for move in moves {
+            for monitorId in Array(sessions.keys) where monitorId != move.targetMonitorId {
+                guard var session = sessions[monitorId],
+                      session.previousVisibleWorkspaceId == move.workspaceId
+                else {
+                    continue
+                }
+                session.previousVisibleWorkspaceId = nil
+                if session.visibleWorkspaceId == nil {
+                    sessions.removeValue(forKey: monitorId)
+                } else {
+                    sessions[monitorId] = session
+                }
+            }
+            sessions.removeValue(forKey: move.sourceMonitorId)
+        }
+    }
+
+    private func placeClearedRuntimeOverrideTargets(
+        _ moves: [ClearedOverrideVisibilityMove],
+        in sessions: inout [Monitor.ID: MonitorSession],
+        managedFocusedWorkspaceId: WorkspaceDescriptor.ID?,
+        context: MonitorResolutionContext
+    ) {
+        for move in moves {
+            let destinationWorkspaceId = sessions[move.targetMonitorId]?.visibleWorkspaceId
+            let destinationIsProtected = destinationWorkspaceId.map {
+                move.targetMonitorId == focusSessionSnapshot.interactionMonitorId
+                    || $0 == managedFocusedWorkspaceId
+                    || $0 == focusSessionSnapshot.pendingManagedFocus.workspaceId
+            } ?? false
+            guard managedFocusedWorkspaceId == move.workspaceId || !destinationIsProtected else {
+                continue
+            }
+            var targetSession = sessions[move.targetMonitorId] ?? MonitorSession()
+            targetSession.previousVisibleWorkspaceId = retainedPreviousVisibleWorkspaceId(
+                for: move,
+                in: targetSession,
                 context: context
             )
-            var sourceSession = sessions[sourceMonitorId] ?? MonitorSession()
-            sourceSession.visibleWorkspaceId = sourceReplacementWorkspaceId
-            sourceSession.previousVisibleWorkspaceId = nil
-            if sourceSession.visibleWorkspaceId == nil {
-                sessions.removeValue(forKey: sourceMonitorId)
-            } else {
-                sessions[sourceMonitorId] = sourceSession
-            }
+            targetSession.visibleWorkspaceId = move.workspaceId
+            sessions[move.targetMonitorId] = targetSession
+        }
+    }
 
-            let destinationWorkspaceId = sessions[targetMonitorId]?.visibleWorkspaceId
-            let destinationIsProtected = targetMonitorId == focusSessionSnapshot.interactionMonitorId
-                || destinationWorkspaceId.map {
-                    $0 == managedFocusedWorkspaceId
-                        || $0 == focusSessionSnapshot.pendingManagedFocus.workspaceId
-                } ?? false
-            if managedFocusedWorkspaceId == workspaceId || !destinationIsProtected {
-                var targetSession = sessions[targetMonitorId] ?? MonitorSession()
-                targetSession.previousVisibleWorkspaceId = targetSession.visibleWorkspaceId
-                targetSession.visibleWorkspaceId = workspaceId
-                sessions[targetMonitorId] = targetSession
+    private func retainedPreviousVisibleWorkspaceId(
+        for move: ClearedOverrideVisibilityMove,
+        in targetSession: MonitorSession,
+        context: MonitorResolutionContext
+    ) -> WorkspaceDescriptor.ID? {
+        for candidate in [targetSession.visibleWorkspaceId, targetSession.previousVisibleWorkspaceId] {
+            if let candidate,
+               candidate != move.workspaceId,
+               effectiveMonitor(for: candidate, context: context)?.id == move.targetMonitorId
+            {
+                return candidate
             }
         }
+        return nil
+    }
 
-        guard sessions != monitorSessionSnapshots else { return false }
-        commitMonitorSessions(sessions)
-        return true
+    private func fillVacatedClearedRuntimeOverrideSources(
+        _ moves: [ClearedOverrideVisibilityMove],
+        initialSessions: [Monitor.ID: MonitorSession],
+        in sessions: inout [Monitor.ID: MonitorSession],
+        context: MonitorResolutionContext
+    ) {
+        for move in moves where sessions[move.sourceMonitorId]?.visibleWorkspaceId == nil {
+            let replacementWorkspaceId = sessionsAwareSourceReplacementWorkspaceId(
+                for: move,
+                initialSessions: initialSessions,
+                sessions: sessions,
+                context: context
+            )
+            if let replacementWorkspaceId {
+                sessions[move.sourceMonitorId] = MonitorSession(
+                    visibleWorkspaceId: replacementWorkspaceId,
+                    previousVisibleWorkspaceId: nil
+                )
+            } else {
+                sessions.removeValue(forKey: move.sourceMonitorId)
+            }
+        }
+    }
+
+    private func sessionsAwareSourceReplacementWorkspaceId(
+        for move: ClearedOverrideVisibilityMove,
+        initialSessions: [Monitor.ID: MonitorSession],
+        sessions: [Monitor.ID: MonitorSession],
+        context: MonitorResolutionContext
+    ) -> WorkspaceDescriptor.ID? {
+        let isEligible: (WorkspaceDescriptor.ID) -> Bool = { workspaceId in
+            guard workspaceId != move.workspaceId,
+                  self.effectiveMonitor(for: workspaceId, context: context)?.id == move.sourceMonitorId
+            else {
+                return false
+            }
+            guard let visibleMonitorId = sessions.first(where: {
+                $0.value.visibleWorkspaceId == workspaceId
+            })?.key else {
+                return true
+            }
+            return visibleMonitorId == move.sourceMonitorId
+        }
+
+        if let priorPreviousWorkspaceId = initialSessions[move.sourceMonitorId]?.previousVisibleWorkspaceId,
+           isEligible(priorPreviousWorkspaceId)
+        {
+            return priorPreviousWorkspaceId
+        }
+        return sortedWorkspaces().first { isEligible($0.id) }?.id
     }
 
     func reconcileConfiguredVisibleWorkspaces(notify: Bool = true) {
@@ -110,4 +235,10 @@ extension WorkspaceManager {
             rearrangeWorkspacesOnMonitors(previousMonitorSessions: previousMonitorSessions)
         }
     }
+}
+
+private struct ClearedOverrideVisibilityMove {
+    let workspaceId: WorkspaceDescriptor.ID
+    let sourceMonitorId: Monitor.ID
+    let targetMonitorId: Monitor.ID
 }

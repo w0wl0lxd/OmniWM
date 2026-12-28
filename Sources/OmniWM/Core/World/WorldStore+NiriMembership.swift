@@ -200,18 +200,47 @@ extension WorldStore {
         guard let node = engine.findNode(for: token, in: workspaceId),
               var state = viewports[workspaceId]
         else { return }
+        let removedColumn = engine.column(of: node)
+        let removesColumn = removedColumn?.windowNodes.count == 1
+        let removedColumnIndex = removedColumn.flatMap { engine.columnIndex(of: $0, in: workspaceId) }
         if state.selectedNodeId == node.id {
-            state.selectedNodeId = engine.fallbackSelectionOnRemoval(removing: node.id, in: workspaceId)
+            let fallbackId = engine.fallbackSelectionOnRemoval(removing: node.id, in: workspaceId)
+            state.selectedNodeId = fallbackId
+            state.activeColumnIndex = postRemovalColumnIndex(
+                for: fallbackId,
+                removingColumnAt: removesColumn ? removedColumnIndex : nil,
+                in: workspaceId,
+                engine: engine
+            )
             applyViewportPlan(.set(workspaceId: workspaceId, state: state))
             return
         }
-        guard let column = engine.column(of: node),
-              column.windowNodes.count == 1,
-              let removedColumnIndex = engine.columnIndex(of: column, in: workspaceId),
-              removedColumnIndex < state.activeColumnIndex
-        else { return }
-        state.activeColumnIndex -= 1
+        guard removesColumn, let removedColumnIndex else { return }
+        let postRemovalCount = max(0, engine.columns(in: workspaceId).count - 1)
+        let shiftedIndex = removedColumnIndex < state.activeColumnIndex
+            ? state.activeColumnIndex - 1
+            : state.activeColumnIndex
+        let nextActiveColumnIndex = min(shiftedIndex, max(0, postRemovalCount - 1))
+        guard nextActiveColumnIndex != state.activeColumnIndex else { return }
+        state.activeColumnIndex = nextActiveColumnIndex
         applyViewportPlan(.set(workspaceId: workspaceId, state: state))
+    }
+
+    private func postRemovalColumnIndex(
+        for nodeId: NodeId?,
+        removingColumnAt removedColumnIndex: Int?,
+        in workspaceId: WorkspaceDescriptor.ID,
+        engine: NiriLayoutEngine
+    ) -> Int {
+        guard let nodeId,
+              let node = engine.findNode(by: nodeId, in: workspaceId),
+              let column = engine.column(of: node),
+              let columnIndex = engine.columnIndex(of: column, in: workspaceId)
+        else { return 0 }
+        if let removedColumnIndex, columnIndex > removedColumnIndex {
+            return columnIndex - 1
+        }
+        return columnIndex
     }
 
     func captureNiriPlacements(

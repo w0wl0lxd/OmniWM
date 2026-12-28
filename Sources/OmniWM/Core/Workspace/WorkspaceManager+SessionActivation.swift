@@ -12,7 +12,8 @@ extension WorkspaceManager {
         anchorPoint: CGPoint? = nil,
         updateInteractionMonitor: Bool = false,
         notify: Bool = true,
-        context: MonitorResolutionContext? = nil
+        context: MonitorResolutionContext? = nil,
+        drainRuntimeOverrides: Bool? = nil
     ) -> Bool {
         let resolutionContext = context ?? monitorResolutionContext()
         guard isValidAssignment(workspaceId: workspaceId, monitorId: monitorId, context: resolutionContext) else {
@@ -40,7 +41,12 @@ extension WorkspaceManager {
         }
 
         let interactionChanged = updateInteractionMonitor
-            ? self.updateInteractionMonitor(monitorId, preservePrevious: true, notify: false)
+            ? self.updateInteractionMonitor(
+                monitorId,
+                preservePrevious: true,
+                notify: false,
+                drainRuntimeOverrides: false
+            )
             : false
         if sessionUpdate.visibilityChanged || interactionChanged {
             if let replacement = sessionUpdate.replacementWorkspaceId {
@@ -49,13 +55,15 @@ extension WorkspaceManager {
             invalidateWorkspaceActivation(workspaceId, previous: previousWorkspaceOnMonitor, notify: notify)
         }
 
-        if sessionUpdate.visibilityChanged {
-            if context == nil {
-                publishCatalogMoves(
-                    (workspaceId, previousMonitor), to: monitor(byId: monitorId),
-                    displacing: previousWorkspaceOnMonitor, context: resolutionContext
-                )
-            }
+        if sessionUpdate.visibilityChanged, context == nil {
+            publishCatalogMoves(
+                (workspaceId, previousMonitor), to: monitor(byId: monitorId),
+                displacing: previousWorkspaceOnMonitor, context: resolutionContext
+            )
+        }
+
+        let shouldDrainRuntimeOverrides = drainRuntimeOverrides ?? (notify && context == nil)
+        if shouldDrainRuntimeOverrides, sessionUpdate.visibilityChanged || interactionChanged {
             drainPendingRuntimeMonitorOverrideClears()
         }
         return true

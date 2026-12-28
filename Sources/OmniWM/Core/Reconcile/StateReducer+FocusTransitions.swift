@@ -85,10 +85,8 @@ extension StateReducer {
         if mode != .floating {
             _ = focusSession.recordTiledFocus(token)
         }
-        if focusSession.interactionMonitorId != monitorId {
-            if let currentMonitorId = focusSession.interactionMonitorId,
-               currentMonitorId != monitorId
-            {
+        if let monitorId, focusSession.interactionMonitorId != monitorId {
+            if let currentMonitorId = focusSession.interactionMonitorId {
                 focusSession.previousInteractionMonitorId = currentMonitorId
             }
             focusSession.interactionMonitorId = monitorId

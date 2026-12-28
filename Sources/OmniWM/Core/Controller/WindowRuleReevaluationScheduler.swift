@@ -48,9 +48,12 @@ final class WindowRuleReevaluationScheduler {
         targets: Set<WindowRuleReevaluationTarget>
     ) {
         guard let controller,
-              controller.windowRuleEngine.needsWindowReevaluation,
-              !targets.isEmpty
+              controller.windowRuleEngine.needsWindowReevaluation
         else {
+            reset()
+            return
+        }
+        guard !targets.isEmpty else {
             return
         }
 

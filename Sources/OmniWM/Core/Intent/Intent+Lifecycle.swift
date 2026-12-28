@@ -48,6 +48,13 @@ extension Intent {
                 return .unchanged
             }
             return .updated(.appRevealFocus(payload))
+        case var .replacementFocus(payload)
+            where payload.anchorToken == oldToken || payload.protectedTokens.contains(oldToken):
+            payload.rekey(from: oldToken, to: newToken)
+            if payload.pid == oldToken.pid {
+                payload.pid = newToken.pid
+            }
+            return .updated(.replacementFocus(payload))
         case var .sameAppCloseProbe(payload)
             where payload.focusedToken == oldToken || payload.observedToken == oldToken:
             guard oldToken.pid == newToken.pid else {
@@ -71,23 +78,29 @@ extension Intent {
            case let .awaitingSameAppActivation(sourceToken, _) = requestPhase,
            token == oldToken || sourceToken == oldToken
         {
-            return .cancel(nil)
+            return phase == .pending ? .cancel(nil) : .unchanged
         }
         let rekeysTarget = token == oldToken
-        let rekeyedPhase: ManagedFocusRequest.Phase
-        let rekeysSource: Bool
-        if case let .awaitingSameAppActivation(sourceToken, isRetry) = requestPhase,
-           sourceToken == oldToken
-        {
-            rekeyedPhase = .awaitingSameAppActivation(sourceToken: newToken, isRetry: isRetry)
-            rekeysSource = true
-        } else {
-            rekeyedPhase = requestPhase
-            rekeysSource = false
+        let rekeyedTarget = rekeysTarget ? newToken : token
+        var rekeyedPhase = requestPhase
+        var rekeysSource = false
+        if case let .awaitingSameAppActivation(sourceToken, isRetry) = requestPhase {
+            let rekeyedSourceToken: WindowToken
+            if sourceToken == oldToken {
+                rekeyedSourceToken = newToken
+                rekeysSource = true
+            } else {
+                rekeyedSourceToken = sourceToken
+            }
+            if rekeyedTarget == rekeyedSourceToken {
+                rekeyedPhase = .awaitingConfirmation
+            } else if rekeysSource {
+                rekeyedPhase = .awaitingSameAppActivation(sourceToken: rekeyedSourceToken, isRetry: isRetry)
+            }
         }
         guard rekeysTarget || rekeysSource else { return .unchanged }
         return .updated(.focusWindow(
-            token: rekeysTarget ? newToken : token,
+            token: rekeyedTarget,
             workspaceId: workspaceId,
             phase: rekeyedPhase
         ))

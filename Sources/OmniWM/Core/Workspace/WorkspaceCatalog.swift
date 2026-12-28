@@ -78,17 +78,17 @@ final class WorkspaceCatalog {
 
     func storeDescriptor(_ workspace: WorkspaceDescriptor) {
         if let index = workspacesById.index(forKey: workspace.id) {
-            let nameChanged = workspacesById.values[index].name != workspace.name
+            let previous = workspacesById.values[index]
+            let nameChanged = previous.name != workspace.name
+            workspacesById.values[index] = workspace
             if nameChanged {
-                let previousName = workspacesById.values[index].name
-                workspacesById.values[index] = workspace
-                if workspaceIdByName[previousName] == workspace.id {
-                    workspaceIdByName.removeValue(forKey: previousName)
+                if workspaceIdByName[previous.name] == workspace.id {
+                    workspaceIdByName.removeValue(forKey: previous.name)
                 }
                 workspaceIdByName[workspace.name] = workspace.id
+            }
+            if previous != workspace {
                 cachedSortedWorkspaces = nil
-            } else {
-                workspacesById.values[index] = workspace
             }
             return
         }
@@ -110,8 +110,12 @@ final class WorkspaceCatalog {
         update(&workspace)
         workspacesById[workspaceId] = workspace
         if workspace.name != oldName {
-            workspaceIdByName.removeValue(forKey: oldName)
+            if workspaceIdByName[oldName] == workspaceId {
+                workspaceIdByName.removeValue(forKey: oldName)
+            }
             workspaceIdByName[workspace.name] = workspaceId
+        }
+        if previous != workspace {
             cachedSortedWorkspaces = nil
         }
         return (previous, workspace)

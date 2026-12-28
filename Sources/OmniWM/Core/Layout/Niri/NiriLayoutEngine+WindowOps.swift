@@ -62,12 +62,15 @@ extension NiriLayoutEngine {
 
         node.swapWith(targetSibling)
 
-        if column.displayMode == .tabbed, let nIdx = nodeIdx, let sIdx = siblingIdx {
+        if let nIdx = nodeIdx, let sIdx = siblingIdx {
             if nIdx == column.activeTileIdx {
                 column.setActiveTileIdx(sIdx)
             } else if sIdx == column.activeTileIdx {
                 column.setActiveTileIdx(nIdx)
             }
+        }
+        if column.displayMode == .tabbed {
+            updateTabbedColumnVisibility(column: column)
         }
 
         return true

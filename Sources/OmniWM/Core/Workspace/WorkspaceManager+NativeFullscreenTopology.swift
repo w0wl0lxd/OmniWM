@@ -29,7 +29,7 @@ extension WorkspaceManager {
     func reconcileNativeFullscreenWithTopology(previousTopologies: [SpaceTopology] = []) {
         let topology = spaceTopology
         guard topology.isPopulated else { return }
-        for entry in allEntries() where entry.mode == .tiling {
+        for entry in allEntries() where shouldReconcileNativeFullscreenWithTopology(entry) {
             reconcileNativeFullscreenWithTopology(for: entry.token, previousTopologies: previousTopologies)
         }
     }
@@ -42,7 +42,7 @@ extension WorkspaceManager {
         let topology = spaceTopology
         guard topology.isPopulated,
               let entry = entry(for: token),
-              entry.mode == .tiling,
+              shouldReconcileNativeFullscreenWithTopology(entry),
               entry.windowId > 0
         else {
             return false
@@ -67,6 +67,12 @@ extension WorkspaceManager {
             )
         }
         return false
+    }
+
+    private func shouldReconcileNativeFullscreenWithTopology(_ entry: WindowState) -> Bool {
+        entry.mode == .tiling
+            || entry.layoutReason == .nativeFullscreen
+            || nativeFullscreenRecord(for: entry.token) != nil
     }
 
     // macOS destroys a native fullscreen Space on exit, and the window can stay unmapped until its

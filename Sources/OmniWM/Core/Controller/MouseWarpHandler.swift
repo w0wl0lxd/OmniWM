@@ -102,10 +102,10 @@ final class MouseWarpHandler: NSObject {
             let previousMonitorId = state.lastMonitorId
             state.lastMonitorId = currentMonitor.id
             state.lastSampleAt = Date()
-            if previousMonitorId != currentMonitor.id,
-               let previousMonitor = previousMonitorId.flatMap(controller.workspaceManager.monitor(byId:)),
-               alignNativeCrossing(from: previousMonitor, to: currentMonitor, location: location, margin: margin)
-            {
+            if let previousMonitorId, previousMonitorId != currentMonitor.id {
+                _ = controller.workspaceManager.monitor(byId: previousMonitorId).map {
+                    alignNativeCrossing(from: $0, to: currentMonitor, location: location, margin: margin)
+                }
                 return
             }
             _ = attemptWarp(from: currentMonitor, location: location, margin: margin)

@@ -157,8 +157,20 @@ extension WorkspaceManager {
                 return recent
             }
         }
-        return windowQueries.firstToken(in: workspaceId, mode: .tiling) {
+        let tilingFallback = windowQueries.firstToken(in: workspaceId, mode: .tiling) {
             $0.pid != pid && isFocusResolutionEligible($0, in: workspaceId, mode: .tiling)
+        }
+        if let tilingFallback {
+            return tilingFallback
+        }
+        if let rememberedFloating = focusSessionSnapshot.lastFloatingFocusedByWorkspace[workspaceId],
+           rememberedFloating.pid != pid,
+           let eligibleFloating = eligibleFocusCandidate(rememberedFloating, in: workspaceId, mode: .floating)
+        {
+            return eligibleFloating
+        }
+        return windowQueries.firstToken(in: workspaceId, mode: .floating) {
+            $0.pid != pid && isFocusResolutionEligible($0, in: workspaceId, mode: .floating)
         }
     }
 

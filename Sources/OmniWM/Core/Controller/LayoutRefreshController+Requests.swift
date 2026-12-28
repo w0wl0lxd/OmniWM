@@ -248,9 +248,13 @@ extension LayoutRefreshController {
         performanceCounters?.refreshesEnqueued &+= 1
         mergePendingRefresh(refresh)
         guard layoutState.pendingDebounceTask == nil else { return }
+        let generation = layoutState.refreshGeneration
         layoutState.pendingDebounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: intervalNanos)
-            guard let self else { return }
+            guard !Task.isCancelled,
+                  let self,
+                  self.layoutState.refreshGeneration == generation
+            else { return }
             self.layoutState.pendingDebounceTask = nil
             self.startNextRefreshIfNeeded()
         }

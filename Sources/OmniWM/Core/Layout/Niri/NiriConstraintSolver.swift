@@ -242,7 +242,6 @@ extension NiriAxisSolver {
 
     struct WeightedAllocation {
         private var candidates: [WeightedCandidate]
-        private var pendingWeight: CGFloat = 0
 
         init(indices: [Int], weights: [CGFloat], minimums: [CGFloat]) {
             let epsilon: CGFloat = 0.001
@@ -251,7 +250,6 @@ extension NiriAxisSolver {
             for index in indices {
                 let weight = max(weights[index], epsilon)
                 candidates.append(WeightedCandidate(index: index, weight: weight, minimum: minimums[index]))
-                pendingWeight += weight
             }
             candidates.sort { lhs, rhs in
                 let lhsThreshold = lhs.minimum / lhs.weight
@@ -269,7 +267,7 @@ extension NiriAxisSolver {
             maximums: borrowing [CGFloat?],
             values: inout [CGFloat]
         ) {
-            var remaining = remainingSpace
+            var remaining = max(0, remainingSpace)
             while !candidates.isEmpty {
                 distribute(remainingSpace: remaining, values: &values)
                 var capped = false
@@ -277,37 +275,40 @@ extension NiriAxisSolver {
                     let candidate = candidates[index]
                     guard let maximum = maximums[candidate.index], values[candidate.index] > maximum else { continue }
                     values[candidate.index] = maximum
-                    remaining -= maximum
+                    remaining = max(0, remaining - maximum)
                     candidates.remove(at: index)
                     capped = true
                 }
                 guard capped else { return }
-                pendingWeight = candidates.reduce(0) { $0 + $1.weight }
             }
         }
 
-        mutating func distribute(remainingSpace: CGFloat, values: inout [CGFloat]) {
+        func distribute(remainingSpace: CGFloat, values: inout [CGFloat]) {
             let epsilon: CGFloat = 0.001
+            var activeWeight = candidates.reduce(CGFloat.zero) { $0 + $1.weight }
             var pinnedMinimumSum: CGFloat = 0
             var firstUnpinnedIndex = 0
-            while firstUnpinnedIndex < candidates.count, pendingWeight > epsilon {
+            while firstUnpinnedIndex < candidates.count, activeWeight > 0 {
                 let distributableSpace = max(0, remainingSpace - pinnedMinimumSum)
                 let candidate = candidates[firstUnpinnedIndex]
-                let share = distributableSpace * (candidate.weight / pendingWeight)
+                let share = distributableSpace * (candidate.weight / activeWeight)
                 guard share + epsilon < candidate.minimum else {
                     break
                 }
 
                 values[candidate.index] = candidate.minimum
                 pinnedMinimumSum += candidate.minimum
-                pendingWeight -= candidate.weight
                 firstUnpinnedIndex += 1
+                activeWeight -= candidate.weight
+                if activeWeight <= 0, firstUnpinnedIndex < candidates.count {
+                    activeWeight = candidates[firstUnpinnedIndex...].reduce(CGFloat.zero) { $0 + $1.weight }
+                }
             }
 
-            if firstUnpinnedIndex < candidates.count, pendingWeight > epsilon {
+            if firstUnpinnedIndex < candidates.count, activeWeight > 0 {
                 let distributableSpace = max(0, remainingSpace - pinnedMinimumSum)
                 for candidate in candidates[firstUnpinnedIndex...] {
-                    values[candidate.index] = distributableSpace * (candidate.weight / pendingWeight)
+                    values[candidate.index] = distributableSpace * (candidate.weight / activeWeight)
                 }
             }
         }

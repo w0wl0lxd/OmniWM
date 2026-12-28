@@ -20,6 +20,19 @@ struct RestorePlanner {
         let event: WMEvent
         let snapshot: ReconcileSnapshot
         let monitors: [Monitor]
+        let visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]
+
+        init(
+            event: WMEvent,
+            snapshot: ReconcileSnapshot,
+            monitors: [Monitor],
+            visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
+        ) {
+            self.event = event
+            self.snapshot = snapshot
+            self.monitors = monitors
+            self.visibleAssignments = visibleAssignments
+        }
     }
 
     struct EventPlan: Equatable {
@@ -66,12 +79,22 @@ struct RestorePlanner {
             plan.notes.append("restore_refresh=\(refresh.rawValue)")
         }
 
+        let visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID]
+        if !input.visibleAssignments.isEmpty {
+            visibleAssignments = input.visibleAssignments
+        } else if case let .visibleWorkspacesChanged(sessions, _) = input.event {
+            visibleAssignments = sessions.compactMapValues(\.visibleWorkspaceId)
+        } else {
+            visibleAssignments = [:]
+        }
+
         let reconciled = reconcileInteractionMonitors(
             interactionMonitorId: input.snapshot.interactionMonitorId,
             previousInteractionMonitorId: input.snapshot.previousInteractionMonitorId,
             nativeManagedFocusToken: input.snapshot.nativeManagedFocusToken,
             windows: input.snapshot.windows,
-            monitors: input.monitors
+            monitors: input.monitors,
+            visibleAssignments: visibleAssignments
         )
         plan.interactionMonitorId = reconciled.interactionMonitorId
         plan.previousInteractionMonitorId = reconciled.previousInteractionMonitorId
@@ -117,20 +140,19 @@ struct RestorePlanner {
         visibleAssignments: [Monitor.ID: WorkspaceDescriptor.ID] = [:]
     ) -> (interactionMonitorId: Monitor.ID?, previousInteractionMonitorId: Monitor.ID?) {
         let validMonitorIds = Set(monitors.map(\.id))
+        let sortedMonitors = Monitor.sortedByPosition(monitors)
         let focusedWorkspaceId = nativeManagedFocusToken.flatMap { token in
             windows.first(where: { $0.token == token })?.workspaceId
         }
         let focusedWorkspaceMonitorId = focusedWorkspaceId.flatMap { workspaceId in
-            visibleAssignments.first(where: { $0.value == workspaceId })?.key
-                ?? Monitor.sortedByPosition(monitors).first?.id
+            sortedMonitors.first(where: { visibleAssignments[$0.id] == workspaceId })?.id
         }
 
         let resolvedInteractionMonitorId = interactionMonitorId.flatMap {
             validMonitorIds.contains($0) ? $0 : nil
-        } ?? focusedWorkspaceMonitorId.flatMap {
-            validMonitorIds.contains($0) ? $0 : nil
-        } ?? monitors.first(where: \.isMain)?.id
-            ?? Monitor.sortedByPosition(monitors).first?.id
+        } ?? focusedWorkspaceMonitorId
+            ?? monitors.first(where: \.isMain)?.id
+            ?? sortedMonitors.first?.id
 
         let resolvedPreviousInteractionMonitorId = previousInteractionMonitorId.flatMap {
             validMonitorIds.contains($0) ? $0 : nil

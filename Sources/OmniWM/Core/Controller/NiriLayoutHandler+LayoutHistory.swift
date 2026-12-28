@@ -143,7 +143,10 @@ extension NiriLayoutHandler {
         guard let entry = engine.peekLayoutHistory(direction, in: workspaceId) else { return false }
         let transfers = engine.layoutHistoryTransfers(entry, in: workspaceId)
         let focused = focusedToken(in: workspaceId)
-        guard !transfers.isEmpty, var inverse = engine.layoutSnapshot(in: workspaceId, focused: focused) else {
+        guard !transfers.isEmpty,
+              canPerformCrossWorkspaceNiriTransfers(transfers, in: workspaceId, engine: engine, controller: controller),
+              var inverse = engine.layoutSnapshot(in: workspaceId, focused: focused)
+        else {
             return false
         }
         inverse.away = engine.awayParts(for: transfers.bringIn)
@@ -151,18 +154,18 @@ extension NiriLayoutHandler {
         for item in transfers.bringIn {
             transferWindow(item.token, to: workspaceId)
         }
-        for away in transfers.sendAway
-            where controller.workspaceManager.activeLayoutKind(for: away.workspaceId) == .niri
-        {
+        for away in transfers.sendAway {
             for token in away.tokens {
                 transferWindow(token, to: away.workspaceId)
             }
         }
         let broughtBack = transfers.bringIn.last?.token
-        let keyboardFocus = controller.focusedManagedTokenForCommand()
-        let followed = broughtBack != nil ? nil : transfers.sendAway.last { isShownOnADisplay($0.workspaceId) }
-            .flatMap { away in away.tokens.last.map { (token: $0, workspaceId: away.workspaceId) } }
-            .flatMap { followed in !keepingFocus || followed.token == keyboardFocus ? followed : nil }
+        let followed = followedTransferredWindow(
+            for: transfers,
+            keepingFocus: keepingFocus,
+            engine: engine,
+            controller: controller
+        )
         let stepped = applyLayoutHistoryStep(
             in: workspaceId,
             drawn: drawn,
@@ -183,6 +186,78 @@ extension NiriLayoutHandler {
             frontRestoredWindow(window, in: followed.workspaceId, controller: controller)
         }
         return stepped
+    }
+
+    private func followedTransferredWindow(
+        for transfers: NiriLayoutTransfers,
+        keepingFocus: Bool,
+        engine: NiriLayoutEngine,
+        controller: WMController
+    ) -> (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)? {
+        guard transfers.bringIn.isEmpty else { return nil }
+        let keyboardFocus = controller.focusedManagedTokenForCommand()
+        for away in transfers.sendAway.reversed() where isShownOnADisplay(away.workspaceId) {
+            guard let token = away.tokens.last(where: { engine.findNode(for: $0, in: away.workspaceId) != nil })
+            else {
+                continue
+            }
+            return !keepingFocus || token == keyboardFocus ? (token: token, workspaceId: away.workspaceId) : nil
+        }
+        return nil
+    }
+
+    private func canPerformCrossWorkspaceNiriTransfers(
+        _ transfers: NiriLayoutTransfers,
+        in workspaceId: WorkspaceDescriptor.ID,
+        engine: NiriLayoutEngine,
+        controller: WMController
+    ) -> Bool {
+        if !transfers.bringIn.isEmpty, controller.workspaceManager.monitor(for: workspaceId) == nil {
+            return false
+        }
+        for item in transfers.bringIn {
+            guard isTransferableNiriWorkspace(item.from, engine: engine, controller: controller),
+                  isTransferableWindow(item.token, in: item.from, controller: controller)
+            else {
+                return false
+            }
+        }
+        for away in transfers.sendAway {
+            guard isTransferableNiriWorkspace(away.workspaceId, engine: engine, controller: controller) else {
+                return false
+            }
+            for token in away.tokens {
+                guard isTransferableWindow(token, in: workspaceId, controller: controller) else {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    private func isTransferableNiriWorkspace(
+        _ workspaceId: WorkspaceDescriptor.ID,
+        engine: NiriLayoutEngine,
+        controller: WMController
+    ) -> Bool {
+        let manager = controller.workspaceManager
+        return manager.descriptor(for: workspaceId) != nil
+            && manager.monitor(for: workspaceId) != nil
+            && manager.activeLayoutKind(for: workspaceId) == .niri
+            && !engine.isLiveColumnMoveActive(in: workspaceId)
+            && !engine.isLiveStackDropPending(in: workspaceId)
+    }
+
+    private func isTransferableWindow(
+        _ token: WindowToken,
+        in sourceWorkspaceId: WorkspaceDescriptor.ID,
+        controller: WMController
+    ) -> Bool {
+        let manager = controller.workspaceManager
+        return manager.handle(for: token) != nil
+            && !manager.isWindowSuppressedByMacOS(token)
+            && manager.entry(for: token)?.target.hostedMetadata?.role.parent == nil
+            && manager.workspace(for: token) == sourceWorkspaceId
     }
 
     func frontRestoredWindow(

@@ -142,7 +142,9 @@ final class PlacementResolver {
         if let workspaceId = workspaceManager.primaryWorkspace()?.id ?? workspaceManager.workspaces.first?.id {
             return WorkspacePlacementResolution(workspaceId: workspaceId, rung: .defaultWorkspace)
         }
-        if let createdWorkspaceId = workspaceManager.workspaceId(for: "1", createIfMissing: false) {
+        if let createdWorkspaceId = workspaceManager.workspaceId(for: "1", createIfMissing: true)
+            ?? workspaceManager.createWorkspace(named: "1", requiresConfiguration: false)
+        {
             return WorkspacePlacementResolution(workspaceId: createdWorkspaceId, rung: .defaultWorkspace)
         }
         fatal("resolveWorkspaceForNewWindow: no workspaces exist")

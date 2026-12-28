@@ -350,7 +350,7 @@ extension WorkspaceNavigationHandler {
             return false
         }
         if focusOrigin == .pointerSelection, controller.workspaceManager.windowCount(in: targetWorkspace.id) == 0 {
-            controller.workspaceManager.clearWorkspaceFocus(in: currentWorkspaceId)
+            controller.workspaceManager.clearWorkspaceFocus(in: leaving)
         }
 
         let monitor = controller.workspaceManager.monitor(for: targetWorkspace.id)
