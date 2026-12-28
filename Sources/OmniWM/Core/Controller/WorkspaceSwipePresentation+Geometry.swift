@@ -272,8 +272,13 @@ extension WorkspaceSwipePresentation {
 extension WMController {
     func workspaceSwipeFrame(for monitor: borrowing Monitor, scale: CGFloat) -> CGRect {
         let revision = settings.layoutConfigurationRevision
+        let keepAliveClearance = keepAliveLayoutClearance(for: monitor)
         let cachedFrame = Self.cachedSwipeLayoutFrame(
-            &cachedMonitorLayout, monitor: monitor, scale: scale, revision: revision
+            &cachedMonitorLayout,
+            monitor: monitor,
+            scale: scale,
+            revision: revision,
+            keepAliveClearance: keepAliveClearance
         )
         let layoutFrame = cachedFrame ?? layoutFrames(for: monitor, scale: scale).fullscreenLayoutFrame
         let visibleFrame = monitor.visibleFrame
@@ -282,11 +287,18 @@ extension WMController {
     }
 
     private static func cachedSwipeLayoutFrame(
-        _ layout: inout MonitorLayoutCacheEntry?, monitor: borrowing Monitor, scale: CGFloat, revision: UInt64
+        _ layout: inout MonitorLayoutCacheEntry?,
+        monitor: borrowing Monitor,
+        scale: CGFloat,
+        revision: UInt64,
+        keepAliveClearance: ParkingEdgeKeepAliveReservation
     ) -> CGRect? {
         switch layout {
         case let .some(layout):
-            guard layout.key.scale == scale, layout.key.revision == revision, layout.key.monitor == monitor
+            guard layout.key.scale == scale,
+                  layout.key.revision == revision,
+                  layout.key.keepAliveClearance == keepAliveClearance,
+                  layout.key.monitor == monitor
             else { return nil }
             return layout.value.fullscreenLayoutFrame
         case .none:

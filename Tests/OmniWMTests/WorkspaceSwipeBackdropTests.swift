@@ -42,6 +42,39 @@ final class WorkspaceSwipeBackdropTests: XCTestCase {
         XCTAssertEqual(captures, 1)
     }
 
+    func testDefaultBackdropUsesPureSkyLightCacheWithoutSchedulingProvisionalRefresh() async throws {
+        @MainActor
+        final class Probe {
+            var captures = 0
+            var sleeps: [Duration] = []
+        }
+
+        let defaultBackdrop = WorkspaceSwipeBackdrop()
+        defaultBackdrop.release()
+
+        let image = try makeImage()
+        let probe = Probe()
+        let cache = OverviewWallpaperCache(captureWallpaper: { _ in
+            probe.captures += 1
+            return image
+        })
+        let backdrop = WorkspaceSwipeBackdrop(
+            wallpaperCache: cache,
+            sleep: { delay in
+                probe.sleeps.append(delay)
+            }
+        )
+        defer { backdrop.release() }
+
+        XCTAssertTrue(backdrop.image(for: monitor) === image)
+        XCTAssertTrue(backdrop.hasImage(for: monitor))
+        XCTAssertTrue(backdrop.cachedImage(for: monitor) === image)
+        for _ in 0 ..< 50 { await Task.yield() }
+
+        XCTAssertEqual(probe.captures, 1)
+        XCTAssertEqual(probe.sleeps, [])
+    }
+
     func testExpiredImageIsServedWithoutCapturingAndSchedulesOneRefresh() async throws {
         let rig = try DesktopRig(cold: makeImage(), refreshed: makeImage())
         let cold = try XCTUnwrap(rig.backdrop.image(for: monitor))

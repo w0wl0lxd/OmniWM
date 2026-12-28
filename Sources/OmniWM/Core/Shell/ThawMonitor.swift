@@ -63,7 +63,7 @@ final class ThawMonitor: ShellDeviceSource {
                     .map(\.processIdentifier)
             },
             windows: { ThawMonitor.liveWindows(of: Set($0)) },
-            canReadWindowTitles: { CGPreflightScreenCaptureAccess() },
+            canReadWindowTitles: { PrivacyAccess.allowsScreenCapture },
             performsWindowQueryAsynchronously: true
         )
     }

@@ -58,19 +58,6 @@ final class SkyLightWallpaperCaptureTests: XCTestCase {
         XCTAssertEqual(selected?.id, 30)
     }
 
-    func testDesktopLevelsIncludeWidgetsAndExcludeTheBackstopAndAppWindows() {
-        let icons = Int(CGWindowLevelForKey(.desktopIconWindow))
-        for level in [Int(wallpaperLayer), Int(desktopLayer), Int(desktopLayer) + 1, icons, icons + 1, icons + 2] {
-            XCTAssertTrue(SkyLight.isDesktopLevel(level), "\(level)")
-        }
-        for level in [Int(wallpaperLayer) - 1, icons + 3, 0, 3, Int.max, Int.min] {
-            XCTAssertFalse(SkyLight.isDesktopLevel(level), "\(level)")
-        }
-        XCTAssertTrue(SkyLight.isWallpaperLevel(Int(wallpaperLayer)))
-        XCTAssertFalse(SkyLight.isWallpaperLevel(icons))
-        XCTAssertFalse(SkyLight.isWallpaperLevel(icons + 2))
-    }
-
     func testDesktopImageDrawsWidgetsOverTheWallpaperAtNativePixels() throws {
         let icons = CGWindowLevelForKey(.desktopIconWindow)
         let frame = CGRect(x: 100, y: 50, width: 20, height: 10)
@@ -125,15 +112,6 @@ final class SkyLightWallpaperCaptureTests: XCTestCase {
         let center = (10 * 40 + 20) * 4
         XCTAssertEqual(try rgba(image)[center], 0)
         XCTAssertEqual(try rgba(image)[center + 2], 255)
-    }
-
-    func testOpaqueCheckRejectsAPictureWithoutWallpaper() throws {
-        let opaque = try makeImage(width: 32, height: 32, color: deviceColor(0, 0, 0, 1))
-        XCTAssertTrue(SkyLight.isOpaqueEverywhere(opaque))
-        let context = try makeContext(width: 32, height: 32)
-        try context.setFillColor(deviceColor(1, 0, 0, 1))
-        context.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
-        XCTAssertFalse(SkyLight.isOpaqueEverywhere(try XCTUnwrap(context.makeImage())))
     }
 
     private func deviceColor(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat) throws -> CGColor {

@@ -134,9 +134,9 @@ GESTURE_PREVIEW_COSTS = {
 ROUTES.update(GESTURE_PREVIEW_COSTS)
 ROUTES.update((WORKSPACE_MOVE_ROUTE, "native/workspace-move-accepted", *WORKSPACE_NATIVE_ROUTES.values()))
 RULE_APPLY_COSTS = {
-    "focused": ((4, 7, 2, 4, 4, 8), (411, 504, 31, 31, 593, 636), (385, 470, 31, 31, 579, 618)),
-    "by-id": ((4, 7, 2, 4, 4, 9), (401, 494, 31, 31, 585, 628), (385, 470, 31, 31, 579, 618)),
-    "pid": ((4, 7, 2, 4, 4, 9), (713, 863, 54, 54, 1086, 1164), (694, 836, 54, 54, 1080, 1154)),
+    "focused": ((4, 7, 2, 4, 4, 8), (408, 503, 31, 31, 590, 634), (382, 469, 31, 31, 576, 616)),
+    "by-id": ((4, 7, 2, 4, 4, 9), (398, 493, 31, 31, 582, 626), (382, 469, 31, 31, 576, 616)),
+    "pid": ((4, 7, 2, 4, 4, 9), (710, 862, 54, 54, 1083, 1162), (691, 835, 54, 54, 1077, 1152)),
     "refused": ((4, 7, 2, 5, 4, 9), (82, 118, 17, 25, 35, 85), (0, 0, 0, 0, 0, 0)),
 }
 RULE_APPLY_CONTROL = "rule/apply-absent"
@@ -181,9 +181,9 @@ ROUTES.update((WIDGET_PALETTE_CONTROL, "widget/flex-click", *WIDGET_SHELL_ROUTES
 ROUTES.update(route for route, _ in WIDGET_EXACT_COSTS)
 LAYOUT_CHANGES = ("layout/renumber", "layout/viewport", "layout/layout-only")
 LAYOUT_DORMANT_COSTS = {
-    "layout/dormant-full": (69, 95, 5, 7, 13, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 51, 0),
+    "layout/dormant-full": (69, 96, 5, 7, 13, 1, 0, 2, 3, 1, 0, 0, 0, 0, 0, 31, 52, 0),
     "layout/interactive-dormant": (5, 6, 0, 2, 5, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-    "layout/interactive-tabbed-dormant": (103, 143, 9, 11, 13, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 91, 0),
+    "layout/interactive-tabbed-dormant": (103, 144, 9, 11, 13, 1, 0, 10, 11, 1, 0, 0, 0, 0, 0, 66, 92, 0),
     "layout/dormant-tick": (3, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
 }
 ROUTES.update((
@@ -363,7 +363,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('tab', 'admit'): (263, 358, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 349, 364, 0),
     ('tab', 'plan'): (492, 631, 41, 41, 41, 0, 0, 7, 12, 0, 0, 0, 0, 1, 0, 223, 250, 0),
-    ('tab', 'submit'): (746, 950, 99, 105, 11, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 790, 871, 0),
+    ('tab', 'submit'): (748, 954, 99, 105, 10, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 792, 876, 0),
     ('redirect', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('redirect', 'admit'): (265, 359, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 355, 372, 0),
     ('redirect', 'plan'): (562, 726, 54, 55, 46, 0, 0, 6, 10, 0, 0, 0, 0, 1, 0, 241, 276, 0),
@@ -371,7 +371,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('native-tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('native-tab', 'admit'): (258, 352, 48, 57, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 347, 362, 0),
     ('native-tab', 'plan'): (570, 852, 75, 77, 69, 0, 0, 6, 16, 0, 0, 0, 0, 5, 0, 246, 358, 0),
-    ('native-tab', 'submit'): (545, 717, 80, 86, 11, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 553, 624, 0),
+    ('native-tab', 'submit'): (547, 721, 80, 86, 10, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 555, 629, 0),
 }
 PLACEMENT_ADMISSION_WORK = {
     ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),

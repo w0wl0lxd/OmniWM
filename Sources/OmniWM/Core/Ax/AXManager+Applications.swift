@@ -10,7 +10,10 @@ extension AXManager {
     private static let systemUIBundleIds: Set<String> = [
         "com.apple.notificationcenterui",
         "com.apple.controlcenter",
-        "com.apple.Spotlight"
+        "com.apple.Spotlight",
+        "com.apple.screencaptureui",
+        "com.apple.WindowManager",
+        "com.apple.ReplayKit.RPVideoOverlay"
     ]
 
     func windowsForApp(_ app: NSRunningApplication) async -> [AXWindowRef] {

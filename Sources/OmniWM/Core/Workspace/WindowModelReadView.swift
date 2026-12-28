@@ -17,6 +17,10 @@ extension WindowModel {
             model.entries.count
         }
 
+        var parkingOcclusionExemptCount: Int {
+            model.parkingOcclusionExemptCount
+        }
+
         func handle(for token: WindowToken) -> WindowHandle? {
             model.handle(for: token)
         }

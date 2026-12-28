@@ -6,6 +6,10 @@ import OmniWMAutomation
 
 extension IPCJSONWriter {
     mutating func fields3(_ value: borrowing IPCRuleSnapshot, _ first: inout Bool) throws {
+        if let fieldValue = value.scratchpad {
+            self.key("scratchpad", &first)
+            try self.value(fieldValue)
+        }
         self.key("specificity", &first)
         try self.value(value.specificity)
         if let fieldValue = value.titleRegex {

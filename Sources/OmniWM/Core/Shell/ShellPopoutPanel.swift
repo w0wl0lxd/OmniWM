@@ -24,6 +24,9 @@ final class ShellPopoutPanel: ShellFocusPanel {
         isReleasedWhenClosed = false
         animationBehavior = .none
         contentView = chrome
+        if windowNumber > 0 {
+            SkyLight.shared.excludeFromScreencaptureWindowSelection(UInt32(windowNumber))
+        }
     }
 
     var showsGlass: Bool {

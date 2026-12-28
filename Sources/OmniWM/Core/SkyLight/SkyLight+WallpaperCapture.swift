@@ -48,14 +48,6 @@ extension SkyLight {
         CGWindowLevelForKey(.desktopIconWindow) ... CGWindowLevelForKey(.desktopIconWindow) + 2
     }
 
-    nonisolated static func isWallpaperLevel(_ level: Int) -> Bool {
-        CGWindowLevel(exactly: level).map { wallpaperLevels.contains($0) } ?? false
-    }
-
-    nonisolated static func isDesktopLevel(_ level: Int) -> Bool {
-        isWallpaperLevel(level) || CGWindowLevel(exactly: level).map { desktopItemLevels.contains($0) } ?? false
-    }
-
     static func wallpaperWindow(in windows: [[String: Any]], frame: CGRect) -> (id: UInt32, frame: CGRect)? {
         wallpaperWindows(in: windows, frame: frame).first
     }
@@ -124,11 +116,6 @@ extension SkyLight {
               let id = window[kCGWindowNumber as String] as? UInt32
         else { return nil }
         return (id, frame)
-    }
-
-    static func isOpaqueEverywhere(_ image: CGImage) -> Bool {
-        let opaqueAlphaLimit: UInt8 = 250
-        return sampleAlpha(of: image) { $0.allSatisfy { $0 >= opaqueAlphaLimit } }
     }
 
     private static func hasVisibleWallpaperContent(_ image: CGImage) -> Bool {

@@ -40,6 +40,9 @@ final class WorkspaceBarPreviewPanel: NSPanel {
         effectView.layer?.cornerRadius = 10
         effectView.layer?.masksToBounds = true
         contentView = effectView
+        if windowNumber > 0 {
+            SkyLight.shared.excludeFromScreencaptureWindowSelection(UInt32(windowNumber))
+        }
     }
 
     override var canBecomeKey: Bool {

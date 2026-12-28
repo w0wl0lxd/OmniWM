@@ -348,6 +348,26 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertNil(unexempted.ruleProvenance.exemptFromInactiveDimming)
     }
 
+    func testAnyMatchingRuleExemptsTheWindowFromParkingOcclusionAndNamesTheMostSpecificOne() {
+        let engine = WindowRuleEngine()
+        let general = AppRule(bundleId: "com.test.app", exemptFromParkingOcclusion: true)
+        let share = AppRule(bundleId: "com.test.app", titleSubstring: "Screen Share", exemptFromParkingOcclusion: true)
+        let other = AppRule(bundleId: "com.other.app", layout: .float, exemptFromParkingOcclusion: false)
+        engine.rebuild(rules: [share, general, other])
+
+        let shared = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Screen Share"))
+        XCTAssertTrue(shared.ruleEffects.exemptFromParkingOcclusion)
+        XCTAssertEqual(shared.ruleProvenance.exemptFromParkingOcclusion, share.id)
+
+        let chat = evaluate(engine, facts(appName: "Test", bundleId: "com.test.app", title: "Chat"))
+        XCTAssertTrue(chat.ruleEffects.exemptFromParkingOcclusion)
+        XCTAssertEqual(chat.ruleProvenance.exemptFromParkingOcclusion, general.id)
+
+        let unexempted = evaluate(engine, facts(appName: "Other", bundleId: "com.other.app"))
+        XCTAssertFalse(unexempted.ruleEffects.exemptFromParkingOcclusion)
+        XCTAssertNil(unexempted.ruleProvenance.exemptFromParkingOcclusion)
+    }
+
     func testFinderQuickLookHidesTheFocusBorder() {
         let engine = WindowRuleEngine()
         let quickLook = evaluate(engine, facts(
@@ -540,6 +560,7 @@ final class WindowRuleEngineTests: XCTestCase {
         let scratchpadRuleId = UUID()
         let borderPlacementRuleId = UUID()
         let exemptionRuleId = UUID()
+        let parkingExemptionRuleId = UUID()
         let snapshot = WindowDecisionDebugSnapshot(
             token: nil,
             appName: "Test",
@@ -560,13 +581,15 @@ final class WindowRuleEngineTests: XCTestCase {
             minHeight: nil,
             borderPlacement: .below,
             exemptFromInactiveDimming: true,
+            exemptFromParkingOcclusion: true,
             initialNiriContainerPrimarySpan: nil,
             ruleProvenance: WindowRuleProvenance(
                 workspace: workspaceRuleId,
                 minWidth: minWidthRuleId,
                 scratchpad: scratchpadRuleId,
                 borderPlacement: borderPlacementRuleId,
-                exemptFromInactiveDimming: exemptionRuleId
+                exemptFromInactiveDimming: exemptionRuleId,
+                exemptFromParkingOcclusion: parkingExemptionRuleId
             ),
             heuristicReasons: [],
             attributeFetchSucceeded: true
@@ -582,6 +605,8 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertTrue(lines.contains("borderPlacementRuleId=\(borderPlacementRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("exemptFromInactiveDimming=true"))
         XCTAssertTrue(lines.contains("exemptFromInactiveDimmingRuleId=\(exemptionRuleId.uuidString)"))
+        XCTAssertTrue(lines.contains("exemptFromParkingOcclusion=true"))
+        XCTAssertTrue(lines.contains("exemptFromParkingOcclusionRuleId=\(parkingExemptionRuleId.uuidString)"))
         XCTAssertTrue(lines.contains("layoutRuleId=nil"))
     }
 
