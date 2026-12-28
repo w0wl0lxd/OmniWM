@@ -79,7 +79,6 @@ private struct GlobalNiriSettingsSection: View {
                 controller.updateNiriConfig(defaultContainerPrimarySpan: settings.niri.defaultContainerPrimarySpan)
             }
         )
-        let presets = settings.niri.containerPrimarySpanPresets
 
         Section("Niri Layout") {
             SettingsSliderRow(
@@ -291,17 +290,10 @@ private struct GlobalNiriSettingsSection: View {
         NiriKeptSizesSettingsSection(settings: settings, controller: controller)
 
         Section("Container Primary Span Presets") {
-            ForEach(presets.indices, id: \.self) { index in
+            ForEach(settings.niri.containerPrimarySpanPresets.indices, id: \.self) { index in
                 LabeledContent("Preset \(index + 1)") {
                     HStack {
-                        TextField("Preset \(index + 1)", value: Binding(
-                            get: { Int(presets[index] * 100) },
-                            set: { newPercent in
-                                editPresets(keeping: presets.indices.map(Optional.some)) {
-                                    $0[index] = Double(min(100, max(5, newPercent))) / 100.0
-                                }
-                            }
-                        ), format: .number)
+                        TextField("Preset \(index + 1)", value: presetPercentBinding(at: index), format: .number)
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 48)
@@ -310,9 +302,13 @@ private struct GlobalNiriSettingsSection: View {
                         Text("%")
                             .foregroundStyle(.secondary)
                         Button(role: .destructive) {
-                            editPresets(keeping: presets.indices.filter { $0 != index }.map(Optional.some)) {
-                                $0.remove(at: index)
-                            }
+                            editPresets(
+                                keeping: {
+                                    guard $0.count > 2, $0.indices.contains(index) else { return nil }
+                                    return $0.indices.filter { $0 != index }.map(Optional.some)
+                                },
+                                mutate: { $0.remove(at: index) }
+                            )
                         } label: {
                             Label("Remove preset \(index + 1)", systemImage: "minus.circle")
                                 .labelStyle(.iconOnly)
@@ -327,7 +323,10 @@ private struct GlobalNiriSettingsSection: View {
 
             HStack {
                 Button("Add Preset") {
-                    editPresets(keeping: presets.indices.map(Optional.some) + [nil]) { $0.append(0.5) }
+                    editPresets(
+                        keeping: { $0.indices.map(Optional.some) + [nil] },
+                        mutate: { $0.append(0.5) }
+                    )
                 }
                 .id("Add Preset")
                 Button("Reset Cycle Presets") {
@@ -344,10 +343,31 @@ private struct GlobalNiriSettingsSection: View {
 }
 
 extension GlobalNiriSettingsSection {
-    private func editPresets(keeping rows: [Int?], _ edit: (inout [Double]) -> Void) {
+    private func presetPercentBinding(at index: Int) -> Binding<Int> {
+        Binding(
+            get: {
+                let live = settings.niri.containerPrimarySpanPresets
+                guard live.indices.contains(index) else { return 50 }
+                return Int((live[index] * 100).rounded())
+            },
+            set: { newPercent in
+                editPresets(
+                    keeping: { presets in
+                        presets.indices.contains(index) ? presets.indices.map(Optional.some) : nil
+                    },
+                    mutate: { presets in
+                        presets[index] = Double(min(100, max(5, newPercent))) / 100.0
+                    }
+                )
+            }
+        )
+    }
+
+    private func editPresets(keeping rows: ([Double]) -> [Int?]?, mutate edit: (inout [Double]) -> Void) {
         var presets = settings.niri.containerPrimarySpanPresets
+        guard let kept = rows(presets) else { return }
         edit(&presets)
-        settings.editList(at: ["niri", "containerPrimarySpanPresets"], keeping: rows) {
+        settings.editList(at: ["niri", "containerPrimarySpanPresets"], keeping: kept) {
             settings.niri.containerPrimarySpanPresets = presets
         }
         controller.updateNiriConfig(containerPrimarySpanPresets: settings.niri.containerPrimarySpanPresets)

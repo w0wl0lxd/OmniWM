@@ -66,6 +66,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
                 settings.formulaConfirmation.canPresent = nil
                 settings.formulaConfirmation.discard()
                 self?.navigation.ruleEditorState.isDirty = false
+                self?.navigation.cancelNavigation()
+                self?.navigation.launcherEditorRequest = nil
+                _ = self?.navigation.consumeMonitorSetupPresentationRequest()
             },
             onPresented: { [weak self] window in
                 guard let self else { return }

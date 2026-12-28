@@ -24,6 +24,17 @@ final class WorkspaceBarRenamePanel {
         self.focusPolicyEngine = focusPolicyEngine
     }
 
+    isolated deinit {
+        close()
+    }
+
+    func close() {
+        dismiss()
+        panel?.close()
+        panel = nil
+        hostingView = nil
+    }
+
     func show(
         currentName: String,
         placeholder: String,

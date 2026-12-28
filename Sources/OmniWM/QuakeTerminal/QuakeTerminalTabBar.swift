@@ -35,6 +35,12 @@ final class QuakeTerminalTabBar: NSView {
     func update(titles: [String], selectedIndex: Int) {
         self.tabTitles = titles
         self.selectedIndex = selectedIndex
+        if !titles.indices.contains(hoveredIndex) {
+            hoveredIndex = -1
+        }
+        if !titles.indices.contains(hoveredCloseIndex) {
+            hoveredCloseIndex = -1
+        }
         rebuildTrackingAreas()
         needsDisplay = true
     }
@@ -155,9 +161,9 @@ final class QuakeTerminalTabBar: NSView {
 
     private func calculateTabWidth() -> CGFloat {
         guard !tabTitles.isEmpty else { return tabMinWidth }
-        let available = bounds.width - newTabButtonWidth
+        let available = max(0, bounds.width - newTabButtonWidth)
         let perTab = available / CGFloat(tabTitles.count)
-        return min(max(perTab, tabMinWidth), tabMaxWidth)
+        return max(0, min(perTab, tabMaxWidth))
     }
 
     private func tabIndex(at point: NSPoint) -> Int? {
@@ -179,12 +185,14 @@ final class QuakeTerminalTabBar: NSView {
         let point = convert(event.locationInWindow, from: nil)
 
         if let index = tabIndex(at: point) {
-            let tabWidth = calculateTabWidth()
-            let tabRect = NSRect(x: CGFloat(index) * tabWidth, y: 0, width: tabWidth, height: bounds.height)
-            let closeRect = closeButtonRect(for: index, tabRect: tabRect).insetBy(dx: -4, dy: -4)
-            if closeRect.contains(point) {
-                delegate?.tabBarDidRequestCloseTab(at: index)
-                return
+            if index == selectedIndex || index == hoveredIndex {
+                let tabWidth = calculateTabWidth()
+                let tabRect = NSRect(x: CGFloat(index) * tabWidth, y: 0, width: tabWidth, height: bounds.height)
+                let closeRect = closeButtonRect(for: index, tabRect: tabRect).insetBy(dx: -4, dy: -4)
+                if closeRect.contains(point) {
+                    delegate?.tabBarDidRequestCloseTab(at: index)
+                    return
+                }
             }
             delegate?.tabBarDidSelectTab(at: index)
             return

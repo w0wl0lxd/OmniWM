@@ -43,9 +43,11 @@ public final class AppBootstrapState {
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public nonisolated(unsafe) weak static var sharedBootstrap: AppBootstrapState?
+    weak static var shared: AppDelegate?
 
     override public init() {
         super.init()
+        Self.shared = self
     }
 
     var welcomeWindowController = WelcomeWindowController.shared
@@ -61,7 +63,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchOverlayFinished = false
     private var launchPermissionsWindowController: LaunchPermissionsWindowController?
     private var didFinishBootstrap = false
-    private var terminationPending = false
+    private(set) var terminationPending = false
     var terminationSignalSources: [any DispatchSourceSignal] = []
     var activeLaunchConflictModalQuit: (@MainActor () -> Void)?
     var receivedTerminationSignal = false

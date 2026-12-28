@@ -13,6 +13,8 @@ final class ShellDesktopEditor {
     @ObservationIgnored let controller: WMController
     @ObservationIgnored let dragToken = UUID().uuidString
     @ObservationIgnored private weak var navigation: SettingsNavigationModel?
+    @ObservationIgnored private var leaveTask: Task<Void, Never>?
+    @ObservationIgnored private var leaveGeneration: UInt64 = 0
 
     private(set) var selectedStyle: String
     private(set) var snapshot: ShellEditorSnapshot?
@@ -171,6 +173,10 @@ final class ShellDesktopEditor {
     }
 
     func request(_ transition: Transition) async -> Bool {
+        if leaveTask != nil {
+            cancelLeaveTask()
+            navigation?.cancelNavigation()
+        }
         guard !hasUnsavedChanges else {
             pendingTransition = transition
             if !writes.failures.isEmpty {
@@ -182,6 +188,7 @@ final class ShellDesktopEditor {
     }
 
     func resolve(_ resolution: Resolution) async {
+        cancelLeaveTask()
         guard let transition = pendingTransition else { return }
         switch resolution {
         case .cancel:
@@ -251,13 +258,18 @@ final class ShellDesktopEditor {
     }
 
     func attach(_ navigation: SettingsNavigationModel) {
+        cancelLeaveTask()
         self.navigation = navigation
         navigation.leaveGuard = { [weak self] route in
             guard let self else { return false }
+            cancelLeaveTask()
             if hasUnsavedChanges {
                 pendingTransition = .leave(route)
             } else {
-                Task { _ = await complete(.leave(route)) }
+                let generation = leaveGeneration
+                leaveTask = Task { [weak self] in
+                    await self?.completeLeave(route, generation: generation)
+                }
             }
             return true
         }
@@ -267,8 +279,37 @@ final class ShellDesktopEditor {
     }
 
     func detach() {
+        cancelLeaveTask()
         if navigation?.leaveGuard != nil { navigation?.leaveGuard = nil }
+        navigation = nil
         configuration.removalGuard = nil
+    }
+
+    private func cancelLeaveTask() {
+        leaveGeneration &+= 1
+        leaveTask?.cancel()
+        leaveTask = nil
+    }
+
+    private func completeLeave(_ route: SettingsRoute?, generation: UInt64) async {
+        defer {
+            if leaveGeneration == generation {
+                leaveTask = nil
+            }
+        }
+        let drained = await writes.drain()
+        guard !Task.isCancelled, leaveGeneration == generation, navigation != nil else { return }
+        guard drained else {
+            problem = "A change could not be saved. Retry or discard it first."
+            navigation?.cancelNavigation()
+            return
+        }
+        guard !hasUnsavedChanges else {
+            pendingTransition = .leave(route)
+            return
+        }
+        drafts.removeAll()
+        navigation?.proceed(to: route)
     }
 
     func openPermissions(_ role: ShellWidgetPrincipal.Role, _ name: String) {

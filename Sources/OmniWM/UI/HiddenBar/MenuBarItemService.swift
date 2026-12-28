@@ -155,12 +155,15 @@ final class MenuBarItemService {
     ) async -> Bool {
         guard !stopped else { return false }
         let epoch = self.epoch
+        if let previous = self.watch, previous !== watch {
+            end(previous)
+        }
         self.watch = watch
         let armed = (try? await menuItemThread().runInLoop(
             onUndeliveredSuccess: { if $0 { watch.end() } },
             { _ in arm(watch, pid) }
         )) ?? false
-        guard armed, isCurrent(epoch) else {
+        guard armed, isCurrent(epoch), self.watch === watch else {
             end(watch)
             return false
         }

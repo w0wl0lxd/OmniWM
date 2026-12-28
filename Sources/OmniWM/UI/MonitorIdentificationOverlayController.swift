@@ -18,6 +18,10 @@ final class MonitorIdentificationOverlayController {
         panels.count
     }
 
+    isolated deinit {
+        hide()
+    }
+
     func show(
         monitors: [Monitor],
         displayLabels: [Monitor.ID: MonitorDisplayLabel],
@@ -26,9 +30,10 @@ final class MonitorIdentificationOverlayController {
         hide()
 
         let screenByDisplayId = Dictionary(
-            uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
+            NSScreen.screens.compactMap { screen in
                 screen.displayId.map { ($0, screen) }
-            }
+            },
+            uniquingKeysWith: { first, _ in first }
         )
 
         for (index, monitor) in monitors.enumerated() {

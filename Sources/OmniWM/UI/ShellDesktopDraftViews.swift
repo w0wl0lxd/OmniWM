@@ -155,6 +155,8 @@ struct ShellDesktopClocksDraft: View {
 
 struct ShellDesktopWeatherDraft: View {
     let editor: ShellDesktopEditor
+    @State private var loadError: String?
+    @State private var loadAttempt = 0
 
     private var weather: ShellEditorDraft.Weather? {
         guard case let .weather(weather)? = editor.draft(.weather)?.value else { return nil }
@@ -168,12 +170,40 @@ struct ShellDesktopWeatherDraft: View {
                 weatherFields(weather)
                     .disabled(editor.draft(.weather)?.saving == true)
                 ShellDesktopDraftActions(editor: editor, key: .weather, valid: weather.valid)
+            } else if let loadError {
+                HStack(alignment: .top) {
+                    Label(loadError, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    Button("Retry") {
+                        if editor.problem == loadError {
+                            editor.problem = nil
+                        }
+                        self.loadError = nil
+                        loadAttempt += 1
+                    }
+                    .controlSize(.small)
+                }
             } else {
                 ProgressView().controlSize(.small)
-                    .task { await editor.beginWeatherDraft() }
+                    .task(id: loadAttempt) { await loadWeather() }
             }
         }
+        .onChange(of: weather != nil) { _, hasWeather in
+            if hasWeather { loadError = nil }
+        }
         .onExitCommand { editor.cancelDraft(.weather) }
+    }
+
+    private func loadWeather() async {
+        await editor.beginWeatherDraft()
+        guard !Task.isCancelled else { return }
+        if weather == nil {
+            loadError = editor.problem ?? "Could not load weather location."
+        }
     }
 
     @ViewBuilder private func weatherFields(_ value: ShellEditorDraft.Weather) -> some View {

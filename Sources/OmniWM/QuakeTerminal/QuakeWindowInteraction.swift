@@ -162,11 +162,20 @@ final class QuakeWindowInteraction {
     }
 
     private func detectResizeEdges(at point: CGPoint, in view: NSView) -> ResizeEdge {
-        GhosttySurfaceResizeEdgeClassifier.classifyEdges(
+        let paneFrame: CGRect
+        let containerBounds: CGRect
+        if let contentView = view.window?.contentView {
+            paneFrame = contentView.convert(view.bounds, from: view)
+            containerBounds = contentView.bounds
+        } else {
+            paneFrame = view.frame
+            containerBounds = view.superview?.bounds ?? view.frame
+        }
+        return GhosttySurfaceResizeEdgeClassifier.classifyEdges(
             at: point,
             localBounds: view.bounds,
-            paneFrame: view.frame,
-            containerBounds: view.superview?.bounds ?? view.frame,
+            paneFrame: paneFrame,
+            containerBounds: containerBounds,
             threshold: resizeEdgeThreshold
         )
     }

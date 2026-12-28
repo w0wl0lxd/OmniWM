@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Darwin
 import Foundation
 import OmniWMIPC
 import Synchronization
@@ -76,6 +77,8 @@ enum ExternalTerminalProcess {
 }
 
 private final class CommandCapture: Sendable {
+    private static let forceKillGracePeriod: Duration = .milliseconds(250)
+
     struct Destination: Sendable {
         let handle: FileHandle
         let url: URL
@@ -85,13 +88,13 @@ private final class CommandCapture: Sendable {
         var continuation: CheckedContinuation<ExternalTerminalProcess.Output?, Never>?
         var process: Process?
         var deadline: Task<Void, Never>?
+        var destination: Destination?
     }
 
-    private let state = Mutex(State())
-    private let destination: Destination?
+    private let state: Mutex<State>
 
     init(destination: Destination?) {
-        self.destination = destination
+        state = Mutex(State(destination: destination))
     }
 
     func run(
@@ -133,31 +136,70 @@ private final class CommandCapture: Sendable {
     }
 
     private func finish(status: Int32?) {
-        let continuation = state.withLock { state in
+        let (continuation, process, destination) = state.withLock { state in
             state.deadline?.cancel()
             state.deadline = nil
+            let claimed = (state.continuation, state.process, state.destination)
+            state.continuation = nil
             state.process = nil
-            defer { state.continuation = nil }
-            return state.continuation
+            state.destination = nil
+            return claimed
         }
-        let result = collect(status: continuation == nil ? nil : status)
-        continuation?.resume(returning: result)
+        process?.terminationHandler = nil
+        guard let continuation else {
+            if let destination {
+                cleanup(destination)
+            }
+            return
+        }
+        let result = collect(status: status, destination: destination)
+        continuation.resume(returning: result)
     }
 
     private func expire() {
-        let (continuation, process) = state.withLock { state in
-            defer {
-                state.continuation = nil
-                state.deadline = nil
-            }
-            return (state.continuation, state.process)
+        let (continuation, process, destination) = state.withLock { state in
+            let claimed = (state.continuation, state.process, state.destination)
+            state.continuation = nil
+            state.deadline = nil
+            state.process = nil
+            state.destination = nil
+            return claimed
         }
         guard let continuation else { return }
-        process?.terminate()
+        if let destination {
+            cleanup(destination)
+        }
+        if let process {
+            process.terminationHandler = nil
+            terminateWithEscalation(process)
+        }
         continuation.resume(returning: nil)
     }
 
-    private func collect(status: Int32?) -> ExternalTerminalProcess.Output? {
+    private func terminateWithEscalation(_ process: Process) {
+        guard process.isRunning else { return }
+        process.terminate()
+        guard process.isRunning else { return }
+        Task.detached(priority: .utility) {
+            try? await Task.sleep(for: Self.forceKillGracePeriod)
+            guard process.isRunning else { return }
+            let pid = process.processIdentifier
+            if pid > 0 {
+                _ = Darwin.kill(pid, SIGKILL)
+            }
+        }
+    }
+
+    private func cleanup(_ destination: Destination) {
+        defer { Self.remove(destination.url) }
+        do {
+            try destination.handle.close()
+        } catch {
+            Log.terminal.error("Could not close terminal control output: \(error.localizedDescription)")
+        }
+    }
+
+    private func collect(status: Int32?, destination: Destination?) -> ExternalTerminalProcess.Output? {
         guard let destination else {
             return status.map { ExternalTerminalProcess.Output(status: $0, data: Data()) }
         }

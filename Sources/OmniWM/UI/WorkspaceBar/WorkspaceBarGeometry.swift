@@ -420,7 +420,8 @@ extension WorkspaceBarGeometry {
 
 extension WorkspaceBarGeometry {
     fileprivate func titleClearance(on monitor: Monitor) -> CGFloat? {
-        menuTitleExtent.map { monitor.frame.minX + $0 + Self.notchGap }
+        guard effectivePosition == .overlappingMenuBar else { return nil }
+        return menuTitleExtent.map { monitor.frame.minX + $0 + Self.notchGap }
     }
 
     fileprivate func clampedToMenuTitles(
@@ -430,7 +431,9 @@ extension WorkspaceBarGeometry {
         frame: CGRect,
         inverted: Bool
     ) -> (active: CGFloat, secondary: CGFloat) {
-        guard let extent = menuTitleExtent else { return (active, secondary) }
+        guard effectivePosition == .overlappingMenuBar,
+              let extent = menuTitleExtent
+        else { return (active, secondary) }
         let clearance = frame.minX + extent + Self.notchGap
         if inverted {
             let limit = Self.mirroredX(clearance, in: frame) - anchors.secondary

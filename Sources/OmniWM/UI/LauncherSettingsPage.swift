@@ -162,17 +162,22 @@ struct LauncherSettingsPage: View {
     private func folderList(_ folders: Binding<[String]>, field: SettingsFieldID) -> some View {
         VStack(alignment: .leading) {
             ForEach(folders.wrappedValue.indices, id: \.self) { index in
-                HStack {
-                    Text(folders.wrappedValue[index]).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Remove") {
-                        let kept = folders.wrappedValue.indices.filter { $0 != index }.map(Optional.some)
-                        settings.editList(at: field.rawValue.split(separator: ".").map(String.init), keeping: kept) {
-                            folders.wrappedValue.remove(at: index)
+                if folders.wrappedValue.indices.contains(index) {
+                    HStack {
+                        Text(folders.wrappedValue[index]).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Remove") {
+                            guard folders.wrappedValue.indices.contains(index) else { return }
+                            let kept = folders.wrappedValue.indices.filter { $0 != index }.map(Optional.some)
+                            settings
+                                .editList(at: field.rawValue.split(separator: ".").map(String.init), keeping: kept) {
+                                    guard folders.wrappedValue.indices.contains(index) else { return }
+                                    folders.wrappedValue.remove(at: index)
+                                }
                         }
                     }
+                    .settingsField(field, index: index)
                 }
-                .settingsField(field, index: index)
             }
             Button("Add Folder…") {
                 if let path = LauncherEntryEditor.choosePath(directory: true), !folders.wrappedValue.contains(path) {

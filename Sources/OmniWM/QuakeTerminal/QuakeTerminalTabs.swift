@@ -87,7 +87,7 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
         let bar = QuakeTerminalTabBar()
         bar.delegate = self
         bar.isHidden = true
-        bar.autoresizingMask = [.width]
+        bar.autoresizingMask = [.width, .minYMargin]
         bar.frame = NSRect(
             x: 0,
             y: container.bounds.height - QuakeTerminalTabBar.barHeight,

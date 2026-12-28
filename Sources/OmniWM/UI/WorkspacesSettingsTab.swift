@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Foundation
 import OmniWMAutomation
 import OmniWMIPC
 import SwiftUI
@@ -47,6 +48,13 @@ enum WorkspaceConfigurationDeletePolicy {
 enum WorkspaceConfigurationAddPolicy {
     static func nextAvailableWorkspaceName(in configurations: [WorkspaceConfiguration]) -> String {
         WorkspaceIDPolicy.lowestUnusedRawID(in: configurations.map(\.name))
+    }
+
+    static func normalizedDisplayName(_ displayName: String?) -> String? {
+        guard let trimmed = displayName?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else { return nil }
+        return trimmed
     }
 
     static let addButtonHelp = "Add the lowest unused workspace ID"
@@ -269,14 +277,27 @@ struct WorkspacesSettingsTab: View {
     }
 
     private func addConfiguration(_ config: WorkspaceConfiguration) {
-        settings.workspaces.configurations.append(config)
+        var sanitized = config
+        sanitized.displayName = WorkspaceConfigurationAddPolicy.normalizedDisplayName(sanitized.displayName)
+        if let normalizedName = WorkspaceIDPolicy.normalizeRawID(sanitized.name),
+           !settings.workspaces.configurations.contains(where: { $0.name == normalizedName })
+        {
+            sanitized.name = normalizedName
+        } else {
+            sanitized.name = WorkspaceConfigurationAddPolicy.nextAvailableWorkspaceName(
+                in: settings.workspaces.configurations
+            )
+        }
+        settings.workspaces.configurations.append(sanitized)
         settings.workspaces.configurations.sort { WorkspaceIDPolicy.sortsBefore($0.name, $1.name) }
         controller.updateWorkspaceConfig()
     }
 
     private func updateConfiguration(_ config: WorkspaceConfiguration) {
-        if let index = settings.workspaces.configurations.firstIndex(where: { $0.id == config.id }) {
-            settings.workspaces.configurations[index] = config
+        var sanitized = config
+        sanitized.displayName = WorkspaceConfigurationAddPolicy.normalizedDisplayName(sanitized.displayName)
+        if let index = settings.workspaces.configurations.firstIndex(where: { $0.id == sanitized.id }) {
+            settings.workspaces.configurations[index] = sanitized
             settings.workspaces.configurations.sort { WorkspaceIDPolicy.sortsBefore($0.name, $1.name) }
             controller.updateWorkspaceConfig()
         }
@@ -455,7 +476,11 @@ struct WorkspaceEditSheet: View {
                 Spacer()
 
                 Button(isNew ? "Add" : "Save") {
-                    onSave(configuration)
+                    var sanitized = configuration
+                    sanitized.displayName = WorkspaceConfigurationAddPolicy.normalizedDisplayName(
+                        sanitized.displayName
+                    )
+                    onSave(sanitized)
                 }
                 .keyboardShortcut(.defaultAction)
                 .settingsField(.workspaces, row: row)

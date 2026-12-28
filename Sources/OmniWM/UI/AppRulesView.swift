@@ -152,15 +152,21 @@ struct AppRulesView: View {
 
     @ViewBuilder private var detailColumn: some View {
         if let ruleId = selectedRuleId,
-           let ruleIndex = settings.appRules.firstIndex(where: { $0.id == ruleId })
+           let fallback = settings.appRules.first(where: { $0.id == ruleId })
         {
             AppRuleDetailView(
-                rule: $settings.appRules[ruleIndex],
+                rule: Binding(
+                    get: { settings.appRules.first(where: { $0.id == ruleId }) ?? fallback },
+                    set: { updated in
+                        guard let index = settings.appRules.firstIndex(where: { $0.id == ruleId }) else { return }
+                        settings.appRules[index] = updated
+                    }
+                ),
                 workspaceNames: workspaceNames,
                 controller: controller,
                 editorState: editorState,
                 onCreateRuleFromSnapshot: presentNewRule(from:),
-                onDelete: { pendingDeleteRule = settings.appRules[ruleIndex] }
+                onDelete: { pendingDeleteRule = settings.appRules.first(where: { $0.id == ruleId }) }
             )
             .id(ruleId)
         } else {

@@ -77,6 +77,8 @@ final class HostedWindowPresenter {
         closeObserver = nil
         if let window {
             ownedWindowRegistry.windowWillClose(window)
+            window.orderOut(nil)
+            window.close()
         }
         window = nil
     }
