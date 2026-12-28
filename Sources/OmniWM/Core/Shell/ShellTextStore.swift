@@ -197,11 +197,13 @@ struct ShellTextSizer {
     mutating func sizes(
         ofNewTextIn output: UnsafeRawBufferPointer, shaped: inout ShellShapedTexts?
     ) -> [ShellTextSize] {
+        let nodes = MemoryLayout<omni_wire_header>.stride
+        guard output.count >= nodes else { return [] }
         let header = output.loadUnaligned(as: omni_wire_header.self)
         let nodeSize = MemoryLayout<omni_wire_node>.stride
-        let nodes = MemoryLayout<omni_wire_header>.stride
-        let strings = nodes + Int(header.node_count) * nodeSize
-        guard header.string_count > 0, strings <= output.count else { return [] }
+        let (nodeBytes, nodeOverflow) = Int(header.node_count).multipliedReportingOverflow(by: nodeSize)
+        let (strings, stringsOverflow) = nodes.addingReportingOverflow(nodeBytes)
+        guard !nodeOverflow, !stringsOverflow, header.string_count > 0, strings <= output.count else { return [] }
         var added: [(id: UInt32, bytes: UnsafeRawBufferPointer)] = []
         added.reserveCapacity(Int(header.string_count))
         ShellTextStore.forEachRecord(

@@ -634,7 +634,11 @@ omni_status enforceBudget(ScriptRuntime *vm, omni_status status, char *error, si
 
 omni_status finish(ScriptRuntime *vm, lua_State *L, int status, char *error, size_t capacity) {
     if (vm->latched) {
-        copyValueMessage(L, -1, error, capacity);
+        if (status == LUA_OK || lua_gettop(L) == 0) {
+            copyMessage("script exceeded its CPU budget", error, capacity);
+        } else {
+            copyValueMessage(L, -1, error, capacity);
+        }
         lua_settop(L, 0);
         return OMNI_ERR_TIMEOUT;
     }

@@ -14,7 +14,7 @@ struct omni_audio_gain {
 };
 
 omni_audio_gain *omni_audio_gain_create(UInt32 source_channels, float gain) {
-    if (source_channels == 0) {
+    if (source_channels == 0 || (size_t)source_channels > UINT32_MAX / sizeof(float)) {
         return NULL;
     }
     omni_audio_gain *state = malloc(sizeof *state);
@@ -31,10 +31,16 @@ void omni_audio_gain_destroy(omni_audio_gain *state) {
 }
 
 void omni_audio_gain_set(omni_audio_gain *state, float gain) {
+    if (state == NULL) {
+        return;
+    }
     atomic_store_explicit(&state->gain, gain, memory_order_relaxed);
 }
 
 static const AudioBuffer *source_buffer(const AudioBufferList *input, UInt32 channels) {
+    if (input == NULL || channels == 0) {
+        return NULL;
+    }
     for (UInt32 index = input->mNumberBuffers; index > 0; index--) {
         const AudioBuffer *buffer = &input->mBuffers[index - 1];
         if (buffer->mNumberChannels == channels && buffer->mData != NULL) {
@@ -67,6 +73,9 @@ OSStatus omni_audio_gain_render(AudioObjectID device, const AudioTimeStamp *now,
     (void)now;
     (void)input_time;
     (void)output_time;
+    if (output == NULL) {
+        return noErr;
+    }
     const omni_audio_gain *state = client;
     UInt32 output_channels = 0;
     for (UInt32 index = 0; index < output->mNumberBuffers; index++) {
@@ -83,9 +92,10 @@ OSStatus omni_audio_gain_render(AudioObjectID device, const AudioTimeStamp *now,
             continue;
         }
         memset(buffer->mData, 0, buffer->mDataByteSize);
-        if (source != NULL && gain != 0) {
-            UInt32 frames = buffer->mDataByteSize / (UInt32)(sizeof(float) * channels);
-            UInt32 source_frames = source->mDataByteSize / (UInt32)(sizeof(float) * source->mNumberChannels);
+        if (source != NULL && source->mNumberChannels > 0 && gain != 0) {
+            UInt32 frames = (UInt32)((size_t)buffer->mDataByteSize / (sizeof(float) * (size_t)channels));
+            UInt32 source_frames =
+                (UInt32)((size_t)source->mDataByteSize / (sizeof(float) * (size_t)source->mNumberChannels));
             UInt32 count = frames < source_frames ? frames : source_frames;
             float *samples = buffer->mData;
             for (UInt32 frame = 0; frame < count; frame++) {
@@ -110,7 +120,8 @@ struct omni_audio_ring {
 };
 
 omni_audio_ring *omni_audio_ring_create(UInt32 source_channels, UInt32 capacity) {
-    if (source_channels == 0 || capacity == 0 || (capacity & (capacity - 1)) != 0 ||
+    if (source_channels == 0 || (size_t)source_channels > UINT32_MAX / sizeof(float) || capacity == 0 ||
+        (capacity & (capacity - 1)) != 0 ||
         (size_t)capacity > (SIZE_MAX - sizeof(omni_audio_ring)) / sizeof(_Atomic float)) {
         return NULL;
     }
@@ -176,14 +187,16 @@ OSStatus omni_audio_ring_capture(AudioObjectID device, const AudioTimeStamp *now
     (void)output_time;
     omni_audio_ring *ring = client;
     const AudioBuffer *source = ring != NULL ? source_buffer(input, ring->source_channels) : NULL;
-    if (source != NULL) {
-        omni_audio_ring_write(ring, source->mData,
-                              source->mDataByteSize / (UInt32)(sizeof(float) * source->mNumberChannels));
+    if (source != NULL && source->mNumberChannels > 0) {
+        UInt32 frames = (UInt32)((size_t)source->mDataByteSize / (sizeof(float) * (size_t)source->mNumberChannels));
+        omni_audio_ring_write(ring, source->mData, frames);
     }
-    for (UInt32 index = 0; index < output->mNumberBuffers; index++) {
-        AudioBuffer *buffer = &output->mBuffers[index];
-        if (buffer->mData != NULL) {
-            memset(buffer->mData, 0, buffer->mDataByteSize);
+    if (output != NULL) {
+        for (UInt32 index = 0; index < output->mNumberBuffers; index++) {
+            AudioBuffer *buffer = &output->mBuffers[index];
+            if (buffer->mData != NULL) {
+                memset(buffer->mData, 0, buffer->mDataByteSize);
+            }
         }
     }
     return noErr;

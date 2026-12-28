@@ -58,6 +58,7 @@ final class ShellDrawerChrome {
     }
 
     func show(size: CGSize, level: NSWindow.Level, duration: CFTimeInterval? = nil) {
+        closing = nil
         self.size = size
         panel.level = level
         layout()
@@ -98,12 +99,14 @@ final class ShellDrawerChrome {
         panel.ignoresMouseEvents = true
         onKeyboardFocus?(false)
         register(interactive: false)
-        let finish: @MainActor () -> Void = { [self] in
-            closing = nil
-            if !shown {
-                OwnedWindowRegistry.shared.unregister(panel)
-                panel.orderOut(nil)
-                onJoin(nil)
+        let finish: @MainActor () -> Void = { [weak self] in
+            if let self {
+                closing = nil
+                if !shown {
+                    OwnedWindowRegistry.shared.unregister(panel)
+                    panel.orderOut(nil)
+                    onJoin(nil)
+                }
             }
             onClosed()
         }
@@ -119,6 +122,7 @@ final class ShellDrawerChrome {
 
     func finishClose() {
         guard let closing else { return }
+        self.closing = nil
         drawer.setVisible(false, edge: placement.attachment.edge, motion: .disabled, completion: closing)
     }
 

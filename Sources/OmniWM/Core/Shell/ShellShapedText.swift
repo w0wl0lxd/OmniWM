@@ -87,6 +87,7 @@ final class ShellShapedText: @unchecked Sendable {
     }
 
     func fit(_ layout: inout ShellTextLayout, in room: Double, limit: Int) {
+        let room = room >= 0 ? room : 0
         if visibleWidth <= room, limit == 1 || !breaks {
             layout = ShellTextLayout(
                 limit: limit, size: size(lines: 1, limit: limit, width: visibleWidth.rounded(.up)),

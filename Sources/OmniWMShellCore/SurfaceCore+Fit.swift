@@ -32,7 +32,14 @@ extension SurfaceCore {
     }
 
     mutating func fitColumnOrStack(_ slotIndex: Int, style: LayoutStyle, to width: Float) -> Float {
-        let inner = style.padding.innerWidth(width)
+        let rawPadding = style.padding
+        let padding = Insets(
+            left: Self.nonNegativeFinite(rawPadding.left),
+            top: Self.nonNegativeFinite(rawPadding.top),
+            right: Self.nonNegativeFinite(rawPadding.right),
+            bottom: Self.nonNegativeFinite(rawPadding.bottom)
+        )
+        let inner = padding.innerWidth(width)
         let sums = style.axis == .column
         var height: Float = 0
         var count = 0
@@ -58,9 +65,9 @@ extension SurfaceCore {
             child = nextSibling[childIndex]
         }
         if count > 1, sums {
-            height += style.gap * Float(count - 1)
+            height += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
-        return height + (style.padding.top + style.padding.bottom)
+        return Self.nonNegativeFinite(height + padding.top + padding.bottom)
     }
 
     mutating func fitRow(_ slotIndex: Int, style: LayoutStyle, to width: Float) -> Float {
@@ -78,7 +85,9 @@ extension SurfaceCore {
             height = Swift.max(height, fitted[childIndex].height)
             child = nextSibling[childIndex]
         }
-        return height + (style.padding.top + style.padding.bottom)
+        return Self.nonNegativeFinite(
+            height + Self.nonNegativeFinite(style.padding.top) + Self.nonNegativeFinite(style.padding.bottom)
+        )
     }
 
     mutating func shrinkText(in slotIndex: Int, style: LayoutStyle, to width: Float) {
@@ -96,17 +105,17 @@ extension SurfaceCore {
             child = nextSibling[childIndex]
         }
         if count > 1 {
-            used += style.gap * Float(count - 1)
+            used += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
-        used += style.padding.left + style.padding.right
+        used += Self.nonNegativeFinite(style.padding.left) + Self.nonNegativeFinite(style.padding.right)
         let missing = content[slotIndex].scrolls ? 0 : Swift.min(used - width, flexible)
-        guard missing > 0 else { return }
+        guard missing > 0, missing.isFinite, flexible > 0, flexible.isFinite else { return }
         child = firstChild[slotIndex]
         while child >= 0 {
             let childIndex = Int(child)
             if shrinks(childIndex) {
                 let natural = measured[childIndex].width
-                fitted[childIndex].width = Swift.max(0, natural - missing * natural / flexible)
+                fitted[childIndex].width = Self.nonNegativeFinite(natural - missing * (natural / flexible))
             }
             child = nextSibling[childIndex]
         }

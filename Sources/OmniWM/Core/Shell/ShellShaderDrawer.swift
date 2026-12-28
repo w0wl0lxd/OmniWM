@@ -143,14 +143,25 @@ final class ShellShaderDrawer {
     func alpha(_ slot: Int32, at point: CGPoint) -> Float? {
         guard let target = targets[slot], let index = target.displayed, target.surfaces.indices.contains(index)
         else { return nil }
-        let bounds = target.layer.bounds
-        guard bounds.contains(point) else { return 0 }
-        let x = Int(point.x / bounds.width * CGFloat(target.width))
-        let y = Int(point.y / bounds.height * CGFloat(target.height))
+        let rect = target.layer.bounds.standardized
+        guard rect.origin.x.isFinite, rect.origin.y.isFinite, rect.width.isFinite, rect.height.isFinite,
+              rect.width > 0, rect.height > 0
+        else { return nil }
+        guard point.x.isFinite, point.y.isFinite, rect.contains(point) else { return 0 }
         let surface = target.surfaces[index]
-        surface.lock(options: .readOnly, seed: nil)
+        let width = surface.width
+        let height = surface.height
+        let bytesPerRow = surface.bytesPerRow
+        guard width > 0, height > 0, bytesPerRow >= width * 4 else { return nil }
+        guard surface.lock(options: .readOnly, seed: nil) == KERN_SUCCESS else { return nil }
         defer { surface.unlock(options: .readOnly, seed: nil) }
-        let alpha = surface.baseAddress.load(fromByteOffset: y * surface.bytesPerRow + x * 4 + 3, as: UInt8.self)
+        let rawX = (point.x - rect.minX) / rect.width * CGFloat(width)
+        let rawY = (point.y - rect.minY) / rect.height * CGFloat(height)
+        let clampedX = min(max(rawX.isNaN ? 0 : rawX, 0), CGFloat(width - 1))
+        let clampedY = min(max(rawY.isNaN ? 0 : rawY, 0), CGFloat(height - 1))
+        let x = max(0, min(Int(clampedX), width - 1))
+        let y = max(0, min(Int(clampedY), height - 1))
+        let alpha = surface.baseAddress.load(fromByteOffset: y * bytesPerRow + x * 4 + 3, as: UInt8.self)
         return Float(alpha) / 255
     }
 
@@ -376,7 +387,11 @@ extension ShellShaderDrawer {
                 return false
             }
             guard group.prepare(at: CACurrentMediaTime()), let resources = group.resources else {
-                clear(target)
+                if group.failed {
+                    clear(target)
+                } else {
+                    target.pending = false
+                }
                 return false
             }
             if target.textures.first !== resources.outputs.first {

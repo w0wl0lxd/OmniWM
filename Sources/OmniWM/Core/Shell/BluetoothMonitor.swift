@@ -182,15 +182,19 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
             guard mouseClick, !changingConnection, value?.needsConnectionChange(id: id, connect: connect) == true
             else { return }
             changingConnection = true
-            Self.radio.async { [self] in
-                changeConnection(id: id, connect: connect)
-                DispatchQueue.main.async { [self] in
-                    changingConnection = false
-                    if value?.needsConnectionChange(id: id, connect: connect) == true {
-                        refresh()
-                    }
+            Self.radio.async { [weak self] in
+                self?.changeConnection(id: id, connect: connect)
+                DispatchQueue.main.async { [weak self] in
+                    self?.finishConnectionChange(id: id, connect: connect)
                 }
             }
+        }
+    }
+
+    private func finishConnectionChange(id: String, connect: Bool) {
+        changingConnection = false
+        if listening, value?.needsConnectionChange(id: id, connect: connect) == true {
+            refresh()
         }
     }
 
@@ -249,12 +253,17 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
     private func stopWatching() {
         connections?.unregister()
         connections = nil
-        disconnections.values.forEach { $0.unregister() }
-        disconnections = [:]
+        clearDisconnections()
         batteryTimer?.cancel()
         batteryTimer = nil
         central?.delegate = nil
         central = nil
+    }
+
+    private func clearDisconnections() {
+        guard !disconnections.isEmpty else { return }
+        disconnections.values.forEach { $0.unregister() }
+        disconnections.removeAll()
     }
 
     private func refresh() {
@@ -265,6 +274,9 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
             next.power = central?.state == .poweredOn
             next.devices = next.power ? devices() : []
         }
+        if !next.power {
+            clearDisconnections()
+        }
         guard next != value else { return }
         value = next
         onChange?(next)
@@ -273,14 +285,18 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
     private func devices() -> [ShellBluetoothDevice] {
         let batteries = Self.hidBatteries()
         let paired = IOBluetoothDevice.pairedDevices()?.compactMap { $0 as? IOBluetoothDevice } ?? []
-        return paired.compactMap { device -> ShellBluetoothDevice? in
+        var connectedAddresses: Set<String> = []
+        let entries = paired.compactMap { device -> ShellBluetoothDevice? in
             guard let address = device.addressString else { return nil }
             let connected = device.isConnected()
-            if connected, disconnections[address] == nil {
-                disconnections[address] = device.register(
-                    forDisconnectNotification: self,
-                    selector: #selector(disconnected(_:device:))
-                )
+            if connected {
+                connectedAddresses.insert(address)
+                if disconnections[address] == nil {
+                    disconnections[address] = device.register(
+                        forDisconnectNotification: self,
+                        selector: #selector(disconnected(_:device:))
+                    )
+                }
             }
             var entry = ShellBluetoothDevice(
                 id: address,
@@ -296,6 +312,10 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
                 ?? [entry.left, entry.right].compactMap(\.self).min()
             return entry
         }.sorted { ($0.connected ? 0 : 1, $0.name) < ($1.connected ? 0 : 1, $1.name) }
+        for address in Array(disconnections.keys) where !connectedAddresses.contains(address) {
+            disconnections.removeValue(forKey: address)?.unregister()
+        }
+        return entries
     }
 
     private static func level(_ device: IOBluetoothDevice, _ key: String) -> Int? {

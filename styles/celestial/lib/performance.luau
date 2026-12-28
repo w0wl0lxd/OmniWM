@@ -193,18 +193,21 @@ end
 local function tank(ctx: Context)
     local level = math.clamp((ctx.data.battery or 0) / 100, 0, 1)
     local filled = HEIGHT * level
-    return card(TANK, HEIGHT, tokens.rounding.large, { fill = "secondaryContainer", pad = 0,
+    local layers = { fill = "secondaryContainer", pad = 0,
         ui.stack{ w = TANK, h = HEIGHT, pad = tokens.padding.medium,
-            tankContents(ctx, "accent", "foreground", "secondaryForeground") },
-        ui.stack{ w = TANK, h = HEIGHT,
-            ui.path{ d = string.format("M 0 %.2f H %d V %d A %d %d 0 0 1 %d %d H %d A %d %d 0 0 1 0 %d Z",
-                    HEIGHT - filled, TANK, HEIGHT - tokens.rounding.large, tokens.rounding.large, tokens.rounding.large,
-                    TANK - tokens.rounding.large, HEIGHT, tokens.rounding.large, tokens.rounding.large,
-                    tokens.rounding.large, HEIGHT - tokens.rounding.large),
+            tankContents(ctx, "accent", "foreground", "secondaryForeground") } }
+    if filled > 0 then
+        local radius = math.min(tokens.rounding.large, filled)
+        layers[#layers + 1] = ui.stack{ w = TANK, h = HEIGHT,
+            ui.path{ d = string.format("M 0 %.2f H %d V %.2f A %.2f %.2f 0 0 1 %.2f %d H %.2f A %.2f %.2f 0 0 1 0 %.2f Z",
+                    HEIGHT - filled, TANK, HEIGHT - radius, radius, radius,
+                    TANK - radius, HEIGHT, radius, radius, radius, HEIGHT - radius),
                 w = TANK, h = HEIGHT, mask = true, animate = motion.normal },
             ui.box{ w = TANK, h = HEIGHT, fill = "secondaryAccent" },
             ui.stack{ w = TANK, h = HEIGHT, pad = tokens.padding.medium,
-                tankContents(ctx, "accentContainer", "background", "secondaryContainer") } } })
+                tankContents(ctx, "accentContainer", "background", "secondaryContainer") } }
+    end
+    return card(TANK, HEIGHT, tokens.rounding.large, layers)
 end
 
 local function width(ctx: Context): number

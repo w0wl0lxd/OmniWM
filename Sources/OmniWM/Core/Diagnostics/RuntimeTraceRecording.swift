@@ -20,10 +20,11 @@ enum RuntimeTraceLimits {
     }
 
     static func boundedString(_ string: String, maxBytes: Int) -> String {
+        guard maxBytes > 0 else { return "" }
         guard string.utf8.count > maxBytes else { return string }
         let utf8 = string.utf8
         var end = utf8.index(utf8.startIndex, offsetBy: maxBytes)
-        while end < utf8.endIndex, utf8[end] & 0xC0 == 0x80 {
+        while end > utf8.startIndex, end < utf8.endIndex, utf8[end] & 0xC0 == 0x80 {
             end = utf8.index(before: end)
         }
         return String(bytes: utf8[..<end], encoding: .utf8) ?? ""

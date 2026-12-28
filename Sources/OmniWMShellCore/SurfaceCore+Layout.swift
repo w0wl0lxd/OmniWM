@@ -90,7 +90,9 @@ extension SurfaceCore {
     mutating func shapeText(_ slotIndex: Int, room: Float) -> Size2 {
         let current = content[slotIndex]
         guard let shapeFunction else { return Size2(width: 0, height: 0) }
-        let limit = current.textRoom(in: room)
+        let safeRoom: Float = room > 0 ? room : 0
+        let rawLimit = current.textRoom(in: safeRoom)
+        let limit: Float = rawLimit > 0 ? rawLimit : 0
         var width: Float = 0
         var height: Float = 0
         if current.text != 0 {
@@ -107,6 +109,8 @@ extension SurfaceCore {
                 current.lines, &width, &height
             )
         }
+        width = Self.nonNegativeFinite(width)
+        height = Self.nonNegativeFinite(height)
         return Size2(width: Swift.min(width, limit), height: height)
     }
 

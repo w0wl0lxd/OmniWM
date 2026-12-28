@@ -122,6 +122,10 @@ final class ShellQuickLookSession: NSResponder, @MainActor QLPreviewPanelDataSou
     private func finish(_ error: String?, resume: Bool = true) {
         guard let completion else { return }
         self.completion = nil
+        if let panel {
+            if (panel.dataSource as AnyObject?) === self { panel.dataSource = nil }
+            if (panel.delegate as AnyObject?) === self { panel.delegate = nil }
+        }
         let endFocus = endFocus
         self.endFocus = nil
         endFocus?(resume)

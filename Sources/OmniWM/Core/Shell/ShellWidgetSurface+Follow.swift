@@ -57,27 +57,35 @@ extension ShellManipulationPresentation {
 
 extension ShellManipulationMotion {
     func trajectoryBounds(of rect: CGRect, about layout: CGRect) -> CGRect {
-        func reach(_ offset: CGFloat, horizontal: Bool) -> ClosedRange<Double> {
-            let share = offset / layout.width
-            let base = (horizontal ? target.minX : target.minY) + share * target.width
+        guard layout.width > 0, layout.width.isFinite, layout.minX.isFinite, layout.minY.isFinite,
+              rect.minX.isFinite, rect.maxX.isFinite, rect.minY.isFinite, rect.maxY.isFinite
+        else { return rect }
+        func reach(_ offset: CGFloat, horizontal: Bool) -> ClosedRange<Double>? {
+            let share = Double(offset / layout.width)
+            let base = Double(horizontal ? target.minX : target.minY) + share * Double(target.width)
+            let displacement = Double(horizontal ? start.minX - target.minX : start.minY - target.minY)
+                + share * Double(start.width - target.width)
+            let initialVelocity = (horizontal ? startVelocity.x : startVelocity.y) + share * startVelocity.width
+            guard share.isFinite, base.isFinite, displacement.isFinite, initialVelocity.isFinite else { return nil }
             let range = ShellSpringDynamics.range(
-                displacement: (horizontal ? start.minX - target.minX : start.minY - target.minY)
-                    + share * (start.width - target.width),
-                initialVelocity: (horizontal ? startVelocity.x : startVelocity.y) + share * startVelocity.width,
+                displacement: displacement,
+                initialVelocity: initialVelocity,
                 spring: spring
             )
-            return (base + range.lowerBound) ... (base + range.upperBound)
+            let lower = base + range.lowerBound
+            let upper = base + range.upperBound
+            guard lower.isFinite, upper.isFinite, lower <= upper else { return nil }
+            return lower ... upper
         }
-        let left = reach(rect.minX - layout.minX, horizontal: true)
-        let right = reach(rect.maxX - layout.minX, horizontal: true)
-        let top = reach(rect.minY - layout.minY, horizontal: false)
-        let bottom = reach(rect.maxY - layout.minY, horizontal: false)
-        return CGRect(
-            x: left.lowerBound,
-            y: top.lowerBound,
-            width: right.upperBound - left.lowerBound,
-            height: bottom.upperBound - top.lowerBound
-        )
+        guard let left = reach(rect.minX - layout.minX, horizontal: true),
+              let right = reach(rect.maxX - layout.minX, horizontal: true),
+              let top = reach(rect.minY - layout.minY, horizontal: false),
+              let bottom = reach(rect.maxY - layout.minY, horizontal: false)
+        else { return rect }
+        let width = right.upperBound - left.lowerBound
+        let height = bottom.upperBound - top.lowerBound
+        guard width.isFinite, height.isFinite else { return rect }
+        return CGRect(x: left.lowerBound, y: top.lowerBound, width: width, height: height)
     }
 }
 

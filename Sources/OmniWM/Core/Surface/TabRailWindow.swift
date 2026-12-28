@@ -265,7 +265,9 @@ class TabRailWindow: NSPanel {
     }
 
     private func placeInWindowServer(_ target: CGRect) -> Bool {
-        guard moveInWindowServer(to: target) else { return false }
+        guard target.size == frame.size, staysOnItsDisplay(at: target), moveInWindowServer(to: target) else {
+            return false
+        }
         windowServerPlacement = (frame, target)
         return true
     }

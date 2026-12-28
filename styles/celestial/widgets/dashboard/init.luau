@@ -20,7 +20,7 @@ local TAB = tokens.icon.medium + tokens.body.medium * 1.25 + 2 * tokens.dashboar
 local TAB_BAR = TAB + tokens.dashboard.indicatorGap + tokens.dashboard.indicator + 1
 
 type Size = { w: number, h: number }
-type Tab = { id: string, icon: string, label: () -> string, pane: { size: Size | (Context) -> Size, tab: (Context) -> any } }
+type Tab = { id: string, icon: string, label: string, pane: { size: Size | (Context) -> Size, tab: (Context) -> any } }
 
 local function tabs(): { Tab }
     return {

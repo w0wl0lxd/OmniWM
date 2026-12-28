@@ -241,6 +241,7 @@ final class ShellWidgetSurface {
     }
 
     isolated deinit {
+        hideTooltip()
         if shaderFailure != nil { onShaderFailureChange?() }
         onResourceDropInvalidated?()
         dropPreflight?.clear()

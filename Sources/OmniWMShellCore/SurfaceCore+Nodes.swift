@@ -186,6 +186,7 @@ extension SurfaceCore {
             || old.textureRef != new.textureRef
             || old.resourceImageRef != new.resourceImageRef || old.thumbnail != new.thumbnail
             || old.letterSpacing != new.letterSpacing || old.lineHeight != new.lineHeight || old.wraps != new.wraps
+            || (new.isShaped && old.reserve != new.reserve)
         let needsMeasure = changesSize(slotIndex, from: old, to: new)
         content[slotIndex] = new
         if !new.isShaped || new.text == 0 { releaseText(slotIndex) }

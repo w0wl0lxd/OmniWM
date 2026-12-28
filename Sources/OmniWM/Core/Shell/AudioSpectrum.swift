@@ -83,7 +83,7 @@ final class ShellSpectrumAnalyzer {
     private(set) var bpm: Double?
 
     init?(sampleRate: Double) {
-        guard sampleRate > 0, let setup = vDSP_create_fftsetup(
+        guard sampleRate.isFinite, sampleRate >= 8000, let setup = vDSP_create_fftsetup(
             vDSP_Length(log2(Double(Self.window))),
             FFTRadix(kFFTRadix2)
         )
@@ -166,8 +166,12 @@ final class ShellSpectrumAnalyzer {
         var overshoot = false
         for band in 0 ..< Self.bandCount {
             var peak: Float = 0
-            for bin in edges[band] ..< min(edges[band + 1], power.count) {
-                peak = max(peak, power[bin])
+            let start = edges[band]
+            let end = min(edges[band + 1], power.count)
+            if start < end {
+                for bin in start ..< end {
+                    peak = max(peak, power[bin])
+                }
             }
             let amplitude = peak.squareRoot() * scale * weights[band]
             loudest = max(loudest, amplitude)
@@ -199,6 +203,10 @@ final class ShellSpectrumAnalyzer {
             return
         }
         let lags = Int(onsetRate * 60 / Self.tempoRange.upperBound) ... Int(onsetRate * 60 / Self.tempoRange.lowerBound)
+        guard lags.lowerBound >= 1, centered.count > lags.upperBound + 1 else {
+            bpm = nil
+            return
+        }
         let correlations = (lags.lowerBound - 1 ... lags.upperBound + 1).map { lag in
             vDSP.dot(centered[lag...], centered[..<(centered.count - lag)]) / energy
         }

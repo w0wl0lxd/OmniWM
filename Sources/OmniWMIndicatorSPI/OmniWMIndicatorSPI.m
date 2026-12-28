@@ -72,36 +72,79 @@ static BOOL available(void) {
     }
     __weak OmniWMLogStream *weakSelf = self;
     dispatch_queue_t queue = _queue;
-    [[storeClass liveLocalStore] prepareWithCompletionHandler:^(id source) {
-        dispatch_async(queue, ^{
-            if ([weakSelf follow:source predicate:predicate]) { ready(); }
-        });
-    }];
+    @try {
+        id store = [storeClass liveLocalStore];
+        if (store == nil) {
+            dispatch_async(_queue, ^{ [self finish]; });
+            return self;
+        }
+        [store prepareWithCompletionHandler:^(id source) {
+            dispatch_async(queue, ^{
+                if ([weakSelf follow:source predicate:predicate]) { ready(); }
+            });
+        }];
+    } @catch (NSException *exception) {
+        (void)exception;
+        dispatch_async(_queue, ^{ [self finish]; });
+    }
     return self;
+}
+
+- (void)dealloc {
+    OSLogEventLiveStream *stream = _stream;
+    _stream = nil;
+    if (stream != nil) {
+        @try {
+            [stream invalidate];
+        } @catch (NSException *exception) {
+            (void)exception;
+        }
+    }
 }
 
 - (BOOL)follow:(id)source predicate:(NSPredicate *)predicate {
     if (_handler == nil) { return NO; }
-    OSLogEventLiveStream *stream = source == nil ? nil : [[streamClass alloc] initWithLiveSource:source];
-    if (stream == nil) {
+    OSLogEventLiveStream *stream = nil;
+    @try {
+        stream = source == nil ? nil : [[streamClass alloc] initWithLiveSource:source];
+        if (stream == nil) {
+            [self finish];
+            return NO;
+        }
+        __weak OmniWMLogStream *weakSelf = self;
+        dispatch_queue_t queue = _queue;
+        [stream setFilterPredicate:predicate];
+        [stream setEventHandler:^(OSLogEventProxy *event) {
+            @autoreleasepool {
+                @try {
+                    if ([event userIdentifier] != getuid()) { return; }
+                    NSString *message = [[event composedMessage] copy];
+                    pid_t process = [event processIdentifier];
+                    dispatch_async(queue, ^{ [weakSelf deliver:message from:process]; });
+                } @catch (NSException *exception) {
+                    (void)exception;
+                    dispatch_async(queue, ^{ [weakSelf finish]; });
+                }
+            }
+        }];
+        dispatch_block_t end = ^{ dispatch_async(queue, ^{ [weakSelf finish]; }); };
+        [stream setDroppedEventHandler:end];
+        [stream setInvalidationHandler:end];
+        _stream = stream;
+        [stream activate];
+        return YES;
+    } @catch (NSException *exception) {
+        (void)exception;
+        if (_stream == nil && stream != nil) {
+            @try {
+                [stream invalidate];
+            } @catch (NSException *invalidateException) {
+                (void)invalidateException;
+            }
+        }
         [self finish];
         return NO;
     }
-    __weak OmniWMLogStream *weakSelf = self;
-    dispatch_queue_t queue = _queue;
-    [stream setFilterPredicate:predicate];
-    [stream setEventHandler:^(OSLogEventProxy *event) {
-        if ([event userIdentifier] != getuid()) { return; }
-        NSString *message = [[event composedMessage] copy];
-        pid_t process = [event processIdentifier];
-        dispatch_async(queue, ^{ [weakSelf deliver:message from:process]; });
-    }];
-    dispatch_block_t end = ^{ dispatch_async(queue, ^{ [weakSelf finish]; }); };
-    [stream setDroppedEventHandler:end];
-    [stream setInvalidationHandler:end];
-    _stream = stream;
-    [stream activate];
-    return YES;
 }
 
 - (void)deliver:(NSString *)message from:(pid_t)process {
@@ -116,8 +159,15 @@ static BOOL available(void) {
 
 - (void)close {
     _handler = nil;
-    [_stream invalidate];
+    OSLogEventLiveStream *stream = _stream;
     _stream = nil;
+    if (stream != nil) {
+        @try {
+            [stream invalidate];
+        } @catch (NSException *exception) {
+            (void)exception;
+        }
+    }
 }
 
 - (void)invalidate {

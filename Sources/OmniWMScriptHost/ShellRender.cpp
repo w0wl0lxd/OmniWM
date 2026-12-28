@@ -5844,13 +5844,16 @@ omni_status omni_instance_set_string(omni_instance *instance, const char *key, c
 }
 
 omni_status omni_instance_set_value(omni_instance *instance, const char *key, const uint8_t *value, size_t length) noexcept {
+    if (instance == nullptr || instance->vm == nullptr || key == nullptr || (length != 0 && value == nullptr)) {
+        return OMNI_ERR_INTERNAL;
+    }
     if (instance->vm->inCall) {
         return OMNI_ERR_REENTRANT;
     }
     lua_State *P = instance->vm->thread;
     try {
         lua_getref(P, instance->dataRef);
-        ValueReader reader{value, value + length};
+        ValueReader reader = length == 0 ? ValueReader{nullptr, nullptr} : ValueReader{value, value + length};
         int depthLimit = std::strcmp(key, "notifications") == 0 ? maximumDepth : maximumValueDepth;
         if (!pushValue(P, reader, 0, false, depthLimit) || reader.remaining() != 0) {
             lua_settop(P, 0);
@@ -6046,6 +6049,9 @@ omni_status omni_instance_resolve_anchor(omni_instance *instance, omni_view view
 static omni_status invokeInstance(omni_instance *instance, omni_view view, uint32_t action, uint64_t source,
     const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity,
     const omni_flex_command_sink *sink, bool clicked) noexcept {
+    if (instance == nullptr || instance->vm == nullptr || (event_length != 0 && event == nullptr)) {
+        return OMNI_ERR_INTERNAL;
+    }
     omni_vm *vm = instance->vm;
     if (vm->inCall) {
         return OMNI_ERR_REENTRANT;
@@ -6128,7 +6134,7 @@ omni_status omni_instance_invoke_click(omni_instance *instance, omni_view view, 
 }
 
 omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event, size_t event_length, uint64_t budget_ns, char *error, size_t error_capacity) noexcept {
-    if (instance == nullptr || !instance->vm) {
+    if (instance == nullptr || instance->vm == nullptr || (event_length != 0 && event == nullptr)) {
         return OMNI_ERR_INTERNAL;
     }
     omni_vm *vm = instance->vm;
@@ -6146,7 +6152,7 @@ omni_status omni_instance_trigger(omni_instance *instance, const uint8_t *event,
             return OMNI_ERR_RUNTIME;
         }
         lua_getref(L, instance->ctxRef);
-        ValueReader reader{event, event + event_length};
+        ValueReader reader = event_length == 0 ? ValueReader{nullptr, nullptr} : ValueReader{event, event + event_length};
         if (!pushValue(L, reader, 0) || reader.remaining() != 0) {
             lua_settop(L, 0);
             copyMessage("the trigger event could not be decoded", error, error_capacity);

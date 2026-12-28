@@ -261,19 +261,33 @@ extension ShellGroupEffect {
         let pixelWidth = (output.bounds.width * scale).rounded(.up)
         let pixelHeight = (output.bounds.height * scale).rounded(.up)
         guard pixelWidth.isFinite, pixelHeight.isFinite,
-              pixelWidth > 0, pixelHeight > 0,
               pixelWidth <= CGFloat(ShellShaderDrawer.maximumPixels),
               pixelHeight <= CGFloat(ShellShaderDrawer.maximumPixels)
         else { return fail("render bounds exceed the 4096 pixel limit") }
+        guard pixelWidth > 0, pixelHeight > 0 else { return false }
         let width = Int(pixelWidth)
         let height = Int(pixelHeight)
-        if resources?.source.width != width || resources?.source.height != height {
-            guard allocate(width: width, height: height, device: device, queue: queue) else { return false }
-        }
+        guard ensureResources(width: width, height: height, device: device, queue: queue) else { return false }
         guard let renderer, let resources else { return false }
         timing = nil
         guard sourceDirty || now >= nextFrame else { return true }
         return renderSource(renderer, resources: resources, programs: programs, queue: queue, at: now)
+    }
+
+    private func ensureResources(
+        width: Int, height: Int, device: any MTLDevice, queue: any MTLCommandQueue
+    ) -> Bool {
+        if resources?.source.width == width, resources?.source.height == height { return true }
+        timing = nil
+        if inFlight {
+            retireResources()
+        } else {
+            output.contents = nil
+            output.setValue(nil, forKey: Self.leaseKey)
+        }
+        resources = nil
+        renderer = nil
+        return allocate(width: width, height: height, device: device, queue: queue)
     }
 
     private func renderSource(

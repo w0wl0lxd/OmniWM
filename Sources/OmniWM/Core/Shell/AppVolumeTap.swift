@@ -50,6 +50,7 @@ final class AudioTapSession {
     private let aggregate: AudioObjectID
     private let proc: AudioDeviceIOProcID
     private let destroy: (OpaquePointer) -> Void
+    private var stopped = false
 
     init(
         _ description: CATapDescription,
@@ -96,6 +97,10 @@ final class AudioTapSession {
         self.aggregate = aggregate
         self.proc = proc
         self.destroy = destroy
+    }
+
+    deinit {
+        stop()
     }
 
     private static func format(of tap: AudioObjectID) -> AudioStreamBasicDescription? {
@@ -169,6 +174,8 @@ final class AudioTapSession {
     }
 
     func stop() {
+        guard !stopped else { return }
+        stopped = true
         AudioDeviceStop(aggregate, proc)
         AudioDeviceDestroyIOProcID(aggregate, proc)
         AudioHardwareDestroyAggregateDevice(aggregate)

@@ -38,15 +38,29 @@ local function relative(here: Moment, there: Moment): string
     return day .. ", " .. shift
 end
 
+local function abbreviate(label: string): string
+    if utf8.len(label) then
+        local ending = utf8.offset(label, 4)
+        return string.upper(if ending then string.sub(label, 1, ending - 1) else label)
+    end
+    return string.upper(string.sub(label, 1, 3))
+end
+
 local function clocks(ctx: Context, here: Moment?)
     local settings = ctx.data.settings or {}
     local list = {}
     for _, entry in if type(settings.zones) == "table" and #settings.zones > 0 then settings.zones else ZONES do
-        local there = moment(ctx, entry.zone)
-        if there then
-            list[#list + 1] = { label = entry.label, short = string.upper(string.sub(entry.label, 1, 3)),
-                time = there.time, hour = there.hour, daytime = there.hour >= 6 and there.hour < 19,
-                relative = if here then relative(here, there) else nil }
+        if type(entry) == "table" and (entry.zone == nil or type(entry.zone) == "string") then
+            local zone: string? = if type(entry.zone) == "string" then entry.zone else nil
+            local there = moment(ctx, zone)
+            if there then
+                local label: string = if type(entry.label) == "string" and entry.label ~= "" then entry.label
+                    elseif type(zone) == "string" then zone
+                    else ""
+                list[#list + 1] = { label = label, short = abbreviate(label),
+                    time = there.time, hour = there.hour, daytime = there.hour >= 6 and there.hour < 19,
+                    relative = if here then relative(here, there) else nil }
+            end
         end
     end
     return list

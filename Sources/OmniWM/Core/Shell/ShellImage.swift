@@ -55,12 +55,16 @@ final class ShellImageFrames: Sendable {
                       source,
                       index,
                       [kCGImageSourceShouldCacheImmediately: decodeImmediately] as CFDictionary
-                  )
+                  ),
+                  frame.width > 0, frame.height > 0,
+                  frame.width <= Self.pixelLimit, frame.height <= Self.pixelLimit
             else {
                 return nil
             }
+            let nextEnd = (ends.last ?? 0) + Self.delay(properties)
+            guard nextEnd.isFinite else { return nil }
             frames.append(frame)
-            ends.append((ends.last ?? 0) + Self.delay(properties))
+            ends.append(nextEnd)
         }
         self.frames = frames
         self.ends = ends
@@ -95,7 +99,8 @@ final class ShellImageFrames: Sendable {
         for (container, keys) in delayKeys {
             guard let values = properties[container] as? [CFString: Any] else { continue }
             let delay = keys.lazy.compactMap { values[$0] as? Double }.first ?? 0
-            return delay < shortestDelay ? defaultDelay : delay
+            guard delay.isFinite, delay >= shortestDelay else { return defaultDelay }
+            return delay
         }
         return defaultDelay
     }

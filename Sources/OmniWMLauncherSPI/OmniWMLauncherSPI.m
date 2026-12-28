@@ -172,24 +172,24 @@ static NSDictionary<NSString *, NSNumber *> *_Nullable OmniWMCategoryMappings(vo
     return mappings;
 }
 
-static BOOL OmniWMEnsureRankingFramework(void) {
+static void *OmniWMEnsureRankingFramework(void) {
     static dispatch_once_t onceToken;
-    static BOOL loaded;
+    static void *handle;
     dispatch_once(&onceToken, ^{
-        void *handle = dlopen(
+        handle = dlopen(
             "/System/Library/PrivateFrameworks/SpotlightServices.framework/SpotlightServices",
             RTLD_NOW | RTLD_LOCAL);
-        loaded = handle != NULL;
     });
-    return loaded;
+    return handle;
 }
 
 static OmniWMUnquoteFunction OmniWMUnquote(void) {
     static dispatch_once_t onceToken;
     static OmniWMUnquoteFunction function;
     dispatch_once(&onceToken, ^{
-        if (OmniWMEnsureRankingFramework()) {
-            function = (OmniWMUnquoteFunction)dlsym(RTLD_DEFAULT, "SSPhraseQueryUnquoteString");
+        void *handle = OmniWMEnsureRankingFramework();
+        if (handle != NULL) {
+            function = (OmniWMUnquoteFunction)dlsym(handle, "SSPhraseQueryUnquoteString");
         }
     });
     return function;

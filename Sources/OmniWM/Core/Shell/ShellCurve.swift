@@ -37,7 +37,7 @@ struct ShellCurve: Equatable, Sendable {
 
     init?(points: [CGFloat]) {
         let points = points.count == 4 ? points + [1, 1] : points
-        guard !points.isEmpty, points.count % 6 == 0 else { return nil }
+        guard !points.isEmpty, points.count % 6 == 0, points.allSatisfy(\.isFinite) else { return nil }
         segments = stride(from: 0, to: points.count, by: 6).map { index in
             Segment(
                 control1: CGPoint(x: points[index], y: points[index + 1]),
@@ -50,7 +50,12 @@ struct ShellCurve: Equatable, Sendable {
     init?(wire: UInt8, custom: String?) {
         if wire == Self.custom {
             guard let custom else { return nil }
-            self.init(points: custom.split(separator: ",").compactMap { Double($0).map { CGFloat($0) } })
+            var points: [CGFloat] = []
+            for token in custom.split(separator: ",", omittingEmptySubsequences: false) {
+                guard let value = Double(token) else { return nil }
+                points.append(CGFloat(value))
+            }
+            self.init(points: points)
         } else {
             guard wire > 0, Int(wire) <= Self.presets.count else { return nil }
             self.init(points: Self.presets[Int(wire) - 1])

@@ -175,7 +175,12 @@ public struct SurfaceCore: ~Copyable {
         let limitWidth = rootLimit.width.isNaN ? Float.infinity : Swift.max(0, rootLimit.width)
         let limitHeight = rootLimit.height.isNaN ? Float.infinity : Swift.max(0, rootLimit.height)
         if root >= 0, growsWithRoot(firstChild[Int(root)]) {
-            return Rect(x: 0, y: 0, width: limitWidth, height: limitHeight)
+            return Rect(
+                x: 0,
+                y: 0,
+                width: limitWidth.isFinite ? limitWidth : size.width,
+                height: limitHeight.isFinite ? limitHeight : size.height
+            )
         }
         return Rect(
             x: 0,
@@ -216,12 +221,19 @@ public struct SurfaceCore: ~Copyable {
     }
 
     public func shapedText(of handle: ElementHandle) -> UInt32 {
-        shaped[Int(handle.slot)]
+        guard contains(handle) else { return 0 }
+        return shaped[Int(handle.slot)]
     }
 
     public mutating func forgetText() {
-        for index in 0 ..< content.count where content[index].refersToText {
+        measureFunction = nil
+        shapeFunction = nil
+        measureContext = nil
+        for index in 0 ..< content.count where flags[index] & flagAlive != 0
+            && (content[index].refersToText || content[index].reserve != 0)
+        {
             releaseText(index)
+            offered[index] = .nan
             content[index].text = .max
             content[index].reserve = .max
         }
