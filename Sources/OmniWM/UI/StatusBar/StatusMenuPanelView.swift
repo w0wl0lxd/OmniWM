@@ -161,12 +161,53 @@ struct StatusMenuHoverFocusAction: Sendable {
     }
 }
 
+private struct StatusMenuFocusKey: EnvironmentKey {
+    static var defaultValue: FocusState<StatusMenuFocusItem?>.Binding? {
+        nil
+    }
+}
+
+private struct StatusMenuFocusHoveredItemKey: EnvironmentKey {
+    static let defaultValue = StatusMenuHoverFocusAction(handler: { _, _ in })
+}
+
+private struct StatusMenuControlHoverKey: EnvironmentKey {
+    static let defaultValue = StatusMenuControlHoverAction(handler: { _ in })
+}
+
+private struct StatusMenuShowsFocusRingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct StatusMenuKeyboardUseKey: EnvironmentKey {
+    static let defaultValue = StatusMenuKeyboardUseAction(handler: {})
+}
+
 extension EnvironmentValues {
-    @Entry var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding?
-    @Entry var statusMenuFocusHoveredItem = StatusMenuHoverFocusAction(handler: { _, _ in })
-    @Entry var statusMenuControlHover = StatusMenuControlHoverAction(handler: { _ in })
-    @Entry var statusMenuShowsFocusRing = false
-    @Entry var statusMenuKeyboardUse = StatusMenuKeyboardUseAction(handler: {})
+    var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding? {
+        get { self[StatusMenuFocusKey.self] }
+        set { self[StatusMenuFocusKey.self] = newValue }
+    }
+
+    var statusMenuFocusHoveredItem: StatusMenuHoverFocusAction {
+        get { self[StatusMenuFocusHoveredItemKey.self] }
+        set { self[StatusMenuFocusHoveredItemKey.self] = newValue }
+    }
+
+    var statusMenuControlHover: StatusMenuControlHoverAction {
+        get { self[StatusMenuControlHoverKey.self] }
+        set { self[StatusMenuControlHoverKey.self] = newValue }
+    }
+
+    var statusMenuShowsFocusRing: Bool {
+        get { self[StatusMenuShowsFocusRingKey.self] }
+        set { self[StatusMenuShowsFocusRingKey.self] = newValue }
+    }
+
+    var statusMenuKeyboardUse: StatusMenuKeyboardUseAction {
+        get { self[StatusMenuKeyboardUseKey.self] }
+        set { self[StatusMenuKeyboardUseKey.self] = newValue }
+    }
 }
 
 struct StatusMenuFocusOrder: PreferenceKey {

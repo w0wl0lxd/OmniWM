@@ -217,8 +217,15 @@ struct ShellDesktopEditorPage: View {
     }
 }
 
+private struct ShellDesktopEditorReadyKey: EnvironmentKey {
+    static let defaultValue: ShellDesktopEditorObserver? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var shellDesktopEditorReady: ShellDesktopEditorObserver?
+    var shellDesktopEditorReady: ShellDesktopEditorObserver? {
+        get { self[ShellDesktopEditorReadyKey.self] }
+        set { self[ShellDesktopEditorReadyKey.self] = newValue }
+    }
 }
 
 @MainActor

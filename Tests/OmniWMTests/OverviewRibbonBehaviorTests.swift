@@ -416,9 +416,11 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         XCTAssertEqual(picker.menu.items.map(\.title), ["Window 1", "Window 10", "Window 11", "Window 12"])
         XCTAssertEqual(picker.menu.items.map(\.state), [.on, .off, .off, .off])
         XCTAssertTrue(picker.menu.items.allSatisfy { $0.image != nil })
-        if #available(macOS 27, *) {
-            XCTAssertTrue(picker.menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
-        }
+        #if canImport(AppKit, _version: 2700)
+            if #available(macOS 27, *) {
+                XCTAssertTrue(picker.menu.items.allSatisfy { $0.preferredImageVisibility == .visible })
+            }
+        #endif
         picker.menu.performActionForItem(at: 1)
         XCTAssertEqual(selected, [fixture.handles[9]])
         XCTAssertEqual(layout.searchResultCount, 4)

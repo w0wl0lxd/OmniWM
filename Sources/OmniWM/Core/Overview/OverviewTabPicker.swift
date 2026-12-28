@@ -25,7 +25,9 @@ final class OverviewTabPicker: NSObject {
             item.state = member.handle == handle ? .on : .off
             if let icon = member.appIcon {
                 item.image = NSImage(cgImage: icon, size: NSSize(width: 16, height: 16))
-                if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+                #if canImport(AppKit, _version: 2700)
+                    if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+                #endif
             }
             menu.addItem(item)
         }
