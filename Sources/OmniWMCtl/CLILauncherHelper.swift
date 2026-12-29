@@ -76,6 +76,7 @@ enum CLILauncherHelper {
         let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
         guard descriptor >= 0 else { throw posixError() }
         do {
+            configureSocket(descriptor)
             while true {
                 let connected = withUnsafePointer(to: &address) {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -88,6 +89,17 @@ enum CLILauncherHelper {
         } catch {
             close(descriptor)
             throw error
+        }
+    }
+
+    private static func configureSocket(_ descriptor: Int32) {
+        let flags = fcntl(descriptor, F_GETFD, 0)
+        if flags >= 0 {
+            _ = fcntl(descriptor, F_SETFD, flags | FD_CLOEXEC)
+        }
+        var noSigPipe: Int32 = 1
+        _ = withUnsafePointer(to: &noSigPipe) { pointer in
+            setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, pointer, socklen_t(MemoryLayout<Int32>.size))
         }
     }
 
@@ -168,9 +180,10 @@ enum CLILauncherHelper {
 
     private static func write(_ data: Data, to descriptor: Int32) throws {
         try data.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
             var offset = 0
             while offset < bytes.count {
-                let count = Darwin.write(descriptor, bytes.baseAddress?.advanced(by: offset), bytes.count - offset)
+                let count = Darwin.write(descriptor, base.advanced(by: offset), bytes.count - offset)
                 if count > 0 { offset += count }
                 else if count == 0 { throw POSIXError(.EIO) }
                 else if errno != EINTR { throw posixError() }

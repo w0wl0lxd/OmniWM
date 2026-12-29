@@ -11,7 +11,8 @@ if [ ! -x "$SWIFTLY" ]; then
   trap 'rm -rf "$WORK_DIR"' EXIT
   curl --fail --silent --show-error --location --output "$WORK_DIR/swiftly.pkg" \
     https://download.swift.org/swiftly/darwin/swiftly.pkg
-  if ! pkgutil --check-signature "$WORK_DIR/swiftly.pkg" | grep -q "($SWIFT_ORG_TEAM_ID)"; then
+  SWIFTLY_SIG="$(pkgutil --check-signature "$WORK_DIR/swiftly.pkg" || true)"
+  if ! grep -qF "($SWIFT_ORG_TEAM_ID)" <<<"$SWIFTLY_SIG"; then
     echo "swift-toolchain: swiftly.pkg is not signed by Swift.org ($SWIFT_ORG_TEAM_ID)" >&2
     exit 1
   fi

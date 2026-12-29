@@ -96,6 +96,8 @@ final class GapSettings {
     }
 
     func resolvedInnerGap(_ override: Double?) -> CGFloat {
-        CGFloat(min(64, max(0, override ?? size)))
+        let value = override ?? size
+        guard value.isFinite else { return CGFloat(Self.defaults.size) }
+        return CGFloat(min(64, max(0, value)))
     }
 }

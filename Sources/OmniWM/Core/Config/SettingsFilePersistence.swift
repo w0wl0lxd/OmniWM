@@ -30,25 +30,25 @@ final class SettingsFilePersistence {
     private var activeOrigins: SettingsListOrigins?
     var formulaAfterSave: (export: SettingsExport, origins: SettingsListOrigins)?
     var saveTask: Task<Void, Never>?
-    private var observeTask: Task<Void, Never>?
-    private var readingFiles: SettingsFileVersions?
-    private var files: SettingsFileVersions = [:]
+    var observeTask: Task<Void, Never>?
+    var readingFiles: SettingsFileVersions?
+    var files: SettingsFileVersions = [:]
     let fieldSources = SettingsFieldSources()
-    private var document: SettingsLuauDocument? {
+    var document: SettingsLuauDocument? {
         get { fieldSources.document }
         set { fieldSources.document = newValue }
     }
 
-    private var appliedExport: SettingsExport?
+    var appliedExport: SettingsExport?
     func recordAppliedExport(_ export: SettingsExport) {
         appliedExport = export
     }
 
     var lastWorkingCopyURL: URL?
-    private var writeBlockNotice: SettingsConfigNotice?
+    var writeBlockNotice: SettingsConfigNotice?
     var applyFormulaValues: (@MainActor (SettingsExport, _ committed: Bool) -> Void)?
-    private var onExternalChange: (@MainActor (SettingsFileLoadOutcome) -> Void)?
-    private var onSaveNotice: (@MainActor (SettingsConfigNotice?) -> Void)?
+    var onExternalChange: (@MainActor (SettingsFileLoadOutcome) -> Void)?
+    var onSaveNotice: (@MainActor (SettingsConfigNotice?) -> Void)?
 
     init(
         directory: URL = SettingsFilePersistence.defaultDirectoryURL,
@@ -405,7 +405,7 @@ extension SettingsFilePersistence {
         return accept(load, fingerprint: contents.fingerprint, initial: initial)
     }
 
-    private func accept(
+    func accept(
         _ load: SettingsLuauLoad, fingerprint: SettingsFileAccess.Fingerprint, initial: Bool = false
     ) -> SettingsFileLoadOutcome? {
         let result = load.result.flatMap { candidate in
@@ -445,62 +445,7 @@ extension SettingsFilePersistence {
 }
 
 extension SettingsFilePersistence {
-    private func observeChange(affectedBy url: URL? = nil) {
-        guard let changed = changedFiles(affectedBy: url), changed != readingFiles,
-              let fingerprint = changed[fileURL]?.targetFingerprint else { return }
-        observeTask?.cancel()
-        readingFiles = changed
-        let entry = fileURL
-        observeTask = Task { @MainActor [weak self] in
-            let result = await SettingsLuauEvaluator.shared.read(entry, fingerprint: fingerprint)
-            guard !Task.isCancelled, let self else { return }
-            readingFiles = nil
-            guard changed.isCurrent else {
-                observeChange()
-                return
-            }
-            if let outcome = accept(SettingsLuauLoad(result), fingerprint: fingerprint) { publish(outcome) }
-        }
-    }
-
-    private func changedFiles(affectedBy event: URL? = nil) -> SettingsFileVersions? {
-        var current = files
-        let affected = event.map(observation.filesAffected(by:)) ?? Set(files.keys).union([fileURL])
-        for url in affected
-            where url == fileURL || files[url] != nil { current[url] = ConfigScriptFileVersion(at: url) }
-        observation.refresh(files: current.mapValues(\.targetFingerprint))
-        guard current != files else { return nil }
-        formulaAfterSave = nil
-        confirmation.discard()
-        if current[fileURL]?.targetFingerprint == nil {
-            observeTask?.cancel()
-            readingFiles = nil
-            files = current
-            if writeBlockNotice?.tomlImportFailure == nil, document != nil || writeBlockNotice != nil {
-                let reason = "settings.luau is missing. Restore the file or create a new settings file."
-                writeBlockNotice = .persistenceWriteBlocked(reason: reason)
-                onSaveNotice?(.invalidRejected(reason: reason))
-            }
-            return nil
-        }
-        return current
-    }
-
-    func handlePossibleSettingsFileChange() {
-        guard changedFiles() != nil, let outcome = reloadOutcomeIfChanged() else { return }
-        publish(outcome)
-    }
-
-    private func publish(_ outcome: SettingsFileLoadOutcome) {
-        if outcome.export != nil {
-            saveTask?.cancel()
-            saveTask = nil
-            pendingSave = nil
-        }
-        onExternalChange?(outcome)
-    }
-
-    private func persist(
+    func persist(
         _ candidate: SettingsLuauDocument,
         at targetURL: URL,
         export: SettingsExport,

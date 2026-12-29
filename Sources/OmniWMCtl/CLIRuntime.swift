@@ -53,14 +53,15 @@ enum CLIRuntime {
                 }
 
                 let connection = try environment.openConnection()
-                defer {
-                    Task {
-                        await connection.close()
-                    }
+                let response: IPCResponse
+                do {
+                    try await connection.send(request)
+                    response = try await connection.readResponse()
+                } catch {
+                    await connection.close()
+                    throw error
                 }
-
-                try await connection.send(request)
-                let response = try await connection.readResponse()
+                await connection.close()
                 try CLIRenderer.write(CLIRenderer.responseOutput(response, format: parsed.outputFormat))
                 return CLIRenderer.exitCode(for: response).rawValue
             }

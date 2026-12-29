@@ -174,6 +174,7 @@ enum ClaimFile {
                 throw ClaimFileError(operation: "rename", path: destination, code: errno)
             }
         } catch {
+            try? handle.close()
             discard(temporary)
             throw error
         }
