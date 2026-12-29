@@ -42,6 +42,10 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
         self.controller = controller
     }
 
+    isolated deinit {
+        powerStateObserver.map(NotificationCenter.default.removeObserver)
+    }
+
     func prepareForOpening() {
         guard !preparedForOpening else { return }
         preparedForOpening = true
@@ -213,6 +217,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
         guard !isShuttingDown else { return }
         isShuttingDown = true
         powerStateObserver.map(NotificationCenter.default.removeObserver)
+        powerStateObserver = nil
         controller.shellAppCatalog.stopObserving()
         controller.layoutRefreshController.workspaceSwipe.cancelAll(reason: "quit")
         if let request = controller.intentLedger.activeManagedRequest, windows[request.token] != nil {

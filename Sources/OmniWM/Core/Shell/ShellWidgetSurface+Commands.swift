@@ -60,6 +60,14 @@ extension ShellWidgetSurface {
                 commands.append(valueCommand(handle, value: value, color: color))
             }
         }
+        pruneRemovedBindings()
+        commands += revealCommands(at: revealTime)
+        commands += ownedContentCommands(text: text)
+        return commands
+    }
+
+    @inline(__always)
+    private func pruneRemovedBindings() {
         if fileImages.contains(where: { !layout.core.contains($0.value.handle) }) {
             fileImages = fileImages.filter { layout.core.contains($0.value.handle) }
         }
@@ -67,9 +75,6 @@ extension ShellWidgetSurface {
             shaders = shaders.filter { layout.core.contains($0.value.handle) }
             programsChanged = true
         }
-        commands += revealCommands(at: revealTime)
-        commands += ownedContentCommands(text: text)
-        return commands
     }
 
     func layerIdentity(_ handle: ElementHandle, parent: ElementHandle, kind: ElementKind) -> ShellLayerIdentity? {

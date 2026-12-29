@@ -57,48 +57,53 @@ enum SurfaceDerivation {
                   frame.size.height > 0
             else { continue }
 
-            let leftKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .left)
             let leftFrame = CGRect(x: frame.minX, y: frame.minY, width: width, height: frame.height)
-            let leftCaps: (CGRect?, CGRect?) = if let keepAliveReservations, !keepAliveReservations.isEmpty {
-                keepAliveCapPair(
-                    for: leftFrame,
-                    side: .left,
-                    reservation: keepAliveReservations[leftKey] ?? .zero
-                )
-            } else {
-                (nil, nil)
-            }
-            masks.append(
-                DesiredParkingEdgeMask(
-                    key: leftKey,
-                    frame: leftFrame,
-                    firstKeepAliveCapFrame: leftCaps.0,
-                    secondKeepAliveCapFrame: leftCaps.1
-                )
+            appendParkingEdgeMask(
+                side: .left,
+                frame: leftFrame,
+                monitorId: monitor.id,
+                keepAliveReservations: keepAliveReservations,
+                to: &masks
             )
 
-            let rightKey = ParkingEdgeMaskKey(monitorId: monitor.id, side: .right)
             let rightFrame = CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
-            let rightCaps: (CGRect?, CGRect?) = if let keepAliveReservations, !keepAliveReservations.isEmpty {
-                keepAliveCapPair(
-                    for: rightFrame,
-                    side: .right,
-                    reservation: keepAliveReservations[rightKey] ?? .zero
-                )
-            } else {
-                (nil, nil)
-            }
-            masks.append(
-                DesiredParkingEdgeMask(
-                    key: rightKey,
-                    frame: rightFrame,
-                    firstKeepAliveCapFrame: rightCaps.0,
-                    secondKeepAliveCapFrame: rightCaps.1
-                )
+            appendParkingEdgeMask(
+                side: .right,
+                frame: rightFrame,
+                monitorId: monitor.id,
+                keepAliveReservations: keepAliveReservations,
+                to: &masks
             )
         }
 
         return masks
+    }
+
+    private static func appendParkingEdgeMask(
+        side: ParkingEdgeMaskKey.Side,
+        frame: CGRect,
+        monitorId: Monitor.ID,
+        keepAliveReservations: [ParkingEdgeMaskKey: ParkingEdgeKeepAliveReservation]?,
+        to masks: inout [DesiredParkingEdgeMask]
+    ) {
+        let key = ParkingEdgeMaskKey(monitorId: monitorId, side: side)
+        let caps: (CGRect?, CGRect?) = if let keepAliveReservations, !keepAliveReservations.isEmpty {
+            keepAliveCapPair(
+                for: frame,
+                side: side,
+                reservation: keepAliveReservations[key] ?? .zero
+            )
+        } else {
+            (nil, nil)
+        }
+        masks.append(
+            DesiredParkingEdgeMask(
+                key: key,
+                frame: frame,
+                firstKeepAliveCapFrame: caps.0,
+                secondKeepAliveCapFrame: caps.1
+            )
+        )
     }
 
     private static func keepAliveCapPair(
@@ -229,21 +234,27 @@ enum SurfaceDerivation {
                 retainedBounds: &retainedBounds
             )
         }
-        guard let frame,
-              frame.width > 0, frame.height > 0
-        else {
-            return nil
-        }
+        guard let frame, isValidBorderFrame(frame) else { return nil }
         return DesiredBorderSurface(
             token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode, entry.ruleEffects),
-            presentation: picture.map {
-                BorderPresentation(
-                    windowId: $0.windowId, displayFrame: $0.displayFrame, scale: $0.scale,
-                    otherDisplayFrames: $0.otherDisplayFrames, isMoving: $0.isMoving,
-                    clipsToSourceDisplay: $0.clipsToSourceDisplay
-                )
-            },
+            presentation: picture.map(makeBorderPresentation),
             isMoving: world.hasMotion(in: entry.workspaceId)
+        )
+    }
+
+    @inline(__always)
+    private static func isValidBorderFrame(_ frame: CGRect) -> Bool {
+        !frame.isNull && !frame.isInfinite
+            && frame.origin.x.isFinite && frame.origin.y.isFinite
+            && frame.size.hasFinitePositiveDimensions()
+    }
+
+    @inline(__always)
+    private static func makeBorderPresentation(_ picture: NiriEdgePicturePresentation) -> BorderPresentation {
+        BorderPresentation(
+            windowId: picture.windowId, displayFrame: picture.displayFrame, scale: picture.scale,
+            otherDisplayFrames: picture.otherDisplayFrames, isMoving: picture.isMoving,
+            clipsToSourceDisplay: picture.clipsToSourceDisplay
         )
     }
 

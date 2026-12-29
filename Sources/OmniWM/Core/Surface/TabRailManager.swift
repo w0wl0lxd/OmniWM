@@ -130,6 +130,11 @@ final class TabRailManager {
 
     static func isRenderable(visibleTileFrame: CGRect) -> Bool {
         !visibleTileFrame.isNull
+            && !visibleTileFrame.isInfinite
+            && visibleTileFrame.origin.x.isFinite
+            && visibleTileFrame.origin.y.isFinite
+            && visibleTileFrame.width.isFinite
+            && visibleTileFrame.height.isFinite
             && visibleTileFrame.width >= TabRailMetrics.minVisibleIntersection
             && visibleTileFrame.height >= TabRailMetrics.minVisibleIntersection
     }

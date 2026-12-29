@@ -44,6 +44,12 @@ public struct SurfacePresentation: Sendable {
     }
 }
 
+struct SurfaceHitTarget: BitwiseCopyable {
+    let slot: Int32
+    let x: Float
+    let y: Float
+}
+
 struct SurfaceQueryPoint {
     let x: Float
     let y: Float
@@ -62,10 +68,13 @@ extension SurfaceCore {
             let rect = frame[Int(slot)]
             return SurfaceQueryPoint(x: x - rect.x, y: y - rect.y, width: rect.width, height: rect.height)
         }
-        guard placement.visible, placement.scale.isFinite, placement.scale > 0 else {
+        let rect = placement.frame
+        guard placement.visible,
+              placement.scale.isFinite, placement.scale > 0,
+              rect.x.isFinite, rect.y.isFinite, rect.width.isFinite, rect.height.isFinite
+        else {
             return SurfaceQueryPoint(x: 0, y: 0, width: 0, height: 0, hidden: true)
         }
-        let rect = placement.frame
         let scale = placement.scale
         return SurfaceQueryPoint(
             x: (x - rect.x) / scale,
@@ -162,10 +171,9 @@ extension SurfaceCore {
         clip: (ElementHandle, Float, Float) -> Bool,
         into path: inout [ElementHandle]
     ) {
-        guard root >= 0 else { return }
+        guard root >= 0, x.isFinite, y.isFinite else { return }
         _ = appendHitPath(
-            root,
-            at: (x, y),
+            SurfaceHitTarget(slot: root, x: x, y: y),
             presentation: presentation,
             matching: predicate,
             clip: clip,
@@ -175,14 +183,14 @@ extension SurfaceCore {
 
     @discardableResult
     private func appendHitPath(
-        _ slot: Int32,
-        at point: (x: Float, y: Float),
+        _ target: SurfaceHitTarget,
         presentation: SurfacePresentation?,
         matching predicate: (Content) -> Bool,
         clip: (ElementHandle, Float, Float) -> Bool,
         into path: inout [ElementHandle]
     ) -> Bool {
-        let local = enter(slot, x: point.x, y: point.y, presentation)
+        let slot = target.slot
+        let local = enter(slot, x: target.x, y: target.y, presentation)
         guard !content[Int(slot)].decorative, local.inside, clip(handle(slot), local.x, local.y) else {
             return false
         }
@@ -192,7 +200,8 @@ extension SurfaceCore {
         }
         let branchStart = path.count
         let shift = scrollShift(slot)
-        let childPoint = (x: local.x + shift.x, y: local.y + shift.y)
+        let childX = local.x + shift.x
+        let childY = local.y + shift.y
         var matchedChild = false
         var raised = false
         var child = firstChild[Int(slot)]
@@ -201,8 +210,7 @@ extension SurfaceCore {
             if lifted || !raised {
                 let candidateStart = path.count
                 if appendHitPath(
-                    child,
-                    at: childPoint,
+                    SurfaceHitTarget(slot: child, x: childX, y: childY),
                     presentation: presentation,
                     matching: predicate,
                     clip: clip,
@@ -227,7 +235,8 @@ extension SurfaceCore {
         where predicate: (ElementHandle) -> Bool,
         clip: (ElementHandle, Float, Float) -> Bool = { _, _, _ in true }
     ) -> Bool {
-        root >= 0 && covers(root, x: x, y: y, presentation: presentation, where: predicate, clip: clip)
+        root >= 0 && x.isFinite && y.isFinite
+            && covers(root, x: x, y: y, presentation: presentation, where: predicate, clip: clip)
     }
 
     func covers(
@@ -271,7 +280,8 @@ extension SurfaceCore {
         matching predicate: (Content) -> Bool,
         clip: (ElementHandle, Float, Float) -> Bool = { _, _, _ in true }
     ) -> ElementHandle {
-        root >= 0 ? hit(root, x: x, y: y, presentation: presentation, matching: predicate, clip: clip) : .none
+        guard root >= 0, x.isFinite, y.isFinite else { return .none }
+        return hit(root, x: x, y: y, presentation: presentation, matching: predicate, clip: clip)
     }
 
     func hit(

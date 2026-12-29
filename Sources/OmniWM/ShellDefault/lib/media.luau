@@ -43,7 +43,7 @@ local function lyrics(ctx, position: number)
             else "Blocked by your organization"
         return result
     end
-    if data.status ~= "synced" or #data.lines == 0 then
+    if data.status ~= "synced" or not data.lines or #data.lines == 0 then
         result.message = if data.status == "loading" then "Loading lyrics…" else "No lyrics found"
         return result
     end
@@ -67,7 +67,7 @@ end
 
 function media.model(ctx, compact: boolean?, withoutLyrics: boolean?)
     local playing = ctx.data.media
-    if not playing or playing.title == "" then
+    if not playing or type(playing.title) ~= "string" or playing.title == "" then
         return nil
     end
     local repeatMode = playing.repeatMode
@@ -82,7 +82,8 @@ function media.model(ctx, compact: boolean?, withoutLyrics: boolean?)
     if not compact then
         local duration = playing.duration
         local position = playing.elapsed or 0
-        if playing.playing then
+        if playing.playing and type(ctx.data.seconds) == "number" and type(playing.sampledAt) == "number"
+            and type(playing.rate) == "number" then
             position += math.max(0, ctx.data.seconds - playing.sampledAt) * playing.rate
         end
         m.position = math.max(0, position)

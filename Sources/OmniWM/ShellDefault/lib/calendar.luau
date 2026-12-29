@@ -46,7 +46,10 @@ function calendar.state(ctx)
         return state
     end
     local now = ctx.data.seconds
-    for _, event in data.events do
+    if type(now) ~= "number" then
+        return state
+    end
+    for _, event in data.events or {} do
         if not event.allDay and event["end"] > now then
             if event.start - now < SOON then
                 state.event = { title = event.title, color = event.color,
@@ -68,7 +71,7 @@ function calendar.model(ctx, compact: boolean?)
     local month = data.month
     if month then
         local marked = {}
-        for _, day in month.marked do
+        for _, day in month.marked or {} do
             marked[day] = true
         end
         m.month = { title = month.title, year = month.year, month = month.month,
@@ -82,13 +85,15 @@ function calendar.model(ctx, compact: boolean?)
         local now = ctx.data.seconds
         local limit = tonumber((ctx.data.settings or {}).agendaEvents) or AGENDA
         m.agenda = {}
-        for _, event in data.events do
-            if event["end"] > now then
-                m.agenda[#m.agenda + 1] = { title = event.title, color = event.color, day = event.day,
-                    allDay = event.allDay, when = if event.allDay then "All day" else event.time,
-                    countdown = if event.allDay then nil else countdown(now, event), open = "calendar open " .. event.id }
-                if #m.agenda >= limit then
-                    break
+        if type(now) == "number" and limit > 0 then
+            for _, event in data.events or {} do
+                if event["end"] > now then
+                    m.agenda[#m.agenda + 1] = { title = event.title, color = event.color, day = event.day,
+                        allDay = event.allDay, when = if event.allDay then "All day" else event.time,
+                        countdown = if event.allDay then nil else countdown(now, event), open = "calendar open " .. event.id }
+                    if #m.agenda >= limit then
+                        break
+                    end
                 end
             end
         end

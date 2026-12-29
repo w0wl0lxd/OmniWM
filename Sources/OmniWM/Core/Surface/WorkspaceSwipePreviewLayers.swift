@@ -116,7 +116,8 @@ extension WorkspaceSwipePreview {
     }
 
     static func translation(_ offset: CGVector, scale: CGFloat) -> CGAffineTransform {
-        CGAffineTransform(
+        guard offset.dx.isFinite, offset.dy.isFinite, scale.isFinite, scale > 0 else { return .identity }
+        return CGAffineTransform(
             translationX: (offset.dx * scale).rounded() / scale,
             y: (offset.dy * scale).rounded() / scale
         )
@@ -312,6 +313,16 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         sourceRemaining = 0
         destinationRemaining = 0
         waitingForRefresh.removeAll()
+    }
+
+    func teardown() {
+        cancelPendingReveal()
+        replacement = nil
+        sourceLayer = nil
+        destinationLayer = nil
+        glassLayer?.mask = nil
+        glassLayer = nil
+        root.sublayers = nil
     }
 
     init(frame: CGRect, waitingForSource: Int, waitingForDestination: Int) {

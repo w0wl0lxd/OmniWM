@@ -23,6 +23,10 @@ extension ShellWidgetSurface {
     func refreshTooltip(text: ShellTextStore) {
         updateTooltip(at: pointer)
         guard let shown = shownTooltip else { return }
+        guard layout.core.contains(tooltipTarget) else {
+            hideTooltip()
+            return
+        }
         let help = layout.core.content(of: tooltipTarget).help
         if help != shown.help { showTooltip(help, at: shown.location, text: text) }
     }

@@ -15,7 +15,7 @@ local function history(ctx, key: string): { number }
     end
     local cpu = ctx.data.cpu
     local now = ctx.data.seconds
-    if cpu and (all.sampled == nil or now < all.sampled or now - all.sampled >= stats.interval) then
+    if cpu and type(now) == "number" and (all.sampled == nil or now < all.sampled or now - all.sampled >= stats.interval) then
         all.sampled = now
         for name, value in { cpu = cpu, memory = ctx.data.memory } do
             local list = all[name]
@@ -49,14 +49,15 @@ function stats.gauge(value: number, size: number, color: string, center)
     return ui.stack(ring)
 end
 
-function stats.sparkline(values: { number }, w: number, h: number, color: string)
-    if #values < 2 then
+function stats.sparkline(values: { number }?, w: number, h: number, color: string)
+    if not values or #values < 2 then
         return ui.box{ w = w, h = h }
     end
     local last = #values - 1
     local line = {}
     for index, value in values do
-        line[#line + 1] = string.format("%s%d %.1f", if index == 1 then "M" else "L", index - 1, 100 - value)
+        local clamped = if value == value then math.clamp(value, 0, 100) else 0
+        line[#line + 1] = string.format("%s%d %.1f", if index == 1 then "M" else "L", index - 1, 100 - clamped)
     end
     local stroke = table.concat(line, " ")
     return ui.stack{ w = w, h = h,

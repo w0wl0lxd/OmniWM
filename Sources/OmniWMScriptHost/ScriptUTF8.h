@@ -3,10 +3,26 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
 namespace omni_detail {
+inline size_t utf8PrefixLength(const char *bytes, size_t length, size_t limit) {
+    if (bytes == nullptr) { return 0; }
+    if (length <= limit) { return length; }
+    if (limit == 0 || (static_cast<unsigned char>(bytes[limit]) & 0xC0) != 0x80) { return limit; }
+    size_t start = limit - 1;
+    while (start > 0 && limit - start < 3 && (static_cast<unsigned char>(bytes[start]) & 0xC0) == 0x80) {
+        start--;
+    }
+    unsigned char lead = static_cast<unsigned char>(bytes[start]);
+    size_t width = lead >= 0xC2 && lead <= 0xDF ? 2
+        : lead >= 0xE0 && lead <= 0xEF ? 3
+        : lead >= 0xF0 && lead <= 0xF4 ? 4 : 0;
+    return width > limit - start ? start : limit;
+}
+
 inline size_t utf8Width(const char *bytes, size_t remaining) {
     unsigned char first = static_cast<unsigned char>(bytes[0]);
     if (first < 0x80) { return 1; }

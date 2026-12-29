@@ -28,7 +28,7 @@ function render(ctx: Context)
     local island = ctx.select("bar", "island")
     if island ~= "all" then
         local bar = ctx.data.bar
-        if (island == "secondary") ~= secondaryHasContent(bar) then
+        if not bar or (island == "secondary") ~= secondaryHasContent(bar) then
             return ui.row{}
         end
     end
@@ -51,7 +51,7 @@ function render(ctx: Context)
 end
 
 local function rounded(bytes: number): number
-    if bytes <= 0 then
+    if bytes <= 0 or bytes ~= bytes or bytes == math.huge then
         return 0
     end
     local scale = 10 ^ (math.floor(math.log10(bytes)) - 2)
@@ -104,7 +104,7 @@ local function batteryStatus(ctx: Context): string
 end
 
 local function sparkline(values: { number }, width: number, height: number, top: number): string?
-    if #values < 2 then
+    if not values or #values < 2 or top <= 0 then
         return nil
     end
     local parts = table.create(#values)
@@ -238,8 +238,12 @@ local function network(m, width: number, inner: number)
     local graph = { w = inner, h = GRAPH }
     if m.network.graph then
         local down, up = m.network.graph(inner, GRAPH)
-        graph[#graph + 1] = ui.path{ d = up, w = inner, h = GRAPH, border = "secondaryForeground", borderWidth = 1.5 }
-        graph[#graph + 1] = ui.path{ d = down, w = inner, h = GRAPH, border = "accent", borderWidth = 1.5 }
+        if up then
+            graph[#graph + 1] = ui.path{ d = up, w = inner, h = GRAPH, border = "secondaryForeground", borderWidth = 1.5 }
+        end
+        if down then
+            graph[#graph + 1] = ui.path{ d = down, w = inner, h = GRAPH, border = "accent", borderWidth = 1.5 }
+        end
     else
         graph[#graph + 1] = look.text{ text = "Collecting data…", size = 11, color = "secondaryForeground" }
     end

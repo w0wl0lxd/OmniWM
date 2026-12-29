@@ -140,7 +140,12 @@ extension WorkspaceSwipePreview {
 extension WorkspaceSwipePreview.SourceSnapshot {
     func look(in frame: CGRect) -> WorkspaceSwipePictureLook? {
         let area = key.frame
-        guard area.insetBy(dx: -1, dy: -1).contains(frame) else { return nil }
+        guard !frame.isNull, !frame.isInfinite,
+              frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.size.hasFinitePositiveDimensions(),
+              area.size.hasFinitePositiveDimensions(),
+              area.insetBy(dx: -1, dy: -1).contains(frame)
+        else { return nil }
         let scale = CGSize(width: CGFloat(image.width) / area.width, height: CGFloat(image.height) / area.height)
         return WorkspaceSwipePictureLook(image: image, region: CGRect(
             x: (frame.minX - area.minX) * scale.width, y: (area.maxY - frame.maxY) * scale.height,

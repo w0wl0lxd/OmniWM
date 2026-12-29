@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 #include "ScriptHostInternal.h"
+#include "ScriptUTF8.h"
 
 #include <algorithm>
 #include <array>
@@ -394,7 +395,8 @@ int wrapThread(lua_State *L) {
 }
 
 void updateStoreStatus(lua_State *L, OwnerState &owner, const char *state, const char *error = nullptr) {
-    owner.storeError = error == nullptr ? "" : error;
+    size_t errorLength = error == nullptr ? 0 : utf8PrefixLength(error, std::strlen(error), 512);
+    owner.storeError.assign(error == nullptr ? "" : error, errorLength);
     lua_createtable(L, 0, 4);
     lua_pushstring(L, state);
     lua_setfield(L, -2, "state");
@@ -402,8 +404,8 @@ void updateStoreStatus(lua_State *L, OwnerState &owner, const char *state, const
     lua_setfield(L, -2, "revision");
     lua_pushnumber(L, static_cast<double>(owner.committedRevision));
     lua_setfield(L, -2, "committedRevision");
-    if (error != nullptr && error[0] != '\0') {
-        lua_pushlstring(L, error, std::min(std::strlen(error), size_t(512)));
+    if (errorLength != 0) {
+        lua_pushlstring(L, error, errorLength);
         lua_setfield(L, -2, "error");
     }
     lua_setreadonly(L, -1, true);
@@ -448,7 +450,7 @@ void publishProvider(lua_State *L, OwnerState &owner, omni_provider_status statu
     lua_pushvalue(L, stateIndex);
     lua_setfield(L, provider, "state");
     if (errorLength != 0) {
-        lua_pushlstring(L, error, std::min(errorLength, size_t(1024)));
+        lua_pushlstring(L, error, utf8PrefixLength(error, errorLength, 1024));
         lua_setfield(L, provider, "error");
     }
     if (status == OMNI_PROVIDER_EXITED) {
@@ -457,13 +459,20 @@ void publishProvider(lua_State *L, OwnerState &owner, omni_provider_status statu
     }
     lua_setreadonly(L, provider, true);
     int next = lua_ref(L, provider);
-    lua_getref(L, owner.instanceRef);
-    int instance = lua_gettop(L);
-    lua_pushliteral(L, "provider");
-    lua_pushvalue(L, provider);
-    lua_setreadonly(L, instance, false);
-    lua_rawset(L, instance);
-    lua_setreadonly(L, instance, true);
+    int instance = 0;
+    try {
+        lua_getref(L, owner.instanceRef);
+        instance = lua_gettop(L);
+        lua_pushliteral(L, "provider");
+        lua_pushvalue(L, provider);
+        lua_setreadonly(L, instance, false);
+        lua_rawset(L, instance);
+        lua_setreadonly(L, instance, true);
+    } catch (...) {
+        if (instance != 0) { lua_setreadonly(L, instance, true); }
+        lua_unref(L, next);
+        throw;
+    }
     lua_unref(L, owner.providerRef);
     owner.providerRef = next;
     owner.providerStatus = status;
@@ -1660,14 +1669,19 @@ int storeSet(lua_State *L) {
         return returnedError(L, "store snapshot could not be decoded");
     }
     int storeRef = lua_ref(L, -1);
+    if (owner.storeRequest == 0) {
+        try {
+            ServiceRequest &request = reserve(L, state, identity(L)->owner, OMNI_SERVICE_STORE);
+            owner.storeRequest = request.id;
+        } catch (...) {
+            lua_unref(L, storeRef);
+            throw;
+        }
+    }
     lua_unref(L, owner.storeRef);
     owner.storeRef = storeRef;
     owner.storeBytes = std::move(bytes);
     owner.revision++;
-    if (owner.storeRequest == 0) {
-        ServiceRequest &request = reserve(L, state, identity(L)->owner, OMNI_SERVICE_STORE);
-        owner.storeRequest = request.id;
-    }
     ServiceRequest *request = requestFor(state, identity(L)->owner, owner.storeRequest);
     if (!request->dispatched) {
         request->revision = owner.revision;
@@ -1679,7 +1693,12 @@ int storeSet(lua_State *L) {
 
 int storeIndex(lua_State *L) {
     OwnerState &owner = currentOwner(L);
-    if (lua_type(L, 2) == LUA_TSTRING && std::strcmp(lua_tostring(L, 2), "status") == 0) {
+    if (lua_type(L, 2) == LUA_TSTRING &&
+        [&]() {
+            size_t length = 0;
+            const char *key = lua_tolstring(L, 2, &length);
+            return length == 6 && std::memcmp(key, "status", 6) == 0;
+        }()) {
         lua_getref(L, owner.statusRef);
     } else {
         lua_pushnil(L);
@@ -1849,15 +1868,36 @@ void componentServiceOwner(lua_State *L, int object, bool alive, bool provider, 
     owner = OwnerState{};
     owner.epoch = epoch;
     owner.live = true;
+    bool committed = false;
+    struct OwnerRollback {
+        lua_State *L;
+        OwnerState &owner;
+        uint32_t previousEpoch;
+        bool &committed;
+        ~OwnerRollback() {
+            if (committed) { return; }
+            for (int ref : {owner.instanceRef, owner.storeRef, owner.statusRef, owner.providerRef}) {
+                lua_unref(L, ref);
+            }
+            owner = OwnerState{};
+            owner.epoch = previousEpoch;
+        }
+    } rollback{L, owner, epoch - 1, committed};
     lua_rawgetfield(L, object, "id");
     size_t length = 0;
     const char *name = lua_tolstring(L, -1, &length);
-    owner.name.assign(name, length);
+    if (name != nullptr) {
+        owner.name.assign(name, length);
+    }
     lua_pop(L, 1);
     owner.instanceRef = lua_ref(L, object);
     configureProvider(L, owner, provider, declared);
     auto seed = state.seeds.find(owner.name);
     initializeStore(L, owner, seed == state.seeds.end() ? nullptr : &seed->second);
+    lua_pushvalue(L, object);
+    lua_pushinteger(L, static_cast<int>(slot));
+    lua_rawset(L, owners);
+    committed = true;
     if (seed != state.seeds.end()) {
         state.seeds.erase(seed);
     }
@@ -1867,9 +1907,6 @@ void componentServiceOwner(lua_State *L, int object, bool alive, bool provider, 
         owner.resourceError = std::move(resourceSeed->second.error);
         state.resourceSeeds.erase(resourceSeed);
     }
-    lua_pushvalue(L, object);
-    lua_pushinteger(L, static_cast<int>(slot));
-    lua_rawset(L, owners);
     lua_pop(L, 1);
 }
 
@@ -2204,7 +2241,7 @@ omni_status omni_vm_seed_store(omni_vm *vm, const char *owner_name, size_t owner
         }
         StoreSeed seed;
         if (value_length != 0) { seed.bytes.assign(value, value + value_length); }
-        if (store_error_length != 0) { seed.error.assign(store_error, std::min(store_error_length, size_t(512))); }
+        if (store_error_length != 0) { seed.error.assign(store_error, utf8PrefixLength(store_error, store_error_length, 512)); }
         if (owner_name_length == 0) {
             if (vm->loads != 0) {
                 copyMessage("root store must be seeded before loading the script", error, error_capacity);
@@ -2305,7 +2342,7 @@ omni_status omni_vm_complete_service(omni_vm *vm, omni_owner_token owner_token, 
                 if (lua_type(L, -1) == LUA_TSTRING) {
                     size_t length = 0;
                     const char *text = lua_tolstring(L, -1, &length);
-                    failure.assign(text, std::min(length, size_t(512)));
+                    failure.assign(text, utf8PrefixLength(text, length, 512));
                 }
             }
             lua_settop(L, 0);

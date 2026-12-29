@@ -40,7 +40,7 @@ end
 function popout(ctx)
     local hidden = ctx.data.hiddenBar
     local page = hidden and hidden.menu
-    local width = math.min(320, hidden and hidden.maxWidth > 0 and hidden.maxWidth or 320)
+    local width = math.min(320, if hidden and (hidden.maxWidth or 0) > 0 then hidden.maxWidth else 320)
     local rows = { w = width, pad = 8, gap = 0, scroll = true }
     local height = 16
     if not page then
@@ -57,23 +57,24 @@ function popout(ctx)
             rows[#rows + 1] = ui.row(back)
             height += CELL
         end
-        if page.title ~= "" then
+        if page.title and page.title ~= "" then
             rows[#rows + 1] = ui.box(paint({ w = width - 16, h = CELL, pad = 5,
                 look.text{ text = page.title, size = 12, color = "secondaryForeground", maxWidth = width - 26 } },
                 page, "title"))
             height += CELL
         end
-        for _, item in page.rows do
+        local pageRows = page.rows or {}
+        for _, item in pageRows do
             rows[#rows + 1] = menuRow(item, width - 16)
             height += if item.separator then 9 else CELL
         end
-        if #page.rows == 0 then
+        if #pageRows == 0 then
             rows[#rows + 1] = ui.box(paint({ h = CELL, pad = 5,
                 look.text{ text = "No menu items available", size = 13, color = "secondaryForeground" } },
                 page, "empty"))
             height += CELL
         end
     end
-    rows.h = math.min(height, hidden and hidden.maxHeight > 0 and hidden.maxHeight or height)
+    rows.h = math.min(height, if hidden and (hidden.maxHeight or 0) > 0 then hidden.maxHeight else height)
     return if look.hiddenMenuPanel then look.hiddenMenuPanel(ctx, rows) else look.panel(ctx, rows)
 end

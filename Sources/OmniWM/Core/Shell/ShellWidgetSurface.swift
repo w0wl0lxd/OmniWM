@@ -241,6 +241,8 @@ final class ShellWidgetSurface {
     }
 
     isolated deinit {
+        hoverTimer?.cancel()
+        hoverTimer = nil
         hideTooltip()
         if shaderFailure != nil { onShaderFailureChange?() }
         onResourceDropInvalidated?()
@@ -303,11 +305,7 @@ extension ShellWidgetSurface {
             acknowledgeGesture(through: gestureAcknowledgement)
             return false
         }
-        if let alignment = view.barAnchor, size != priorSize, animates, motionPolicy.animationsEnabled,
-           layout.core.contains(layout.core.rootHandle), layout.core.content(of: layout.core.rootHandle).motion != 0
-        {
-            view.resizeBar(from: priorSize, to: size, alignment: alignment)
-        }
+        resizeBarIfNeeded(from: priorSize)
         let anchored = anchor.flatMap(keep)
         if restartsText { keyDeclaration = 0
             declaredKeys = []
@@ -343,14 +341,28 @@ extension ShellWidgetSurface {
                 DispatchQueue.main.async { [weak self] in self?.manipulationApplied(receipt) }
             }
         }
+        syncAfterApply(previousScrollLimit: scrollLimit)
+        return true
+    }
+
+    @inline(__always)
+    private func resizeBarIfNeeded(from priorSize: CGSize) {
+        if let alignment = view.barAnchor, size != priorSize, animates, motionPolicy.animationsEnabled,
+           layout.core.contains(layout.core.rootHandle), layout.core.content(of: layout.core.rootHandle).motion != 0
+        {
+            view.resizeBar(from: priorSize, to: size, alignment: alignment)
+        }
+    }
+
+    @inline(__always)
+    private func syncAfterApply(previousScrollLimit: CGFloat?) {
         animates = true
         onMove?()
-        if rootScroll?.limit != scrollLimit || followedItem.map(contentFrame) != followedFrame {
+        if rootScroll?.limit != previousScrollLimit || followedItem.map(contentFrame) != followedFrame {
             revealFollowedTarget()
             onScroll?()
         }
         noteShaderFailure()
-        return true
     }
 
     var bridges: Bool {

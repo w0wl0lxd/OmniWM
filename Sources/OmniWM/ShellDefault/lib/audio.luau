@@ -39,6 +39,9 @@ local function defaultKind(outputs): string?
 end
 
 function audio.scroll(ctx, event, step: number?)
+    if not event or type(event.dy) ~= "number" then
+        return
+    end
     local delta = if event.precise then event.dy / PRECISE_POINTS_PER_STEP else event.dy
     local total = ctx.state.scroll or 0
     if total * delta < 0 then
@@ -82,7 +85,7 @@ function audio.model(ctx)
     local apps = ctx.data.audioApps
     m.permission = if apps and apps.access == "denied" then "volume permission" else nil
     m.apps = {}
-    for _, entry in if apps then apps.apps else {} do
+    for _, entry in if apps and apps.apps then apps.apps else {} do
         if entry.playing or entry.muted or entry.volume < 100 then
             local id = entry.id
             m.apps[#m.apps + 1] = { id = id, name = entry.name, playing = entry.playing, muted = entry.muted,
@@ -111,7 +114,7 @@ function audio.level(ctx, width: number?, m)
         look.heading("Sound"),
         ui.row{ w = inner, gap = 8,
             look.glyph{ name = m.symbol, w = 18, h = 18 },
-            ui.slider{ value = m.level, w = inner - 112, h = 16, color = if m.muted then "mutedForeground" else "accent",
+            ui.slider{ value = m.level, w = math.max(1, inner - 112), h = 16, color = if m.muted then "mutedForeground" else "accent",
                 onChange = m.set },
             look.text{ text = m.percent, size = 12, w = 42, reserve = ctx.format.percent(1) },
             look.button(m.muteSymbol, m.mute) } }
@@ -146,7 +149,7 @@ function audio.content(ctx, width: number?, m)
         mixer[#mixer + 1] = ui.row{ w = inner, gap = 8,
             ui.icon{ app = app.id, w = 18, h = 18, opacity = if app.playing then 1 else 0.6 },
             look.text{ text = app.name, size = 13, w = 92, maxWidth = 92 },
-            ui.slider{ value = app.level, w = inner - 162, h = 14, color = if app.muted then "mutedForeground" else "accent",
+            ui.slider{ value = app.level, w = math.max(1, inner - 162), h = 14, color = if app.muted then "mutedForeground" else "accent",
                 onChange = app.set },
             look.button(app.symbol, app.mute) }
     end

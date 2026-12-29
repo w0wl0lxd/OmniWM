@@ -79,6 +79,12 @@ final class ShellEdgeDrawer {
         )
     }
 
+    isolated deinit {
+        dismissal.stop()
+        panel.orderOut(nil)
+        OwnedWindowRegistry.shared.unregister(panel)
+    }
+
     var monitor: Monitor.ID? {
         sections.first?.key.monitor
     }
@@ -151,69 +157,6 @@ final class ShellEdgeDrawer {
         panel.hide(fadeDuration: nil)
     }
 
-    static func frame(size: CGSize, edge: ShellDrawerConfig.Edge, visibleFrame: CGRect) -> CGRect {
-        let width = min(size.width, visibleFrame.width - margin * 2)
-        let height = min(size.height, visibleFrame.height - margin * 2)
-        let x = switch edge {
-        case .left: visibleFrame.minX + margin
-        case .right: visibleFrame.maxX - margin - width
-        case .top,
-             .bottom: visibleFrame.midX - width / 2
-        }
-        let y = switch edge {
-        case .bottom: visibleFrame.minY + margin
-        case .top: visibleFrame.maxY - margin - height
-        case .left,
-             .right: visibleFrame.midY - height / 2
-        }
-        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
-    }
-
-    static func area(_ visible: CGRect, beside bar: CGRect?) -> CGRect {
-        guard let bar, bar.intersects(visible) else { return visible }
-        var area = visible
-        if bar.width >= bar.height {
-            if bar.midY > visible.midY {
-                area.size.height = max(0, bar.minY - area.minY)
-            } else {
-                area.size.height = max(0, area.maxY - bar.maxY)
-                area.origin.y = bar.maxY
-            }
-        } else if bar.midX < visible.midX {
-            area.size.width = max(0, area.maxX - bar.maxX)
-            area.origin.x = bar.maxX
-        } else {
-            area.size.width = max(0, bar.minX - area.minX)
-        }
-        return area
-    }
-
-    static func flush(size: CGSize, edge: ShellDrawerConfig.Edge, area: CGRect) -> (panel: CGRect, content: CGRect) {
-        let width = min(size.width, area.width)
-        let height = min(size.height, area.height)
-        let room = ((edge == .top || edge == .bottom ? height : width) * overshoot).rounded()
-        let x = switch edge {
-        case .left: area.minX
-        case .right: area.maxX - width
-        case .top,
-             .bottom: area.midX - width / 2
-        }
-        let y = switch edge {
-        case .top: area.maxY - height
-        case .bottom: area.minY
-        case .left,
-             .right: area.midY - height / 2
-        }
-        let content = CGRect(x: x, y: y, width: width, height: height).integral
-        let panel = switch edge {
-        case .top: CGRect(x: content.minX, y: content.minY - room, width: width, height: height + room)
-        case .bottom: CGRect(x: content.minX, y: content.minY, width: width, height: height + room)
-        case .left: CGRect(x: content.minX, y: content.minY, width: width + room, height: height)
-        case .right: CGRect(x: content.minX - room, y: content.minY, width: width + room, height: height)
-        }
-        return (panel, content)
-    }
-
     private var shown: Bool {
         target != nil
     }
@@ -245,45 +188,6 @@ final class ShellEdgeDrawer {
                 y: frame.minY - Self.slop,
                 width: screen.maxX - frame.minX,
                 height: frame.height + Self.slop * 2
-            )
-        }
-    }
-
-    static func hiddenFrame(_ frame: CGRect, edge: ShellDrawerConfig.Edge) -> CGRect {
-        switch edge {
-        case .left: frame.offsetBy(dx: -(frame.width + margin), dy: 0)
-        case .right: frame.offsetBy(dx: frame.width + margin, dy: 0)
-        case .top: frame.offsetBy(dx: 0, dy: frame.height + margin)
-        case .bottom: frame.offsetBy(dx: 0, dy: -(frame.height + margin))
-        }
-    }
-
-    static func sectionLimits(
-        naturalSizes: [CGSize],
-        available: CGSize,
-        spacing: CGFloat = ShellEdgeDrawer.spacing
-    ) -> [CGSize?] {
-        let maxWidth = max(0, available.width)
-        let maxHeight = max(0, available.height)
-        let visibleIndices = naturalSizes.indices.filter {
-            naturalSizes[$0].width > 0 && naturalSizes[$0].height > 0
-        }
-        guard !visibleIndices.isEmpty else {
-            return Array(repeating: nil, count: naturalSizes.count)
-        }
-        let totalSpacing = spacing * CGFloat(max(0, visibleIndices.count - 1))
-        let heightBudget = max(0, maxHeight - totalSpacing)
-        let heightLimit = Self.heightLimit(of: visibleIndices.map { naturalSizes[$0].height }, in: heightBudget)
-        return naturalSizes.indices.map { index in
-            let natural = naturalSizes[index]
-            guard natural.width > 0, natural.height > 0 else { return nil }
-            let capHeight = natural.height > heightLimit ? heightLimit.rounded(.down) : nil
-            let needsWidthCap = natural.width > maxWidth
-            let needsHeightCap = capHeight != nil
-            guard needsWidthCap || needsHeightCap else { return nil }
-            return CGSize(
-                width: needsWidthCap ? maxWidth : .infinity,
-                height: capHeight ?? .infinity
             )
         }
     }
@@ -361,6 +265,108 @@ final class ShellEdgeDrawer {
 }
 
 extension ShellEdgeDrawer {
+    static func frame(size: CGSize, edge: ShellDrawerConfig.Edge, visibleFrame: CGRect) -> CGRect {
+        let width = min(size.width, max(0, visibleFrame.width - margin * 2))
+        let height = min(size.height, max(0, visibleFrame.height - margin * 2))
+        let x = switch edge {
+        case .left: visibleFrame.minX + margin
+        case .right: visibleFrame.maxX - margin - width
+        case .top,
+             .bottom: visibleFrame.midX - width / 2
+        }
+        let y = switch edge {
+        case .bottom: visibleFrame.minY + margin
+        case .top: visibleFrame.maxY - margin - height
+        case .left,
+             .right: visibleFrame.midY - height / 2
+        }
+        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
+    }
+
+    static func area(_ visible: CGRect, beside bar: CGRect?) -> CGRect {
+        guard let bar, bar.intersects(visible) else { return visible }
+        var area = visible
+        if bar.width >= bar.height {
+            if bar.midY > visible.midY {
+                area.size.height = max(0, bar.minY - area.minY)
+            } else {
+                area.size.height = max(0, area.maxY - bar.maxY)
+                area.origin.y = bar.maxY
+            }
+        } else if bar.midX < visible.midX {
+            area.size.width = max(0, area.maxX - bar.maxX)
+            area.origin.x = bar.maxX
+        } else {
+            area.size.width = max(0, bar.minX - area.minX)
+        }
+        return area
+    }
+
+    static func flush(size: CGSize, edge: ShellDrawerConfig.Edge, area: CGRect) -> (panel: CGRect, content: CGRect) {
+        let width = min(size.width, max(0, area.width))
+        let height = min(size.height, max(0, area.height))
+        let room = ((edge == .top || edge == .bottom ? height : width) * overshoot).rounded()
+        let x = switch edge {
+        case .left: area.minX
+        case .right: area.maxX - width
+        case .top,
+             .bottom: area.midX - width / 2
+        }
+        let y = switch edge {
+        case .top: area.maxY - height
+        case .bottom: area.minY
+        case .left,
+             .right: area.midY - height / 2
+        }
+        let content = CGRect(x: x, y: y, width: width, height: height).integral
+        let panel = switch edge {
+        case .top: CGRect(x: content.minX, y: content.minY - room, width: width, height: height + room)
+        case .bottom: CGRect(x: content.minX, y: content.minY, width: width, height: height + room)
+        case .left: CGRect(x: content.minX, y: content.minY, width: width + room, height: height)
+        case .right: CGRect(x: content.minX - room, y: content.minY, width: width + room, height: height)
+        }
+        return (panel, content)
+    }
+
+    static func hiddenFrame(_ frame: CGRect, edge: ShellDrawerConfig.Edge) -> CGRect {
+        switch edge {
+        case .left: frame.offsetBy(dx: -(frame.width + margin), dy: 0)
+        case .right: frame.offsetBy(dx: frame.width + margin, dy: 0)
+        case .top: frame.offsetBy(dx: 0, dy: frame.height + margin)
+        case .bottom: frame.offsetBy(dx: 0, dy: -(frame.height + margin))
+        }
+    }
+
+    static func sectionLimits(
+        naturalSizes: [CGSize],
+        available: CGSize,
+        spacing: CGFloat = ShellEdgeDrawer.spacing
+    ) -> [CGSize?] {
+        let maxWidth = max(0, available.width)
+        let maxHeight = max(0, available.height)
+        let visibleIndices = naturalSizes.indices.filter {
+            naturalSizes[$0].width > 0 && naturalSizes[$0].height > 0
+        }
+        guard !visibleIndices.isEmpty else {
+            return Array(repeating: nil, count: naturalSizes.count)
+        }
+        let totalSpacing = spacing * CGFloat(max(0, visibleIndices.count - 1))
+        let heightBudget = max(0, maxHeight - totalSpacing)
+        let heightLimit = Self.heightLimit(of: visibleIndices.map { naturalSizes[$0].height }, in: heightBudget)
+        return naturalSizes.indices.map { index in
+            let natural = naturalSizes[index]
+            guard natural.width > 0, natural.height > 0 else { return nil }
+            let capHeight = natural.height > heightLimit ? heightLimit.rounded(.down) : nil
+            let needsWidthCap = natural.width > maxWidth
+            let needsHeightCap = capHeight != nil
+            guard needsWidthCap || needsHeightCap else { return nil }
+            return CGSize(
+                width: needsWidthCap ? maxWidth : .infinity,
+                height: capHeight ?? .infinity
+            )
+        }
+    }
+
     private static func heightLimit(of heights: [CGFloat], in room: CGFloat) -> CGFloat {
         var room = room
         for (index, height) in heights.sorted().enumerated() {

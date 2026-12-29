@@ -11,8 +11,8 @@ final class ShellSurfaceView: NSView {
     var barAnchor: CGPoint?
     var barOffset = CGPoint.zero
     var edgeReach: NSEdgeInsets?
-    private(set) var isResizingBar = false
-    private var pressOffset = CGPoint.zero
+    fileprivate(set) var isResizingBar = false
+    fileprivate var pressOffset = CGPoint.zero
 
     override var isFlipped: Bool {
         true
@@ -314,8 +314,10 @@ final class ShellSurfaceView: NSView {
     override func mouseExited(with event: NSEvent) {
         traceInput(event) { surface?.hover(at: nil) }
     }
+}
 
-    private func traceInput(_ event: NSEvent, _ body: () -> Void) {
+extension ShellSurfaceView {
+    fileprivate func traceInput(_ event: NSEvent, _ body: () -> Void) {
         guard var trace = ShellFrameTrace.shared.makeContext() else {
             body()
             return
@@ -336,28 +338,28 @@ final class ShellSurfaceView: NSView {
         return surface?.command(at: point)
     }
 
-    private func location(of event: NSEvent) -> CGPoint {
+    fileprivate func location(of event: NSEvent) -> CGPoint {
         convert(event.locationInWindow, from: nil)
     }
 
-    private func hover(with event: NSEvent) {
+    fileprivate func hover(with event: NSEvent) {
         guard let surface else { return }
         surface.hover(at: insideLocation(location(of: event), on: surface))
     }
 
-    private func pointerLocation(of event: NSEvent) -> CGPoint {
+    fileprivate func pointerLocation(of event: NSEvent) -> CGPoint {
         let point = location(of: event)
         return surface.map { insideLocation(point, on: $0) } ?? point
     }
 
-    private func pressLocation(of event: NSEvent) -> CGPoint? {
+    fileprivate func pressLocation(of event: NSEvent) -> CGPoint? {
         let raw = location(of: event)
         let point = pointerLocation(of: event)
         pressOffset = CGPoint(x: point.x - raw.x, y: point.y - raw.y)
         return barLocation(point)
     }
 
-    private func dragLocation(of event: NSEvent) -> CGPoint {
+    fileprivate func dragLocation(of event: NSEvent) -> CGPoint {
         let raw = location(of: event)
         return CGPoint(x: raw.x + pressOffset.x, y: raw.y + pressOffset.y)
     }
@@ -371,7 +373,7 @@ final class ShellSurfaceView: NSView {
         }
     }
 
-    private func endBarResize() {
+    fileprivate func endBarResize() {
         isResizingBar = false
         (window?.contentView as? WorkspaceBarHostingView)?.endResize(of: self)
     }
@@ -395,32 +397,32 @@ final class ShellSurfaceView: NSView {
         let model = hit.model()
         let from = hit.bounds
         let to = model.bounds
+        guard from.width > 0, from.height > 0, from.width.isFinite, from.height.isFinite else { return nil }
         let mapped = CGPoint(
             x: to.minX + (local.x - from.minX) * to.width / from.width,
             y: to.minY + (local.y - from.minY) * to.height / from.height
         )
         return model.convert(mapped, to: root.model())
     }
-}
 
-extension ShellSurfaceView {
     fileprivate func insideLocation(_ point: CGPoint, on surface: ShellWidgetSurface) -> CGPoint {
         if isResizingBar, barLocation(point) != nil { return point }
         return edgeLocation(point, on: surface) ?? point
     }
 
     private func edgeLocation(_ point: CGPoint, on surface: ShellWidgetSurface) -> CGPoint? {
-        guard let edgeReach else { return nil }
+        guard let edgeReach, surface.scale > 0, surface.scale.isFinite else { return nil }
         let shown = surface.visibleBounds ?? bounds
         guard !shown.contains(point), !shown.isEmpty,
               point.x >= shown.minX - edgeReach.left, point.y >= shown.minY - edgeReach.top,
               edgeReach.right > 0 ? point.x <= shown.maxX + edgeReach.right : point.x < shown.maxX,
               edgeReach.bottom > 0 ? point.y <= shown.maxY + edgeReach.bottom : point.y < shown.maxY
         else { return nil }
-        let halfPixel = 0.5 / surface.scale
+        let halfPixelX = min(0.5 / surface.scale, shown.width / 2)
+        let halfPixelY = min(0.5 / surface.scale, shown.height / 2)
         return CGPoint(
-            x: min(max(point.x, shown.minX + halfPixel), shown.maxX - halfPixel),
-            y: min(max(point.y, shown.minY + halfPixel), shown.maxY - halfPixel)
+            x: min(max(point.x, shown.minX + halfPixelX), shown.maxX - halfPixelX),
+            y: min(max(point.y, shown.minY + halfPixelY), shown.maxY - halfPixelY)
         )
     }
 
