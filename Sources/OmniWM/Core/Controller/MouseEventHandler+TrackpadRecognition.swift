@@ -114,8 +114,14 @@ extension MouseEventHandler {
             return
         }
         processActiveGestureFrame(
-            average: averageTouchPosition, at: snapshot.timestamp, pendingFourth: snapshot.hasPendingFourthContact,
-            lastBelowThreshold: snapshot.lastBelowThreshold
+            average: averageTouchPosition,
+            sample: ArmedGestureSample(
+                average: averageTouchPosition,
+                timestamp: snapshot.timestamp,
+                pendingFourth: snapshot.hasPendingFourthContact,
+                lastBelowThreshold: snapshot.lastBelowThreshold,
+                contactSession: snapshot.contactSession
+            )
         )
     }
 
@@ -334,9 +340,8 @@ extension MouseEventHandler {
         )
     }
 
-    private func processActiveGestureFrame(
-        average: CGPoint, at timestamp: TimeInterval, pendingFourth: Bool, lastBelowThreshold: CGPoint?
-    ) {
+    private func processActiveGestureFrame(average: CGPoint, sample: ArmedGestureSample) {
+        let timestamp = sample.timestamp
         guard let controller else { return }
         guard let lockedContext = state.lockedGestureContext else {
             assertionFailure("Active gesture missing locked context")
@@ -346,6 +351,9 @@ extension MouseEventHandler {
         guard let monitor = controller.workspaceManager.monitor(byId: lockedContext.monitorId) else {
             abortActiveGestureIfNeeded()
             return
+        }
+        if tapInputs.gesturePhase == .armed {
+            replayBelowThresholdSampleIfNeeded(from: sample, lockedContext: lockedContext)
         }
 
         var metrics = GestureFrameMetrics(
@@ -369,25 +377,35 @@ extension MouseEventHandler {
 
         if tapInputs.gesturePhase == .armed {
             guard tryCommitArmedGesture(
-                metrics: &metrics,
-                sample: ArmedGestureSample(
-                    average: average,
-                    timestamp: timestamp,
-                    pendingFourth: pendingFourth,
-                    lastBelowThreshold: lastBelowThreshold
-                ),
-                lockedContext: lockedContext,
-                controller: controller
+                metrics: &metrics, sample: sample, lockedContext: lockedContext, controller: controller
             ) else { return }
         }
 
         rememberGestureSample(average, at: timestamp)
         dispatchCommittedGestureFrame(
-            metrics: metrics,
-            lockedContext: lockedContext,
-            monitor: monitor,
-            timestamp: timestamp
+            metrics: metrics, lockedContext: lockedContext, monitor: monitor, timestamp: timestamp
         )
+    }
+
+    private func replayBelowThresholdSampleIfNeeded(
+        from sample: ArmedGestureSample,
+        lockedContext: MouseInputState.LockedGestureContext
+    ) {
+        guard let below = sample.lastBelowThreshold,
+              let belowTimestamp = MultitouchGestureSource.belowThresholdTimestamp(for: sample.contactSession),
+              belowTimestamp > state.gestureLastTimestamp,
+              belowTimestamp < sample.timestamp
+        else { return }
+        if let axis = lockedContext.workspaceAxis {
+            let units = GestureEventSnapshot.normalizedPositionToGestureUnits
+            let dx = (below.x - state.gestureLastAverageX) * units
+            let dy = (below.y - state.gestureLastAverageY) * units
+            state.workspaceSwipeTracker.push(
+                delta: Double(workspaceSwipeAxisUnits(axis, x: dx, y: dy)),
+                timestamp: belowTimestamp
+            )
+        }
+        rememberGestureSample(below, at: belowTimestamp)
     }
 
     private struct ArmedGestureSample {
@@ -395,6 +413,7 @@ extension MouseEventHandler {
         let timestamp: TimeInterval
         let pendingFourth: Bool
         let lastBelowThreshold: CGPoint?
+        let contactSession: MultitouchContactSession?
     }
 
     @inline(__always)

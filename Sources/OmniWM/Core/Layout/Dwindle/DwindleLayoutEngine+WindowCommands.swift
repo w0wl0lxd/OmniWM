@@ -106,15 +106,15 @@ extension DwindleLayoutEngine {
         for member in neighborTile.members {
             state.leafByToken[member.token] = current
         }
-        if state.pendingMovementFrameSeeds[currentTile.activeToken] == nil,
-           let currentMovementFrameSeed
-        {
-            state.pendingMovementFrameSeeds[currentTile.activeToken] = currentMovementFrameSeed
+        if let currentMovementFrameSeed {
+            for member in currentTile.members where state.pendingMovementFrameSeeds[member.token] == nil {
+                state.pendingMovementFrameSeeds[member.token] = currentMovementFrameSeed
+            }
         }
-        if state.pendingMovementFrameSeeds[neighborTile.activeToken] == nil,
-           let neighborMovementFrameSeed
-        {
-            state.pendingMovementFrameSeeds[neighborTile.activeToken] = neighborMovementFrameSeed
+        if let neighborMovementFrameSeed {
+            for member in neighborTile.members where state.pendingMovementFrameSeeds[member.token] == nil {
+                state.pendingMovementFrameSeeds[member.token] = neighborMovementFrameSeed
+            }
         }
 
         state.selectedNodeId = neighbor.id

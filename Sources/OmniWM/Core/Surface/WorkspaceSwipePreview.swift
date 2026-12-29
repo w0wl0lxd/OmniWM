@@ -184,9 +184,10 @@ final class WorkspaceSwipePreview {
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: nil
         ), raising: false)
+        let hasReturnFrames = scene.destination.contains { !washedOutApps.contains($0.token.pid) }
         let returning = refreshesWindows && destinationWorkspace != nil
             && destinationWorkspace == sourceSnapshot?.key.workspace
-            && !scene.destination.isEmpty
+            && hasReturnFrames
         let shown = returning ? scene.source : scene.source + scene.destination
         guard scene.key.hasValidFrame,
               let frames = readyFrames(for: shown, scale: scene.windowScale, allowsPlaceholders: allowsPlaceholders),
@@ -422,13 +423,19 @@ extension WorkspaceSwipePreview {
             items: scene.destination, source: false, layout: layout, frames: frames
         )
         destinationLayer.isHidden = true
+        let returnCount = returning == nil ? 0 : scene.destination.count { !washedOutApps.contains($0.token.pid) }
         panel.install(
             sourceLayer,
             destinationLayer,
             returning: returning,
-            count: scene.destination.count,
+            count: returnCount,
             trailing: trailing?.layer
         )
-        installSilhouettes(scene, frames: frames, snapshot: sourceSnapshot)
+        if returning != nil {
+            swap(&sourceMask, &destinationMask)
+            sourceMask?.isHidden = false
+        } else {
+            installSilhouettes(scene, frames: frames, snapshot: sourceSnapshot)
+        }
     }
 }

@@ -26,6 +26,56 @@ extension WorkspaceSwipePreview {
         destinationMask?.isHidden = true
     }
 
+    func completeReturnFrame() {
+        guard let panel else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let completed = panel.receivedReturnFrame()
+        if completed, let scene {
+            replaceLiveSilhouettes(for: scene)
+            destinationMask?.isHidden = false
+        }
+        CATransaction.commit()
+    }
+
+    func refreshLiveSilhouettes() {
+        guard glassMask != nil, let scene else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        replaceLiveSilhouettes(for: scene)
+        CATransaction.commit()
+    }
+
+    private func replaceLiveSilhouettes(for scene: Scene) {
+        guard glassMask != nil else { return }
+        let previousSource = sourceMask
+        let previousDestination = destinationMask
+        sourceMask = nil
+        destinationMask = nil
+        var frames: [WindowHandle: OverviewPreviewFrame] = [:]
+        for (handle, layers) in contents {
+            if let preview = layers.first(where: { $0.preview != nil })?.preview {
+                frames[handle] = preview
+            }
+        }
+        installSilhouettes(scene, frames: frames, snapshot: sourceSnapshot)
+        Self.adoptLayerMotion(from: previousSource, to: sourceMask)
+        Self.adoptLayerMotion(from: previousDestination, to: destinationMask)
+        previousSource?.removeFromSuperlayer()
+        previousDestination?.removeFromSuperlayer()
+    }
+
+    private static func adoptLayerMotion(from source: CALayer?, to target: CALayer?) {
+        guard let source, let target else { return }
+        target.setAffineTransform(source.affineTransform())
+        target.isHidden = source.isHidden
+        for key in source.animationKeys() ?? [] {
+            if let animation = source.animation(forKey: key) {
+                target.add(animation, forKey: key)
+            }
+        }
+    }
+
     func moveLayers(
         source: CGVector, destination: CGVector, scale: CGFloat, animation: WorkspaceSwipeSlideAnimator?
     ) {

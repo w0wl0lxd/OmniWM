@@ -6,9 +6,12 @@ import Foundation
 import QuartzCore
 
 extension LayoutRefreshController {
-    func handleDisplayLinkFired(_ displayLink: CADisplayLink) {
+    func handleDisplayLinkFired(
+        _ displayLink: CADisplayLink,
+        hintedDisplayId: CGDirectDisplayID? = nil
+    ) {
         let entryTime = CACurrentMediaTime()
-        guard let displayId = activeDisplayId(for: displayLink) else { return }
+        guard let displayId = activeDisplayId(for: displayLink, hintedDisplayId: hintedDisplayId) else { return }
 
         let traceActive = AnimationTickTrace.shared.isActive
         let traceOrigin = traceActive
@@ -406,7 +409,8 @@ extension LayoutRefreshController {
         var surfaceEndTime: CFTimeInterval = 0
         SkyLight.shared.withTransactionScope {
             let time = Self.tickSampleTime(target: target, now: CACurrentMediaTime())
-            let hadSwipe = workspaceSwipe.hasPresentation
+            let hadSwipe = workspaceSwipe.hasDisplayWork(displayId)
+            let hadScroll = niriHandler.scrollAnimationByDisplay[displayId] != nil
             workspaceSwipe.tick(displayId: displayId, timestamp: time, frameInterval: frameInterval)
             let scroll = niriHandler.tickScrollAnimation(
                 targetTime: time,
@@ -414,9 +418,12 @@ extension LayoutRefreshController {
                 frameInterval: frameInterval
             )
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
-            let reconcileSurfaces = scroll == .reconcileSurfaces || hadSwipe || didApplyModifierResize
+            let hadDwindle = dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
+            let reconcileSurfaces = (hadScroll && scroll == .reconcileSurfaces)
+                || hadSwipe
+                || didApplyModifierResize
                 || layoutState.modifierResizeDisplayId == displayId
-                || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
+                || hadDwindle
             dwindleHandler.tickDwindleAnimation(targetTime: time, displayId: displayId)
             dwindleEndTime = traceActive ? CACurrentMediaTime() : 0
             if reconcileSurfaces { controller?.surfaceReconciler.reconcileAnimationTick() }
@@ -429,9 +436,18 @@ extension LayoutRefreshController {
         )
     }
 
-    private func activeDisplayId(for displayLink: CADisplayLink) -> CGDirectDisplayID? {
-        guard let displayId = layoutState.displayLinksByDisplay.first(where: { $0.value === displayLink })?.key
-        else { return nil }
+    private func activeDisplayId(
+        for displayLink: CADisplayLink,
+        hintedDisplayId: CGDirectDisplayID?
+    ) -> CGDirectDisplayID? {
+        let matchedDisplayId: CGDirectDisplayID? = if let hintedDisplayId,
+                                                      layoutState.displayLinksByDisplay[hintedDisplayId] === displayLink
+        {
+            hintedDisplayId
+        } else {
+            layoutState.displayLinksByDisplay.first(where: { $0.value === displayLink })?.key
+        }
+        guard let displayId = matchedDisplayId else { return nil }
         performanceCounters?.displayLinkCallbacks &+= 1
         guard hasDisplayLinkWork(for: displayId) else {
             performanceCounters?.noWorkDisplayLinkCallbacks &+= 1

@@ -36,6 +36,7 @@ extension NiriLayoutHandler {
         pass: NiriLayoutPass
     ) -> Bool {
         let newFrames = pass.engine.captureWindowFrames(in: pass.wsId, excluding: excludedTokens)
+        let startTime = pass.engine.animationTime(in: pass.wsId)
         var moved = false
         for (token, oldFrame) in oldFrames {
             guard let newFrame = newFrames[token] else { continue }
@@ -45,6 +46,7 @@ extension NiriLayoutHandler {
             window.animateMoveFrom(
                 displacement: pass.orientation == .horizontal ? CGPoint(x: 0, y: shift) : CGPoint(x: shift, y: 0),
                 clock: pass.engine.animationClock,
+                startTime: startTime,
                 config: pass.motion.scaled(pass.engine.windowMovementAnimationConfig),
                 displayRefreshRate: pass.engine.displayRefreshRate(in: pass.wsId),
                 animated: pass.motion.animationsEnabled

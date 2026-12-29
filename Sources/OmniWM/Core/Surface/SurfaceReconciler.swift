@@ -342,10 +342,14 @@ extension SurfaceReconciler {
         for border: DesiredBorderSurface?,
         controller: WMController
     ) -> Bool {
-        guard let border, let workspaceId = controller.workspaceManager.workspace(for: border.token) else {
+        guard let border, !border.isMoving,
+              let workspaceId = controller.workspaceManager.workspace(for: border.token)
+        else {
             return false
         }
         return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
+            && (!controller.hasActiveDwindleAnimations
+                || !controller.layoutRefreshController.hasDwindleAnimationRunning(in: workspaceId))
             && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
     }
 

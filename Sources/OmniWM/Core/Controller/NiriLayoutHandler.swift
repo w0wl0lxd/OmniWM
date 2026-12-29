@@ -293,13 +293,21 @@ struct NodeActivationOptions {
         yContainmentFrame: CGRect? = nil,
         edgeTuck: NiriEdgeTuck = .settledOnly
     ) {
-        let animationTime = (engine.animationClock?.now() ?? CACurrentMediaTime()) + 2.0
+        guard !oldFrames.isEmpty else { return }
+        let manager = controller.workspaceManager
+        let now = engine.animationTime(in: wsId)
+        let sample = manager.animationDriver.plannedRenderSample(
+            in: wsId, localState: state, storeOffset: manager.niriViewportState(for: wsId).viewOffset, at: now
+        )
+        var presented = state
+        presented.viewOffset = sample.offset
         _ = engine.triggerMoveAnimations(
             in: wsId,
             oldFrames: oldFrames,
-            newFrames: predictedFrames(state: state, at: animationTime, edgeTuck: edgeTuck),
+            newFrames: predictedFrames(state: presented, at: sample.time, edgeTuck: edgeTuck),
             motion: motion,
-            yContainmentFrame: yContainmentFrame
+            yContainmentFrame: yContainmentFrame,
+            startTime: sample.time
         )
     }
 

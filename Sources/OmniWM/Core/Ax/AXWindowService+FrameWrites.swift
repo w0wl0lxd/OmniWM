@@ -7,7 +7,7 @@ import Dispatch
 import Foundation
 
 extension AXWindowService {
-    private struct FrameWriteOptions {
+    struct FrameWriteOptions {
         let currentFrameHint: CGRect?
         let components: AXFrameComponents
         let verify: Bool
@@ -60,21 +60,45 @@ extension AXWindowService {
         )
     }
 
+    static func setFrame(
+        _ window: AXWindowRef,
+        frame: CGRect,
+        options: FrameWriteOptions,
+        isInvalidated: () -> Bool = { false }
+    ) -> AXFrameWriteResult {
+        setFrame(window, frame: frame, options: options, timing: nil, isInvalidated: isInvalidated)
+    }
+
+    private static func resolveCurrentFrame(
+        for window: AXWindowRef,
+        options: FrameWriteOptions,
+        timing: UnsafeMutablePointer<AXFrameSetterTiming>?
+    ) -> (frame: CGRect?, timedOut: Bool) {
+        guard options.components == .all, options.currentFrameHint == nil else {
+            return (options.currentFrameHint, false)
+        }
+        let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        let preRead = options.messenger.frame(of: window)
+        if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
+        return (preRead.value, preRead.timedOut)
+    }
+
     private static func setFrame(
         _ window: AXWindowRef,
         frame: CGRect,
         options: FrameWriteOptions,
-        timing: UnsafeMutablePointer<AXFrameSetterTiming>?
+        timing: UnsafeMutablePointer<AXFrameSetterTiming>?,
+        isInvalidated: () -> Bool = { false }
     ) -> AXFrameWriteResult {
         let components = options.components
         precondition(!components.isEmpty)
-        var currentFrame = options.currentFrameHint
-        if components == .all, currentFrame == nil {
-            let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            let preRead = options.messenger.frame(of: window)
-            if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
-            guard !preRead.timedOut else { return timedOutBeforeWrite }
-            currentFrame = preRead.value
+        let preRead = resolveCurrentFrame(for: window, options: options, timing: timing)
+        guard !preRead.timedOut else { return timedOutBeforeWrite }
+        let currentFrame = preRead.frame
+        if isInvalidated() {
+            return .skipped(
+                targetFrame: frame, currentFrameHint: currentFrame, failureReason: .cancelled, components: components
+            )
         }
         let canSkipMatchingSize = !options.verify && options.currentFrameHint == nil
         let writeOrder = components == .all
@@ -95,17 +119,16 @@ extension AXWindowService {
         }
 
         let writes = setFrameAttributes(
-            window, values: values, order: writeOrder, messenger: options.messenger, timing: timing
+            window,
+            values: values,
+            order: writeOrder,
+            options: options,
+            timing: timing,
+            isInvalidated: isInvalidated
         )
-
-        let shouldVerify = options.verify && !isFatalWriteError(writes.sizeError)
-            && !isFatalWriteError(writes.positionError)
-        let verificationStart = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-        let readback = shouldVerify ? options.messenger.frame(of: window) : (value: nil, timedOut: false)
-        if let timing, shouldVerify {
-            timing.pointee.verificationNs = elapsedNanoseconds(since: verificationStart)
-        }
-
+        let readback = verifyFrameWrite(
+            for: window, writes: writes, options: options, timing: timing, isInvalidated: isInvalidated
+        )
         let failureReason = writes.timedOut || readback.timedOut ? .timedOut : frameWriteFailure(
             errors: (writes.sizeError, writes.positionError), observedFrame: readback.value, frame: frame,
             options: options
@@ -119,6 +142,22 @@ extension AXWindowService {
             failureReason: failureReason,
             components: components
         )
+    }
+
+    private static func verifyFrameWrite(
+        for window: AXWindowRef,
+        writes: FrameAttributeWrites,
+        options: FrameWriteOptions,
+        timing: UnsafeMutablePointer<AXFrameSetterTiming>?,
+        isInvalidated: () -> Bool
+    ) -> (value: CGRect?, timedOut: Bool) {
+        let shouldVerify = options.verify && !isInvalidated()
+            && !isFatalWriteError(writes.sizeError) && !isFatalWriteError(writes.positionError)
+        guard shouldVerify else { return (value: nil, timedOut: false) }
+        let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        let readback = options.messenger.frame(of: window)
+        if let timing { timing.pointee.verificationNs = elapsedNanoseconds(since: start) }
+        return readback
     }
 
     private static func makeFrameAXValues(
@@ -153,16 +192,24 @@ extension AXWindowService {
         verify: Bool = true,
         messenger: AXFrameMessenger = .unbounded
     ) -> (result: AXFrameWriteResult, timing: AXFrameSetterTiming) {
+        setFrameTraced(
+            window,
+            frame: frame,
+            options: FrameWriteOptions(
+                currentFrameHint: currentFrameHint, components: components, verify: verify, messenger: messenger
+            )
+        )
+    }
+
+    static func setFrameTraced(
+        _ window: AXWindowRef,
+        frame: CGRect,
+        options: FrameWriteOptions,
+        isInvalidated: () -> Bool = { false }
+    ) -> (result: AXFrameWriteResult, timing: AXFrameSetterTiming) {
         var timing = AXFrameSetterTiming()
         let result = withUnsafeMutablePointer(to: &timing) { pointer in
-            setFrame(
-                window,
-                frame: frame,
-                options: FrameWriteOptions(
-                    currentFrameHint: currentFrameHint, components: components, verify: verify, messenger: messenger
-                ),
-                timing: pointer
-            )
+            setFrame(window, frame: frame, options: options, timing: pointer, isInvalidated: isInvalidated)
         }
         return (result, timing)
     }
@@ -190,9 +237,11 @@ extension AXWindowService {
         _ window: AXWindowRef,
         values: (size: AXValue?, position: AXValue?),
         order: AXFrameWriteOrder,
-        messenger: AXFrameMessenger,
-        timing: UnsafeMutablePointer<AXFrameSetterTiming>?
+        options: FrameWriteOptions,
+        timing: UnsafeMutablePointer<AXFrameSetterTiming>?,
+        isInvalidated: () -> Bool = { false }
     ) -> FrameAttributeWrites {
+        let messenger = options.messenger
         var writes = FrameAttributeWrites()
 
         func setSize() {
@@ -222,12 +271,12 @@ extension AXWindowService {
             setPosition()
         case .sizeThenPosition:
             setSize()
-            if !isFatalWriteError(writes.sizeError) {
+            if !isFatalWriteError(writes.sizeError), !isInvalidated() {
                 setPosition()
             }
         case .positionThenSize:
             setPosition()
-            if !isFatalWriteError(writes.positionError) {
+            if !isFatalWriteError(writes.positionError), !isInvalidated() {
                 setSize()
             }
         }

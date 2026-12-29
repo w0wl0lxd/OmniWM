@@ -206,7 +206,7 @@ extension NiriLayoutEngine {
             column,
             context: context,
             state: &state,
-            animationConfig: windowMovementAnimationConfig,
+            animationConfig: windowMovementAnimationConfig.settlingInPoints(),
             fromContainerIndex: currentIdx,
             previousProjectedAnchor: snapshot.projectedAnchor
         )
@@ -370,6 +370,7 @@ extension NiriLayoutEngine {
     ) {
         let newCols = columns(in: context.workspaceId)
         let sizeKeyPath = primarySizeKeyPath(for: context.orientation)
+        let startTime = animationTime(in: context.workspaceId)
         let positionAtActiveIndex = state.containerPosition(
             at: snapshot.activeIndex, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
         )
@@ -377,13 +378,15 @@ extension NiriLayoutEngine {
         let newPosition = state.containerPosition(
             at: targetIdx, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
         )
-        animateReorderedColumn(column, displacement: snapshot.position - newPosition, context: context)
+        animateReorderedColumn(
+            column, displacement: snapshot.position - newPosition, context: context, startTime: startTime
+        )
         let othersOffset = snapshot.nextPosition - snapshot.position
         let affectedIndices = snapshot.index < targetIdx ? snapshot
             .index ..< targetIdx : (targetIdx + 1) ..< (snapshot.index + 1)
         let displacement = snapshot.index < targetIdx ? othersOffset : -othersOffset
         for index in affectedIndices where newCols[index].id != column.id {
-            animateReorderedColumn(newCols[index], displacement: displacement, context: context)
+            animateReorderedColumn(newCols[index], displacement: displacement, context: context, startTime: startTime)
         }
     }
 
@@ -396,6 +399,7 @@ extension NiriLayoutEngine {
     ) {
         let newCols = columns(in: context.workspaceId)
         let sizeKeyPath = primarySizeKeyPath(for: context.orientation)
+        let startTime = animationTime(in: context.workspaceId)
         state.offsetViewport(by: snapshot.activePosition - state.containerPosition(
             at: snapshot.activeIndex, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
         ))
@@ -413,18 +417,21 @@ extension NiriLayoutEngine {
             default: -spanDelta
             }
             guard displacement != 0 else { continue }
-            animateReorderedColumn(newCols[index], displacement: displacement, context: context)
+            animateReorderedColumn(newCols[index], displacement: displacement, context: context, startTime: startTime)
         }
     }
 
     func animateReorderedColumn(
         _ column: NiriContainer,
         displacement: CGFloat,
-        context: NiriInteractionContext
+        context: NiriInteractionContext,
+        startTime: TimeInterval? = nil
     ) {
         column.animateMoveFrom(
             displacement: primaryDisplacement(displacement, orientation: context.orientation),
-            clock: animationClock, config: context.motion.scaled(windowMovementAnimationConfig),
+            clock: animationClock,
+            startTime: startTime ?? animationTime(in: context.workspaceId),
+            config: context.motion.scaled(windowMovementAnimationConfig),
             displayRefreshRate: displayRefreshRate(in: context.workspaceId),
             animated: context.motion.animationsEnabled
         )

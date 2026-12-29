@@ -30,6 +30,12 @@ extension OverviewLayerRenderer {
                 || tabControlLayers.values.contains(where: {
                     $0.animation(forKey: "overview.position") != nil || $0.animation(forKey: "overview.bounds") != nil
                 })
+                || columnLayers.values.contains(where: {
+                    $0.values.contains(where: {
+                        $0.animation(forKey: "overview.position") != nil
+                            || $0.animation(forKey: "overview.bounds") != nil
+                    })
+                })
                 || ribbonLayers.values.contains(where: {
                     $0.wallpaper.animation(forKey: "overview.position") != nil
                         || $0.wallpaper.animation(forKey: "overview.bounds") != nil
@@ -186,7 +192,8 @@ extension OverviewLayerRenderer {
             layers.root.mask = nil
             return nil
         }
-        if pass.replacing, reflowTransition != nil {
+        let needsInitialMaskFrame = pass.replacing || layers.root.mask !== mask
+        if needsInitialMaskFrame, reflowTransition != nil {
             OverviewLayerMotion.remove(from: mask)
             mask.frame = clip.offsetBy(dx: -layers.displayedFrame.minX, dy: -layers.displayedFrame.minY)
         }

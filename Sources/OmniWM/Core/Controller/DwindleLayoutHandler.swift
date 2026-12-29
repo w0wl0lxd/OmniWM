@@ -18,7 +18,12 @@ import QuartzCore
 
     weak var controller: WMController?
 
-    var dwindleAnimationByDisplay: [CGDirectDisplayID: (WorkspaceDescriptor.ID, Monitor)] = [:]
+    var dwindleAnimationByDisplay: [CGDirectDisplayID: (WorkspaceDescriptor.ID, Monitor)] = [:] {
+        didSet {
+            controller?.hasActiveDwindleAnimations = !dwindleAnimationByDisplay.isEmpty
+        }
+    }
+
     private(set) var animationSessionByDisplay: [CGDirectDisplayID: AnimationSession] = [:]
     private var staleRelayoutWorkspaceByDisplay: [CGDirectDisplayID: WorkspaceDescriptor.ID] = [:]
 

@@ -26,6 +26,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         let frame: MultitouchGestureSource.RawFrame
         let generation: UInt
         var lastBelowThreshold: CGPoint?
+        var lastBelowThresholdTimestamp: Double?
         let kind: Kind
         let slot: Int
         let contactSession: UInt64
@@ -214,21 +215,22 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
            value.pending[last].kind == .changed,
            value.pending[last].frame.touches.count == frame.touches.count
         {
-            let previous = value.pending[last].frame.touches.centroid
+            let previousEntry = value.pending[last]
+            let previous = previousEntry.frame.touches.centroid
             let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
             let x = (previous.x - value.contactOrigin.x) * units
             let y = (previous.y - value.contactOrigin.y) * units
-            let lastBelowThreshold: CGPoint? = if x.isFinite, y.isFinite,
-                                                  !TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y)
-            {
-                previous
-            } else {
-                value.pending[last].lastBelowThreshold
-            }
+            let isBelowThreshold = x.isFinite && y.isFinite
+                && !TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y)
+            let lastBelowThreshold = isBelowThreshold ? previous : previousEntry.lastBelowThreshold
+            let lastBelowThresholdTimestamp = isBelowThreshold
+                ? previousEntry.frame.timestamp
+                : previousEntry.lastBelowThresholdTimestamp
             value.pending[last] = Delivery(
                 frame: frame,
                 generation: generation,
                 lastBelowThreshold: lastBelowThreshold,
+                lastBelowThresholdTimestamp: lastBelowThresholdTimestamp,
                 kind: .changed,
                 slot: slot,
                 contactSession: value.contacts.sessions[slot]

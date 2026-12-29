@@ -130,7 +130,7 @@ struct AppAXFrameBatchWriter {
                 }
                 continue
             }
-            let result = applyRequest(request, item: item, trace: activeTrace)
+            let result = applyRequest(request, item: item, trace: activeTrace, isCancelled: isCancelled)
             hasTimedOut = result.attemptedWriteResult?.failureReason == .timedOut
             results.append(result)
         }
@@ -140,7 +140,8 @@ struct AppAXFrameBatchWriter {
     private func applyRequest(
         _ request: AppAXFrameWriteRequest,
         item: AppAXFrameMailbox.Item,
-        trace activeTrace: AppAXFrameWriteTrace?
+        trace activeTrace: AppAXFrameWriteTrace?,
+        isCancelled: () -> Bool
     ) -> AXFrameApplyResult {
         guard let activeTrace else {
             return applyFrameWriteRequest(
@@ -148,12 +149,23 @@ struct AppAXFrameBatchWriter {
                 pid: trace.context.pid,
                 callbackGeneration: trace.context.callbackGeneration,
                 generations: generations,
-                writeFrame: {
+                writeFrame: { window, frame, currentFrameHint, components, verify in
                     AXWindowService.setFrame(
-                        $0, frame: $1, currentFrameHint: $2, components: $3, verify: $4, messenger: messenger
+                        window,
+                        frame: frame,
+                        options: AXWindowService.FrameWriteOptions(
+                            currentFrameHint: currentFrameHint,
+                            components: components,
+                            verify: verify,
+                            messenger: messenger
+                        ),
+                        isInvalidated: {
+                            isCancelled() || !generations.isValid(request.generation, for: request.windowId)
+                        }
                     )
                 },
                 readFrame: { messenger.frame(of: $0) },
+                isCancelled: isCancelled,
                 traceLane: trace.lane
             )
         }
@@ -163,6 +175,7 @@ struct AppAXFrameBatchWriter {
             callbackGeneration: trace.context.callbackGeneration,
             generations: generations,
             readFrame: { messenger.frame(of: $0) },
+            isCancelled: isCancelled,
             traceLane: trace.lane,
             traceAttempt: { attempt in
                 activeTrace.recordAttempt(request, item: item, attempt: attempt)

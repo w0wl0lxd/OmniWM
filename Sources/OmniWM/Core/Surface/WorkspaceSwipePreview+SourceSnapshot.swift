@@ -371,7 +371,11 @@ extension WorkspaceSwipePreview {
             }
             if first, hasCaptureAccess() {
                 panel?.receivedFrame(source: content.isSource)
-                if !content.isSource { panel?.receivedReturnFrame() }
+                if !content.isSource, panel?.replacement != nil {
+                    completeReturnFrame()
+                } else if panel?.replacement == nil, freshness[handle]?.needsBlur == false {
+                    refreshLiveSilhouettes()
+                }
             }
         }
     }

@@ -7,9 +7,11 @@ import QuartzCore
 
 private final class DisplayLinkWeakTarget: NSObject {
     weak var controller: LayoutRefreshController?
+    let displayId: CGDirectDisplayID?
 
-    init(_ controller: LayoutRefreshController) {
+    init(_ controller: LayoutRefreshController, displayId: CGDirectDisplayID? = nil) {
         self.controller = controller
+        self.displayId = displayId
     }
 
     @MainActor @objc func displayLinkFired(_ displayLink: CADisplayLink) {
@@ -17,7 +19,7 @@ private final class DisplayLinkWeakTarget: NSObject {
             displayLink.invalidate()
             return
         }
-        controller.handleDisplayLinkFired(displayLink)
+        controller.handleDisplayLinkFired(displayLink, hintedDisplayId: displayId)
     }
 }
 
@@ -99,8 +101,18 @@ extension LayoutRefreshController {
         guard let screen = NSScreen.screens.first(where: { $0.displayId == displayId }) else {
             return nil
         }
-        let target = DisplayLinkWeakTarget(self)
+        let target = DisplayLinkWeakTarget(self, displayId: displayId)
         let link = screen.displayLink(target: target, selector: #selector(DisplayLinkWeakTarget.displayLinkFired(_:)))
+        let maxFPS = screen.maximumFramesPerSecond
+        if maxFPS > 60 {
+            let maximumRate = Float(maxFPS)
+            let minimumRate = Float(min(80, maxFPS))
+            link.preferredFrameRateRange = CAFrameRateRange(
+                minimum: minimumRate,
+                maximum: maximumRate,
+                preferred: maximumRate
+            )
+        }
         layoutState.displayLinksByDisplay[displayId] = link
         if var counters = performanceCounters {
             counters.displayLinksCreated &+= 1

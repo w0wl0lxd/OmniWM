@@ -28,7 +28,7 @@ extension WorkspaceSwipePresentation {
         guard let preview = previews[monitor.id], let target = flight.motion.target else { return }
         let renderer = WorkspaceSwipeSlideAnimator(
             motion: flight.motion, travel: flight.travel, scale: monitor.backingScale,
-            carrying: flight.inheritedRenderer
+            carrying: flight.carry == nil ? nil : flight.inheritedRenderer
         )
         flight.renderer = renderer
         flight.timing?.beganAt = start

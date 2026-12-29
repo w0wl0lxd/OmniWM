@@ -197,6 +197,8 @@ final class WMController {
     @ObservationIgnored
     var hasStartedServices = false
     @ObservationIgnored
+    var hasActiveDwindleAnimations = false
+    @ObservationIgnored
     private(set) var isMouseWarpPolicyEnabled = false
     @ObservationIgnored
     let ownedWindowRegistry: OwnedWindowRegistry

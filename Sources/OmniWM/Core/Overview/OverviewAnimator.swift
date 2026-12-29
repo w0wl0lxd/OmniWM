@@ -61,6 +61,7 @@ final class OverviewAnimator {
     private var gesture: Gesture?
     private var pendingDisplayIds: Set<CGDirectDisplayID> = []
     private var lastProgress = 0.0
+    private var settledProgress: Double?
     private var installing = false
 
     private(set) var generation: UInt64 = 0
@@ -112,6 +113,7 @@ final class OverviewAnimator {
     func settle(at progress: Double) {
         if progress.isFinite {
             lastProgress = progress
+            settledProgress = progress
         }
         gesture = nil
         discardAnimation()
@@ -120,6 +122,7 @@ final class OverviewAnimator {
     func beginTracking() {
         guard !isTracking else { return }
         let progress = currentProgress
+        settledProgress = nil
         discardAnimation()
         gesture = Gesture(baseline: OverviewNativeTransition.rubberBandInverse(progress), progress: progress)
         controller?.presentProgress(progress)
@@ -193,10 +196,11 @@ final class OverviewAnimator {
         displayIds: [CGDirectDisplayID]
     ) {
         let startTime = mediaTimeProvider()
-        let from = animation?.value(at: startTime) ?? gesture?.progress ?? (to == 1 ? 0 : 1)
+        let from = animation?.value(at: startTime) ?? gesture?.progress ?? settledProgress ?? (to == 1 ? 0 : 1)
         let initialVelocity = animation?.velocity(at: startTime) ?? gesture?.velocity ?? 0
         let response = gesture.map { OverviewNativeTransition.compressedResponse(forReleaseVelocity: $0.velocity) }
             ?? OverviewNativeTransition.response
+        settledProgress = nil
         gesture = nil
         generation &+= 1
         let animation = OverviewNativeTransition(
@@ -244,6 +248,7 @@ final class OverviewAnimator {
         completionCount &+= 1
         animation = nil
         self.transition = nil
+        settledProgress = nil
 
         switch transition {
         case .opening:

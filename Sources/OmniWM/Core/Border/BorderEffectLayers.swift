@@ -19,26 +19,30 @@ final class BorderEffectLayers {
         glowColorLayer.actions = [
             "colors": NSNull(), "startPoint": NSNull(), "endPoint": NSNull(),
             "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
-            "mask": NSNull()
+            "mask": NSNull(), "hidden": NSNull(), "opacity": NSNull()
         ]
         glowMaskLayer.actions = [
-            "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull()
+            "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
+            "hidden": NSNull(), "opacity": NSNull(), "sublayers": NSNull()
         ]
         gradientStrokeLayer.isHidden = true
         gradientStrokeLayer.actions = [
             "colors": NSNull(), "startPoint": NSNull(), "endPoint": NSNull(),
             "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
-            "mask": NSNull()
+            "mask": NSNull(), "hidden": NSNull(), "opacity": NSNull()
         ]
         gradientRingMaskLayer.fillRule = .evenOdd
         gradientRingMaskLayer.strokeColor = nil
         gradientRingMaskLayer.actions = [
             "path": NSNull(), "fillColor": NSNull(), "bounds": NSNull(),
-            "position": NSNull(), "contentsScale": NSNull()
+            "position": NSNull(), "contentsScale": NSNull(), "hidden": NSNull(), "opacity": NSNull()
         ]
         glowColorLayer.mask = glowMaskLayer
         gradientStrokeLayer.mask = gradientRingMaskLayer
-        root.actions = ["bounds": NSNull(), "position": NSNull()]
+        root.actions = [
+            "bounds": NSNull(), "position": NSNull(), "hidden": NSNull(),
+            "opacity": NSNull(), "sublayers": NSNull()
+        ]
         root.addSublayer(glowColorLayer)
         root.addSublayer(gradientStrokeLayer)
     }
@@ -173,7 +177,7 @@ extension BorderEffectLayers {
             band.actions = [
                 "path": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(),
                 "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
-                "hidden": NSNull()
+                "hidden": NSNull(), "opacity": NSNull()
             ]
             glowMaskLayer.addSublayer(band)
             glowBandLayers.append(band)

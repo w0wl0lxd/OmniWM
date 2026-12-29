@@ -162,7 +162,6 @@ extension NiriLayoutHandler {
     ) -> StructuralMutationOutcome {
         performStructuralMutation(handle: handle, preservesViewport: preservingViewport) { ctx, state in
             guard let column = ctx.engine.findColumn(containing: ctx.windowNode, in: ctx.wsId) else { return nil }
-            let oldFrames = ctx.engine.captureWindowFrames(in: ctx.wsId)
             guard ctx.engine.moveColumn(
                 column,
                 target: target,
@@ -170,7 +169,6 @@ extension NiriLayoutHandler {
                 state: &state,
                 preservingViewport: preservingViewport
             ) else { return nil }
-            ctx.prepareCapturedAnimation(oldFrames: oldFrames)
             return NiriStructuralMutation(operation: .columnMoved)
         }
     }
@@ -246,7 +244,6 @@ extension NiriLayoutHandler {
         let focusedColumn = state.selectedNodeId
             .flatMap { engine.findNode(by: $0, in: workspaceId) }
             .flatMap(engine.column(of:))
-        let oldFrames = engine.captureWindowFrames(in: workspaceId)
         let didMove = if let focusedColumn {
             engine.moveColumnPreservingFocus(
                 column,
@@ -259,12 +256,6 @@ extension NiriLayoutHandler {
             engine.moveColumn(column, target: target, context: context, state: &state)
         }
         guard didMove else { return false }
-        _ = engine.triggerMoveAnimations(
-            in: workspaceId,
-            oldFrames: oldFrames,
-            newFrames: engine.captureWindowFrames(in: workspaceId),
-            motion: context.motion
-        )
         recordLayoutOperation(.columnMoved, in: workspaceId)
         requestLayoutCommandRelayout(in: workspaceId)
         startScrollAnimationIfNeeded(for: workspaceId, state: state, engine: engine)

@@ -37,7 +37,11 @@ extension NiriLayoutEngine {
         // A newly shifted column and its counter-moving window must sample the same instant.
         let timing = target.column.moveAnimation?.transferTiming(since: sample.sampling.time)
         animateTransferredWindow(
-            window, from: sample.source, to: destination, startTime: timing?.startTime, context: context
+            window,
+            from: sample.source,
+            to: destination,
+            startTime: timing?.startTime ?? sample.sampling.time,
+            context: context
         )
         coordinateTransfer(window, source: source, target: target.column, sample: sample, entering: true)
     }
@@ -55,7 +59,15 @@ extension NiriLayoutEngine {
         let destination = sampleColumnPosition(
             in: (column, index), columns: columns, state: state, sampling: sample.sampling
         )
-        animateTransferredWindow(window, from: sample.source, to: destination, context: context)
+        let timing = column.moveAnimation?.transferTiming(since: sample.sampling.time)
+            ?? source.moveAnimation?.transferTiming(since: sample.sampling.time)
+        animateTransferredWindow(
+            window,
+            from: sample.source,
+            to: destination,
+            startTime: timing?.startTime ?? sample.sampling.time,
+            context: context
+        )
         coordinateTransfer(window, source: source, target: column, sample: sample, entering: false)
     }
 

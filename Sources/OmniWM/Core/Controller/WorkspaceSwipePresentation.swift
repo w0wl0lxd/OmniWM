@@ -104,7 +104,7 @@ final class WorkspaceSwipePresentation {
            )
         {
             existing.renderer = nil
-            existing.tracksOnDisplayLink = true
+            existing.tracksOnDisplayLink = activateDisplayLink(for: existing)
             present(existing, at: mediaTime)
             existing.phase = .tracking
             gestureFlight = existing

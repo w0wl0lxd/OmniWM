@@ -47,13 +47,7 @@ extension DwindleLayoutEngine {
               let destination = source.sibling() === split ? source.parent : split
         else { return false }
 
-        if let sibling = source.sibling(), let tile = sibling.tile,
-           let frame = sibling.presentedFrame(at: animationClock?.now() ?? CACurrentMediaTime())
-        {
-            for member in tile.members where state.pendingMovementFrameSeeds[member.token] == nil {
-                state.pendingMovementFrameSeeds[member.token] = frame
-            }
-        }
+        seedMovementFramesFromPresentedLeaves(in: state)
         cleanupAfterRemoval(source, state: state)
 
         insertLeaf(source, between: first, and: second, orientation: orientation, in: destination)

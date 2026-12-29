@@ -257,10 +257,11 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         destinationLayer = destination
     }
 
-    func receivedReturnFrame() {
-        guard replacement != nil else { return }
+    @discardableResult
+    func receivedReturnFrame() -> Bool {
+        guard replacement != nil else { return false }
         replacement?.remaining -= 1
-        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return }
+        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return false }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         self.replacement = nil
@@ -275,6 +276,7 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         replacement.destination.isHidden = false
         install(replacement.source, replacement.destination)
         CATransaction.commit()
+        return true
     }
 
     private var sourceRemaining: Int
