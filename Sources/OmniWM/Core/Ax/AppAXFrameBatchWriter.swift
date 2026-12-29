@@ -163,10 +163,11 @@ struct AppAXFrameBatchWriter {
             callbackGeneration: trace.context.callbackGeneration,
             generations: generations,
             readFrame: { messenger.frame(of: $0) },
-            traceLane: trace.lane
-        ) { attempt in
-            activeTrace.recordAttempt(request, item: item, attempt: attempt)
-        }
+            traceLane: trace.lane,
+            traceAttempt: { attempt in
+                activeTrace.recordAttempt(request, item: item, attempt: attempt)
+            }
+        )
     }
 
     private func skipReason(

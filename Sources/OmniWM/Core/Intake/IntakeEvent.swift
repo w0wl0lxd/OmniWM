@@ -4,6 +4,66 @@
 import CoreGraphics
 import Dispatch
 
+struct IPCCommandIntake: Sendable {
+    let perform: @MainActor @Sendable (WMController) -> ExternalCommandResult
+    let completion: @MainActor @Sendable (ExternalCommandResult) -> Void
+}
+
+struct LeftMouseDownIntake: Sendable {
+    let location: CGPoint
+    let modifiers: CGEventFlags
+    let timestamp: CGEventTimestamp
+    let windowServerFrames: [WindowToken: CGRect]
+    var dragTarget: (location: CGPoint, windowId: Int)?
+    var clickCount: Int64 = 1
+    var scriptGeometryGeneration: UInt64 = 0
+    var scriptGeometryWindowID: UInt32 = 0
+}
+
+struct MouseScrollIntake: Sendable {
+    var location: CGPoint
+    var deltaX: CGFloat
+    var deltaY: CGFloat
+    let momentumPhase: UInt32
+    let phase: UInt32
+    let modifiersRawValue: UInt64
+    var isContinuous: Bool = false
+    var senderId: UInt64?
+
+    private static let axisEpsilon: CGFloat = 0.001
+
+    var modifiers: CGEventFlags {
+        CGEventFlags(rawValue: modifiersRawValue)
+    }
+
+    func matches(_ other: MouseScrollIntake) -> Bool {
+        modifiersRawValue == other.modifiersRawValue
+            && momentumPhase == other.momentumPhase
+            && phase == other.phase
+            && isContinuous == other.isContinuous
+            && senderId == other.senderId
+    }
+
+    func canCoalesce(_ other: MouseScrollIntake) -> Bool {
+        axisSignature == other.axisSignature
+    }
+
+    mutating func accumulate(_ other: MouseScrollIntake) {
+        deltaX += other.deltaX
+        deltaY += other.deltaY
+        location = other.location
+    }
+
+    private var axisSignature: (Int, Int) {
+        (Self.signedAxis(deltaX), Self.signedAxis(deltaY))
+    }
+
+    private static func signedAxis(_ delta: CGFloat) -> Int {
+        guard abs(delta) > axisEpsilon else { return 0 }
+        return delta > 0 ? 1 : -1
+    }
+}
+
 enum IntakeEvent: Sendable {
     case axWindow(AXWindowIntakeEvent)
     case application(ApplicationIntakeEvent)

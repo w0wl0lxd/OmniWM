@@ -402,48 +402,52 @@ extension WorkspaceNavigationHandler {
         return .executed
     }
 
+    private func activeWorkspaceForBackAndForth(
+        originatingMonitor: Monitor.ID?,
+        monitorId: Monitor.ID,
+        controller: WMController
+    ) -> WorkspaceDescriptor? {
+        originatingMonitor != nil
+            ? controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId)
+            : controller.activeWorkspace()
+    }
+
     @discardableResult
     func workspaceBackAndForth(on originatingMonitor: Monitor.ID? = nil) -> SwitchOrigin? {
-        guard let controller else { return nil }
-        guard let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
+        guard let controller,
+              let currentMonitorId = originatingMonitor ?? interactionMonitorId(for: controller)
         else { return nil }
 
         let pendingWorkspace = pendingWorkspaceDescriptor(on: currentMonitorId, in: controller)
         let activeWorkspace: WorkspaceDescriptor?
         let prevWorkspace: WorkspaceDescriptor?
         if let pendingWorkspace {
-            let currentActive = if originatingMonitor != nil {
-                controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
-            } else {
-                controller.activeWorkspace()
-            }
-            activeWorkspace = currentActive
-            if let currentActive, pendingWorkspace.id != currentActive.id {
-                prevWorkspace = currentActive
+            let resolvedActive = activeWorkspaceForBackAndForth(
+                originatingMonitor: originatingMonitor, monitorId: currentMonitorId, controller: controller
+            )
+            activeWorkspace = resolvedActive
+            if let resolvedActive, pendingWorkspace.id != resolvedActive.id {
+                prevWorkspace = resolvedActive
             } else {
                 prevWorkspace = controller.workspaceManager.previousWorkspace(on: currentMonitorId)
             }
+            guard prevWorkspace != nil else { return nil }
         } else {
-            guard let previous = controller.workspaceManager.previousWorkspace(on: currentMonitorId) else {
+            guard let resolvedPrevious = controller.workspaceManager.previousWorkspace(on: currentMonitorId) else {
                 return nil
             }
-            prevWorkspace = previous
-            activeWorkspace = if originatingMonitor != nil {
-                controller.workspaceManager.activeWorkspaceOrFirst(on: currentMonitorId)
-            } else {
-                controller.activeWorkspace()
-            }
+            prevWorkspace = resolvedPrevious
+            activeWorkspace = activeWorkspaceForBackAndForth(
+                originatingMonitor: originatingMonitor, monitorId: currentMonitorId, controller: controller
+            )
         }
-        guard let prevWorkspace else {
-            return nil
-        }
-        let currentWorkspace = pendingWorkspace ?? activeWorkspace
+        guard let prevWorkspace else { return nil }
 
+        let currentWorkspace = pendingWorkspace ?? activeWorkspace
         let origin = SwitchOrigin(id: currentWorkspace?.id)
-        if controller.settings.slideWorkspaceSwitchesUntracked, let currentWorkspace,
-           controller.workspaceManager.monitor(for: currentWorkspace.id)?.id == currentMonitorId,
-           controller.workspaceManager.monitor(for: prevWorkspace.id)?.id == currentMonitorId
-        {
+        if let currentWorkspace, canSlideBackAndForth(
+            from: currentWorkspace, to: prevWorkspace, on: currentMonitorId, controller: controller
+        ) {
             activateWorkspaceInOrder(
                 prevWorkspace,
                 from: activeWorkspace?.id ?? currentWorkspace.id,
@@ -453,59 +457,25 @@ extension WorkspaceNavigationHandler {
             return origin
         }
         cancelUncommittedFlightIfNeeded(on: currentMonitorId, in: controller)
-        if let activeWorkspace {
-            saveNiriViewportState(for: activeWorkspace.id)
-        }
-
+        if let activeWorkspace { saveNiriViewportState(for: activeWorkspace.id) }
         guard controller.workspaceManager.setActiveWorkspace(prevWorkspace.id, on: currentMonitorId) else {
             return origin
         }
-
         let monitor = controller.workspaceManager.monitor(for: prevWorkspace.id)
             ?? controller.workspaceManager.monitor(byId: currentMonitorId)
         finishImmediateSwitch(to: prevWorkspace.id, on: monitor)
         return origin
     }
 
-    func resolveOrCreateAdjacentWorkspace(
-        from workspaceId: WorkspaceDescriptor.ID,
-        direction: Direction,
+    @inline(__always)
+    private func canSlideBackAndForth(
+        from currentWorkspace: WorkspaceDescriptor,
+        to prevWorkspace: WorkspaceDescriptor,
         on monitorId: Monitor.ID,
-        requiredLayoutKind: ActiveLayoutKind? = nil
-    ) -> WorkspaceDescriptor? {
-        guard let controller else { return nil }
-        let wm = controller.workspaceManager
-
-        let existing: WorkspaceDescriptor? = if direction == .down {
-            wm.nextWorkspaceInOrder(on: monitorId, from: workspaceId, wrapAround: false)
-        } else {
-            wm.previousWorkspaceInOrder(on: monitorId, from: workspaceId, wrapAround: false)
-        }
-        if let existing { return existing }
-
-        guard let currentName = wm.descriptor(for: workspaceId)?.name,
-              let currentNumber = Int(currentName)
-        else { return nil }
-
-        var candidateNumber = direction == .down ? currentNumber + 1 : currentNumber - 1
-        while candidateNumber > 0 {
-            let candidateName = String(candidateNumber)
-            if wm.workspaceId(named: candidateName) == nil {
-                let candidateLayoutKind: ActiveLayoutKind = controller.settings.workspaces
-                    .layoutType(for: candidateName)
-                    == .dwindle ? .dwindle : .niri
-                guard requiredLayoutKind == nil || candidateLayoutKind == requiredLayoutKind else { return nil }
-                guard let workspace = wm.createDynamicWorkspace(named: candidateName, on: monitorId) else {
-                    return nil
-                }
-                controller.syncMonitorsToNiriEngine()
-                return workspace
-            }
-            let delta = direction == .down ? 1 : -1
-            let next = candidateNumber.addingReportingOverflow(delta)
-            guard !next.overflow else { return nil }
-            candidateNumber = next.partialValue
-        }
-        return nil
+        controller: WMController
+    ) -> Bool {
+        guard controller.settings.slideWorkspaceSwitchesUntracked else { return false }
+        return controller.workspaceManager.monitor(for: currentWorkspace.id)?.id == monitorId
+            && controller.workspaceManager.monitor(for: prevWorkspace.id)?.id == monitorId
     }
 }

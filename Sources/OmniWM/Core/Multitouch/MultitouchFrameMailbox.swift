@@ -123,29 +123,47 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
                     fingers: fingerCount
                 ))
             }
-            var scheduled = false
-            if let owner = value.ownerSlot, hasTouches,
-               frame.timestamp - value.ownerTimestamp > multitouchLiftTimeout
-            {
-                value.touchingSlots &= ~(1 << UInt64(owner))
-                if owner != slot {
-                    value.physicalFingerCounts[owner] = 0
-                }
-                value.ownerSlot = nil
-                scheduled = enqueue(
-                    .cancelled,
-                    MultitouchGestureSource.RawFrame(
-                        touches: MultitouchGestureSource.RawTouchBuffer(),
-                        timestamp: frame.timestamp
-                    ),
-                    generation: generation,
-                    slot: owner,
-                    in: &value
-                )
-            }
+            let scheduled = cancelTimedOutOwnerIfNeeded(
+                timestamp: frame.timestamp,
+                hasTouches: hasTouches,
+                generation: generation,
+                slot: slot,
+                in: &value
+            )
             let routed = route(frame, previous: previousFingerCount, generation: generation, slot: slot, in: &value)
             return scheduleDrainIfNeeded(in: &value) || routed || scheduled
         }
+    }
+
+    @inline(__always)
+    private func cancelTimedOutOwnerIfNeeded(
+        timestamp: Double,
+        hasTouches: Bool,
+        generation: UInt,
+        slot: Int,
+        in value: inout State
+    ) -> Bool {
+        guard let owner = value.ownerSlot,
+              hasTouches,
+              timestamp.isFinite,
+              value.ownerTimestamp.isFinite,
+              timestamp - value.ownerTimestamp > multitouchLiftTimeout
+        else { return false }
+        value.touchingSlots &= ~(1 << UInt64(owner))
+        if owner != slot {
+            value.physicalFingerCounts[owner] = 0
+        }
+        value.ownerSlot = nil
+        return enqueue(
+            .cancelled,
+            MultitouchGestureSource.RawFrame(
+                touches: MultitouchGestureSource.RawTouchBuffer(),
+                timestamp: timestamp
+            ),
+            generation: generation,
+            slot: owner,
+            in: &value
+        )
     }
 
     private func route(
@@ -181,17 +199,31 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         if fingerCount != previousFingerCount { value.contactOrigin = frame.touches.centroid }
         let isSteadyBelowFloor = fingerCount == previousFingerCount && fingerCount < value.steadyFrameFloor
         guard !isSteadyBelowFloor else { return false }
+        return coalesceOrEnqueueChanged(frame, generation: generation, slot: slot, in: &value)
+    }
+
+    @inline(__always)
+    private func coalesceOrEnqueueChanged(
+        _ frame: MultitouchGestureSource.RawFrame,
+        generation: UInt,
+        slot: Int,
+        in value: inout State
+    ) -> Bool {
         let last = value.pending.count - 1
-        if last >= 0, value.pending[last].kind == .changed, value.pending[last].frame.touches.count == fingerCount {
+        if last >= 0,
+           value.pending[last].kind == .changed,
+           value.pending[last].frame.touches.count == frame.touches.count
+        {
             let previous = value.pending[last].frame.touches.centroid
             let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
             let x = (previous.x - value.contactOrigin.x) * units
             let y = (previous.y - value.contactOrigin.y) * units
-            let lastBelowThreshold: CGPoint?
-            if x.isFinite, y.isFinite, !TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y) {
-                lastBelowThreshold = previous
+            let lastBelowThreshold: CGPoint? = if x.isFinite, y.isFinite,
+                                                  !TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y)
+            {
+                previous
             } else {
-                lastBelowThreshold = value.pending[last].lastBelowThreshold
+                value.pending[last].lastBelowThreshold
             }
             value.pending[last] = Delivery(
                 frame: frame,
@@ -266,6 +298,32 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         }
     }
 
+    private func scheduleDrainIfNeeded(in value: inout State) -> Bool {
+        guard !value.drainScheduled, !value.pending.isEmpty || value.contactsChanged else { return false }
+        value.drainScheduled = true
+        return true
+    }
+
+    private func makeRoomForGesture(in value: inout State) {
+        while value.pending.count > capacity - 3 {
+            guard let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal }) else {
+                value.pending.removeAll(keepingCapacity: true)
+                return
+            }
+            value.pending.removeFirst(endIndex + 1)
+        }
+    }
+
+    private func makeRoomForEnd(in value: inout State) {
+        while value.pending.count >= capacity,
+              let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal })
+        {
+            value.pending.removeFirst(endIndex + 1)
+        }
+    }
+}
+
+extension MultitouchFrameMailbox {
     var pendingCount: Int {
         state.withLock { $0.pending.count }
     }
@@ -314,32 +372,6 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         }
     }
 
-    private func scheduleDrainIfNeeded(in value: inout State) -> Bool {
-        guard !value.drainScheduled, !value.pending.isEmpty || value.contactsChanged else { return false }
-        value.drainScheduled = true
-        return true
-    }
-
-    private func makeRoomForGesture(in value: inout State) {
-        while value.pending.count > capacity - 3 {
-            guard let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal }) else {
-                value.pending.removeAll(keepingCapacity: true)
-                return
-            }
-            value.pending.removeFirst(endIndex + 1)
-        }
-    }
-
-    private func makeRoomForEnd(in value: inout State) {
-        while value.pending.count >= capacity,
-              let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal })
-        {
-            value.pending.removeFirst(endIndex + 1)
-        }
-    }
-}
-
-extension MultitouchFrameMailbox {
     struct PerformanceSnapshot: Equatable, Sendable {
         let rawCallbacks: UInt64
         let staleCallbacks: UInt64

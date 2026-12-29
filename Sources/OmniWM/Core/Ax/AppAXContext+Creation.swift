@@ -167,16 +167,15 @@ extension AppAXContext {
         let guardedPendingNotificationRemovals = ThreadGuardedValue([AppAXPendingNotificationRemoval]())
 
         if state.isFinished {
+            let operationState = AppAXWindowOperationState(
+                windows: guardedWindows,
+                windowBindingEpoch: LockedGenerationEpoch(),
+                axObserver: guardedObserver,
+                subscribedWindows: guardedSubscribedWindows,
+                pendingNotificationRemovals: guardedPendingNotificationRemovals
+            )
             AppAXContextShutdown(
-                state: AppAXWindowOperationState(
-                    windows: guardedWindows,
-                    windowBindingEpoch: LockedGenerationEpoch(),
-                    axObserver: guardedObserver,
-                    subscribedWindows: guardedSubscribedWindows,
-                    pendingNotificationRemovals: guardedPendingNotificationRemovals
-                ),
-                axApp: guardedAxApp,
-                focusedWindowObserver: guardedFocusedWindowObserver
+                state: operationState, axApp: guardedAxApp, focusedWindowObserver: guardedFocusedWindowObserver
             ).perform()
             return
         }
@@ -192,19 +191,10 @@ extension AppAXContext {
             nonisolated(unsafe) let currentThread = Thread.current
             scheduleOnMainRunLoop {
                 let context = AppAXContext(
-                    nsApp,
-                    pid: pid,
-                    guardedAxApp,
-                    enhancedUIRestore: restore,
-                    guardedWindows,
-                    guardedObserver,
-                    guardedFocusedWindowObserver,
-                    guardedSubscribedWindows,
-                    guardedPendingNotificationRemovals,
-                    observerCallbackKey,
-                    focusedWindowObserverCallbackKey,
-                    callbackGeneration,
-                    currentThread
+                    nsApp, pid: pid, guardedAxApp, enhancedUIRestore: restore, guardedWindows,
+                    guardedObserver, guardedFocusedWindowObserver, guardedSubscribedWindows,
+                    guardedPendingNotificationRemovals, observerCallbackKey, focusedWindowObserverCallbackKey,
+                    callbackGeneration, currentThread
                 )
                 completeContextCreation(context, state: state, generation: generation)
             }

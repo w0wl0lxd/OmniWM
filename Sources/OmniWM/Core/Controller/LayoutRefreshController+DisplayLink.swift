@@ -5,168 +5,7 @@ import AppKit
 import Foundation
 import QuartzCore
 
-private final class DisplayLinkWeakTarget: NSObject {
-    weak var controller: LayoutRefreshController?
-
-    init(_ controller: LayoutRefreshController) {
-        self.controller = controller
-    }
-
-    @MainActor @objc func displayLinkFired(_ displayLink: CADisplayLink) {
-        guard let controller else {
-            displayLink.invalidate()
-            return
-        }
-        controller.handleDisplayLinkFired(displayLink)
-    }
-}
-
-private final class ScreenChangeWeakObserver: NSObject {
-    weak var controller: LayoutRefreshController?
-
-    init(_ controller: LayoutRefreshController, name: Notification.Name) {
-        self.controller = controller
-        super.init()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(screenParametersDidChange),
-            name: name,
-            object: nil
-        )
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    @objc private func screenParametersDidChange() {
-        guard let controller else { return }
-        Task { @MainActor [weak controller] in
-            controller?.handleScreenParametersChanged()
-        }
-    }
-}
-
 extension LayoutRefreshController {
-    enum DisplayLinkStopReason {
-        case idle
-        case noWork
-        case monitorDisconnect
-        case reset
-    }
-
-    func setup() {
-        detectRefreshRates()
-        if layoutState.screenChangeObserver == nil {
-            layoutState.screenChangeObserver = ScreenChangeWeakObserver(
-                self,
-                name: NSApplication.didChangeScreenParametersNotification
-            )
-        }
-        startWallpaperStoreObservation()
-    }
-
-    func startWallpaperStoreObservation(
-        store: URL = ShellWallpaperPaletteWriter.store,
-        makeObservation: (@escaping @MainActor () -> Void) -> ShellDirectoryObservation = {
-            ShellDirectoryObservation(onChange: $0)
-        }
-    ) {
-        guard layoutState.wallpaperStoreObservation == nil else { return }
-        let observation = makeObservation { [weak self] in
-            self?.syncWallpaperStoreObservation(store: store)
-            self?.workspaceSwipe.invalidateBackdrops()
-        }
-        layoutState.wallpaperStoreObservation = observation
-        syncWallpaperStoreObservation(store: store)
-    }
-
-    private func syncWallpaperStoreObservation(store: URL) {
-        layoutState.wallpaperStoreObservation?.sync(
-            paths: [store, store.appendingPathComponent("Index.plist")],
-            recursivePaths: [store]
-        )
-    }
-
-    func getOrCreateDisplayLink(for displayId: CGDirectDisplayID) -> CADisplayLink? {
-        if let existing = layoutState.displayLinksByDisplay[displayId] {
-            return existing
-        }
-        if displayLinkCreationAllowedForTests?(displayId) == false {
-            return nil
-        }
-
-        guard let screen = NSScreen.screens.first(where: { $0.displayId == displayId }) else {
-            return nil
-        }
-        let target = DisplayLinkWeakTarget(self)
-        let link = screen.displayLink(target: target, selector: #selector(DisplayLinkWeakTarget.displayLinkFired(_:)))
-        layoutState.displayLinksByDisplay[displayId] = link
-        if var counters = performanceCounters {
-            counters.displayLinksCreated &+= 1
-            counters.activeDisplayLinks = layoutState.displayLinksByDisplay.count
-            counters.activeDisplayLinkHighWater = max(
-                counters.activeDisplayLinkHighWater,
-                counters.activeDisplayLinks
-            )
-            performanceCounters = counters
-        }
-        return link
-    }
-
-    fileprivate func handleScreenParametersChanged() {
-        if case .workspaceSwitch = controller?.mouseEventHandler.state.activeGestureMode {
-            controller?.mouseEventHandler.abortActiveGestureIfNeeded()
-        }
-        workspaceSwipe.cancelAll(reason: "display-change")
-        workspaceSwipe.invalidateBackdrops()
-        let activeDisplayIds = Set(NSScreen.screens.compactMap(\.displayId))
-        for displayId in Array(layoutState.displayLinksByDisplay.keys) where !activeDisplayIds.contains(displayId) {
-            cleanupForMonitorDisconnect(displayId: displayId, migrateAnimations: false)
-        }
-        detectRefreshRates()
-        controller?.syncMonitorsToNiriEngine()
-        controller?.surfaceReconciler.noteWorldChanged()
-        screenParametersHandledForTests?()
-    }
-
-    func cleanupForMonitorDisconnect(displayId: CGDirectDisplayID, migrateAnimations: Bool) {
-        if controller?.mouseEventHandler.state.modifierMouseResize?.monitorId.displayId == displayId {
-            controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
-        }
-        workspaceSwipe.cancelFlights(onDisplay: displayId, reason: "display-disconnected")
-        if let workspaceId = niriHandler.scrollAnimationByDisplay[displayId] {
-            niriHandler.terminateViewportGesture(
-                for: workspaceId,
-                disposition: .settleLiveOffset
-            )
-        }
-        if controller?.mouseEventHandler.state.lockedGestureContext?.monitorId.displayId == displayId {
-            controller?.mouseEventHandler.abortActiveGestureIfNeeded()
-        }
-        invalidateDisplayLink(for: displayId, reason: .monitorDisconnect)
-
-        if migrateAnimations {
-            if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
-                startScrollAnimation(for: workspaceId)
-            }
-        } else if let workspaceId = niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId) {
-            niriHandler.cancelAnimationMotion(for: workspaceId)
-        }
-        stopDwindleAnimation(for: displayId)
-    }
-
-    private func detectRefreshRates() {
-        layoutState.refreshRateByDisplay.removeAll()
-        var backingScales: [CGDirectDisplayID: CGFloat] = [:]
-        for screen in NSScreen.screens {
-            guard let displayId = screen.displayId else { continue }
-            layoutState.refreshRateByDisplay[displayId] = Monitor.refreshRate(for: displayId)
-            backingScales[displayId] = screen.backingScaleFactor
-        }
-        layoutState.backingScaleByDisplay = backingScales
-    }
-
     func handleDisplayLinkFired(_ displayLink: CADisplayLink) {
         let entryTime = CACurrentMediaTime()
         guard let displayId = activeDisplayId(for: displayLink) else { return }
@@ -400,7 +239,7 @@ extension LayoutRefreshController {
         }
     }
 
-    private func invalidateDisplayLink(
+    func invalidateDisplayLink(
         for displayId: CGDirectDisplayID,
         reason: DisplayLinkStopReason
     ) {
@@ -513,6 +352,39 @@ extension LayoutRefreshController {
         )
     }
 
+    @inline(__always)
+    private func tickModifierResizeIfNeeded(
+        on displayId: CGDirectDisplayID,
+        traceActive: Bool,
+        didApplyModifierResize: inout Bool
+    ) -> DisplayAnimationPhaseTiming? {
+        guard layoutState.modifierResizeDisplayId == displayId else { return nil }
+        let previousAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
+        let hadPendingLocation = controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation != nil
+        controller?.mouseEventHandler.tickModifierMouseResize(on: displayId)
+        let updatedAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
+        didApplyModifierResize = hadPendingLocation
+            && (updatedAppliedLocation != previousAppliedLocation || updatedAppliedLocation == nil)
+        pauseModifierResizeDisplayLinkIfIdle(on: displayId)
+        guard !hasDisplayAnimationWork(for: displayId) else { return nil }
+        if didApplyModifierResize {
+            var surfaceEndTime: CFTimeInterval = 0
+            SkyLight.shared.withTransactionScope {
+                controller?.surfaceReconciler.reconcileAnimationTick()
+                surfaceEndTime = traceActive ? CACurrentMediaTime() : 0
+            }
+            return DisplayAnimationPhaseTiming(
+                scrollEndTime: surfaceEndTime,
+                dwindleEndTime: surfaceEndTime,
+                surfaceEndTime: surfaceEndTime
+            )
+        }
+        let endTime = traceActive ? CACurrentMediaTime() : 0
+        return DisplayAnimationPhaseTiming(
+            scrollEndTime: endTime, dwindleEndTime: endTime, surfaceEndTime: endTime
+        )
+    }
+
     @discardableResult
     func applyDisplayAnimationTick(
         target: CFTimeInterval,
@@ -520,39 +392,18 @@ extension LayoutRefreshController {
         displayId: CGDirectDisplayID,
         traceActive: Bool
     ) -> DisplayAnimationPhaseTiming {
+        var didApplyModifierResize = false
+        if let modifierOnlyTiming = tickModifierResizeIfNeeded(
+            on: displayId,
+            traceActive: traceActive,
+            didApplyModifierResize: &didApplyModifierResize
+        ) {
+            return modifierOnlyTiming
+        }
+
         var scrollEndTime: CFTimeInterval = 0
         var dwindleEndTime: CFTimeInterval = 0
         var surfaceEndTime: CFTimeInterval = 0
-        var didApplyModifierResize = false
-
-        if layoutState.modifierResizeDisplayId == displayId {
-            let previousAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
-            let hadPendingLocation = controller?.mouseEventHandler.state.modifierMouseResize?.pendingLocation != nil
-            controller?.mouseEventHandler.tickModifierMouseResize(on: displayId)
-            let updatedAppliedLocation = controller?.mouseEventHandler.state.modifierMouseResize?.appliedLocation
-            didApplyModifierResize = hadPendingLocation
-                && (updatedAppliedLocation != previousAppliedLocation || updatedAppliedLocation == nil)
-            pauseModifierResizeDisplayLinkIfIdle(on: displayId)
-            if !hasDisplayAnimationWork(for: displayId) {
-                if didApplyModifierResize {
-                    SkyLight.shared.withTransactionScope {
-                        controller?.surfaceReconciler.reconcileAnimationTick()
-                        surfaceEndTime = traceActive ? CACurrentMediaTime() : 0
-                    }
-                    let preSurfaceTime = surfaceEndTime
-                    return DisplayAnimationPhaseTiming(
-                        scrollEndTime: preSurfaceTime,
-                        dwindleEndTime: preSurfaceTime,
-                        surfaceEndTime: surfaceEndTime
-                    )
-                }
-                let endTime = traceActive ? CACurrentMediaTime() : 0
-                return DisplayAnimationPhaseTiming(
-                    scrollEndTime: endTime, dwindleEndTime: endTime, surfaceEndTime: endTime
-                )
-            }
-        }
-
         SkyLight.shared.withTransactionScope {
             let time = Self.tickSampleTime(target: target, now: CACurrentMediaTime())
             let hadSwipe = workspaceSwipe.hasPresentation

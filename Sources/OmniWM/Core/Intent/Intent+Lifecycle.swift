@@ -25,29 +25,8 @@ extension Intent {
             }
             payload.rekey(from: oldToken, to: newToken)
             return .updated(.appTerminationFocusRecovery(payload))
-        case var .appRevealFocus(payload):
-            let rekeysTarget = payload.token == oldToken
-            if rekeysTarget {
-                guard oldToken.pid == newToken.pid else {
-                    return phase == .pending ? .cancel(.pidChanged) : .unchanged
-                }
-                if phase == .pending {
-                    AppVisibilityTrace.record(
-                        .reveal, pid: oldToken.pid, outcome: .rekeyed,
-                        intentId: id, windowId: newToken.windowId,
-                        workspaceId: payload.workspaceId,
-                        intentGeneration: payload.coordinatedAppGenerations[oldToken.pid],
-                        destination: payload.destination.traceDestination
-                    )
-                }
-                payload.token = newToken
-            }
-            let previousFingerprint = payload.focusFingerprint
-            payload.focusFingerprint.rekey(from: oldToken, to: newToken)
-            guard rekeysTarget || payload.focusFingerprint != previousFingerprint else {
-                return .unchanged
-            }
-            return .updated(.appRevealFocus(payload))
+        case let .appRevealFocus(payload):
+            return rekeyedAppRevealFocusKind(from: oldToken, to: newToken, payload: payload)
         case var .replacementFocus(payload)
             where payload.anchorToken == oldToken || payload.protectedTokens.contains(oldToken):
             payload.rekey(from: oldToken, to: newToken)
@@ -65,6 +44,36 @@ extension Intent {
         default:
             return .unchanged
         }
+    }
+
+    private func rekeyedAppRevealFocusKind(
+        from oldToken: WindowToken,
+        to newToken: WindowToken,
+        payload: AppRevealFocusPayload
+    ) -> IntentRekeyOutcome {
+        var payload = payload
+        let rekeysTarget = payload.token == oldToken
+        if rekeysTarget {
+            guard oldToken.pid == newToken.pid else {
+                return phase == .pending ? .cancel(.pidChanged) : .unchanged
+            }
+            if phase == .pending {
+                AppVisibilityTrace.record(
+                    .reveal, pid: oldToken.pid, outcome: .rekeyed,
+                    intentId: id, windowId: newToken.windowId,
+                    workspaceId: payload.workspaceId,
+                    intentGeneration: payload.coordinatedAppGenerations[oldToken.pid],
+                    destination: payload.destination.traceDestination
+                )
+            }
+            payload.token = newToken
+        }
+        let previousFingerprint = payload.focusFingerprint
+        payload.focusFingerprint.rekey(from: oldToken, to: newToken)
+        guard rekeysTarget || payload.focusFingerprint != previousFingerprint else {
+            return .unchanged
+        }
+        return .updated(.appRevealFocus(payload))
     }
 
     private func rekeyedFocusKind(

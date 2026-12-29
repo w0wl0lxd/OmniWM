@@ -75,8 +75,9 @@ func computeWorkingArea(
     workingArea.size.height = max(0, workingArea.size.height - struts.top - struts.bottom)
     workingArea.origin.y += struts.bottom
 
-    let physicalX = ceil(workingArea.origin.x * scale) / scale
-    let physicalY = ceil(workingArea.origin.y * scale) / scale
+    let effectiveScale = scale.isFinite && scale > 0 ? scale : 1
+    let physicalX = ceil(workingArea.origin.x * effectiveScale) / effectiveScale
+    let physicalY = ceil(workingArea.origin.y * effectiveScale) / effectiveScale
 
     let xDiff = min(workingArea.size.width, physicalX - workingArea.origin.x)
     let yDiff = min(workingArea.size.height, physicalY - workingArea.origin.y)

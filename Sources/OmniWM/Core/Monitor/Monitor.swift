@@ -103,7 +103,7 @@ struct Monitor: Identifiable, Hashable {
         self.hasNotch = hasNotch
         self.notchRange = notchRange
         self.notchHeight = notchHeight
-        self.backingScale = backingScale
+        self.backingScale = backingScale.isFinite && backingScale > 0 ? backingScale : 1
         self.physicalSize = physicalSize
         self.name = name
         self.displayUUID = DisplayUUID.canonical(displayUUID)
@@ -265,10 +265,10 @@ extension Monitor {
         var horizontal = false
         var vertical = false
         for other in monitors where other.id != id {
-            if (other.frame.minY ..< other.frame.maxY).overlaps(frame.minY ..< frame.maxY) {
+            if Self.rangesOverlap(other.frame.minY, other.frame.maxY, frame.minY, frame.maxY) {
                 horizontal = true
             }
-            if (other.frame.minX ..< other.frame.maxX).overlaps(frame.minX ..< frame.maxX) {
+            if Self.rangesOverlap(other.frame.minX, other.frame.maxX, frame.minX, frame.maxX) {
                 vertical = true
             }
         }
@@ -284,9 +284,13 @@ extension Monitor {
     }
 
     func relation(to monitor: Monitor) -> Orientation {
-        let otherYRange = monitor.frame.minY ..< monitor.frame.maxY
-        let myYRange = frame.minY ..< frame.maxY
-        return myYRange.overlaps(otherYRange) ? .horizontal : .vertical
+        Self.rangesOverlap(frame.minY, frame.maxY, monitor.frame.minY, monitor.frame.maxY) ? .horizontal : .vertical
+    }
+
+    private static func rangesOverlap(
+        _ aMin: CGFloat, _ aMax: CGFloat, _ bMin: CGFloat, _ bMax: CGFloat
+    ) -> Bool {
+        aMin < aMax && bMin < bMax && aMin < bMax && bMin < aMax
     }
 
     func onDesk(_ rect: CGRect, beside other: Monitor) -> CGRect {
@@ -301,7 +305,10 @@ extension Monitor {
             if $0.deskFrame.minX != $1.deskFrame.minX {
                 return $0.deskFrame.minX < $1.deskFrame.minX
             }
-            return $0.deskFrame.maxY > $1.deskFrame.maxY
+            if $0.deskFrame.maxY != $1.deskFrame.maxY {
+                return $0.deskFrame.maxY > $1.deskFrame.maxY
+            }
+            return $0.displayId < $1.displayId
         }
     }
 }

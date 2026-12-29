@@ -39,14 +39,6 @@ final class WMController {
     var configScript: ConfigScriptController?
     let configScriptLoader = ConfigScriptLoader()
     @ObservationIgnored lazy var flexRecipeStore = FlexRecipeStore.shared(for: settings)
-    func enqueueConfigFunction(_ function: Int) -> ExternalCommandResult {
-        do {
-            return try ConfigScriptController.enqueue(function, from: &_configScript, controller: self)
-        } catch {
-            _configScript?.publishEnqueueRefusal(error)
-            return .windowActionFailed
-        }
-    }
 
     var configScriptDiagnostic: String?
     private(set) var hotkeyRegistrationFailures: [HotkeyCommand: HotkeyRegistrationFailureReason] = [:]
@@ -66,21 +58,7 @@ final class WMController {
     var isLockScreenActive: Bool = false {
         didSet {
             guard oldValue != isLockScreenActive else { return }
-            if !isLockScreenActive { serviceLifecycleManager.externalClaims?.requestApplication() }
-            workspaceBarManager.setShellLocked(isLockScreenActive)
-            publishPointerEdgeTopology()
-            if isLockScreenActive {
-                deferredNativeFullscreenFocus = nil
-                windowSwitcherControllerStorage?.dismiss()
-                hotkeys.setEventTapBlock(.screenLock, active: true)
-                layoutRefreshController.suspendForLockScreen()
-                workspaceManager.suspendNativeFullscreenTransitionTimeouts()
-                resetWorkspaceBarReveal()
-                mouseEventHandler.handleInputSuppressionBegan()
-            } else {
-                hotkeys.setEventTapBlock(.screenLock, active: false)
-                layoutRefreshController.awaitPostUnlockTopologySample()
-            }
+            handleLockScreenActiveChanged()
         }
     }
 
@@ -121,14 +99,7 @@ final class WMController {
     private(set) lazy var tabRailManager = TabRailManager(motionPolicy: motionPolicy, appInfoCache: appInfoCache)
     @ObservationIgnored var deferredNativeFullscreenFocus: DeferredNativeFullscreenFocus?
     @ObservationIgnored
-    lazy var nativeFullscreenPlaceholderManager: NativeFullscreenPlaceholderManager = {
-        let manager = NativeFullscreenPlaceholderManager()
-        manager.appInfoCache = appInfoCache
-        manager.onActivate = { [weak self] originalToken in
-            self?.activateNativeFullscreenPlaceholder(originalToken)
-        }
-        return manager
-    }()
+    lazy var nativeFullscreenPlaceholderManager = makeNativeFullscreenPlaceholderManager()
 
     @ObservationIgnored
     private(set) lazy var surfaceReconciler = SurfaceReconciler(controller: self)
@@ -152,13 +123,7 @@ final class WMController {
     @ObservationIgnored var barWindowLayoutDemanded = false
     @ObservationIgnored var visibleContainersDemanded = false
     @ObservationIgnored
-    lazy var workspaceBarRevealMonitor: WorkspaceBarRevealMonitor = {
-        let monitor = WorkspaceBarRevealMonitor()
-        monitor.onRevealChanged = { [weak self] revealed in
-            self?.setWorkspaceBarRevealHeld(revealed)
-        }
-        return monitor
-    }()
+    lazy var workspaceBarRevealMonitor = makeWorkspaceBarRevealMonitor()
 
     @ObservationIgnored var hasPendingWorkspaceSlide = false
     @ObservationIgnored var workspaceSlideMayWait = false
@@ -176,20 +141,7 @@ final class WMController {
     @ObservationIgnored
     let calendarController = CalendarController()
     @ObservationIgnored
-    private(set) lazy var quakeTerminalController: QuakeTerminalController = .init(
-        settings: settings,
-        motionPolicy: motionPolicy,
-        captureRestoreTarget: { [weak self] in
-            guard let self else { return nil }
-            return self.captureQuakeTerminalRestoreTarget()
-        },
-        restoreFocusTarget: { [weak self] target in
-            self?.restoreQuakeTerminalFocus(to: target)
-        },
-        focusedWindowScreenProvider: { [weak self] in
-            self?.focusedManagedWindowScreenForQuakeTerminal()
-        }
-    )
+    private(set) lazy var quakeTerminalController = makeQuakeTerminalController()
     @ObservationIgnored
     var appliedQuakeTerminalSelection: QuakeTerminalProvider?
     @ObservationIgnored
@@ -202,12 +154,6 @@ final class WMController {
     @ObservationIgnored var commandPaletteControllerStorage: CommandPaletteController?
 
     @ObservationIgnored var windowSwitcherControllerStorage: WindowSwitcherController?
-    var windowSwitcherController: WindowSwitcherController {
-        if let windowSwitcherControllerStorage { return windowSwitcherControllerStorage }
-        let switcher = WindowSwitcherController(controller: self)
-        windowSwitcherControllerStorage = switcher
-        return switcher
-    }
 
     @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
@@ -237,27 +183,12 @@ final class WMController {
     private(set) lazy var workspaceNavigationHandler = WorkspaceNavigationHandler(controller: self)
     @ObservationIgnored
     private(set) lazy var layoutRefreshController = LayoutRefreshController(controller: self)
-    var niriLayoutHandler: NiriLayoutHandler {
-        layoutRefreshController.niriHandler
-    }
-
-    var dwindleLayoutHandler: DwindleLayoutHandler {
-        layoutRefreshController.dwindleHandler
-    }
 
     var externalClaimsStatus: String?
     @ObservationIgnored
     private(set) lazy var serviceLifecycleManager = ServiceLifecycleManager(controller: self)
     @ObservationIgnored
     var windowActionHandlerStorage: WindowActionHandler?
-    var windowActionHandler: WindowActionHandler {
-        if let windowActionHandlerStorage {
-            return windowActionHandlerStorage
-        }
-        let handler = WindowActionHandler(controller: self)
-        windowActionHandlerStorage = handler
-        return handler
-    }
 
     @ObservationIgnored
     lazy var clipboardHistoryService = ClipboardHistoryService(configuration: clipboardHistoryConfiguration())
@@ -346,6 +277,15 @@ final class WMController {
 extension WMController {
     var commandsEnabled: Bool {
         _isEnabled
+    }
+
+    func enqueueConfigFunction(_ function: Int) -> ExternalCommandResult {
+        do {
+            return try ConfigScriptController.enqueue(function, from: &_configScript, controller: self)
+        } catch {
+            _configScript?.publishEnqueueRefusal(error)
+            return .windowActionFailed
+        }
     }
 
     func setSurfaceReconcilerForTesting(_ reconciler: SurfaceReconciler) {

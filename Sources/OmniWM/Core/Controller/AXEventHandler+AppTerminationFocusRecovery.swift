@@ -334,12 +334,12 @@ extension AXEventHandler {
         return controller.intentLedger.activeManagedRequest.map { $0.token.pid == departingEntry.pid } ?? true
     }
 
-    private func hasExplicitFocusIntent(forPID pid: pid_t) -> Bool {
+    func hasExplicitFocusIntent(forPID pid: pid_t) -> Bool {
         hasRecentMouseFocusIntent(forPID: pid)
             || controller?.intentLedger.activeManagedRequest?.token.pid == pid
     }
 
-    private func appTerminationFallbackPID(
+    func appTerminationFallbackPID(
         _ pid: pid_t?,
         payload: AppTerminationFocusRecoveryPayload
     ) -> pid_t? {
@@ -350,7 +350,7 @@ extension AXEventHandler {
         )
     }
 
-    private func appTerminationFallbackPID(
+    func appTerminationFallbackPID(
         _ pid: pid_t?,
         departingToken: WindowToken,
         preferredToken: WindowToken
@@ -364,147 +364,9 @@ extension AXEventHandler {
         return pid
     }
 
-    private func cancelAppTerminationFocusRecovery(_ intentId: IntentID) {
+    func cancelAppTerminationFocusRecovery(_ intentId: IntentID) {
         guard let controller else { return }
         _ = controller.intentLedger.cancel(id: intentId)
         controller.deadlineWheel.cancel(intentId: intentId)
-    }
-}
-
-extension AppTerminationFocusRecoveryPhase {
-    fileprivate var candidatePID: pid_t? {
-        guard case let .verifying(candidatePID, _, _) = self else { return nil }
-        return candidatePID
-    }
-
-    fileprivate var fallbackPID: pid_t? {
-        switch self {
-        case .verifying:
-            nil
-        case let .recovering(fallbackPID),
-             let .retiring(fallbackPID):
-            fallbackPID
-        }
-    }
-}
-
-extension AXEventHandler {
-    private func handleExistingAppTerminationFocusActivation(
-        pid: pid_t,
-        open: (intent: Intent, payload: AppTerminationFocusRecoveryPayload),
-        controller: WMController
-    ) -> Bool {
-        if pid == open.payload.preferredToken.pid {
-            return false
-        }
-        if hasExplicitFocusIntent(forPID: pid) {
-            cancelAppTerminationFocusRecovery(open.intent.id)
-            return false
-        }
-        if pid == open.payload.departingToken.pid {
-            return true
-        }
-
-        switch open.payload.phase {
-        case let .verifying(candidatePID, _, _):
-            guard pid == candidatePID else {
-                cancelAppTerminationFocusRecovery(open.intent.id)
-                return false
-            }
-            return true
-
-        case let .recovering(fallbackPID):
-            guard let fallbackPID else {
-                controller.intentLedger.updateAppTerminationFocusRecovery(id: open.intent.id) {
-                    $0.phase = .recovering(fallbackPID: pid)
-                }
-                return true
-            }
-            guard pid == fallbackPID else {
-                cancelAppTerminationFocusRecovery(open.intent.id)
-                return false
-            }
-            return true
-
-        case let .retiring(fallbackPID):
-            guard fallbackPID == nil || pid == fallbackPID else {
-                cancelAppTerminationFocusRecovery(open.intent.id)
-                return false
-            }
-            return true
-        }
-    }
-
-    private func resumeAppTerminationFocusRecovery(
-        _ pending: AppTerminationFocusRecoveryPayload,
-        fallbackPID: pid_t?,
-        controller: WMController
-    ) -> (workspaceId: WorkspaceDescriptor.ID, preferredToken: WindowToken)? {
-        guard !pending.terminationHandled else { return nil }
-        let resolvedFallbackPID = appTerminationFallbackPID(
-            fallbackPID,
-            payload: pending
-        ) ?? appTerminationFallbackPID(
-            pending.phase.fallbackPID,
-            payload: pending
-        ) ?? appTerminationFallbackPID(
-            pending.phase.candidatePID,
-            payload: pending
-        )
-        var payload = pending
-        payload.phase = .recovering(fallbackPID: resolvedFallbackPID)
-        payload.terminationHandled = true
-        let intent = controller.intentLedger.registerAppTerminationFocusRecovery(payload)
-        controller.deadlineWheel.schedule(
-            intentId: intent.id,
-            after: Self.appTerminationFocusRecoveryTimeout
-        )
-        return (payload.workspaceId, payload.preferredToken)
-    }
-
-    private func verifyAppTerminationRecovery(
-        intentId: IntentID,
-        payload: AppTerminationFocusRecoveryPayload,
-        controller: WMController
-    ) {
-        guard case let .verifying(candidatePID, source, callbackGeneration) = payload.phase else { return }
-        if hasExplicitFocusIntent(forPID: candidatePID) {
-            _ = controller.intentLedger.markExpired(id: intentId)
-            handleAppActivation(
-                pid: candidatePID,
-                source: source,
-                origin: .appTerminationProbe,
-                callbackGeneration: callbackGeneration
-            )
-            return
-        }
-        if applicationIsTerminatedProvider(payload.departingToken.pid) {
-            var recoveryPayload = payload
-            recoveryPayload.phase = .recovering(fallbackPID: candidatePID)
-            let recoveryIntent = controller.intentLedger.registerAppTerminationFocusRecovery(
-                recoveryPayload
-            )
-            controller.deadlineWheel.schedule(
-                intentId: recoveryIntent.id,
-                after: Self.appTerminationFocusRecoveryTimeout
-            )
-            if !EventIntake.post(
-                .application(.terminated(
-                    pid: payload.departingToken.pid,
-                    frontmostPID: candidatePID
-                ))
-            ) {
-                cancelAppTerminationFocusRecovery(recoveryIntent.id)
-            }
-            return
-        }
-
-        _ = controller.intentLedger.markExpired(id: intentId)
-        handleAppActivation(
-            pid: candidatePID,
-            source: source,
-            origin: .appTerminationProbe,
-            callbackGeneration: callbackGeneration
-        )
     }
 }

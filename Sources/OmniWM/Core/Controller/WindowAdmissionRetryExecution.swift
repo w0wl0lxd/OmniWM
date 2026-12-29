@@ -8,6 +8,12 @@ extension AXEventHandler {
         dispatchAdmissionRetry(windowId: windowId)
     }
 
+    private enum IdentityRebindPreparation {
+        case ready(AdmissionRetryState)
+        case handled
+        case aborted
+    }
+
     @discardableResult
     func dispatchAdmissionRetry(windowId: UInt32) -> Bool {
         guard var state = admissionRetryStateByWindowId[windowId], !state.exhausted else { return false }
@@ -18,36 +24,14 @@ extension AXEventHandler {
         default: break
         }
         if case .identityRebind = state.trigger {
-            if case .running = state.executionPhase { return true }
-            guard !state.identityRebindTargetDestroyed,
-                  let source = state.identityRebindSource
-            else { return false }
-            state.task?.cancel()
-            state.task = nil
-            state.executionPhase = .queued
-            admissionRetryStateByWindowId[windowId] = state
-            guard activeIdentityRebindsByHandle[source.handle] == nil,
-                  oldestIdentityRebind(for: source.handle)?.key == windowId
-            else { return true }
-            guard let entry = controller?.workspaceManager.entry(for: source.handle),
-                  let entryAXRef = entry.axRef,
-                  case let .identityRebind(_, newWindow, metadata, hints, constraints, minimizedAttribute) = state
-                      .trigger,
-                  UInt32(exactly: newWindow.token.windowId) != nil
-            else {
-                cancelCreatedWindowRetry(windowId: windowId)
-                rejectDeferredReplacement(windowId: windowId)
-                requestTargetedFullRescan(for: state.trigger.protectionPIDs)
+            switch prepareIdentityRebindRetry(windowId: windowId, state: state) {
+            case let .ready(nextState):
+                state = nextState
+            case .handled:
                 return true
+            case .aborted:
+                return false
             }
-            state.trigger = .identityRebind(
-                oldWindow: AXManagedWindowIdentity(token: entry.token, axRef: entryAXRef),
-                newWindow: newWindow,
-                managedReplacementMetadata: metadata,
-                admissionHints: hints,
-                sizeConstraints: constraints,
-                minimizedAttribute: minimizedAttribute
-            )
         }
         state.task?.cancel()
         let executionOwner = nextAdmissionRetryExecutionOwner
@@ -61,6 +45,44 @@ extension AXEventHandler {
         admissionRetryStateByWindowId[windowId] = state
         resumeAdmissionRetry(windowId: windowId, state: state, executionOwner: executionOwner)
         return true
+    }
+
+    private func prepareIdentityRebindRetry(
+        windowId: UInt32,
+        state initialState: AdmissionRetryState
+    ) -> IdentityRebindPreparation {
+        var state = initialState
+        if case .running = state.executionPhase { return .handled }
+        guard !state.identityRebindTargetDestroyed,
+              let source = state.identityRebindSource
+        else { return .aborted }
+        state.task?.cancel()
+        state.task = nil
+        state.executionPhase = .queued
+        admissionRetryStateByWindowId[windowId] = state
+        guard activeIdentityRebindsByHandle[source.handle] == nil,
+              oldestIdentityRebind(for: source.handle)?.key == windowId
+        else { return .handled }
+        guard let entry = controller?.workspaceManager.entry(for: source.handle),
+              let entryAXRef = entry.axRef,
+              case let .identityRebind(_, newWindow, metadata, hints, constraints, minimizedAttribute) = state
+                  .trigger,
+              UInt32(exactly: newWindow.token.windowId) != nil
+        else {
+            cancelCreatedWindowRetry(windowId: windowId)
+            rejectDeferredReplacement(windowId: windowId)
+            requestTargetedFullRescan(for: state.trigger.protectionPIDs)
+            return .handled
+        }
+        state.trigger = .identityRebind(
+            oldWindow: AXManagedWindowIdentity(token: entry.token, axRef: entryAXRef),
+            newWindow: newWindow,
+            managedReplacementMetadata: metadata,
+            admissionHints: hints,
+            sizeConstraints: constraints,
+            minimizedAttribute: minimizedAttribute
+        )
+        return .ready(state)
     }
 
     private func oldestIdentityRebind(for handle: WindowHandle) -> (key: UInt32, value: AdmissionRetryState)? {

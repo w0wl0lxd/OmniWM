@@ -81,14 +81,11 @@ extension AXWindowService {
             ? frameWriteOrder(currentFrame: currentFrame, targetFrame: frame, canSkipMatchingSize: canSkipMatchingSize)
             : .sizeThenPosition
         let axFrame = convertToAX(frame)
-        var position = CGPoint(x: axFrame.origin.x, y: axFrame.origin.y)
-        var size = CGSize(width: axFrame.size.width, height: axFrame.size.height)
-        let positionValue = components.contains(.position) ? AXValueCreate(.cgPoint, &position) : nil
-        let writesSize = components.contains(.size) && writeOrder != .positionWithMatchingSize
-        let sizeValue = writesSize ? AXValueCreate(.cgSize, &size) : nil
-        guard !components.contains(.position) || positionValue != nil,
-              !writesSize || sizeValue != nil
-        else {
+        guard let values = makeFrameAXValues(
+            axFrame: axFrame,
+            components: components,
+            writeOrder: writeOrder
+        ) else {
             return .skipped(
                 targetFrame: frame,
                 currentFrameHint: options.currentFrameHint,
@@ -98,7 +95,7 @@ extension AXWindowService {
         }
 
         let writes = setFrameAttributes(
-            window, values: (sizeValue, positionValue), order: writeOrder, messenger: options.messenger, timing: timing
+            window, values: values, order: writeOrder, messenger: options.messenger, timing: timing
         )
 
         let shouldVerify = options.verify && !isFatalWriteError(writes.sizeError)
@@ -122,6 +119,22 @@ extension AXWindowService {
             failureReason: failureReason,
             components: components
         )
+    }
+
+    private static func makeFrameAXValues(
+        axFrame: CGRect,
+        components: AXFrameComponents,
+        writeOrder: AXFrameWriteOrder
+    ) -> (size: AXValue?, position: AXValue?)? {
+        var position = CGPoint(x: axFrame.origin.x, y: axFrame.origin.y)
+        var size = CGSize(width: axFrame.size.width, height: axFrame.size.height)
+        let positionValue = components.contains(.position) ? AXValueCreate(.cgPoint, &position) : nil
+        let writesSize = components.contains(.size) && writeOrder != .positionWithMatchingSize
+        let sizeValue = writesSize ? AXValueCreate(.cgSize, &size) : nil
+        guard !components.contains(.position) || positionValue != nil,
+              !writesSize || sizeValue != nil
+        else { return nil }
+        return (sizeValue, positionValue)
     }
 
     static let timedOutBeforeWrite = AXFrameWriteResult(

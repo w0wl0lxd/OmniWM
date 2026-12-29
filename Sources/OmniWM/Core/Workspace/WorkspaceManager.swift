@@ -24,7 +24,7 @@ final class WorkspaceManager {
     private(set) var disconnectedWorkspaceAssignments: [MonitorRestoreKey: WorkspaceDescriptor.ID] = [:]
 
     private(set) var gaps: Double = 8
-    private let world = WorldStore()
+    let world = WorldStore()
     let animationDriver = AnimationDriver()
     var nativeFullscreenRecordsByOriginalToken: [WindowToken: NativeFullscreenRecord] = [:]
     var nativeFullscreenOriginalTokenByCurrentToken: [WindowToken: WindowToken] = [:]
@@ -271,10 +271,6 @@ extension WorkspaceManager {
         world.commitScope(in: workspaceId, label: label, source: source, snapshot: { self.reconcileSnapshot() }, body)
     }
 
-    func refreshRestoreIntentsForAllEntries() {
-        world.refreshRestoreIntents(monitors: monitors)
-    }
-
     func replaceMonitorsForTopologyTransition(with newMonitors: [Monitor]) {
         let previousMonitors = monitors
         monitors = newMonitors.isEmpty ? [Monitor.fallback()] : newMonitors
@@ -286,121 +282,6 @@ extension WorkspaceManager {
             currentMonitorIds.contains($0.key) && expectedVisibleMonitorIds.contains($0.key)
         })
         invalidateWorkspaceProjectionCaches()
-    }
-
-    func refreshWindowMonitorReferencesForAllEntries() {
-        let context = monitorResolutionContext()
-        world.refreshWindowMonitorReferences { workspaceId in
-            self.monitorId(for: workspaceId, context: context)
-        }
-    }
-
-    @discardableResult
-    func applyPersistedHydrationMutation(
-        _ hydration: PersistedHydrationMutation,
-        to token: WindowToken
-    ) -> Bool {
-        guard let entry = windowQueries.entry(for: token) else {
-            return false
-        }
-
-        let oldWorkspaceId = entry.workspaceId
-        let oldMode = entry.mode
-        var focusChanged = reassignHydratedWorkspaceIfNeeded(
-            for: token,
-            from: oldWorkspaceId,
-            to: hydration.workspaceId
-        )
-        focusChanged = applyWindowModeMutationWithoutReconcile(
-            hydration.targetMode,
-            for: token,
-            workspaceId: hydration.workspaceId
-        ) || focusChanged
-        if oldWorkspaceId != hydration.workspaceId {
-            world.refreshProjectionExclusions(in: [oldWorkspaceId, hydration.workspaceId])
-        } else if oldMode != hydration.targetMode, oldMode == .tiling || hydration.targetMode == .tiling {
-            world.refreshProjectionExclusions(in: [hydration.workspaceId])
-        }
-
-        if let entry = windowQueries.entry(for: token) {
-            var restoreIntent = StateReducer.restoreIntent(for: entry, monitors: monitors)
-            restoreIntent.apply(hydration)
-            world.setRestoreIntent(restoreIntent, for: token)
-        }
-
-        if let floatingFrame = hydration.floatingFrame {
-            let referenceMonitor = hydration.monitorId.flatMap(monitor(byId:))
-            let referenceVisibleFrame = referenceMonitor?.visibleFrame ?? floatingFrame
-            let normalizedOrigin = normalizedFloatingOrigin(for: floatingFrame, in: referenceVisibleFrame)
-            world.setFloatingState(
-                .init(
-                    lastFrame: floatingFrame,
-                    normalizedOrigin: normalizedOrigin,
-                    referenceMonitorId: referenceMonitor?.id,
-                    restoreToFloating: true
-                ),
-                for: token
-            )
-        }
-
-        persistedRestoreCatalogStore.noteHydrated(token, by: hydration)
-        if focusChanged {
-            notifySessionStateChanged()
-        }
-        return true
-    }
-
-    private func reassignHydratedWorkspaceIfNeeded(
-        for token: WindowToken,
-        from oldWorkspaceId: WorkspaceDescriptor.ID,
-        to newWorkspaceId: WorkspaceDescriptor.ID
-    ) -> Bool {
-        guard oldWorkspaceId != newWorkspaceId else { return false }
-        world.updateWorkspace(for: token, workspace: newWorkspaceId, monitors: monitors)
-        var focusChanged = false
-        if let reassignedFocus = StateReducer.reassigningFocusState(
-            from: focusSessionSnapshot,
-            token: token,
-            sourceWorkspaceId: oldWorkspaceId,
-            workspaceId: newWorkspaceId
-        ) {
-            let previousWorkspaceId = focusInvalidationWorkspaceId(for: focusSessionSnapshot)
-            world.applyFocusSession(reassignedFocus)
-            noteFocusInvalidation(
-                previousWorkspaceId: previousWorkspaceId,
-                currentWorkspaceId: focusInvalidationWorkspaceId(for: focusSessionSnapshot)
-            )
-            focusChanged = true
-        }
-        noteInvalidation(
-            workspaceIds: [oldWorkspaceId, newWorkspaceId],
-            domains: [.workspace, .layout, .focus]
-        )
-        return focusChanged
-    }
-
-    @discardableResult
-    private func applyWindowModeMutationWithoutReconcile(
-        _ mode: TrackedWindowMode,
-        for token: WindowToken,
-        workspaceId: WorkspaceDescriptor.ID
-    ) -> Bool {
-        guard let entry = entry(for: token) else { return false }
-        let oldMode = entry.mode
-        guard oldMode != mode else { return false }
-
-        world.setMode(mode, for: token, monitors: monitors)
-        let previousWorkspaceId = focusInvalidationWorkspaceId(for: focusSessionSnapshot)
-        guard world.updateFocus({
-            $0.reconcileRememberedFocus(afterModeChangeOf: token, in: workspaceId, to: mode)
-        }) else {
-            return false
-        }
-        noteFocusInvalidation(
-            previousWorkspaceId: previousWorkspaceId,
-            currentWorkspaceId: focusInvalidationWorkspaceId(for: focusSessionSnapshot)
-        )
-        return true
     }
 
     func configCatalogMonitor(byId id: Monitor.ID) -> ConfigScriptCatalogMonitor? {

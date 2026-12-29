@@ -103,30 +103,19 @@ extension NiriLayoutHandler {
         if alreadyApplied, viewportTick.isRunning, windowAxes.isEmpty, !columnAnimationsRunning {
             return .trackpadAlreadyApplied
         }
-        let viewportMotionRunning = viewportTick.isRunning
-            || driver.hasEdgeScroll(in: wsId)
+        let viewportMotionRunning = viewportTick.isRunning || driver.hasEdgeScroll(in: wsId)
         let animsMs = scrollTrace ? (CACurrentMediaTime() - animsStart) * 1000 : 0
         let state = controller.workspaceManager.niriViewportState(for: wsId)
-        let animationsOngoing = viewportMotionRunning
-            || !windowAxes.isEmpty
-            || columnAnimationsRunning
+        let animationsOngoing = viewportMotionRunning || !windowAxes.isEmpty || columnAnimationsRunning
+        let edgeTuck: NiriEdgeTuck = !viewportMotionRunning && !state.hasPendingOffsetAnimation
+            && !columnAnimationsRunning ? .windowAnimations(windowAxes) : .settledOnly
 
         guard applyFramesOnDemand(
-            wsId: wsId,
-            state: state,
-            engine: engine,
-            monitor: target.monitor,
-            animationTime: targetTime,
-            settlesAnimation: !animationsOngoing,
-            animsMs: animsMs,
-            edgeTuck: !viewportMotionRunning && !state.hasPendingOffsetAnimation && !columnAnimationsRunning
-                ? .windowAnimations(windowAxes) : .settledOnly
+            wsId: wsId, state: state, engine: engine, monitor: target.monitor,
+            animationTime: targetTime, settlesAnimation: !animationsOngoing,
+            animsMs: animsMs, edgeTuck: edgeTuck
         ) else {
-            if let trackpad { driver.deferTrackpadLayout(in: wsId, sessionID: trackpad.sessionID) }
-            controller.layoutRefreshController.requestRelayout(
-                reason: .staleLayoutPlan,
-                affectedWorkspaceIds: [wsId]
-            )
+            handleStaleScrollAnimationFrame(trackpad: trackpad, in: wsId, driver: driver, controller: controller)
             return .reconcileSurfaces
         }
 
@@ -135,6 +124,19 @@ extension NiriLayoutHandler {
             finishScrollAnimation(in: wsId, on: displayId, controller: controller)
         }
         return .reconcileSurfaces
+    }
+
+    private func handleStaleScrollAnimationFrame(
+        trackpad: AnimationDriver.TrackpadLayout?,
+        in wsId: WorkspaceDescriptor.ID,
+        driver: AnimationDriver,
+        controller: WMController
+    ) {
+        if let trackpad { driver.deferTrackpadLayout(in: wsId, sessionID: trackpad.sessionID) }
+        controller.layoutRefreshController.requestRelayout(
+            reason: .staleLayoutPlan,
+            affectedWorkspaceIds: [wsId]
+        )
     }
 
     private func finishScrollAnimation(

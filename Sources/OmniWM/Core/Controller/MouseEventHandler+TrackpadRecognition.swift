@@ -74,15 +74,7 @@ extension MouseEventHandler {
         state.gestureSurfaceAspectRatio = snapshot.surfaceAspectRatio
 
         if phase == .ended || phase == .cancelled {
-            retainConsumedTrackpadSession()
-            defer {
-                clearGestureLatches()
-                resetGestureState()
-            }
-            guard gestureFramePreconditionsSatisfied(at: location) else { return }
-            if tapInputs.gesturePhase == .committed {
-                finishCommittedGestureOnRelease(timestamp: snapshot.timestamp, allowFlick: phase == .ended)
-            }
+            handleGestureRelease(at: location, timestamp: snapshot.timestamp, allowFlick: phase == .ended)
             return
         }
 
@@ -125,6 +117,19 @@ extension MouseEventHandler {
             average: averageTouchPosition, at: snapshot.timestamp, pendingFourth: snapshot.hasPendingFourthContact,
             lastBelowThreshold: snapshot.lastBelowThreshold
         )
+    }
+
+    @inline(__always)
+    private func handleGestureRelease(at location: CGPoint, timestamp: TimeInterval, allowFlick: Bool) {
+        retainConsumedTrackpadSession()
+        defer {
+            clearGestureLatches()
+            resetGestureState()
+        }
+        guard gestureFramePreconditionsSatisfied(at: location) else { return }
+        if tapInputs.gesturePhase == .committed {
+            finishCommittedGestureOnRelease(timestamp: timestamp, allowFlick: allowFlick)
+        }
     }
 
     private func handleGestureFingerCountMismatch(
@@ -363,27 +368,17 @@ extension MouseEventHandler {
         }
 
         if tapInputs.gesturePhase == .armed {
-            guard metrics.reachedRecognitionThreshold,
-                  !pendingFourth || !lockedContext.waitsForFourthContact
-            else {
-                if lockedContext.columnScrollCandidate, let axis = lockedContext.workspaceAxis,
-                   metrics.favorsWorkspaceSwipe(axis, surfaceAspectRatio: state.gestureSurfaceAspectRatio)
-                {
-                    controller.layoutRefreshController.workspaceSwipe.preparePreview()
-                }
-                rememberGestureSample(average, at: timestamp)
-                return
-            }
-            guard commitGestureMode(metrics: metrics, lockedContext: lockedContext, timestamp: timestamp) else {
-                if tapInputs.gesturePhase == .armed { rememberGestureSample(average, at: timestamp) }
-                return
-            }
-            if state.activeGestureMode == .columnScroll, let lastBelowThreshold {
-                metrics.rawDeltaX = (average.x - lastBelowThreshold.x) * GestureEventSnapshot
-                    .normalizedPositionToGestureUnits
-                metrics.rawDeltaY = (average.y - lastBelowThreshold.y) * GestureEventSnapshot
-                    .normalizedPositionToGestureUnits
-            }
+            guard tryCommitArmedGesture(
+                metrics: &metrics,
+                sample: ArmedGestureSample(
+                    average: average,
+                    timestamp: timestamp,
+                    pendingFourth: pendingFourth,
+                    lastBelowThreshold: lastBelowThreshold
+                ),
+                lockedContext: lockedContext,
+                controller: controller
+            ) else { return }
         }
 
         rememberGestureSample(average, at: timestamp)
@@ -393,6 +388,44 @@ extension MouseEventHandler {
             monitor: monitor,
             timestamp: timestamp
         )
+    }
+
+    private struct ArmedGestureSample {
+        let average: CGPoint
+        let timestamp: TimeInterval
+        let pendingFourth: Bool
+        let lastBelowThreshold: CGPoint?
+    }
+
+    @inline(__always)
+    private func tryCommitArmedGesture(
+        metrics: inout GestureFrameMetrics,
+        sample: ArmedGestureSample,
+        lockedContext: MouseInputState.LockedGestureContext,
+        controller: WMController
+    ) -> Bool {
+        guard metrics.reachedRecognitionThreshold,
+              !sample.pendingFourth || !lockedContext.waitsForFourthContact
+        else {
+            if lockedContext.columnScrollCandidate, let axis = lockedContext.workspaceAxis,
+               metrics.favorsWorkspaceSwipe(axis, surfaceAspectRatio: state.gestureSurfaceAspectRatio)
+            {
+                controller.layoutRefreshController.workspaceSwipe.preparePreview()
+            }
+            rememberGestureSample(sample.average, at: sample.timestamp)
+            return false
+        }
+        guard commitGestureMode(metrics: metrics, lockedContext: lockedContext, timestamp: sample.timestamp) else {
+            if tapInputs.gesturePhase == .armed { rememberGestureSample(sample.average, at: sample.timestamp) }
+            return false
+        }
+        if state.activeGestureMode == .columnScroll, let lastBelowThreshold = sample.lastBelowThreshold {
+            metrics.rawDeltaX = (sample.average.x - lastBelowThreshold.x) * GestureEventSnapshot
+                .normalizedPositionToGestureUnits
+            metrics.rawDeltaY = (sample.average.y - lastBelowThreshold.y) * GestureEventSnapshot
+                .normalizedPositionToGestureUnits
+        }
+        return true
     }
 
     private func rememberGestureSample(_ average: CGPoint, at timestamp: TimeInterval) {
