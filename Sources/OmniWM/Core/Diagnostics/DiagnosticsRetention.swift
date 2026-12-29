@@ -13,13 +13,16 @@ enum DiagnosticsRetention {
         keepingNewest keepCount: Int = 0
     ) {
         removeStaleTemporaryFiles(directory: directory)
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+        let keySet = Set(keys)
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey]
+            includingPropertiesForKeys: keys
         ) else { return }
 
         let candidates = files.filter { file in
             prefixes.contains { file.lastPathComponent.hasPrefix($0) }
+                && (try? file.resourceValues(forKeys: keySet))?.isRegularFile == true
         }
         var preserved = Set(except.map { $0.standardizedFileURL.path })
         if keepCount > 0 {

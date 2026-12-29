@@ -91,7 +91,10 @@ final class AppInfoCache {
         }
         guard let info = load(pid) else {
             if missingPIDs.count >= maxMissingEntries {
-                missingPIDs.removeAll(keepingCapacity: true)
+                missingPIDs = missingPIDs.filter { timestamp - $0.value < missingTTL }
+                if missingPIDs.count >= maxMissingEntries {
+                    missingPIDs.removeAll(keepingCapacity: true)
+                }
             }
             missingPIDs[pid] = timestamp
             return nil
@@ -101,7 +104,9 @@ final class AppInfoCache {
 
     private func store(_ info: AppInfo, for pid: pid_t) -> AppInfo {
         missingPIDs.removeValue(forKey: pid)
-        if cache.count >= maxEntries, let oldest = insertionOrder.first {
+        if cache[pid] != nil {
+            insertionOrder.removeAll { $0 == pid }
+        } else if cache.count >= maxEntries, let oldest = insertionOrder.first {
             insertionOrder.removeFirst()
             cache.removeValue(forKey: oldest)
         }

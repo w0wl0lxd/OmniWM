@@ -30,7 +30,7 @@ struct MenuAXDeadline {
 
     func remaining(at time: TimeInterval) throws -> Float {
         let remaining = Float(expiresAt - time)
-        guard remaining > 0 else { throw MenuExtractionError.deadlineExceeded }
+        guard remaining.isFinite, remaining > 0 else { throw MenuExtractionError.deadlineExceeded }
         return remaining
     }
 }

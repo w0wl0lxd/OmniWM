@@ -34,6 +34,10 @@ extension AppDelegate {
             modalQuit()
             return
         }
+        if quitConfirmationModalActive {
+            NSApplication.shared.abortModal()
+            return
+        }
         NSApplication.shared.terminate(nil)
     }
 
@@ -105,6 +109,21 @@ extension AppDelegate {
         alert.addButton(withTitle: "Quit OmniWM")
         alert.buttons.last?.keyEquivalent = "\u{1b}"
         return alert
+    }
+
+    func confirmQuitWithoutSavingClipboardHistory(_ error: Error) -> Bool {
+        if receivedTerminationSignal { return true }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Clipboard History Could Not Be Saved"
+        alert.informativeText = "\(error.localizedDescription)\n\nQuit anyway? Unsaved clipboard history will be lost."
+        alert.addButton(withTitle: "Keep OmniWM Open")
+        alert.addButton(withTitle: "Quit Without Saving")
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        quitConfirmationModalActive = true
+        let response = alert.runModal()
+        quitConfirmationModalActive = false
+        return receivedTerminationSignal || response == .alertSecondButtonReturn
     }
 
     func prepareShellForQuit(

@@ -31,7 +31,11 @@ struct SpatialCameraTransform: Equatable, Sendable {
     }
 
     func unproject(point: CGPoint) -> CGPoint {
-        point.applying(affineTransform.inverted())
+        guard scale.isFinite, scale != 0,
+              anchor.x.isFinite, anchor.y.isFinite,
+              translation.x.isFinite, translation.y.isFinite
+        else { return point }
+        return point.applying(affineTransform.inverted())
     }
 }
 
@@ -61,7 +65,17 @@ struct SpatialCameraViewport: Sendable {
 
     init(config: SpatialCameraConfig = .init(), initial: SpatialCameraTransform = .identity) {
         self.config = config
-        current = initial
+        var sanitized = initial
+        if !sanitized.scale.isFinite || sanitized.scale <= 0 {
+            sanitized.scale = config.overviewScale.isFinite && config.overviewScale > 0 ? config.overviewScale : 1.0
+        }
+        if !sanitized.translation.x.isFinite || !sanitized.translation.y.isFinite {
+            sanitized.translation = .zero
+        }
+        if !sanitized.anchor.x.isFinite || !sanitized.anchor.y.isFinite {
+            sanitized.anchor = .zero
+        }
+        current = sanitized
     }
 
     mutating func beginGesture(anchor: CGPoint) {
@@ -133,6 +147,12 @@ struct SpatialCameraViewport: Sendable {
     }
 
     private mutating func setGestureScale(_ raw: CGFloat) {
+        guard !raw.isNaN else { return }
+        guard raw.isFinite else {
+            gestureScale = raw.sign == .minus ? Self.minimumGestureScale : Self.maximumGestureScale
+            current.scale = applyRubberBanding(gestureScale)
+            return
+        }
         gestureScale = min(max(raw, Self.minimumGestureScale), Self.maximumGestureScale)
         current.scale = applyRubberBanding(gestureScale)
     }

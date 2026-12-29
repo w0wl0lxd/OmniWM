@@ -231,8 +231,16 @@ final class AppSelfUpdater: AppUpdateInstalling {
         try check(posix_spawnattr_setpgroup(&attributes, 0))
         try check(posix_spawnattr_setsigdefault(&attributes, &hangup))
         try check(posix_spawnattr_setsigmask(&attributes, &unblocked))
-        var pointers = ([executable.path] + arguments).map { strdup($0) } + [nil]
+        var pointers: [UnsafeMutablePointer<CChar>?] = []
+        pointers.reserveCapacity(arguments.count + 2)
         defer { pointers.forEach { free($0) } }
+        for argument in [executable.path] + arguments {
+            guard let duplicated = strdup(argument) else {
+                throw AppSelfUpdateError.relaunchUnavailable(ENOMEM)
+            }
+            pointers.append(duplicated)
+        }
+        pointers.append(nil)
         var child: pid_t = 0
         try check(posix_spawn(&child, executable.path, nil, &attributes, &pointers, environ))
         return child
@@ -240,10 +248,11 @@ final class AppSelfUpdater: AppUpdateInstalling {
 
     private func download(_ archive: ReleaseArchive, into staging: URL) async throws -> URL {
         let (temporary, response) = try await session.download(from: archive.url)
-        let zip = staging.appendingPathComponent("update.zip")
-        try FileManager.default.moveItem(at: temporary, to: zip)
+        defer { try? FileManager.default.removeItem(at: temporary) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ... 299).contains(status) else { throw AppSelfUpdateError.badStatus(status) }
+        let zip = staging.appendingPathComponent("update.zip")
+        try FileManager.default.moveItem(at: temporary, to: zip)
         guard try await Self.sha256(of: zip) == archive.sha256 else { throw AppSelfUpdateError.digestMismatch }
         return zip
     }

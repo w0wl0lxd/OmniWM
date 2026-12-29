@@ -173,10 +173,10 @@ enum ClipboardHistoryPasteboard {
             guard let data = candidate.item.data(forType: candidate.type), !data.isEmpty else {
                 continue
             }
-            textBytes += data.count
-            guard textBytes <= maxItemBytes else {
+            guard maxItemBytes >= textBytes, data.count <= maxItemBytes - textBytes else {
                 return nil
             }
+            textBytes += data.count
             let content = ClipboardHistoryContent(
                 itemIndex: candidate.itemIndex,
                 type: candidate.type.rawValue,
@@ -205,7 +205,7 @@ enum ClipboardHistoryPasteboard {
             guard let data = candidate.item.data(forType: candidate.type), !data.isEmpty else {
                 continue
             }
-            if totalBytes + data.count > maxItemBytes {
+            if totalBytes > maxItemBytes || data.count > maxItemBytes - totalBytes {
                 return textSelection.textContents.isEmpty ? nil : textSelection.textContents
             }
             totalBytes += data.count

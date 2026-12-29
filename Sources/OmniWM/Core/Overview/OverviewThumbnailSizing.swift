@@ -24,6 +24,14 @@ struct OverviewPreviewProjection {
 }
 
 enum OverviewThumbnailSizing {
+    static func clampedPixelDimension(_ points: CGFloat, scale: CGFloat) -> Int {
+        let safeScale = scale.isFinite ? max(scale, 1) : 1
+        guard points.isFinite, points > 0 else { return 1 }
+        let pixels = ceil(points * safeScale)
+        guard pixels.isFinite, pixels >= 1 else { return 1 }
+        return Int(min(pixels, CGFloat(Int32.max)))
+    }
+
     static func captureRequests(projections: [OverviewPreviewProjection]) -> [OverviewPreviewRequest] {
         var requests: [OverviewPreviewRequest] = []
         var positions: [WindowHandle: Int] = [:]
@@ -33,7 +41,7 @@ enum OverviewThumbnailSizing {
                 bounds: projection.viewportFrame,
                 scrollOffset: projection.layout.scrollOffset
             )
-            let scale = max(projection.backingScaleFactor, 1)
+            let scale = projection.backingScaleFactor.isFinite ? max(projection.backingScaleFactor, 1) : 1
             for section in projection.layout.workspaceSections {
                 for window in section.windows {
                     guard window.isDisplayed,
@@ -45,8 +53,8 @@ enum OverviewThumbnailSizing {
                               visibleContentRect: visibleContent
                           )
                     else { continue }
-                    let width = max(1, Int(ceil(window.overviewFrame.width * scale)))
-                    let height = max(1, Int(ceil(window.overviewFrame.height * scale)))
+                    let width = clampedPixelDimension(window.overviewFrame.width, scale: scale)
+                    let height = clampedPixelDimension(window.overviewFrame.height, scale: scale)
                     if let position = positions[window.handle] {
                         let previous = requests[position]
                         requests[position] = OverviewPreviewRequest(

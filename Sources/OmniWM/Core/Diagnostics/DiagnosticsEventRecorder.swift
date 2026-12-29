@@ -41,7 +41,7 @@ final class DiagnosticsEventRecorder: @unchecked Sendable {
     }
 
     func recordVerbose(name: String, pid: pid_t? = nil, windowId: UInt32? = nil) {
-        guard verboseActive.load(ordering: .relaxed) else { return }
+        guard verboseActive.load(ordering: .acquiring) else { return }
         let record = Record(
             timestamp: Date(),
             name: RuntimeTraceLimits.boundedString(name),
@@ -51,7 +51,7 @@ final class DiagnosticsEventRecorder: @unchecked Sendable {
         verbose.append(
             record,
             while: {
-                self.verboseActive.load(ordering: .relaxed)
+                self.verboseActive.load(ordering: .acquiring)
             }
         )
     }
@@ -76,15 +76,15 @@ final class DiagnosticsEventRecorder: @unchecked Sendable {
     }
 
     func beginVerboseCapture() {
-        verboseActive.store(false, ordering: .relaxed)
+        verboseActive.store(false, ordering: .releasing)
         verbose.synchronize()
         verbose.removeAll()
         verbose.prepareActiveStorage()
-        verboseActive.store(true, ordering: .relaxed)
+        verboseActive.store(true, ordering: .releasing)
     }
 
     func endVerboseCapture() {
-        verboseActive.store(false, ordering: .relaxed)
+        verboseActive.store(false, ordering: .releasing)
         verbose.synchronize()
     }
 

@@ -47,7 +47,9 @@ enum LauncherProcess {
     }
 
     static func makeNonblocking(_ descriptor: Int32) -> Bool {
-        fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1
+        let flags = fcntl(descriptor, F_GETFL)
+        guard flags != -1 else { return false }
+        return fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) != -1
     }
 
     static func killDirectChild(_ pid: pid_t) -> Bool {
@@ -229,7 +231,7 @@ enum LauncherProcess {
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
             process.standardError = captureStandardError ? pipe : FileHandle.nullDevice
-            reader.setEventHandler { self.drain() }
+            reader.setEventHandler { self.drain(final: false) }
             process.terminationHandler = { process in
                 self.queue.async { self.finish(status: process.terminationStatus) }
             }
@@ -255,20 +257,25 @@ enum LauncherProcess {
             }
         }
 
-        private func drain() {
+        private func drain(final: Bool) {
             let shouldDrain = state.withLock { !$0.reachedEOF && !$0.finished }
             guard shouldDrain else { return }
             let collectsOutput = state.withLock { $0.continuation != nil }
+            let maxReads = final
+                ? max(LauncherProcess.outputReadsPerEvent, outputLimit / LauncherProcess.outputReadChunkSize + 2)
+                : LauncherProcess.outputReadsPerEvent
             var buffer = [UInt8](repeating: 0, count: LauncherProcess.outputReadChunkSize)
-            for _ in 0 ..< LauncherProcess.outputReadsPerEvent {
+            for _ in 0 ..< maxReads {
                 let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
                 if count > 0 {
                     guard collectsOutput else { continue }
-                    state.withLock { state in
+                    let stopEarly = state.withLock { state -> Bool in
                         let remaining = max(0, outputLimit - state.output.count)
                         state.output.append(contentsOf: buffer.prefix(min(remaining, count)))
                         if count > remaining { state.truncated = true }
+                        return final && state.truncated
                     }
+                    if stopEarly { return }
                 } else if count == 0 {
                     state.withLock { $0.reachedEOF = true }
                     reader?.cancel()
@@ -296,16 +303,15 @@ enum LauncherProcess {
                         LauncherFailure("The shell did not finish loading its environment in time.")
                 }
             if !LauncherProcess.killDirectChild(process.processIdentifier) {
-                state
-                    .withLock {
-                        $0.failure = LauncherFailure("The timed-out shell could not be stopped.")
-                    }
+                let failure = LauncherFailure("The timed-out shell could not be stopped.")
+                state.withLock { $0.failure = failure }
+                finish(failure: failure)
             }
         }
 
         private func finish(status: Int32? = nil, failure: Error? = nil) {
             if reader != nil {
-                drain()
+                drain(final: true)
             }
             let completion: (
                 CheckedContinuation<LauncherProcessResult, Error>?,

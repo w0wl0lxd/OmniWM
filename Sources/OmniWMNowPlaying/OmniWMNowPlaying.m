@@ -51,18 +51,44 @@ static uint64_t fingerprint(NSData *data) {
 }
 
 static void write_line(NSDictionary *payload) {
-    NSData *json = [NSJSONSerialization dataWithJSONObject:payload options:0 error:NULL];
+    if (![NSJSONSerialization isValidJSONObject:payload]) {
+        return;
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:payload options:NSJSONWritingSortedKeys error:NULL];
     if (json == nil) {
         return;
     }
-    NSString *line = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
-    if ([line isEqualToString:lastLine] && payload[@"artwork"] == nil) {
+    NSDictionary *summaryPayload = payload;
+    if (payload[@"artwork"] != nil) {
+        NSMutableDictionary *withoutArtwork = [payload mutableCopy];
+        [withoutArtwork removeObjectForKey:@"artwork"];
+        summaryPayload = withoutArtwork;
+    }
+    NSData *summaryJSON = summaryPayload == payload
+        ? json
+        : [NSJSONSerialization dataWithJSONObject:summaryPayload options:NSJSONWritingSortedKeys error:NULL];
+    NSString *summaryLine = summaryJSON != nil
+        ? [[NSString alloc] initWithData:summaryJSON encoding:NSUTF8StringEncoding]
+        : nil;
+    if (payload[@"artwork"] == nil && summaryLine != nil && [summaryLine isEqualToString:lastLine]) {
         return;
     }
-    lastLine = line;
+    if (summaryLine != nil) {
+        lastLine = summaryLine;
+    }
     fwrite(json.bytes, 1, json.length, stdout);
     fputc('\n', stdout);
     fflush(stdout);
+}
+
+static void emit(void);
+
+static void finish_emit(void) {
+    emitInFlight = NO;
+    if (emitDirty) {
+        emitDirty = NO;
+        emit();
+    }
 }
 
 static void emit(void) {
@@ -72,58 +98,86 @@ static void emit(void) {
     }
     emitInFlight = YES;
     emitDirty = NO;
-    getInfo(queue, ^(CFDictionaryRef raw) {
-        NSDictionary *info = [(__bridge NSDictionary *)raw copy];
-        getPlaying(queue, ^(Boolean playing) {
-            getPID(queue, ^(int pid) {
-                NSMutableDictionary *payload = [NSMutableDictionary dictionary];
-                payload[@"playing"] = @((BOOL)(playing != 0));
-                payload[@"pid"] = @(pid);
-                NSDictionary<NSString *, NSString *> *fields = @{
-                    @"kMRMediaRemoteNowPlayingInfoTitle" : @"title",
-                    @"kMRMediaRemoteNowPlayingInfoArtist" : @"artist",
-                    @"kMRMediaRemoteNowPlayingInfoAlbum" : @"album",
-                    @"kMRMediaRemoteNowPlayingInfoDuration" : @"duration",
-                    @"kMRMediaRemoteNowPlayingInfoElapsedTime" : @"elapsed",
-                    @"kMRMediaRemoteNowPlayingInfoPlaybackRate" : @"rate",
-                    @"kMRMediaRemoteNowPlayingInfoShuffleMode" : @"shuffle",
-                    @"kMRMediaRemoteNowPlayingInfoRepeatMode" : @"repeat"
-                };
-                for (NSString *key in fields) {
-                    id value = info[key];
-                    if ([value isKindOfClass:[NSString class]]) {
-                        payload[fields[key]] = value;
-                    } else if ([value isKindOfClass:[NSNumber class]] && isfinite([(NSNumber *)value doubleValue])) {
-                        payload[fields[key]] = value;
-                    }
+    @try {
+        getInfo(queue, ^(CFDictionaryRef raw) {
+            @autoreleasepool {
+                @try {
+                    NSDictionary *info = [(__bridge NSDictionary *)raw isKindOfClass:[NSDictionary class]]
+                        ? [(__bridge NSDictionary *)raw copy]
+                        : nil;
+                    getPlaying(queue, ^(Boolean playing) {
+                        @autoreleasepool {
+                            @try {
+                                getPID(queue, ^(int pid) {
+                                    @autoreleasepool {
+                                        @try {
+                                            NSMutableDictionary *payload = [NSMutableDictionary dictionary];
+                                            payload[@"playing"] = @((BOOL)(playing != 0));
+                                            payload[@"pid"] = @(pid);
+                                            NSDictionary<NSString *, NSString *> *fields = @{
+                                                @"kMRMediaRemoteNowPlayingInfoTitle" : @"title",
+                                                @"kMRMediaRemoteNowPlayingInfoArtist" : @"artist",
+                                                @"kMRMediaRemoteNowPlayingInfoAlbum" : @"album",
+                                                @"kMRMediaRemoteNowPlayingInfoDuration" : @"duration",
+                                                @"kMRMediaRemoteNowPlayingInfoElapsedTime" : @"elapsed",
+                                                @"kMRMediaRemoteNowPlayingInfoPlaybackRate" : @"rate",
+                                                @"kMRMediaRemoteNowPlayingInfoShuffleMode" : @"shuffle",
+                                                @"kMRMediaRemoteNowPlayingInfoRepeatMode" : @"repeat"
+                                            };
+                                            for (NSString *key in fields) {
+                                                id value = info[key];
+                                                if ([value isKindOfClass:[NSString class]]) {
+                                                    payload[fields[key]] = value;
+                                                } else if ([value isKindOfClass:[NSNumber class]] &&
+                                                           isfinite([(NSNumber *)value doubleValue])) {
+                                                    payload[fields[key]] = value;
+                                                }
+                                            }
+                                            id timestamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
+                                            if ([timestamp isKindOfClass:[NSDate class]]) {
+                                                double sampledAt = [(NSDate *)timestamp timeIntervalSince1970];
+                                                if (isfinite(sampledAt)) {
+                                                    payload[@"sampledAt"] = @(sampledAt);
+                                                }
+                                            }
+                                            id artwork = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
+                                            if ([artwork isKindOfClass:[NSData class]] &&
+                                                [(NSData *)artwork length] > 0) {
+                                                uint64_t identity = fingerprint(artwork);
+                                                payload[@"artworkId"] =
+                                                    [NSString stringWithFormat:@"%016llx", identity];
+                                                if (identity != lastArtwork) {
+                                                    lastArtwork = identity;
+                                                    payload[@"artwork"] =
+                                                        [(NSData *)artwork base64EncodedStringWithOptions:0];
+                                                }
+                                            } else {
+                                                lastArtwork = 0;
+                                            }
+                                            write_line(payload);
+                                        } @catch (NSException *exception) {
+                                            (void)exception;
+                                        } @finally {
+                                            finish_emit();
+                                        }
+                                    }
+                                });
+                            } @catch (NSException *exception) {
+                                (void)exception;
+                                finish_emit();
+                            }
+                        }
+                    });
+                } @catch (NSException *exception) {
+                    (void)exception;
+                    finish_emit();
                 }
-                id timestamp = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
-                if ([timestamp isKindOfClass:[NSDate class]]) {
-                    double sampledAt = [(NSDate *)timestamp timeIntervalSince1970];
-                    if (isfinite(sampledAt)) {
-                        payload[@"sampledAt"] = @(sampledAt);
-                    }
-                }
-                id artwork = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
-                if ([artwork isKindOfClass:[NSData class]] && [(NSData *)artwork length] > 0) {
-                    uint64_t identity = fingerprint(artwork);
-                    payload[@"artworkId"] = [NSString stringWithFormat:@"%016llx", identity];
-                    if (identity != lastArtwork) {
-                        lastArtwork = identity;
-                        payload[@"artwork"] = [(NSData *)artwork base64EncodedStringWithOptions:0];
-                    }
-                } else {
-                    lastArtwork = 0;
-                }
-                write_line(payload);
-                emitInFlight = NO;
-                if (emitDirty) {
-                    emitDirty = NO;
-                    emit();
-                }
-            });
+            }
         });
-    });
+    } @catch (NSException *exception) {
+        (void)exception;
+        finish_emit();
+    }
 }
 
 static BOOL parse_seek_seconds(NSString *argument, double *outSeconds) {
@@ -164,49 +218,66 @@ static void perform(NSString *line) {
 static const NSUInteger OmniNowPlayingMaxInputBytes = 4096;
 
 static void read_input(void) {
-    static BOOL discardingInputLine = NO;
-    uint8_t buffer[512];
-    ssize_t count = read(STDIN_FILENO, buffer, sizeof buffer);
-    if (count < 0) {
-        if (errno == EINTR || errno == EAGAIN) {
-            return;
+    @autoreleasepool {
+        static BOOL discardingInputLine = NO;
+        uint8_t buffer[512];
+        ssize_t count = read(STDIN_FILENO, buffer, sizeof buffer);
+        if (count < 0) {
+            if (errno == EINTR || errno == EAGAIN) {
+                return;
+            }
+            exit(0);
         }
-        exit(0);
-    }
-    if (count == 0) {
-        exit(0);
-    }
-    const uint8_t *bytes = buffer;
-    NSUInteger remaining = (NSUInteger)count;
-    if (!discardingInputLine && input.length > OmniNowPlayingMaxInputBytes - remaining) {
-        [input setLength:0];
-        discardingInputLine = YES;
-    }
-    if (discardingInputLine) {
-        const uint8_t *newline = memchr(bytes, '\n', remaining);
-        if (newline == NULL) {
-            return;
+        if (count == 0) {
+            exit(0);
         }
-        discardingInputLine = NO;
-        NSUInteger consumed = (NSUInteger)(newline - bytes) + 1;
-        bytes += consumed;
-        remaining -= consumed;
-        if (remaining == 0) {
-            return;
-        }
-    }
-    [input appendBytes:bytes length:remaining];
-    NSData *delimiter = [NSData dataWithBytes:"\n" length:1];
-    while (true) {
-        NSRange newline = [input rangeOfData:delimiter options:0 range:NSMakeRange(0, input.length)];
-        if (newline.location == NSNotFound) {
-            break;
-        }
-        NSData *lineData = [input subdataWithRange:NSMakeRange(0, newline.location)];
-        [input replaceBytesInRange:NSMakeRange(0, newline.location + 1) withBytes:NULL length:0];
-        NSString *line = [[NSString alloc] initWithData:lineData encoding:NSUTF8StringEncoding];
-        if (line != nil) {
-            perform(line);
+        const uint8_t *bytes = buffer;
+        NSUInteger remaining = (NSUInteger)count;
+        while (remaining > 0) {
+            if (discardingInputLine) {
+                const uint8_t *newline = memchr(bytes, '\n', remaining);
+                if (newline == NULL) {
+                    return;
+                }
+                discardingInputLine = NO;
+                NSUInteger consumed = (NSUInteger)(newline - bytes) + 1;
+                bytes += consumed;
+                remaining -= consumed;
+                continue;
+            }
+            const uint8_t *newline = memchr(bytes, '\n', remaining);
+            if (newline != NULL) {
+                NSUInteger segmentLength = (NSUInteger)(newline - bytes);
+                if (segmentLength > OmniNowPlayingMaxInputBytes ||
+                    input.length > OmniNowPlayingMaxInputBytes - segmentLength) {
+                    [input setLength:0];
+                } else {
+                    NSData *lineData = nil;
+                    if (input.length == 0) {
+                        lineData = [NSData dataWithBytes:bytes length:segmentLength];
+                    } else {
+                        [input appendBytes:bytes length:segmentLength];
+                        lineData = [input copy];
+                        [input setLength:0];
+                    }
+                    NSString *line = [[NSString alloc] initWithData:lineData encoding:NSUTF8StringEncoding];
+                    if (line != nil) {
+                        perform(line);
+                    }
+                }
+                NSUInteger consumed = segmentLength + 1;
+                bytes += consumed;
+                remaining -= consumed;
+            } else {
+                if (remaining > OmniNowPlayingMaxInputBytes ||
+                    input.length > OmniNowPlayingMaxInputBytes - remaining) {
+                    [input setLength:0];
+                    discardingInputLine = YES;
+                } else {
+                    [input appendBytes:bytes length:remaining];
+                }
+                break;
+            }
         }
     }
 }
@@ -228,6 +299,12 @@ void omni_now_playing_run(void *interpreter, void *code) {
         exit(1);
     }
     queue = dispatch_queue_create("com.barut.OmniWM.now-playing", DISPATCH_QUEUE_SERIAL);
+    reader = queue != NULL ? dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, STDIN_FILENO, 0, queue) : NULL;
+    if (queue == NULL || reader == NULL) {
+        fputs("{\"error\":\"unavailable\"}\n", stdout);
+        fflush(stdout);
+        exit(1);
+    }
     input = [NSMutableData data];
     registerForNotifications(queue);
     const char *names[] = {
@@ -247,7 +324,6 @@ void omni_now_playing_run(void *interpreter, void *code) {
             }];
         }
     }
-    reader = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, STDIN_FILENO, 0, queue);
     dispatch_source_set_event_handler(reader, ^{
         read_input();
     });

@@ -217,12 +217,16 @@ extension SpotlightRanking {
         if left.score.composite != right.score.composite { return left.score.composite > right.score.composite }
         if left.score.text != right.score.text { return left.score.text > right.score.text }
         if left.score.engagement != right.score.engagement { return left.score.engagement > right.score.engagement }
-        if let leftDate = left.freshnessDate, let rightDate = right.freshnessDate {
-            let leftSecond = floor(leftDate.timeIntervalSince1970)
-            let rightSecond = floor(rightDate.timeIntervalSince1970)
-            if leftSecond != rightSecond { return leftSecond > rightSecond }
-        } else if left.score.freshness != right.score.freshness {
-            return left.score.freshness > right.score.freshness
+        if left.score.freshness != right.score.freshness { return left.score.freshness > right.score.freshness }
+        let leftSecond = left.freshnessDate.map { floor($0.timeIntervalSince1970) }
+        let rightSecond = right.freshnessDate.map { floor($0.timeIntervalSince1970) }
+        if leftSecond != rightSecond {
+            switch (leftSecond, rightSecond) {
+            case let (lhs?, rhs?): return lhs > rhs
+            case (.some, .none): return true
+            case (.none, .some): return false
+            case (.none, .none): break
+            }
         }
         let leftName = left.displayName.lowercased()
         let rightName = right.displayName.lowercased()

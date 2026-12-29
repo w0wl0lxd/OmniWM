@@ -166,20 +166,24 @@ final class AppCLIManager {
     }
 
     private func isUserWritableDirectory(_ directory: URL) -> Bool {
-        if fileManager.fileExists(atPath: directory.path) {
+        let homeDirectory = homeDirectoryURLProvider().standardizedFileURL
+        var candidate = directory.standardizedFileURL
+        while true {
             var isDirectory: ObjCBool = false
-            guard fileManager.fileExists(atPath: directory.path, isDirectory: &isDirectory),
-                  isDirectory.boolValue
+            if fileManager.fileExists(atPath: candidate.path, isDirectory: &isDirectory) {
+                return isDirectory.boolValue && fileManager.isWritableFile(atPath: candidate.path)
+            }
+            if (try? fileManager.attributesOfItem(atPath: candidate.path)) != nil {
+                return false
+            }
+            let parent = candidate.deletingLastPathComponent().standardizedFileURL
+            guard parent.path != candidate.path,
+                  isWithinHomeDirectory(parent, homeDirectory: homeDirectory)
             else {
                 return false
             }
-            return fileManager.isWritableFile(atPath: directory.path)
+            candidate = parent
         }
-
-        return isWithinHomeDirectory(
-            directory.deletingLastPathComponent(),
-            homeDirectory: homeDirectoryURLProvider()
-        )
     }
 
     private func isWithinHomeDirectory(_ directory: URL, homeDirectory: URL) -> Bool {

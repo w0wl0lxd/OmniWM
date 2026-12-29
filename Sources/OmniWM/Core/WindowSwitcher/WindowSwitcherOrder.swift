@@ -7,7 +7,7 @@ enum WindowSwitcherOrder: String, Codable, CaseIterable {
 
     func orderedItems(_ items: [WindowSwitcherItem], recent: [WindowToken]) -> [WindowSwitcherItem] {
         guard self == .lastUsed else { return items }
-        var remaining = Dictionary(uniqueKeysWithValues: items.map { ($0.handle.id, $0) })
+        var remaining = Dictionary(items.map { ($0.handle.id, $0) }, uniquingKeysWith: { first, _ in first })
         let ordered = recent.compactMap { remaining.removeValue(forKey: $0) }
         return ordered + items.filter { remaining[$0.handle.id] != nil }
     }

@@ -240,6 +240,10 @@ final class RuntimeTraceCaptureCoordinator {
             guard captureGeneration == generation, phase == .finalizing else { return }
             resources.end(for: profile)
             resources.releaseStorage(for: profile)
+        } else if profile == .performance {
+            let endPerformance = performanceMetricsEnd
+            performanceMetricsEnd = nil
+            endPerformance?()
         }
         startingProfile = nil
         self.session = nil

@@ -5,7 +5,13 @@ import ApplicationServices
 import Foundation
 
 enum AXSnapshotValueFormatter {
+    private static let maxDepth = 8
+
     static func describe(_ value: CFTypeRef, arrayLimit: Int) -> String {
+        describe(value, arrayLimit: max(0, arrayLimit), depth: 0)
+    }
+
+    private static func describe(_ value: CFTypeRef, arrayLimit: Int, depth: Int) -> String {
         let typeId = CFGetTypeID(value)
         if typeId == CFStringGetTypeID() {
             return bounded(value as? String ?? "")
@@ -24,7 +30,12 @@ enum AXSnapshotValueFormatter {
         }
         if typeId == CFArrayGetTypeID() {
             let values = (value as? [AnyObject]) ?? []
-            var descriptions = values.prefix(arrayLimit).map { describe($0 as CFTypeRef, arrayLimit: arrayLimit) }
+            guard depth < maxDepth else {
+                return "[depth_limit count=\(values.count)]"
+            }
+            var descriptions = values.prefix(arrayLimit).map {
+                describe($0 as CFTypeRef, arrayLimit: arrayLimit, depth: depth + 1)
+            }
             if values.count > arrayLimit {
                 descriptions.append("truncated=\(values.count - arrayLimit)")
             }

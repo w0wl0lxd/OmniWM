@@ -59,6 +59,11 @@ final class AppThemeService {
         currentTargets.set(targets: targets)
     }
 
+    isolated deinit {
+        effectiveAppearanceObserver?.invalidate()
+        effectiveAppearanceObserver = nil
+    }
+
     private nonisolated static let queue = DispatchQueue(label: "com.barut.OmniWM.app-theming", qos: .userInitiated)
 
     nonisolated static func performOnWorkerQueue(_ work: @escaping @Sendable () -> Void) {

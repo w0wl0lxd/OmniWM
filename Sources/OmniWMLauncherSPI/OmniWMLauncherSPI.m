@@ -285,16 +285,17 @@ static OmniWMLauncherAppRecord *_Nullable OmniWMAppRecordFromLS(id item) {
     NSString *bundleIdentifier = [record bundleIdentifier];
     NSURL *url = [record URL];
     NSString *displayName = [record localizedName];
+    NSString *path = [url isKindOfClass:NSURL.class] && url.isFileURL ? url.path : nil;
     if (![bundleIdentifier isKindOfClass:NSString.class] || bundleIdentifier.length == 0 ||
-        ![url isKindOfClass:NSURL.class] || !url.isFileURL || ![displayName isKindOfClass:NSString.class] ||
-        displayName.length == 0) {
+        ![path isKindOfClass:NSString.class] || path.length == 0 ||
+        ![displayName isKindOfClass:NSString.class] || displayName.length == 0) {
         return nil;
     }
     NSMutableOrderedSet<NSString *> *names = [NSMutableOrderedSet orderedSet];
     OmniWMAddInfoNames(record, names);
     OmniWMAddLocalizedNames(record, names);
     [names removeObject:displayName];
-    return [[OmniWMLauncherAppRecord alloc] initWithPath:url.path
+    return [[OmniWMLauncherAppRecord alloc] initWithPath:path
                                         bundleIdentifier:bundleIdentifier
                                              displayName:displayName
                                           alternateNames:names.array
@@ -575,12 +576,17 @@ BOOL omniwm_spotlight_match(void *_Nullable evaluator, NSString *text, OmniWMTok
                 !OmniWMEnsureRankingFramework()) {
                 return NO;
             }
+            Class evaluatorClass = NSClassFromString(@"CSAttributeEvaluator");
             Class itemClass = NSClassFromString(@"PRSRankingItem");
-            if (![itemClass respondsToSelector:
+            if (!evaluatorClass ||
+                ![itemClass respondsToSelector:
                                @selector(matchScoreTokensFromText:withEvaluator:withHandler:)]) {
                 return NO;
             }
             id object = (__bridge id)evaluator;
+            if (![object isKindOfClass:evaluatorClass]) {
+                return NO;
+            }
             __block BOOL called = NO;
             OmniWMTokenMatch *result = outMatch;
             [(id)itemClass matchScoreTokensFromText:text
@@ -591,20 +597,24 @@ BOOL omniwm_spotlight_match(void *_Nullable evaluator, NSString *text, OmniWMTok
                                                       NSUInteger distinct) {
                 called = YES;
                 result->tokenCount = tokenCount;
-                result->matchFraction = fraction;
+                result->matchedTermCount = 0;
+                result->distinctMatchedTokenCount = distinct;
+                result->matchFraction = isfinite(fraction) ? fraction : 0.0f;
                 result->adjacentInOrder = adjacent;
                 result->firstTokenMatched = first;
                 result->lastTokenMatched = last;
-                result->distinctMatchedTokenCount = distinct;
-                NSUInteger termIndex = 0;
-                for (NSNumber *index in indices) {
-                    if ([index isKindOfClass:NSNumber.class] && index.integerValue >= 0) {
-                        result->matchedTermCount++;
-                        if (termIndex < 64) {
-                            result->matchedTermMask |= 1ULL << termIndex;
+                result->matchedTermMask = 0;
+                if ([indices isKindOfClass:NSArray.class]) {
+                    NSUInteger termIndex = 0;
+                    for (NSNumber *index in indices) {
+                        if ([index isKindOfClass:NSNumber.class] && index.integerValue >= 0) {
+                            result->matchedTermCount++;
+                            if (termIndex < 64) {
+                                result->matchedTermMask |= 1ULL << termIndex;
+                            }
                         }
+                        termIndex++;
                     }
-                    termIndex++;
                 }
             }];
             return called;
@@ -689,7 +699,10 @@ CFDictionaryRef _Nullable omniwm_mdquery_copy_result_attributes(MDQueryRef query
             if (index >= MDQueryGetResultCount(query)) {
                 return NULL;
             }
-            MDItemRef item = (MDItemRef)MDQueryGetResultAtIndex(query, index);
+            const void *rawItem = MDQueryGetResultAtIndex(query, index);
+            MDItemRef item = rawItem != NULL && CFGetTypeID(rawItem) == MDItemGetTypeID()
+                                 ? (MDItemRef)rawItem
+                                 : NULL;
             NSMutableDictionary<NSString *, id> *values = [NSMutableDictionary dictionary];
             for (id name in (__bridge NSArray *)attributes) {
                 if (![name isKindOfClass:NSString.class]) {
@@ -702,7 +715,7 @@ CFDictionaryRef _Nullable omniwm_mdquery_copy_result_attributes(MDQueryRef query
                     value = (__bridge id)MDQueryGetAttributeValueOfResultAtIndex(
                         query, (__bridge CFStringRef)name, index);
                 }
-                if (value) {
+                if (value != nil && value != (__bridge id)kCFNull) {
                     values[name] = value;
                 }
             }
@@ -721,7 +734,11 @@ uint32_t omniwm_launcher_spi_status(void) {
         @try {
             uint32_t status = 0;
             if (OmniWMEnsureLaunchServices()) {
-                if ([NSClassFromString(@"LSApplicationRecord") respondsToSelector:@selector(enumeratorWithOptions:)]) {
+                Class appRecord = NSClassFromString(@"LSApplicationRecord");
+                if ([appRecord respondsToSelector:@selector(enumeratorWithOptions:)] &&
+                    [appRecord instancesRespondToSelector:@selector(bundleIdentifier)] &&
+                    [appRecord instancesRespondToSelector:@selector(URL)] &&
+                    [appRecord instancesRespondToSelector:@selector(localizedName)]) {
                     status |= OmniWMLauncherSPIApps;
                 }
                 Class workspace = NSClassFromString(@"LSApplicationWorkspace");
@@ -734,13 +751,18 @@ uint32_t omniwm_launcher_spi_status(void) {
             if (OmniWMEnsureCategories()) {
                 Class category = NSClassFromString(@"ATXAppDirectoryCategory");
                 if ([category respondsToSelector:@selector(appDirectoryCategoryForLSApplicationCategoryType:)] &&
+                    [category respondsToSelector:@selector(parentCategoryForCategory:)] &&
                     [category respondsToSelector:@selector(localizedStringForCategoryID:)]) {
                     status |= OmniWMLauncherSPICategories;
                 }
             }
             if (OmniWMEnsureIcons()) {
                 Class factory = NSClassFromString(@"ISIconFactory");
-                if ([factory instancesRespondToSelector:@selector(initWithURL:)]) {
+                Class descriptor = NSClassFromString(@"ISImageDescriptor");
+                if ([factory instancesRespondToSelector:@selector(initWithURL:)] &&
+                    [factory instancesRespondToSelector:@selector(prepareImagesForImageDescriptors:)] &&
+                    [factory instancesRespondToSelector:@selector(CGImageForImageDescriptor:)] &&
+                    [descriptor instancesRespondToSelector:@selector(initWithSize:scale:)]) {
                     status |= OmniWMLauncherSPIIcons;
                 }
             }
@@ -748,7 +770,8 @@ uint32_t omniwm_launcher_spi_status(void) {
                 Class evaluator = NSClassFromString(@"CSAttributeEvaluator");
                 Class item = NSClassFromString(@"PRSRankingItem");
                 if ([evaluator instancesRespondToSelector:
-                                   @selector(initWithQuery:language:isCJK:fuzzyThreshold:options:)]) {
+                                   @selector(initWithQuery:language:isCJK:fuzzyThreshold:options:)] &&
+                    [evaluator instancesRespondToSelector:@selector(setMatchOncePerTerm:)]) {
                     status |= OmniWMLauncherSPIEvaluator;
                 }
                 if ([item respondsToSelector:

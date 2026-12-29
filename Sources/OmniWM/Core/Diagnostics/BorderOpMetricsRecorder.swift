@@ -37,13 +37,13 @@ final class BorderOpMetricsRecorder: RuntimeTraceRecording, @unchecked Sendable 
     private let counters = OSAllocatedUnfairLock(initialState: Counters())
 
     var isActive: Bool {
-        active.load(ordering: .relaxed)
+        active.load(ordering: .acquiring)
     }
 
     private func bump(_ body: @Sendable (inout Counters) -> Void) {
-        guard active.load(ordering: .relaxed) else { return }
+        guard active.load(ordering: .acquiring) else { return }
         counters.withLock { counters in
-            guard active.load(ordering: .relaxed) else { return }
+            guard active.load(ordering: .acquiring) else { return }
             body(&counters)
         }
     }
@@ -97,10 +97,14 @@ final class BorderOpMetricsRecorder: RuntimeTraceRecording, @unchecked Sendable 
     }
 
     func noteRedraw(rasterizedArea: CGFloat = 0) {
-        let boundedArea = rasterizedArea.isFinite ? max(0, rasterizedArea) : 0
+        let clampedArea = rasterizedArea.isFinite
+            ? min(max(0, rasterizedArea), CGFloat(UInt64.max / 2))
+            : 0
+        let area = UInt64(clampedArea.rounded(.up))
         bump {
             $0.redraws += 1
-            $0.rasterizedPointArea += UInt64(boundedArea.rounded(.up))
+            let (sum, overflow) = $0.rasterizedPointArea.addingReportingOverflow(area)
+            $0.rasterizedPointArea = overflow ? .max : sum
         }
     }
 
@@ -134,11 +138,11 @@ final class BorderOpMetricsRecorder: RuntimeTraceRecording, @unchecked Sendable 
 
     func beginCapture() {
         counters.withLock { $0 = Counters() }
-        active.store(true, ordering: .relaxed)
+        active.store(true, ordering: .releasing)
     }
 
     func endCapture() {
-        active.store(false, ordering: .relaxed)
+        active.store(false, ordering: .releasing)
         counters.withLock { _ in }
     }
 

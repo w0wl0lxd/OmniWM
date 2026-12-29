@@ -127,18 +127,21 @@ class BorderLayerPanel: NSPanel {
     override func setFrame(_: NSRect, display _: Bool, animate _: Bool) {}
 
     func fadeInAfterWorkspaceSwitch(duration: TimeInterval) {
+        let timingFunction = CAMediaTimingFunction(name: .easeOut)
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = 0
         animation.toValue = 1
         animation.duration = duration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animation.timingFunction = timingFunction
         effects.root.add(animation, forKey: Self.workspaceFadeKey)
         if usesNativeRim {
-            animation.keyPath = "rimOpacity"
-            animation.isAdditive = true
-            animation.fromValue = -1
-            animation.toValue = 0
-            borderLayer.add(animation, forKey: Self.workspaceFadeKey)
+            let rimAnimation = CABasicAnimation(keyPath: "rimOpacity")
+            rimAnimation.isAdditive = true
+            rimAnimation.fromValue = -1
+            rimAnimation.toValue = 0
+            rimAnimation.duration = duration
+            rimAnimation.timingFunction = timingFunction
+            borderLayer.add(rimAnimation, forKey: Self.workspaceFadeKey)
         }
         CATransaction.flush()
     }

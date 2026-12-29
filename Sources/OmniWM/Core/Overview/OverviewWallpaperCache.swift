@@ -54,6 +54,7 @@ final class OverviewWallpaperCache {
 
     func captureUncached(in frame: CGRect) -> CGImage? {
         guard !frame.isEmpty, frame.size.hasFinitePositiveDimensions(),
+              frame.width <= CGFloat(Int32.max), frame.height <= CGFloat(Int32.max),
               let image = captureWallpaper(frame),
               image.width >= Int(ceil(frame.width)), image.height >= Int(ceil(frame.height))
         else { return nil }

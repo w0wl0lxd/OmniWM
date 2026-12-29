@@ -72,7 +72,8 @@ enum FileSuggestionsReader {
     static func filter(_ results: [LauncherFileResult], acceptedTypes: [UTType], limit: Int = 5)
         -> [LauncherFileResult]
     {
-        Array(results.filter { result in
+        guard limit > 0 else { return [] }
+        return Array(results.filter { result in
             let accepted = acceptedTypes.isEmpty || result.contentTypeIdentifier.flatMap(UTType.init).map { type in
                 acceptedTypes.contains { type.conforms(to: $0) }
             } == true

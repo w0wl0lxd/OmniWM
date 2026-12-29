@@ -207,7 +207,7 @@ enum RuntimeDiagnosticsReport {
                 .map { $0.intersection(frame) }
                 .filter { !$0.isNull && !$0.isEmpty }
                 .max { $0.width * $0.height < $1.width * $1.height }
-            let overlapText = overlap.map { "\(Int($0.width))x\(Int($0.height))" } ?? "0x0"
+            let overlapText = overlap.map { "\(safeInt($0.width))x\(safeInt($0.height))" } ?? "0x0"
             let bleeding = (overlap?.width ?? 0) > 16 && (overlap?.height ?? 0) > 16
             lines.append(
                 "win=\(entry.windowId) \(placement) physical=\(TraceFormat.rect(frame))"
@@ -296,6 +296,14 @@ enum RuntimeDiagnosticsReport {
     }
 
     private static func format(_ rect: CGRect) -> String {
-        "x=\(Int(rect.minX.rounded())) y=\(Int(rect.minY.rounded())) w=\(Int(rect.width.rounded())) h=\(Int(rect.height.rounded()))"
+        guard !rect.isNull, !rect.isInfinite else { return "invalid" }
+        return "x=\(safeInt(rect.minX.rounded())) y=\(safeInt(rect.minY.rounded()))"
+            + " w=\(safeInt(rect.width.rounded())) h=\(safeInt(rect.height.rounded()))"
+    }
+
+    private static func safeInt(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return 0 }
+        let clamped = min(max(value, CGFloat(Int32.min)), CGFloat(Int32.max))
+        return Int(clamped)
     }
 }

@@ -69,7 +69,9 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
         overallTimeoutSeconds: Double = AutomaticAXSnapshotCollector.overallTimeoutSeconds,
         captureOperation: (@Sendable (AutomaticAXSnapshotRequest) -> AutomaticAXSnapshot)? = nil
     ) {
-        self.overallTimeoutSeconds = overallTimeoutSeconds
+        self.overallTimeoutSeconds = overallTimeoutSeconds.isFinite
+            ? max(0, overallTimeoutSeconds)
+            : Self.overallTimeoutSeconds
         if let captureOperation {
             self.captureOperation = { request, _ in
                 captureOperation(request)
@@ -82,20 +84,25 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
     }
 
     func capture(_ request: AutomaticAXSnapshotRequest) async -> AutomaticAXSnapshot {
-        let deadline = ProcessInfo.processInfo.systemUptime + overallTimeoutSeconds
+        let timeout = overallTimeoutSeconds
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
         return await withCheckedContinuation { continuation in
             let completion = AutomaticAXSnapshotContinuation(continuation)
+            let timeoutTask = Task.detached(priority: .utility) {
+                do {
+                    try await Task.sleep(for: .seconds(timeout))
+                } catch {
+                    return
+                }
+                completion.resume(returning: Self.failure(request, status: "timed_out"))
+            }
             queue.async { [captureOperation] in
+                defer { timeoutTask.cancel() }
                 guard !completion.isResolved, ProcessInfo.processInfo.systemUptime < deadline else {
                     completion.resume(returning: Self.failure(request, status: "timed_out"))
                     return
                 }
                 completion.resume(returning: captureOperation(request, deadline))
-            }
-            DispatchQueue.global(qos: .utility).asyncAfter(
-                deadline: .now() + overallTimeoutSeconds
-            ) {
-                completion.resume(returning: Self.failure(request, status: "timed_out"))
             }
         }
     }

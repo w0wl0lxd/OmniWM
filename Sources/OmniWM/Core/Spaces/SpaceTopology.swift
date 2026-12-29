@@ -72,7 +72,7 @@ struct SpaceTopology: Equatable, Sendable {
     }
 
     private func displayIndex(of displayIdentifier: String, from hint: Int) -> Int? {
-        if displays[hint].displayIdentifier == displayIdentifier { return hint }
+        if displays.indices.contains(hint), displays[hint].displayIdentifier == displayIdentifier { return hint }
         for index in displays.indices where displays[index].displayIdentifier == displayIdentifier {
             return index
         }

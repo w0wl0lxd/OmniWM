@@ -95,9 +95,14 @@ actor ClipboardHistoryStore {
             return paletteItems()
         }
         guard !capture.contents.isEmpty else { return paletteItems() }
-        let byteCount = capture.contents.reduce(0) { $0 + $1.data.count }
-        guard byteCount <= configuration.maxItemBytes, byteCount <= configuration.maxTotalBytes else {
-            return paletteItems()
+        var byteCount = 0
+        for content in capture.contents {
+            guard content.data.count <= configuration.maxItemBytes - byteCount,
+                  content.data.count <= configuration.maxTotalBytes - byteCount
+            else {
+                return paletteItems()
+            }
+            byteCount += content.data.count
         }
 
         let digest = Self.digest(for: capture.contents)
@@ -238,11 +243,16 @@ actor ClipboardHistoryStore {
         let pinned = items.filter(\.isPinned)
         var kept = pinned
         kept.reserveCapacity(items.count)
-        var total = pinned.reduce(0) { $0 + $1.byteCount }
+        var total = pinned.reduce(0) { sum, item in
+            let bytes = max(0, item.byteCount)
+            return sum <= Int.max - bytes ? sum + bytes : Int.max
+        }
         var unpinnedCount = 0
         for item in items where !item.isPinned {
             guard unpinnedCount < configuration.maxItems else { break }
-            guard item.byteCount <= configuration.maxItemBytes,
+            guard item.byteCount >= 0,
+                  item.byteCount <= configuration.maxItemBytes,
+                  item.byteCount <= configuration.maxTotalBytes,
                   total <= configuration.maxTotalBytes - item.byteCount
             else {
                 continue
@@ -364,8 +374,13 @@ extension ClipboardHistoryStore {
             scheduleSave(delay: Self.recencySaveDelay)
             return paletteItems()
         } else {
-            let pinnedBytes = items.filter(\.isPinned).reduce(0) { $0 + $1.byteCount }
-            guard pinnedBytes <= configuration.maxTotalBytes - byteCount else { return paletteItems() }
+            let pinnedBytes = items.filter(\.isPinned).reduce(0) { sum, item in
+                let bytes = max(0, item.byteCount)
+                return sum <= Int.max - bytes ? sum + bytes : Int.max
+            }
+            guard byteCount <= configuration.maxTotalBytes,
+                  pinnedBytes <= configuration.maxTotalBytes - byteCount
+            else { return paletteItems() }
             items.insert(
                 ClipboardHistoryItem(
                     id: UUID(),

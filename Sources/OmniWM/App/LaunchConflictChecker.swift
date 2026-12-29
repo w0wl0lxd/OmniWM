@@ -207,6 +207,10 @@ final class LaunchConflictAutoRecheck {
         self.onClear = onClear
     }
 
+    isolated deinit {
+        stop()
+    }
+
     func start() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
@@ -369,11 +373,11 @@ enum LaunchProcessScanner {
 
         var capacity = Int(requiredBytes) / stride + inventoryHeadroom
         for _ in 0 ..< inventoryAttempts {
-            var processIDs = [pid_t](repeating: 0, count: capacity)
-            let bufferBytes = processIDs.count * stride
-            guard bufferBytes <= Int(Int32.max) else {
+            let (bufferBytes, byteOverflow) = capacity.multipliedReportingOverflow(by: stride)
+            guard !byteOverflow, bufferBytes <= Int(Int32.max) else {
                 throw LaunchProcessScanError.inventoryIncomplete
             }
+            var processIDs = [pid_t](repeating: 0, count: capacity)
             let returnedBytes = proc_listpids(
                 UInt32(PROC_UID_ONLY),
                 getuid(),
@@ -388,7 +392,11 @@ enum LaunchProcessScanner {
                 throw LaunchProcessScanError.inventoryIncomplete
             }
             guard returnedByteCount < bufferBytes else {
-                capacity *= 2
+                let (nextCapacity, capacityOverflow) = capacity.multipliedReportingOverflow(by: 2)
+                guard !capacityOverflow else {
+                    throw LaunchProcessScanError.inventoryIncomplete
+                }
+                capacity = nextCapacity
                 continue
             }
             return Array(processIDs.prefix(returnedByteCount / stride))

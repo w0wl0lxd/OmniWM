@@ -54,9 +54,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
     private var ipcServer: IPCServerLifecycle?
     private var cliManager: AppCLIManager?
-    private var updateCoordinator: (any AppUpdateCoordinating)?
+    private var updateCoordinator: UpdateCoordinator?
     private var runtimeStateStore: RuntimeStateStore?
     private var launchOverlayController: LaunchOverlayController?
+    var displayArrangementNoticeController: DisplayArrangementNoticeController?
     private(set) var settingsConfigNoticeController: SettingsConfigNoticeController?
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
@@ -66,6 +67,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var terminationPending = false
     var terminationSignalSources: [any DispatchSourceSignal] = []
     var activeLaunchConflictModalQuit: (@MainActor () -> Void)?
+    var quitConfirmationModalActive = false
     var receivedTerminationSignal = false
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -83,9 +85,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_: Notification) {
         stopTerminationSignalHandlers()
+        updateCoordinator?.stop()
+        launchOverlayController = nil
+        launchPermissionsWindowController = nil
+        displayArrangementNoticeController?.close()
+        displayArrangementNoticeController = nil
         settingsConfigNoticeController = nil
         statusBarController?.cleanup()
         if let controller = AppDelegate.sharedBootstrap?.controller {
+            controller.serviceLifecycleManager.offerDisplayArrangement = nil
             controller.stopConfigScript()
             if !terminationPending { controller.serviceLifecycleManager.stop() }
             controller.workspaceManager.flushPersistedWindowRestoreCatalogNow()
@@ -214,8 +222,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func observeSettings(_ settings: SettingsStore, controller: WMController) {
-        controller.commandHandler.openWelcome = { [weak self, weak controller] in
-            if let controller { self?.presentWelcome(settings: settings, controller: controller, reason: .reopened) }
+        controller.commandHandler.openWelcome = { [weak self, weak settings, weak controller] in
+            if let settings, let controller {
+                self?.presentWelcome(settings: settings, controller: controller, reason: .reopened)
+            }
         }
         let configDirectory = settings.settingsFileURL.deletingLastPathComponent()
         ConfigAuthoringFiles.install(in: configDirectory)
@@ -224,16 +234,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller?.serviceLifecycleManager.updateExternalClaims()
         }
         controller.serviceLifecycleManager.checkExternalClaimsAtLaunch()
-        settings.onIPCEnabledChanged = { [weak self, weak controller] isEnabled in
-            guard let self, let controller else { return }
+        settings.onIPCEnabledChanged = { [weak self, weak settings, weak controller] isEnabled in
+            guard let self, let settings, let controller else { return }
             if let error = settings.attemptIPCStart({
                 try self.setIPCEnabled(isEnabled, controller: controller)
             }) {
                 self.presentIPCStartFailure(error, context: "(enabled=\(isEnabled))")
             }
         }
-        settings.onExternalSettingsReloaded = { [weak controller] in
-            guard let controller else { return }
+        settings.onExternalSettingsReloaded = { [weak settings, weak controller] in
+            guard let settings, let controller else { return }
             controller.applyPersistedSettings(settings)
             controller.shellAppCatalog.requestRefresh()
         }
@@ -306,7 +316,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         settings.monitorSetupStatus = .dismissed
         stopMonitorSetupPresentationObservation()
-        SettingsWindowController.shared.show(
+        controller.settingsWindowController.show(
             settings: settings,
             controller: controller,
             updateCoordinator: bootstrap.updateCoordinator,
@@ -321,17 +331,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.removeObserver(monitorSetupScreenObserver)
             self.monitorSetupScreenObserver = nil
         }
-    }
-
-    private func confirmQuitWithoutSavingClipboardHistory(_ error: Error) -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Clipboard History Could Not Be Saved"
-        alert.informativeText = "\(error.localizedDescription)\n\nQuit anyway? Unsaved clipboard history will be lost."
-        alert.addButton(withTitle: "Keep OmniWM Open")
-        alert.addButton(withTitle: "Quit Without Saving")
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertSecondButtonReturn
     }
 }
 
@@ -364,6 +363,7 @@ extension AppDelegate {
         ) { [weak self] in
             guard let self else { return }
             launchOverlayController = nil
+            guard !terminationPending, !receivedTerminationSignal else { return }
             launchOverlayDidFinish(runtimeState: runtimeState, controller: controller)
         }
     }

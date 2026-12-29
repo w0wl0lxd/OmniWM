@@ -11,6 +11,7 @@ enum WindowSwitcherTitle {
         if detail.hasPrefix("/") {
             detail = (detail as NSString).lastPathComponent
         }
+        guard !app.isEmpty else { return detail }
         guard !detail.isEmpty, detail.caseInsensitiveCompare(app) != .orderedSame else { return app }
         for separator in [" — ", " – ", " - "] {
             if detail.hasPrefix(app + separator) { return detail }

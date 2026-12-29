@@ -182,7 +182,7 @@ final class WindowAdmissionTrace: RuntimeTraceRecording, @unchecked Sendable {
     }
 
     var isActive: Bool {
-        active.load(ordering: .relaxed)
+        active.load(ordering: .acquiring)
     }
 
     static func record(_ make: @autoclosure () -> WindowAdmissionTraceEvent) {
@@ -190,12 +190,12 @@ final class WindowAdmissionTrace: RuntimeTraceRecording, @unchecked Sendable {
     }
 
     func record(_ make: @autoclosure () -> WindowAdmissionTraceEvent) {
-        guard active.load(ordering: .relaxed) else { return }
+        guard active.load(ordering: .acquiring) else { return }
         let event = make()
-        guard active.load(ordering: .relaxed) else { return }
+        guard active.load(ordering: .acquiring) else { return }
         let timestamp = Date()
         state.withLock { state in
-            guard active.load(ordering: .relaxed) else { return }
+            guard active.load(ordering: .acquiring) else { return }
             let processGeneration = state.lifetimes.processGeneration(for: event)
             let endpointGeneration = state.lifetimes.endpointGeneration(for: event)
             let windowGeneration = state.lifetimes.windowGeneration(
@@ -241,11 +241,11 @@ final class WindowAdmissionTrace: RuntimeTraceRecording, @unchecked Sendable {
         state.withLock { state in
             state = State(records: RingBuffer(capacity: state.records.capacity))
         }
-        active.store(true, ordering: .relaxed)
+        active.store(true, ordering: .releasing)
     }
 
     func endCapture() {
-        active.store(false, ordering: .relaxed)
+        active.store(false, ordering: .releasing)
         state.withLock { _ in }
     }
 

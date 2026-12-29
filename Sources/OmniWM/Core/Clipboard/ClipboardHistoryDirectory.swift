@@ -60,6 +60,7 @@ struct ClipboardHistoryDirectory: ~Copyable {
     }
 
     private static func write(_ data: Data, to file: Int32) throws {
+        guard !data.isEmpty else { return }
         try data.withUnsafeBytes { buffer in
             guard let base = buffer.baseAddress else { throw CocoaError(.fileWriteUnknown) }
             var offset = 0

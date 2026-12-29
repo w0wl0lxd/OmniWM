@@ -321,6 +321,9 @@ private final class LauncherCaptureOperation: Sendable {
                 : "The timed-out command could not be stopped.",
             includesCapture: true
         )
+        if !stopped {
+            finishLifetime()
+        }
     }
 
     private func observe(_ stream: LauncherCaptureStream, descriptor: Int32) {
@@ -364,6 +367,9 @@ private final class LauncherCaptureOperation: Sendable {
         let stopped = stopChild()
         let error = stopped ? message : "\(message) The command could not be stopped."
         publish(.ioFailed, error: error, includesCapture: true)
+        if !stopped {
+            finishLifetime()
+        }
     }
 
     private func stopChild() -> Bool {

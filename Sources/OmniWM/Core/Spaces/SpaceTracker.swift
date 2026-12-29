@@ -198,8 +198,8 @@ final class SpaceTracker {
         case let .query(preservesKnownOnMissing):
             for entry in controller.workspaceManager.allEntries() {
                 let windowId = entry.windowId
-                guard windowId > 0 else { continue }
-                let candidates = spaceIdsForWindow(UInt32(windowId))
+                guard let rawWindowId = UInt32(exactly: windowId), rawWindowId > 0 else { continue }
+                let candidates = spaceIdsForWindow(rawWindowId)
                 if let spaceId = topology.selectWindowSpace(from: candidates) {
                     topology.windowSpace[windowId] = spaceId
                 } else if preservesKnownOnMissing,

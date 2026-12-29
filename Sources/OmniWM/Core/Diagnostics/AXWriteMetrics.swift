@@ -76,7 +76,7 @@ struct AXWriteMetricsBucket: Equatable, Sendable {
     }
 
     var meanNanoseconds: UInt64 {
-        writeCount == 0 ? 0 : totalNanoseconds / UInt64(writeCount)
+        writeCount > 0 ? totalNanoseconds / UInt64(writeCount) : 0
     }
 }
 
@@ -100,7 +100,7 @@ struct AXWriteMetricsSnapshot: Equatable, Sendable {
     }
 
     var meanNanoseconds: UInt64 {
-        totalCount == 0 ? 0 : totalNanoseconds / UInt64(totalCount)
+        totalCount > 0 ? totalNanoseconds / UInt64(totalCount) : 0
     }
 }
 

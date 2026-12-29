@@ -61,7 +61,7 @@ final class ShellFrameTraceRecorder: RuntimeTraceRecording, Sendable {
     private let pendingLimit: Int
 
     init(capacity: Int = 8192, pendingLimit: Int = 1024) {
-        self.pendingLimit = pendingLimit
+        self.pendingLimit = max(0, pendingLimit)
         recorder = SessionTraceRecorder(sectionTitle: sectionTitle, capacity: capacity) { record in
             let context = record.context
             return "event=\(record.event.rawValue) capture=\(context.capture) id=\(context.id) parent=\(context.parent)"
@@ -156,7 +156,11 @@ final class ShellFrameTraceRecorder: RuntimeTraceRecording, Sendable {
         pending.withLock {
             $0 = Pending()
             recorder.beginCapture()
-            activeCapture.store(nextCapture.wrappingAdd(1, ordering: .relaxed).newValue, ordering: .releasing)
+            var generation = nextCapture.wrappingAdd(1, ordering: .relaxed).newValue
+            if generation == 0 {
+                generation = nextCapture.wrappingAdd(1, ordering: .relaxed).newValue
+            }
+            activeCapture.store(generation, ordering: .releasing)
         }
     }
 

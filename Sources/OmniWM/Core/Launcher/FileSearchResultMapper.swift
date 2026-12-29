@@ -93,7 +93,7 @@ enum FileSearchResultMapper {
             return Array(([shortcut].compactMap { $0 } + others).prefix(60))
         }
         let termCount = Int(omniwm_spotlight_query_term_count(evaluator))
-        let byID = Dictionary(uniqueKeysWithValues: records.map { ($0.result.id, $0.result) })
+        let byID = Dictionary(records.map { ($0.result.id, $0.result) }, uniquingKeysWith: { first, _ in first })
         let candidates = records.map { record in
             var candidate = record.candidate
             if let launches = launchesByTarget[record.result.id] {

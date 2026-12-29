@@ -22,12 +22,13 @@ struct AppThemeColor: Hashable, Sendable {
         self.red = red
         self.green = green
         self.blue = blue
-        self.alpha = min(max(alpha, 0), 1)
+        self.alpha = alpha.isNaN ? 1 : min(max(alpha, 0), 1)
     }
 
     init(_ color: ShellRGBA) {
         func channel(_ value: Double) -> UInt8 {
-            UInt8((min(max(value, 0), 1) * 255).rounded())
+            guard !value.isNaN else { return 0 }
+            return UInt8((min(max(value, 0), 1) * 255).rounded())
         }
         self.init(red: channel(color.red), green: channel(color.green), blue: channel(color.blue), alpha: color.alpha)
     }
@@ -49,9 +50,10 @@ struct AppThemeColor: Hashable, Sendable {
     }
 
     init(hsl: AppThemeHSL, alpha: Double = 1) {
-        let saturation = min(max(hsl.saturation, 0), 1)
-        let lightness = min(max(hsl.lightness, 0), 1)
-        let hue = (hsl.hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+        let saturation = hsl.saturation.isNaN ? 0 : min(max(hsl.saturation, 0), 1)
+        let lightness = hsl.lightness.isNaN ? 0 : min(max(hsl.lightness, 0), 1)
+        let rawHue = hsl.hue.isFinite ? hsl.hue : 0
+        let hue = (rawHue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
         let amount = saturation * min(lightness, 1 - lightness)
         func channel(_ offset: Double) -> Double {
             let position = (offset + hue / 30).truncatingRemainder(dividingBy: 12)

@@ -64,9 +64,12 @@ extension BorderEffectLayers {
         } else {
             gradientStrokeLayer.isHidden = true
         }
+        let effectiveScale = scale.isFinite && scale > 0 ? scale : 1
         glowColorLayer.frame = surfaceBounds
         glowMaskLayer.frame = surfaceBounds
-        if let glow = config.glow, glow.enabled, glow.opacity > 0, geometry.surfacePadding > 0 {
+        if let glow = config.glow, glow.enabled, glow.opacity.isFinite, glow.opacity > 0,
+           geometry.surfacePadding.isFinite, geometry.surfacePadding > 0
+        {
             glowColorLayer.isHidden = false
             if let color = glow.color {
                 let color = Self.cgColor(color)
@@ -83,16 +86,16 @@ extension BorderEffectLayers {
                 geometry: geometry,
                 cornerRadii: cornerRadii,
                 opacity: Self.component(glow.opacity),
-                scale: scale,
+                scale: effectiveScale,
                 cornerContour: cornerContour
             )
         } else {
             glowColorLayer.isHidden = true
         }
-        glowColorLayer.contentsScale = scale
-        glowMaskLayer.contentsScale = scale
-        gradientStrokeLayer.contentsScale = scale
-        gradientRingMaskLayer.contentsScale = scale
+        glowColorLayer.contentsScale = effectiveScale
+        glowMaskLayer.contentsScale = effectiveScale
+        gradientStrokeLayer.contentsScale = effectiveScale
+        gradientRingMaskLayer.contentsScale = effectiveScale
     }
 
     private func updateStroke(
@@ -134,10 +137,12 @@ extension BorderEffectLayers {
         cornerContour: WindowCornerContour?
     ) {
         let padding = geometry.surfacePadding
+        guard padding.isFinite, padding > 0 else { return }
         let width = geometry.width
         let ringFrame = geometry.targetFrame.insetBy(dx: -width, dy: -width)
-        let effectiveScale = max(scale, 1)
-        let bandCount = min(48, max(8, Int((padding * effectiveScale).rounded(.up))))
+        let effectiveScale = scale.isFinite ? max(scale, 1) : 1
+        let scaledPadding = min(48, (padding * effectiveScale).rounded(.up))
+        let bandCount = min(48, max(8, Int(scaledPadding)))
         ensureGlowBandCount(bandCount)
         let bandWidth = padding / CGFloat(bandCount)
         let radii = cornerRadii.normalized(to: geometry.targetFrame.size)
