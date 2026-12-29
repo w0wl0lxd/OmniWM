@@ -88,11 +88,13 @@ final class KeyboardModeIndicatorController {
     }
 
     static func panelFrame(size: CGSize, visibleFrame: CGRect) -> CGRect {
-        CGRect(
-            x: visibleFrame.midX - size.width / 2,
+        let width = size.width.isFinite ? max(0, size.width) : 0
+        let height = size.height.isFinite ? max(0, size.height) : 0
+        return CGRect(
+            x: visibleFrame.midX - width / 2,
             y: visibleFrame.minY + bottomInset,
-            width: size.width,
-            height: size.height
+            width: width,
+            height: height
         )
     }
 

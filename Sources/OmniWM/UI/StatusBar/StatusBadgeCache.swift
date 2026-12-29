@@ -12,6 +12,11 @@ struct StatusBadgeCache<Key: Equatable> {
     private var image: NSImage?
     private(set) var renders = 0
 
+    mutating func invalidate() {
+        key = nil
+        image = nil
+    }
+
     mutating func badged(key: Key, base: () -> NSImage?) -> NSImage? {
         if self.key == key, let image { return image }
         guard let base = base() else { return nil }

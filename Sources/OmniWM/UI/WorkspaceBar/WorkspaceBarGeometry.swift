@@ -54,6 +54,14 @@ struct WorkspaceBarGeometry: Equatable {
     let reservedInsets: Struts
     var menuTitleExtent: CGFloat?
 
+    fileprivate static func finite(_ value: CGFloat, fallback: CGFloat = 0) -> CGFloat {
+        value.isFinite ? value : fallback
+    }
+
+    fileprivate static func finite(_ value: Double, fallback: CGFloat = 0) -> CGFloat {
+        value.isFinite ? CGFloat(value) : fallback
+    }
+
     static func resolve(
         monitor: Monitor,
         resolved: ResolvedBarSettings,
@@ -61,13 +69,13 @@ struct WorkspaceBarGeometry: Equatable {
         menuBarHeight: CGFloat? = nil,
         menuTitleExtent: CGFloat? = nil
     ) -> WorkspaceBarGeometry {
-        let resolvedMenuBarHeight = menuBarHeight ?? self.menuBarHeight(for: monitor)
+        let resolvedMenuBarHeight = menuBarHeight.map { finite($0) } ?? self.menuBarHeight(for: monitor)
         let isFill = resolved.notchMode == .fillLeftOfNotch
         let effectivePosition = isFill ? WorkspaceBarPosition.overlappingMenuBar : effectivePosition(
             for: monitor,
             resolved: resolved
         )
-        let barHeight = isFill ? resolvedMenuBarHeight : max(0, CGFloat(resolved.height))
+        let barHeight = isFill ? resolvedMenuBarHeight : max(0, finite(resolved.height))
         let reservedInset = resolved.autoHide ? 0 : (isVisible && resolved.reserveLayoutSpace ? barHeight : 0)
 
         var insets = Struts.zero
@@ -101,11 +109,11 @@ struct WorkspaceBarGeometry: Equatable {
         let top = resolved.fullWidth
             ? monitor.frame.maxY - barHeight
             : min(monitor.visibleFrame.maxY, monitor.frame.maxY - menuBarHeight(for: monitor))
-        return constrainedOriginY(top + CGFloat(resolved.yOffset), height: barHeight, screenFrame: monitor.frame)
+        return constrainedOriginY(top + finite(resolved.yOffset), height: barHeight, screenFrame: monitor.frame)
     }
 
     static func constrainedOriginY(_ originY: CGFloat, height: CGFloat, screenFrame: CGRect) -> CGFloat {
-        max(screenFrame.minY, min(originY, screenFrame.maxY - height))
+        max(screenFrame.minY, min(finite(originY, fallback: screenFrame.minY), screenFrame.maxY - finite(height)))
     }
 
     func frame(
@@ -120,25 +128,28 @@ struct WorkspaceBarGeometry: Equatable {
             return fullWidthFrame(monitor: monitor, resolved: resolved)
         }
 
+        let safeFittingLength = Self.finite(fittingLength)
+        let xOffset = Self.finite(resolved.xOffset)
+        let yOffset = Self.finite(resolved.yOffset)
         if effectivePosition.isVertical {
-            let length = min(max(fittingLength, Self.minimumIslandWidth), monitor.visibleFrame.height)
+            let length = min(max(safeFittingLength, Self.minimumIslandWidth), monitor.visibleFrame.height)
             return CGRect(
                 x: (effectivePosition == .left ? monitor.visibleFrame.minX : monitor.visibleFrame.maxX - barHeight)
-                    + CGFloat(resolved.xOffset),
-                y: monitor.visibleFrame.midY - length / 2 + CGFloat(resolved.yOffset),
+                    + xOffset,
+                y: monitor.visibleFrame.midY - length / 2 + yOffset,
                 width: barHeight, height: length
             )
         }
         let width = min(
-            max(fittingLength, Self.minimumIslandWidth),
+            max(safeFittingLength, Self.minimumIslandWidth),
             availableWidth(monitor: monitor, resolved: resolved)
         )
         let centerX = effectivePosition == .bottom ? monitor.visibleFrame.midX : monitor.frame.midX
         let x: CGFloat
         if let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) {
-            x = max(anchor, anchor + CGFloat(resolved.xOffset))
+            x = max(anchor, anchor + xOffset)
         } else {
-            x = centerX - width / 2 + CGFloat(resolved.xOffset)
+            x = centerX - width / 2 + xOffset
         }
 
         return CGRect(
@@ -152,7 +163,7 @@ struct WorkspaceBarGeometry: Equatable {
     private func islandOriginY(monitor: Monitor, resolved: ResolvedBarSettings) -> CGFloat {
         effectivePosition == .overlappingMenuBar
             ? Self.overMenuBarOriginY(monitor: monitor, resolved: resolved, barHeight: barHeight)
-            : originY(for: monitor) + CGFloat(resolved.yOffset)
+            : originY(for: monitor) + Self.finite(resolved.yOffset)
     }
 
     func zones(frame: CGRect, monitor: Monitor, resolved: ResolvedBarSettings) -> WorkspaceBarZones? {
@@ -171,7 +182,8 @@ struct WorkspaceBarGeometry: Equatable {
         let visible = monitor.visibleFrame
         if effectivePosition.isVertical {
             return CGRect(
-                x: (effectivePosition == .left ? visible.minX : visible.maxX - barHeight) + CGFloat(resolved.xOffset),
+                x: (effectivePosition == .left ? visible.minX : visible.maxX - barHeight)
+                    + Self.finite(resolved.xOffset),
                 y: visible.minY,
                 width: barHeight,
                 height: visible.height
@@ -184,7 +196,7 @@ struct WorkspaceBarGeometry: Equatable {
             y: overMenuBar
                 ? Self.overMenuBarOriginY(monitor: monitor, resolved: resolved, barHeight: barHeight)
                 : Self.constrainedOriginY(
-                    originY(for: monitor) + CGFloat(resolved.yOffset),
+                    originY(for: monitor) + Self.finite(resolved.yOffset),
                     height: barHeight,
                     screenFrame: monitor.frame
                 ),
@@ -229,7 +241,7 @@ struct WorkspaceBarGeometry: Equatable {
         guard let anchor = rightOfNotchAnchor(monitor: monitor, resolved: resolved) else {
             return monitor.frame.width
         }
-        let originX = max(anchor, anchor + CGFloat(resolved.xOffset))
+        let originX = max(anchor, anchor + Self.finite(resolved.xOffset))
         return max(0, monitor.frame.maxX - originX)
     }
 
@@ -239,79 +251,6 @@ struct WorkspaceBarGeometry: Equatable {
         else { return nil }
         let anchor = notch.upperBound + Self.notchGap
         return max(anchor, titleClearance(on: monitor) ?? anchor)
-    }
-
-    func splitFrame(
-        activeWidth: CGFloat,
-        secondaryWidth: CGFloat?,
-        monitor: Monitor,
-        resolved: ResolvedBarSettings
-    ) -> WorkspaceBarSplitLayout? {
-        guard let metrics = splitMetrics(monitor: monitor, resolved: resolved) else { return nil }
-
-        let zoneWidth = min(
-            max(CGFloat(resolved.notchActiveZoneWidth), Self.minimumSplitSideSpace),
-            metrics.availableActive
-        )
-        let y = islandOriginY(monitor: monitor, resolved: resolved)
-        let activeSize = max(activeWidth, Self.minimumIslandWidth)
-        var active = if activeSize <= zoneWidth {
-            CGRect(
-                x: metrics.activeAnchor - zoneWidth / 2 - activeSize / 2,
-                y: y,
-                width: activeSize,
-                height: barHeight
-            )
-        } else {
-            CGRect(
-                x: metrics.activeAnchor - min(activeSize, metrics.availableActive),
-                y: y,
-                width: min(activeSize, metrics.availableActive),
-                height: barHeight
-            )
-        }
-        var secondary = secondaryWidth.map {
-            CGRect(
-                x: metrics.secondaryAnchor,
-                y: y,
-                width: min($0, metrics.availableSecondary),
-                height: barHeight
-            )
-        }
-
-        if metrics.inverted {
-            active = Self.mirrored(active, in: metrics.frame)
-            secondary = secondary.map { Self.mirrored($0, in: metrics.frame) }
-        }
-
-        let dx = CGFloat(resolved.xOffset)
-        active = active.offsetBy(dx: dx, dy: 0)
-        secondary = secondary?.offsetBy(dx: dx, dy: 0)
-        if effectivePosition == .overlappingMenuBar, monitor.hasNotch, let notch = monitor.notchRange {
-            active = Self.cleared(active, of: notch, onLeft: !metrics.inverted)
-            secondary = secondary.map { Self.cleared($0, of: notch, onLeft: metrics.inverted) }
-        }
-        return WorkspaceBarSplitLayout(activeFrame: active, secondaryFrame: secondary)
-    }
-
-    // The horizontal offset moves both islands the same way, so one of them can end up under the notch.
-    private static func cleared(_ rect: CGRect, of notch: ClosedRange<CGFloat>, onLeft: Bool) -> CGRect {
-        var rect = rect
-        rect.origin.x = onLeft
-            ? min(rect.minX, notch.lowerBound - notchGap - rect.width)
-            : max(rect.minX, notch.upperBound + notchGap)
-        return rect
-    }
-
-    func splitAvailableWidths(
-        monitor: Monitor,
-        resolved: ResolvedBarSettings
-    ) -> WorkspaceBarSplitAvailableWidths? {
-        guard let metrics = splitMetrics(monitor: monitor, resolved: resolved) else { return nil }
-        return WorkspaceBarSplitAvailableWidths(
-            active: metrics.availableActive,
-            secondary: metrics.availableSecondary
-        )
     }
 
     func originY(for monitor: Monitor) -> CGFloat {
@@ -345,6 +284,82 @@ struct WorkspaceBarGeometry: Equatable {
     static func menuBarHeight(for monitor: Monitor) -> CGFloat {
         let height = monitor.frame.maxY - monitor.visibleFrame.maxY
         return max(monitor.notchHeight, height > 1 ? height : hiddenMenuBarHeight)
+    }
+}
+
+extension WorkspaceBarGeometry {
+    func splitFrame(
+        activeWidth: CGFloat,
+        secondaryWidth: CGFloat?,
+        monitor: Monitor,
+        resolved: ResolvedBarSettings
+    ) -> WorkspaceBarSplitLayout? {
+        guard let metrics = splitMetrics(monitor: monitor, resolved: resolved) else { return nil }
+
+        let zoneWidth = min(
+            max(Self.finite(resolved.notchActiveZoneWidth), Self.minimumSplitSideSpace),
+            metrics.availableActive
+        )
+        let y = islandOriginY(monitor: monitor, resolved: resolved)
+        let activeSize = max(Self.finite(activeWidth), Self.minimumIslandWidth)
+        var active = if activeSize <= zoneWidth {
+            CGRect(
+                x: metrics.activeAnchor - zoneWidth / 2 - activeSize / 2,
+                y: y,
+                width: activeSize,
+                height: barHeight
+            )
+        } else {
+            CGRect(
+                x: metrics.activeAnchor - min(activeSize, metrics.availableActive),
+                y: y,
+                width: min(activeSize, metrics.availableActive),
+                height: barHeight
+            )
+        }
+        var secondary = secondaryWidth.map { rawWidth in
+            let safeSecondary = max(0, Self.finite(rawWidth))
+            return CGRect(
+                x: metrics.secondaryAnchor,
+                y: y,
+                width: min(safeSecondary, metrics.availableSecondary),
+                height: barHeight
+            )
+        }
+
+        if metrics.inverted {
+            active = Self.mirrored(active, in: metrics.frame)
+            secondary = secondary.map { Self.mirrored($0, in: metrics.frame) }
+        }
+
+        let dx = Self.finite(resolved.xOffset)
+        active = active.offsetBy(dx: dx, dy: 0)
+        secondary = secondary?.offsetBy(dx: dx, dy: 0)
+        if effectivePosition == .overlappingMenuBar, monitor.hasNotch, let notch = monitor.notchRange {
+            active = Self.cleared(active, of: notch, onLeft: !metrics.inverted)
+            secondary = secondary.map { Self.cleared($0, of: notch, onLeft: metrics.inverted) }
+        }
+        return WorkspaceBarSplitLayout(activeFrame: active, secondaryFrame: secondary)
+    }
+
+    // The horizontal offset moves both islands the same way, so one of them can end up under the notch.
+    private static func cleared(_ rect: CGRect, of notch: ClosedRange<CGFloat>, onLeft: Bool) -> CGRect {
+        var rect = rect
+        rect.origin.x = onLeft
+            ? min(rect.minX, notch.lowerBound - notchGap - rect.width)
+            : max(rect.minX, notch.upperBound + notchGap)
+        return rect
+    }
+
+    func splitAvailableWidths(
+        monitor: Monitor,
+        resolved: ResolvedBarSettings
+    ) -> WorkspaceBarSplitAvailableWidths? {
+        guard let metrics = splitMetrics(monitor: monitor, resolved: resolved) else { return nil }
+        return WorkspaceBarSplitAvailableWidths(
+            active: metrics.availableActive,
+            secondary: metrics.availableSecondary
+        )
     }
 
     private func splitMetrics(
@@ -384,7 +399,7 @@ struct WorkspaceBarGeometry: Equatable {
         )
     }
 
-    private static func mirroredX(_ x: CGFloat, in frame: CGRect) -> CGFloat {
+    fileprivate static func mirroredX(_ x: CGFloat, in frame: CGRect) -> CGFloat {
         frame.minX + frame.maxX - x
     }
 
@@ -408,7 +423,9 @@ extension WorkspaceBarGeometry {
     private func fillLeftOfNotchFrame(for monitor: Monitor, requestedWidth: Double?) -> CGRect {
         let frame = monitor.frame
         let available = Self.automaticFillLeftOfNotchWidth(on: monitor)
-        let width = requestedWidth.map { min(available, max(CGFloat($0), Self.minimumIslandWidth)) } ?? available
+        let width = requestedWidth.map {
+            min(available, max(Self.finite($0), Self.minimumIslandWidth))
+        } ?? available
         return CGRect(
             x: frame.minX,
             y: frame.maxY - menuBarHeight,

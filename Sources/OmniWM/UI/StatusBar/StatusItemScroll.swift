@@ -24,6 +24,7 @@ struct StatusItemScroll {
     }
 
     mutating func offset(for delta: CGFloat, precise: Bool, on monitor: Monitor.ID) -> Int? {
+        guard delta.isFinite, delta != 0 else { return nil }
         guard precise else {
             preciseMonitor = nil
             return delta > 0 ? 1 : -1

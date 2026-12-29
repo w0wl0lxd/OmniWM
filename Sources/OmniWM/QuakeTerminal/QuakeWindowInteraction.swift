@@ -72,6 +72,13 @@ final class QuakeWindowInteraction {
         interactionMode = .terminal
     }
 
+    func cancelInteraction() {
+        guard isInteracting else { return }
+        isInteracting = false
+        interactionMode = .terminal
+        NSCursor.arrow.set()
+    }
+
     func updateCursor(for event: NSEvent, in view: NSView) {
         let point = view.convert(event.locationInWindow, from: nil)
         let edges = detectResizeEdges(at: point, in: view)

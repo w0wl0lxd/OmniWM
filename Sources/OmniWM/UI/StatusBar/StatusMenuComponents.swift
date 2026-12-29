@@ -237,7 +237,7 @@ struct MenuToggleTile: View {
         let cue = StatusMenuRowCue(
             showsFocusRing: showsFocusRing,
             isFocused: isFocused,
-            isHovered: isHovered,
+            isHovered: isEnabled && isHovered,
             ringsFocus: true
         )
         let highlighted = cue == .highlight

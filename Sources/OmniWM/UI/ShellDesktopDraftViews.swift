@@ -39,8 +39,26 @@ struct ShellDesktopTextDraft: View {
         }
     }
 
+    private var nonEmptyLines: [String] {
+        text.components(separatedBy: "\n").filter { !$0.isEmpty }
+    }
+
     private var valid: Bool {
-        multiline ? text.components(separatedBy: "\n").allSatisfy { $0.count <= maximum } : text.count <= maximum
+        if multiline {
+            return nonEmptyLines.count <= ShellComponentOption.listLimit
+                && nonEmptyLines.allSatisfy { $0.count <= maximum }
+        }
+        return text.count <= maximum
+    }
+
+    private var validationError: String {
+        if multiline {
+            if nonEmptyLines.count > ShellComponentOption.listLimit {
+                return "Use at most \(ShellComponentOption.listLimit) lines."
+            }
+            return "Use at most \(maximum) characters per line."
+        }
+        return "Use at most \(maximum) characters."
     }
 
     var body: some View {
@@ -54,12 +72,8 @@ struct ShellDesktopTextDraft: View {
                     .onSubmit { Task { await editor.saveDraft(key) } }
                     .onExitCommand { editor.cancelDraft(key) }
                 if !valid {
-                    Text(
-                        multiline
-                            ? "Use at most \(maximum) characters per line."
-                            : "Use at most \(maximum) characters."
-                    )
-                    .font(.caption).foregroundStyle(.red)
+                    Text(validationError)
+                        .font(.caption).foregroundStyle(.red)
                 }
                 ShellDesktopDraftActions(editor: editor, key: key, valid: valid)
             }

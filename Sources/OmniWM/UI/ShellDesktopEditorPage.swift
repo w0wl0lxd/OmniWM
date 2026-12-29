@@ -76,7 +76,11 @@ struct ShellDesktopEditorPage: View {
         .onChange(of: navigation.route) { _, route in
             Task { await editor.open(route) }
         }
-        .onDisappear { editor.detach() }
+        .onDisappear {
+            cancelDialogTask?.cancel()
+            cancelDialogTask = nil
+            editor.detach()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) {
             _ in editor.refreshMonitors()
         }

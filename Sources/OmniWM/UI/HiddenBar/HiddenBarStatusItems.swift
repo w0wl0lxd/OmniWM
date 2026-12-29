@@ -11,7 +11,7 @@ final class HiddenBarStatusItems {
         window === omniButton?.window
     }
 
-    func bind(omniButton: NSStatusBarButton) {
+    func bind(omniButton: NSStatusBarButton?) {
         self.omniButton = omniButton
     }
 }

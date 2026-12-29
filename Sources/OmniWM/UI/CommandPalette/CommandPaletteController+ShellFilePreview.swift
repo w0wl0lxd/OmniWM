@@ -102,7 +102,11 @@ extension CommandPaletteController {
                 presentations.release(reservation)
                 self?.finishLauncherQuickLook(reservation)
             }
-            guard launcherPreviewReservation == reservation else { return }
+            guard launcherPreviewReservation == reservation else {
+                quickLook.cancel()
+                presentations.release(reservation)
+                return
+            }
             launcherQuickLook = quickLook
             try quickLook.start()
         } catch {
@@ -119,9 +123,13 @@ extension CommandPaletteController {
 
     func closeLauncherQuickLook() {
         let quickLook = launcherQuickLook
+        let reservation = launcherPreviewReservation
         launcherQuickLook = nil
         launcherPreviewReservation = nil
         quickLook?.cancel()
+        if let reservation {
+            wmController?.workspaceBarManager.shellDesktopPresentations.release(reservation)
+        }
     }
 
     private static func fileDetails(_ item: LauncherFileResult) -> [ShellCommandPaletteData.Detail] {

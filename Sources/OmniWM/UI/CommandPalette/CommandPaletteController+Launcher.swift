@@ -87,6 +87,7 @@ extension CommandPaletteController {
         pendingUnifiedSelection = nil
         environment.stopApplicationSearch()
         environment.stopFileSearch()
+        LauncherExecutableCatalog.shared.onChanged = nil
         LauncherIconStore.shared.cancelAllFileThumbnails()
     }
 
@@ -117,11 +118,13 @@ extension CommandPaletteController {
                 catalog.refresh(configuration: wmController.settings.launcher)
                 publishLauncherTools()
             } else {
+                LauncherExecutableCatalog.shared.onChanged = nil
                 launcherPublishedGeneration = generation
                 updateSelectionAfterFilterChange()
             }
             return
         }
+        LauncherExecutableCatalog.shared.onChanged = nil
         if selectedMode == .applications {
             isApplicationLoading = applicationSections.isEmpty
             environment.submitApplicationSearch(

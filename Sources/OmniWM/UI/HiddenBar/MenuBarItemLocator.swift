@@ -209,7 +209,7 @@ enum MenuBarItemLocator {
             let agent = HostedItemIndex()
             for candidate in candidates where candidate.pid == target.pid {
                 try job.checkCancellation()
-                guard let elements = itemElements(pid: candidate.pid, agent: agent),
+                guard let elements = itemElements(pid: candidate.pid, agent: agent, job: job),
                       target.key.ordinal < elements.count
                 else {
                     previousFrames.removeValue(forKey: candidate.pid)
@@ -285,7 +285,7 @@ enum MenuBarItemLocator {
         var emptyPID: pid_t?
         for candidate in candidates where candidate.bundleID == bundleID {
             try job.checkCancellation()
-            guard let items = itemElements(pid: candidate.pid, agent: agent) else { continue }
+            guard let items = itemElements(pid: candidate.pid, agent: agent, job: job) else { continue }
             if !items.isEmpty {
                 return (candidate.pid, items)
             }
@@ -322,16 +322,16 @@ enum MenuBarItemLocator {
 
         let extrasElement = unsafeDowncast(extras as AnyObject, to: AXUIElement.self)
         var childrenRef: CFTypeRef?
-        let extrasForRead = job == nil ? extrasElement : bounded(extrasElement)
-        guard AXUIElementCopyAttributeValue(extrasForRead, kAXChildrenAttribute as CFString, &childrenRef) == .success,
-              let children = childrenRef as? [AXUIElement]
+        guard AXUIElementCopyAttributeValue(bounded(extrasElement), kAXChildrenAttribute as CFString, &childrenRef)
+            == .success,
+            let children = childrenRef as? [AXUIElement]
         else { return nil }
 
         var items: [MenuBarItemElement] = []
         items.reserveCapacity(children.count)
         for child in children {
             guard job?.isCancelled != true,
-                  let frame = frame(of: job == nil ? child : bounded(child))
+                  let frame = frame(of: bounded(child))
             else { return nil }
             guard !frame.isEmpty else { continue }
             items.append(MenuBarItemElement(
@@ -346,7 +346,8 @@ enum MenuBarItemLocator {
         of element: AXUIElement,
         includesHelp: Bool
     ) -> MenuBarItemSemanticIdentity? {
-        semanticIdentity(includesHelp: includesHelp) { stringAttribute($0, of: element) }
+        let boundedElement = bounded(element)
+        return semanticIdentity(includesHelp: includesHelp) { stringAttribute($0, of: boundedElement) }
     }
 
     private static func semanticIdentity(

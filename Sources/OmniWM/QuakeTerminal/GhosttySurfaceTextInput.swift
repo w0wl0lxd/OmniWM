@@ -161,6 +161,12 @@ final class GhosttySurfaceTextInput {
         }
     }
 
+    func discardMarkedText() {
+        guard hasMarkedText() else { return }
+        view?.inputContext?.discardMarkedText()
+        unmarkText()
+    }
+
     func markedRange() -> NSRange {
         if markedText.length > 0 {
             return NSRange(location: 0, length: markedText.length)
@@ -247,5 +253,69 @@ final class GhosttySurfaceTextInput {
         action.withCString { ptr in
             _ = ghostty_surface_binding_action(surface, ptr, UInt(length))
         }
+    }
+}
+
+extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        textInput.insertText(string, replacementRange: replacementRange)
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        textInput.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+    }
+
+    func unmarkText() {
+        textInput.unmarkText()
+    }
+
+    func selectedRange() -> NSRange {
+        NSRange(location: NSNotFound, length: 0)
+    }
+
+    func markedRange() -> NSRange {
+        textInput.markedRange()
+    }
+
+    func hasMarkedText() -> Bool {
+        textInput.hasMarkedText()
+    }
+
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+        nil
+    }
+
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] {
+        []
+    }
+
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        guard let window else { return .zero }
+        let viewRect: NSRect
+        if let surface = ghosttySurface {
+            var x: Double = 0
+            var y: Double = 0
+            var width: Double = 0
+            var height: Double = 0
+            ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+            if x.isFinite, y.isFinite, width.isFinite, height.isFinite {
+                viewRect = NSRect(
+                    x: CGFloat(x),
+                    y: bounds.height - CGFloat(y),
+                    width: range.length == 0 ? 0 : max(CGFloat(width), 1),
+                    height: max(CGFloat(height), 1)
+                )
+            } else {
+                viewRect = .zero
+            }
+        } else {
+            viewRect = .zero
+        }
+        let windowRect = convert(viewRect, to: nil)
+        return window.convertToScreen(windowRect)
+    }
+
+    func characterIndex(for point: NSPoint) -> Int {
+        0
     }
 }

@@ -175,7 +175,7 @@ final class WorkspaceBarBadgeService {
         timerTask?.cancel()
         timerTask = nil
         guard !bundleIDs.isEmpty, readTask == nil else { return }
-        let interval = interval
+        let interval = self.interval.isFinite ? max(0, self.interval) : 5
         let sleep = sleep
         timerTask = Task { @concurrent [weak self] in
             do {

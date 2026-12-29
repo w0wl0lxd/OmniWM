@@ -263,7 +263,9 @@ extension WorkspaceBarContent {
         var length = insets - WorkspaceBarZoneLayout.slotSpacing
         for index in shellWidgets.indices where shellWidgets[index].island == slice {
             let size = shellWidgets[index].size
-            length += (orientation.isVertical ? size.height : size.width) + WorkspaceBarZoneLayout.slotSpacing
+            let rawDimension = orientation.isVertical ? size.height : size.width
+            let dimension = rawDimension.isFinite ? max(0, rawDimension) : 0
+            length += dimension + WorkspaceBarZoneLayout.slotSpacing
         }
         return max(insets, length.rounded(.up))
     }

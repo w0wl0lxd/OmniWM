@@ -53,7 +53,9 @@ struct ShellEditorDraft: Equatable, Identifiable {
         }
 
         var valid: Bool {
-            coordinates
+            let validRefresh = refreshMinutes.isFinite && (5 ... 1440).contains(refreshMinutes)
+            guard validRefresh else { return false }
+            return coordinates
                 ? latitude.isFinite && longitude.isFinite && (-90 ... 90).contains(latitude)
                 && (-180 ... 180).contains(longitude)
                 : !city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
