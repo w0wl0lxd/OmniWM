@@ -104,7 +104,7 @@ WORKSPACE_ACTION_COSTS = {
     "workspace/move-refused": ((3, 5, 2, 5, 5, 13), (126, 176, 22, 27, 83, 129)),
     "workspace/scroll-accepted": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 75, 66)),
     "workspace/scroll-clamped": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 75, 66)),
-    "workspace/scroll-refused": ((3, 5, 2, 5, 5, 13), (146, 190, 19, 23, 75, 120)),
+    "workspace/scroll-refused": ((3, 5, 2, 5, 5, 13), (145, 189, 19, 23, 74, 119)),
 }
 WORKSPACE_MOVE_ROUTE = "workspace/move-accepted"
 WORKSPACE_NATIVE_ROUTES = {
@@ -116,7 +116,7 @@ WORKSPACE_NATIVE_ROUTES = {
 NIRI_SCROLL_NATIVE_COSTS = {
     "native/scroll-accepted": (100, 105, 6, 8, 72, 57),
     "native/scroll-clamped": (100, 105, 6, 8, 72, 57),
-    "native/scroll-refused": (63, 68, 1, 1, 39, 31),
+    "native/scroll-refused": (62, 67, 1, 1, 38, 30),
     "reconcile/single": (228, 294, 12, 12, 117, 137),
     "reconcile/packed": (425, 510, 14, 14, 164, 174),
     "reconcile/excluded": (438, 529, 19, 19, 177, 193),
@@ -399,27 +399,27 @@ BATCH_STAGE_NAMES = ("eligibility", "projection", "staleness", "application")
 BATCH_CALLBACK_COSTS = {
     'batch/single': (
         (4, 11, 6, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 12, 1),
-        (286, 369, 31, 40, 8, 0, 0, 7, 9, 0, 0, 0, 0, 1, 1, 249, 282, 0),
+        (285, 368, 31, 40, 8, 0, 0, 7, 9, 0, 0, 0, 0, 1, 1, 248, 281, 0),
     ),
     'batch/multi': (
         (4, 17, 12, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 15, 1),
-        (538, 736, 57, 74, 37, 0, 0, 13, 19, 0, 0, 0, 0, 3, 1, 458, 555, 0),
+        (534, 732, 57, 74, 37, 0, 0, 13, 19, 0, 0, 0, 0, 3, 1, 454, 551, 0),
     ),
     'batch/refused': (
         (4, 17, 12, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 15, 1),
-        (148, 193, 21, 21, 4, 0, 0, 4, 4, 0, 0, 0, 0, 3, 5, 89, 133, 0),
+        (146, 191, 21, 21, 4, 0, 0, 4, 4, 0, 0, 0, 0, 3, 5, 87, 131, 0),
     ),
 }
 BATCH_TRANSACTION_COSTS = {
-    ('batch/single', 'eligibility'): (40, 44, 8, 9, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 27, 21, 0),
+    ('batch/single', 'eligibility'): (39, 43, 8, 9, 2, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 26, 20, 0),
     ('batch/single', 'projection'): (23, 37, 7, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 25, 0),
     ('batch/single', 'staleness'): (1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0),
     ('batch/single', 'application'): (220, 277, 16, 16, 6, 0, 0, 5, 7, 0, 0, 0, 0, 0, 0, 204, 227, 0),
-    ('batch/multi', 'eligibility'): (87, 95, 9, 10, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 70, 57, 0),
+    ('batch/multi', 'eligibility'): (85, 93, 9, 10, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 68, 55, 0),
     ('batch/multi', 'projection'): (83, 111, 15, 27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63, 83, 0),
     ('batch/multi', 'staleness'): (1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0),
-    ('batch/multi', 'application'): (365, 519, 33, 35, 33, 0, 0, 9, 15, 0, 0, 0, 0, 2, 0, 323, 406, 0),
-    ('batch/refused', 'eligibility'): (78, 89, 4, 4, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 65, 56, 0),
+    ('batch/multi', 'application'): (363, 517, 33, 35, 33, 0, 0, 9, 15, 0, 0, 0, 0, 2, 0, 321, 404, 0),
+    ('batch/refused', 'eligibility'): (76, 87, 4, 4, 4, 0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 63, 54, 0),
 }
 BATCH_SHARED_KEY_COSTS = (
     (1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 0),

@@ -12,7 +12,6 @@ extension LayoutRefreshController {
     }
 
     struct HideBatchKeepAliveContext {
-        let hasAnyKeepAlive: Bool
         let batchHasExemptTarget: Bool
         let overrides: [PendingKeepAliveOverride]
         let plan: KeepAliveParkingPlan
@@ -24,12 +23,12 @@ extension LayoutRefreshController {
         frame: CGRect,
         target: ParkedMonitorTarget,
         keepAlivePlan: KeepAliveParkingPlan?,
-        batchKeepAliveOverrides: [PendingKeepAliveOverride]
+        batchKeepAliveOverrides: [PendingKeepAliveOverride]?
     ) -> KeepAliveParkingPlan? {
         guard entry.ruleEffects.exemptFromParkingOcclusion else {
             return keepAlivePlan
         }
-        var overrides = batchKeepAliveOverrides.filter { $0.entry.token != entry.token }
+        var overrides = (batchKeepAliveOverrides ?? []).filter { $0.entry.token != entry.token }
         overrides.append(
             PendingKeepAliveOverride(
                 entry: entry,
@@ -44,15 +43,15 @@ extension LayoutRefreshController {
 
     @inline(__always)
     func finalizeHideBatchKeepAlive(
-        _ keepAliveContext: borrowing HideBatchKeepAliveContext,
+        _ keepAliveContext: borrowing HideBatchKeepAliveContext?,
         controller: borrowing WMController
     ) {
-        guard keepAliveContext.hasAnyKeepAlive else { return }
+        guard let batchHasExemptTarget = keepAliveContext?.batchHasExemptTarget else { return }
         controller.keepAliveReconciliationDeferralDepth = max(
             0,
             controller.keepAliveReconciliationDeferralDepth - 1
         )
-        if keepAliveContext.batchHasExemptTarget
+        if batchHasExemptTarget
             || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
         {
             reconcileKeepAliveState()
@@ -64,10 +63,11 @@ extension LayoutRefreshController {
         for targets: borrowing [HideTarget],
         reason: HideReason,
         controller: borrowing WMController
-    ) -> HideBatchKeepAliveContext {
+    ) -> HideBatchKeepAliveContext? {
         let hasAnyKeepAlive = controller.workspaceManager.hasParkingOcclusionExemptWindows
             || !controller.lastReconciledKeepAlivePlan.placementsByToken.isEmpty
-        let batchHasExemptTarget = hasAnyKeepAlive && targets.contains {
+        guard hasAnyKeepAlive else { return nil }
+        let batchHasExemptTarget = targets.contains {
             $0.entry.ruleEffects.exemptFromParkingOcclusion && $0.entry.target.hostedMetadata == nil
         }
         let overrides: [PendingKeepAliveOverride] = batchHasExemptTarget
@@ -86,11 +86,8 @@ extension LayoutRefreshController {
                 )
             }
             : []
-        let plan: KeepAliveParkingPlan = hasAnyKeepAlive
-            ? keepAliveParkingPlan(overrides: overrides)
-            : .empty
+        let plan = keepAliveParkingPlan(overrides: overrides)
         return HideBatchKeepAliveContext(
-            hasAnyKeepAlive: hasAnyKeepAlive,
             batchHasExemptTarget: batchHasExemptTarget,
             overrides: overrides,
             plan: plan
@@ -166,7 +163,7 @@ extension LayoutRefreshController {
     }
 
     func routeHostedHide(
-        _ target: HideTarget, reason: HideReason, preserveInactive: Bool
+        _ target: borrowing HideTarget, reason: HideReason, preserveInactive: Bool
     ) -> Bool {
         guard target.entry.target.hostedMetadata != nil else { return false }
         _ = hideHostedWindow(

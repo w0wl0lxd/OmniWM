@@ -50,7 +50,7 @@ extension LayoutRefreshController {
         let options: HideBatchOptions
         let observationEpoch: ParkBoundsObservationEpoch?
         let bounds: [UInt32: CGRect]?
-        let keepAlive: HideBatchKeepAliveContext
+        let keepAlive: HideBatchKeepAliveContext?
     }
 
     private struct HideBatchPlans {
@@ -106,7 +106,7 @@ extension LayoutRefreshController {
         observedFrame: CGRect? = nil,
         observingParkBounds: ParkBoundsObservation? = nil,
         keepAlivePlan: KeepAliveParkingPlan? = nil,
-        batchKeepAliveOverrides: [PendingKeepAliveOverride] = [],
+        batchKeepAliveOverrides: [PendingKeepAliveOverride]? = nil,
         controller: borrowing WMController
     ) -> HideOperationResolution {
         let query = HideSourceFrameQuery(
@@ -129,13 +129,14 @@ extension LayoutRefreshController {
             for: entry, frame: frame, monitor: monitor,
             policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive)
         )
-        let resolvedKeepAlivePlan = hideOperationKeepAlivePlan(
-            for: entry,
-            frame: frame,
-            target: ParkedMonitorTarget(monitor: monitor, side: side, reason: reason),
-            keepAlivePlan: keepAlivePlan,
-            batchKeepAliveOverrides: batchKeepAliveOverrides
-        )
+        let resolvedKeepAlivePlan: KeepAliveParkingPlan? = keepAlivePlan
+            ?? (entry.ruleEffects.exemptFromParkingOcclusion
+                ? hideOperationKeepAlivePlan(
+                    for: entry, frame: frame,
+                    target: ParkedMonitorTarget(monitor: monitor, side: side, reason: reason),
+                    keepAlivePlan: nil, batchKeepAliveOverrides: batchKeepAliveOverrides
+                )
+                : nil)
         guard let origin = liveFrameHideOrigin(
             for: frame,
             token: entry.token,
@@ -327,7 +328,7 @@ extension LayoutRefreshController {
             reason: reason,
             controller: controller
         )
-        if keepAliveContext.hasAnyKeepAlive {
+        if keepAliveContext != nil {
             controller.keepAliveReconciliationDeferralDepth += 1
         }
 
@@ -359,7 +360,7 @@ extension LayoutRefreshController {
         for targets: [HideTarget],
         options: HideBatchOptions,
         observationEpoch: ParkBoundsObservationEpoch?,
-        keepAliveContext: HideBatchKeepAliveContext,
+        keepAliveContext: HideBatchKeepAliveContext?,
         controller: borrowing WMController
     ) -> HideBatchPlans {
         var batchPlans = HideBatchPlans()
@@ -389,14 +390,15 @@ extension LayoutRefreshController {
 
     @inline(__always)
     private func appendHideBatchTarget(
-        _ target: HideTarget,
+        _ target: borrowing HideTarget,
         context: borrowing HideBatchExecutionContext,
         into batchPlans: inout HideBatchPlans,
         controller: borrowing WMController
     ) {
-        let entry = target.entry
         let options = context.options
-        if routeHostedHide(target, reason: options.reason, preserveInactive: options.preserveWorkspaceInactive) {
+        if target.entry.target.hostedMetadata != nil,
+           routeHostedHide(target, reason: options.reason, preserveInactive: options.preserveWorkspaceInactive)
+        {
             return
         }
         let observation = parkBoundsObservation(
@@ -405,14 +407,12 @@ extension LayoutRefreshController {
             controller: controller
         )
         let observedFrame = parkFrame(
-            entry.token,
+            target.entry.token,
             matching: observation,
             in: context.bounds,
             controller: controller
         )
-        let activeKeepAlivePlan: KeepAliveParkingPlan? = context.keepAlive.hasAnyKeepAlive
-            ? context.keepAlive.plan
-            : nil
+        let activeKeepAlivePlan: KeepAliveParkingPlan? = context.keepAlive?.plan
         if options.reason == .workspaceInactive, observation != nil, let observedFrame,
            isSettledWorkspaceInactivePark(
                target: target,
@@ -423,9 +423,9 @@ extension LayoutRefreshController {
         {
             return
         }
-        batchPlans.hiddenJobs.append((entry.pid, entry.windowId))
+        batchPlans.hiddenJobs.append((target.entry.pid, target.entry.windowId))
         let resolution = resolveHideOperation(
-            for: entry,
+            for: target.entry,
             monitor: target.monitor, side: target.side,
             reason: options.reason,
             animationTick: options.isAnimationTick,
@@ -434,10 +434,10 @@ extension LayoutRefreshController {
             observedFrame: observedFrame,
             observingParkBounds: observation,
             keepAlivePlan: activeKeepAlivePlan,
-            batchKeepAliveOverrides: context.keepAlive.overrides,
+            batchKeepAliveOverrides: context.keepAlive?.overrides,
             controller: controller
         )
-        recordHideBatchResolution(resolution, for: entry.token, into: &batchPlans, controller: controller)
+        recordHideBatchResolution(resolution, for: target.entry.token, into: &batchPlans, controller: controller)
     }
 
     @inline(__always)
