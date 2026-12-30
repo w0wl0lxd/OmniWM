@@ -101,7 +101,7 @@ extension NiriLayoutEngine {
                 yContainmentFrame: context.predictsVerticalTransfer ? monitor?.frame : nil,
                 carriedVelocity: source.velocity(relativeTo: target, orientation: context.orientation),
                 clock: animationClock,
-                startTime: startTime ?? animationTime(in: context.workspaceId),
+                startTime: startTime,
                 config: context.motion.scaled(windowMovementAnimationConfig),
                 displayRefreshRate: monitor?.refreshRate ?? Self.fallbackDisplayRefreshRate,
                 animated: true

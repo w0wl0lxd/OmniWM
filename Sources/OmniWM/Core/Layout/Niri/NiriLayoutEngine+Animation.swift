@@ -337,7 +337,7 @@ extension NiriLayoutEngine {
         startTime: TimeInterval? = nil
     ) -> Bool {
         guard let root = root(for: workspaceId) else { return false }
-        let resolvedStartTime = startTime ?? animationTime(in: workspaceId)
+        let resolvedStartTime = startTime ?? root.animationStartTime(clock: animationClock)
         let scaledConfig = motion.scaled(windowMovementAnimationConfig)
         let refreshRate = displayRefreshRate(in: workspaceId)
         var anyAnimationStarted = false
@@ -455,7 +455,7 @@ extension NiriLayoutEngine {
         motion: MotionSnapshot,
         orientation: Monitor.Orientation
     ) {
-        let startTime = animationTime(in: workspaceId)
+        let startTime = root(for: workspaceId)?.animationStartTime(clock: animationClock)
         let scaledConfig = motion.scaled(windowMovementAnimationConfig)
         let refreshRate = displayRefreshRate(in: workspaceId)
         for geometry in current.columns {

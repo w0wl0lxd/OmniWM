@@ -102,8 +102,8 @@ WORKSPACE_ACTION_COSTS = {
     "workspace/rename-unchanged": ((3, 5, 2, 4, 7, 18), (9, 16, 0, 0, 9, 16)),
     "workspace/rename-changed": ((3, 5, 2, 4, 7, 18), (28, 40, 1, 3, 37, 47)),
     "workspace/move-refused": ((3, 5, 2, 5, 5, 13), (126, 176, 22, 27, 83, 129)),
-    "workspace/scroll-accepted": ((3, 5, 2, 4, 5, 13), (106, 116, 6, 8, 76, 67)),
-    "workspace/scroll-clamped": ((3, 5, 2, 4, 5, 13), (106, 116, 6, 8, 76, 67)),
+    "workspace/scroll-accepted": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 75, 66)),
+    "workspace/scroll-clamped": ((3, 5, 2, 4, 5, 13), (105, 115, 6, 8, 75, 66)),
     "workspace/scroll-refused": ((3, 5, 2, 5, 5, 13), (146, 190, 19, 23, 75, 120)),
 }
 WORKSPACE_MOVE_ROUTE = "workspace/move-accepted"
@@ -114,8 +114,8 @@ WORKSPACE_NATIVE_ROUTES = {
     "workspace/scroll-clamped": "native/scroll-clamped",
 }
 NIRI_SCROLL_NATIVE_COSTS = {
-    "native/scroll-accepted": (101, 106, 6, 8, 73, 58),
-    "native/scroll-clamped": (101, 106, 6, 8, 73, 58),
+    "native/scroll-accepted": (100, 105, 6, 8, 72, 57),
+    "native/scroll-clamped": (100, 105, 6, 8, 72, 57),
     "native/scroll-refused": (63, 68, 1, 1, 39, 31),
     "reconcile/single": (228, 294, 12, 12, 117, 137),
     "reconcile/packed": (425, 510, 14, 14, 164, 174),

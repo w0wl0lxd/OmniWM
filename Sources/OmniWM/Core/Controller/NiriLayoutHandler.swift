@@ -294,20 +294,16 @@ struct NodeActivationOptions {
         edgeTuck: NiriEdgeTuck = .settledOnly
     ) {
         guard !oldFrames.isEmpty else { return }
-        let manager = controller.workspaceManager
-        let now = engine.animationTime(in: wsId)
-        let sample = manager.animationDriver.plannedRenderSample(
-            in: wsId, localState: state, storeOffset: manager.niriViewportState(for: wsId).viewOffset, at: now
-        )
-        var presented = state
-        presented.viewOffset = sample.offset
         _ = engine.triggerMoveAnimations(
             in: wsId,
             oldFrames: oldFrames,
-            newFrames: predictedFrames(state: presented, at: sample.time, edgeTuck: edgeTuck),
+            newFrames: predictedFrames(
+                state: state,
+                at: (engine.animationClock?.now() ?? CACurrentMediaTime()) + 2.0,
+                edgeTuck: edgeTuck
+            ),
             motion: motion,
-            yContainmentFrame: yContainmentFrame,
-            startTime: sample.time
+            yContainmentFrame: yContainmentFrame
         )
     }
 

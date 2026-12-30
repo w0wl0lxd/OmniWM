@@ -36,7 +36,7 @@ extension NiriLayoutHandler {
         pass: NiriLayoutPass
     ) -> Bool {
         let newFrames = pass.engine.captureWindowFrames(in: pass.wsId, excluding: excludedTokens)
-        let startTime = pass.engine.animationTime(in: pass.wsId)
+        let startTime = pass.engine.root(for: pass.wsId)?.animationStartTime(clock: pass.engine.animationClock)
         var moved = false
         for (token, oldFrame) in oldFrames {
             guard let newFrame = newFrames[token] else { continue }

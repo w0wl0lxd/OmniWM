@@ -370,7 +370,7 @@ extension NiriLayoutEngine {
     ) {
         let newCols = columns(in: context.workspaceId)
         let sizeKeyPath = primarySizeKeyPath(for: context.orientation)
-        let startTime = animationTime(in: context.workspaceId)
+        let startTime = root(for: context.workspaceId)?.animationStartTime(clock: animationClock)
         let positionAtActiveIndex = state.containerPosition(
             at: snapshot.activeIndex, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
         )
@@ -399,7 +399,7 @@ extension NiriLayoutEngine {
     ) {
         let newCols = columns(in: context.workspaceId)
         let sizeKeyPath = primarySizeKeyPath(for: context.orientation)
-        let startTime = animationTime(in: context.workspaceId)
+        let startTime = root(for: context.workspaceId)?.animationStartTime(clock: animationClock)
         state.offsetViewport(by: snapshot.activePosition - state.containerPosition(
             at: snapshot.activeIndex, containers: newCols, gap: context.gaps, sizeKeyPath: sizeKeyPath
         ))
@@ -430,7 +430,7 @@ extension NiriLayoutEngine {
         column.animateMoveFrom(
             displacement: primaryDisplacement(displacement, orientation: context.orientation),
             clock: animationClock,
-            startTime: startTime ?? animationTime(in: context.workspaceId),
+            startTime: startTime,
             config: context.motion.scaled(windowMovementAnimationConfig),
             displayRefreshRate: displayRefreshRate(in: context.workspaceId),
             animated: context.motion.animationsEnabled

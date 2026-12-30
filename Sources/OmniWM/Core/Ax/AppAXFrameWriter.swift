@@ -266,7 +266,7 @@ extension AppAXFrameWriteRequest {
                 writeResult: AXWindowService.timedOutBeforeWrite,
                 didAttemptWrite: true
             )
-        } else if let observed = read.value, axFrameMatches(observed, target: frame, components: components) {
+        } else if let observed = read.value, observed == frame {
             result = AXFrameApplyResult.successfulNoOpFrameApplyResult(
                 requestId: requestId,
                 target: .init(pid: pid, window: expectedWindow, frame: frame),
