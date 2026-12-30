@@ -162,7 +162,7 @@ extension LayoutRefreshController {
     func routeHostedHide(
         _ target: borrowing HideTarget, reason: HideReason, preserveInactive: Bool
     ) -> Bool {
-        guard target.entry.target.hostedMetadata != nil else { return false }
+        guard case .hosted = target.entry.target else { return false }
         _ = hideHostedWindow(
             target.entry,
             monitor: target.monitor,
@@ -246,6 +246,7 @@ extension LayoutRefreshController {
             && abs(reusableFrame.origin.y - expectedOrigin.y) < moveEpsilon
     }
 
+    @inline(__always)
     func primeHideFrames(
         for targets: borrowing [HideTarget],
         mayObserve: Bool,
@@ -255,6 +256,7 @@ extension LayoutRefreshController {
         let epoch = parkObservationEpoch(
             controller: controller, eligible: mayObserve && !trustsKnownFrames
         )
+        guard hasActiveFrameContext else { return epoch }
         primeFrames(for: targets) { target in
             if trustsKnownFrames { return controller.axManager.hasKnownFrame(for: target.entry.windowId) }
             guard let observation = parkBoundsObservation(for: target, epoch: epoch, controller: controller) else {

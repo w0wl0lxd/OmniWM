@@ -67,7 +67,6 @@ extension LayoutRefreshController {
     ) -> ResolvedHideSourceFrame? {
         let windowId = entry.windowId
         let token = entry.token
-        let axRef = entry.axRef
         let axManager = controller.axManager
         var preferredFrame = query.observedFrame
         if preferredFrame == nil, query.animationTick {
@@ -76,12 +75,12 @@ extension LayoutRefreshController {
         if preferredFrame == nil, query.trustsKnownFrames {
             preferredFrame = axManager.knownFrame(for: windowId)
         }
-        let liveFrame = preferredFrame == nil ? fastFrame(for: token, axRef: axRef) : nil
+        let liveFrame = preferredFrame == nil ? fastFrame(for: token, axRef: entry.axRef) : nil
         var resolvedFrame = preferredFrame ?? liveFrame
         if resolvedFrame == nil {
             resolvedFrame = axManager.lastAppliedFrame(for: windowId)
         }
-        if resolvedFrame == nil, !query.animationTick, let axRef {
+        if resolvedFrame == nil, !query.animationTick, let axRef = entry.axRef {
             resolvedFrame = try? AXWindowService.frame(axRef)
         }
         guard var frame = resolvedFrame else { return nil }
@@ -362,10 +361,10 @@ extension LayoutRefreshController {
 
     @inline(__always)
     private func collectHideBatchPlans(
-        for targets: [HideTarget],
+        for targets: borrowing [HideTarget],
         options: HideBatchOptions,
         observationEpoch: ParkBoundsObservationEpoch?,
-        keepAliveContext: HideBatchKeepAliveContext?,
+        keepAliveContext: borrowing HideBatchKeepAliveContext?,
         controller: borrowing WMController
     ) -> HideBatchPlans {
         var batchPlans = HideBatchPlans()
@@ -374,21 +373,20 @@ extension LayoutRefreshController {
         batchPlans.movableParkPlans.reserveCapacity(targets.count)
 
         let eligibleForBounds = !options.isAnimationTick && !options.trustsKnownFrames
-        withTerminalHideBounds(for: targets, eligible: eligibleForBounds) { bounds in
-            let execution = HideBatchExecutionContext(
-                options: options,
-                observationEpoch: observationEpoch,
-                bounds: bounds,
-                keepAlive: keepAliveContext
+        let bounds = terminalHideBounds(for: targets, eligible: eligibleForBounds)
+        let execution = HideBatchExecutionContext(
+            options: options,
+            observationEpoch: observationEpoch,
+            bounds: bounds,
+            keepAlive: copy keepAliveContext
+        )
+        for index in targets.indices {
+            appendHideBatchTarget(
+                targets[index],
+                context: execution,
+                into: &batchPlans,
+                controller: controller
             )
-            for target in targets {
-                appendHideBatchTarget(
-                    target,
-                    context: execution,
-                    into: &batchPlans,
-                    controller: controller
-                )
-            }
         }
         return batchPlans
     }
@@ -401,7 +399,7 @@ extension LayoutRefreshController {
         controller: borrowing WMController
     ) {
         let options = context.options
-        if target.entry.target.hostedMetadata != nil,
+        if case .hosted = target.entry.target,
            routeHostedHide(target, reason: options.reason, preserveInactive: options.preserveWorkspaceInactive)
         {
             return
@@ -447,7 +445,7 @@ extension LayoutRefreshController {
 
     @inline(__always)
     private func recordHideBatchResolution(
-        _ resolution: HideOperationResolution,
+        _ resolution: consuming HideOperationResolution,
         for token: WindowToken,
         into batchPlans: inout HideBatchPlans,
         controller: borrowing WMController

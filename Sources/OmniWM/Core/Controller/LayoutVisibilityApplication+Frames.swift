@@ -4,6 +4,7 @@
 import Foundation
 
 extension LayoutVisibilityApplication {
+    @inline(__always)
     mutating func prepareFrames() {
         frameUpdates.reserveCapacity(diff.frameChanges.count)
         revealFrameUpdates.reserveCapacity(pendingRevealTransactionIdsByToken.count)
@@ -49,21 +50,23 @@ extension LayoutVisibilityApplication {
                     )
                     continue
                 }
-                prepareOrdinaryFrame(change, entry: entry)
+                prepareOrdinaryFrame(change, entry: entry, axRef: axRef)
             }
         }
     }
 
-    private func applyHostedFrame(_ change: LayoutFrameChange, entry: WindowState) {
+    @inline(__always)
+    private func applyHostedFrame(_ change: LayoutFrameChange, entry: borrowing WindowState) {
+        let token = entry.token
         guard controller.shellAppWindowManager.setFrame(
             change.applicationFrame,
-            for: entry.token,
+            for: token,
             components: change.components
         )
         else { return }
-        controller.shellAppWindowManager.setHidden(false, for: entry.token)
-        guard isDeferredReveal(entry.token) else { return }
-        let hides = diff.deferredHides.filter { $0.revealToken == entry.token }.compactMap { hide in
+        controller.shellAppWindowManager.setHidden(false, for: token)
+        guard isDeferredReveal(token) else { return }
+        let hides = diff.deferredHides.filter { $0.revealToken == token }.compactMap { hide in
             controller.workspaceManager.entry(for: hide.token).map { ($0, hide.side) }
         }
         refreshController.applyLayoutTransientHides(
@@ -72,8 +75,12 @@ extension LayoutVisibilityApplication {
         )
     }
 
-    private mutating func prepareOrdinaryFrame(_ change: LayoutFrameChange, entry: WindowState) {
-        guard let axRef = entry.axRef else { return }
+    @inline(__always)
+    private mutating func prepareOrdinaryFrame(
+        _ change: LayoutFrameChange,
+        entry: borrowing WindowState,
+        axRef: AXWindowRef
+    ) {
         let forceNativeFullscreenRestoreApply = refreshController
             .consumeNativeFullscreenRestoredFrameApply(for: change.token)
         if change.forceApply || forceNativeFullscreenRestoreApply {
@@ -83,7 +90,7 @@ extension LayoutVisibilityApplication {
             pid: entry.pid,
             window: axRef,
             frame: change.applicationFrame,
-            components: revealComponents(for: change, entry: entry),
+            components: revealComponents(for: change, entry: entry, axRef: axRef),
             restoresNativeFullscreen: forceNativeFullscreenRestoreApply,
             allowsPostConfirmationReversion: change.allowsPostConfirmationReversion,
             widthPresetGeneration: change.widthPresetGeneration
@@ -95,12 +102,17 @@ extension LayoutVisibilityApplication {
         }
     }
 
-    private func revealComponents(for change: LayoutFrameChange, entry: WindowState) -> FrameMutationComponents {
+    @inline(__always)
+    private func revealComponents(
+        for change: LayoutFrameChange,
+        entry: borrowing WindowState,
+        axRef: AXWindowRef
+    ) -> FrameMutationComponents {
         guard deferredVisibleAXTokens.contains(change.token) else { return change.components }
         return Self.revealComponents(
             requested: change.components,
             targetSize: change.applicationFrame.size,
-            currentSize: refreshController.fastFrame(for: entry.token, axRef: entry.axRef)?.size
+            currentSize: refreshController.fastFrame(for: entry.token, axRef: axRef)?.size
         )
     }
 
@@ -116,6 +128,7 @@ extension LayoutVisibilityApplication {
         return .position
     }
 
+    @inline(__always)
     func applyFrames() {
         LayoutDiffExecutor.applyFrameUpdates(
             frameUpdates,

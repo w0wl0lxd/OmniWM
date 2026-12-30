@@ -391,7 +391,7 @@ extension LayoutRefreshController {
         ).origin
     }
 
-    @inline(__always)
+    @inline(never)
     private func resolveLiveFrameKeepAlive(
         request: borrowing LiveFrameKeepAliveRequest,
         controller: borrowing WMController

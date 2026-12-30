@@ -75,8 +75,36 @@ import QuartzCore
     var windowBoundsProvider: ([UInt32]) -> [UInt32: CGRect] = { SkyLight.shared.getWindowBounds($0) }
     var parkFrameRegistrationsAvailableForTesting: Bool?
 
-    func primeFrames(for targets: [HideTarget], skipping isKnown: (HideTarget) -> Bool) {
-        activeFrameContext?.prime(targets, skipping: isKnown, using: windowBoundsProvider)
+    var hasActiveFrameContext: Bool {
+        activeFrameContext != nil
+    }
+
+    func primeFrames(for targets: borrowing [HideTarget], skipping isKnown: (HideTarget) -> Bool) {
+        activeFrameContext?.prime(copy targets, skipping: isKnown, using: windowBoundsProvider)
+    }
+
+    @inline(__always)
+    func terminalHideBounds(
+        for targets: borrowing [HideTarget],
+        eligible: Bool
+    ) -> [UInt32: CGRect]? {
+        guard eligible, targets.count > 1, activeFrameContext == nil, SkyLight.shared.isTransactionScopeActive else {
+            return nil
+        }
+        return collectTerminalHideBounds(for: targets)
+    }
+
+    @inline(never)
+    private func collectTerminalHideBounds(for targets: borrowing [HideTarget]) -> [UInt32: CGRect]? {
+        var ids: [UInt32] = []
+        ids.reserveCapacity(targets.count)
+        for index in targets.indices where targets[index].entry.axRef != nil {
+            if let windowId = UInt32(exactly: targets[index].entry.windowId) {
+                ids.append(windowId)
+            }
+        }
+        guard ids.count > 1 else { return nil }
+        return windowBoundsProvider(ids)
     }
 
     @inline(never)
@@ -85,14 +113,7 @@ import QuartzCore
         eligible: Bool,
         _ apply: ([UInt32: CGRect]?) -> Void
     ) {
-        guard eligible, targets.count > 1, activeFrameContext == nil, SkyLight.shared.isTransactionScopeActive else {
-            return apply(nil)
-        }
-        let ids = targets.compactMap { target in
-            target.entry.axRef == nil ? nil : UInt32(exactly: target.entry.windowId)
-        }
-        guard ids.count > 1 else { return apply(nil) }
-        apply(windowBoundsProvider(ids))
+        apply(terminalHideBounds(for: targets, eligible: eligible))
     }
 
     func fastFrame(for token: WindowToken, axRef: AXWindowRef?) -> CGRect? {
