@@ -34,13 +34,13 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             .updateCoordinator
         windowCornerPreferences.refresh()
         controller.workspaceBarManager.updateShellPermissions(settings, reloadingManagedPolicy: true)
-        if presentMonitorSetup {
-            navigation.requestMonitorSetupPresentation()
-        } else if let section {
-            navigation.request(SettingsRoute(section: section, anchor: anchor))
-        }
-        if let launcherRequest { navigation.presentLauncherEntry(launcherRequest) }
-        if let appRuleDraft { navigation.presentRuleDraft(appRuleDraft) }
+        applyPendingNavigation(
+            section: section,
+            anchor: anchor,
+            presentMonitorSetup: presentMonitorSetup,
+            appRuleDraft: appRuleDraft,
+            launcherRequest: launcherRequest
+        )
 
         if let window = presenter.window,
            controller.shellAppWindowManager.showSettingsWindow(window, shouldClose: closeGuard(for: window))
@@ -48,6 +48,30 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             return
         }
 
+        presentWindow(settings: settings, controller: controller, updateCoordinator: updateCoordinator)
+    }
+
+    private func applyPendingNavigation(
+        section: SettingsSection?,
+        anchor: String?,
+        presentMonitorSetup: Bool,
+        appRuleDraft: AppRuleDraft?,
+        launcherRequest: LauncherEditorRequest?
+    ) {
+        if presentMonitorSetup {
+            navigation.requestMonitorSetupPresentation()
+        } else if let section {
+            navigation.request(SettingsRoute(section: section, anchor: anchor))
+        }
+        if let launcherRequest { navigation.presentLauncherEntry(launcherRequest) }
+        if let appRuleDraft { navigation.presentRuleDraft(appRuleDraft) }
+    }
+
+    private func presentWindow(
+        settings: SettingsStore,
+        controller: WMController,
+        updateCoordinator: (any AppUpdateCoordinating)?
+    ) {
         presenter.present(
             title: "OmniWM Settings",
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -65,6 +89,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             onWillClose: { [weak self] in
                 settings.formulaConfirmation.canPresent = nil
                 settings.formulaConfirmation.discard()
+                self?.navigation.closeWindow = nil
+                self?.navigation.leaveGuard = nil
                 self?.navigation.ruleEditorState.isDirty = false
                 self?.navigation.cancelNavigation()
                 self?.navigation.launcherEditorRequest = nil

@@ -27,7 +27,11 @@ final class LauncherEnvironmentTransfer: Sendable {
     }
 
     var command: String {
-        arguments.joined(separator: " ")
+        arguments.map(Self.shellQuote).joined(separator: " ")
+    }
+
+    private static func shellQuote(_ argument: String) -> String {
+        "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     init(
@@ -95,7 +99,11 @@ final class LauncherEnvironmentTransfer: Sendable {
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(descriptor, $0, size) }
         }
-        guard bound == 0, listen(descriptor, 1) == 0, fcntl(descriptor, F_SETFL, O_NONBLOCK) != -1 else {
+        guard bound == 0,
+              listen(descriptor, 1) == 0,
+              fcntl(descriptor, F_SETFD, FD_CLOEXEC) != -1,
+              LauncherProcess.makeNonblocking(descriptor)
+        else {
             throw LauncherFailure("The launcher environment connection could not be opened.")
         }
     }
@@ -134,7 +142,9 @@ final class LauncherEnvironmentTransfer: Sendable {
         reader.setEventHandler(handler: nil)
         reader.cancel()
         var enabled: Int32 = 1
-        guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+        guard fcntl(client, F_SETFD, FD_CLOEXEC) != -1,
+              setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size)) == 0
+        else {
             close(client)
             finish(
                 .failure(

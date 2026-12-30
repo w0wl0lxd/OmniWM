@@ -95,6 +95,10 @@ final class StatusItemBridgeController {
         !live.bundles.isEmpty
     }
 
+    isolated deinit {
+        stop()
+    }
+
     var isRefreshing: Bool {
         refresh != nil
     }

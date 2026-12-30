@@ -130,6 +130,12 @@ extension MultitouchGestureSource {
                 session: delivery.contactSession,
                 senderId: devices.senderId(at: delivery.slot)
             )
+            Self.currentBelowThresholdSample = delivery.lastBelowThreshold == nil
+                ? nil
+                : delivery.lastBelowThresholdTimestamp.map {
+                    BelowThresholdSample(contactSession: contactSession, timestamp: $0)
+                }
+            defer { Self.currentBelowThresholdSample = nil }
             handleRawFrame(
                 delivery.frame,
                 generation: delivery.generation,

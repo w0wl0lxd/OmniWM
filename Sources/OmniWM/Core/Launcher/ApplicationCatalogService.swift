@@ -332,7 +332,7 @@ extension ApplicationCatalogService {
             return fallbackRank(inputs, query: query, shortcutTarget: shortcutTarget, shouldCancel: shouldCancel)
         }
         let termCount = Int(omniwm_spotlight_query_term_count(evaluator))
-        let byID = Dictionary(uniqueKeysWithValues: inputs.map { ($0.result.id, $0.result) })
+        let byID = Dictionary(inputs.map { ($0.result.id, $0.result) }, uniquingKeysWith: { first, _ in first })
         let shortcuts = shortcutTarget.map { [query.localizedLowercase: $0] } ?? [:]
         let ranked = SpotlightRanking.rank(
             query: query,

@@ -2357,6 +2357,8 @@ void encodeNode(lua_State *L, int index, omni_instance *instance, int depth, boo
                 staged = true;
                 break;
             }
+            ViewOutput &output = *instance->encoding;
+            if (output.nodes.size() >= maximumNodes) { luaL_error(L, "tree larger than %d nodes", static_cast<int>(maximumNodes)); }
             if (!staged) {
                 surface.pendingInputs.push_back({id});
                 MountInput &input = surface.pendingInputs.back();
@@ -2365,11 +2367,9 @@ void encodeNode(lua_State *L, int index, omni_instance *instance, int depth, boo
                 input.functionRef = lua_ref(L, -1);
                 lua_pop(L, 1);
             }
-            int offer = lua_ref(L, context);
+            output.mounts.push_back({output.nodes.size(), id, LUA_NOREF});
+            output.mounts.back().contextRef = lua_ref(L, context);
             lua_pop(L, 2);
-            ViewOutput &output = *instance->encoding;
-            if (output.nodes.size() >= maximumNodes) { luaL_error(L, "tree larger than %d nodes", static_cast<int>(maximumNodes)); }
-            output.mounts.push_back({output.nodes.size(), id, offer});
             omni_wire_node marker{};
             FieldCheck check;
             lua_rawgetfield(L, index, "appear");
@@ -2912,7 +2912,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
         countSteps(L, instance, 1);
         if (lua_type(L, -2) == LUA_TSTRING) {
             int atom = -1;
-            const char *name = lua_tostringatom(L, -2, &atom);
+            (void)lua_tostringatom(L, -2, &atom);
             check.read(atom);
             readField(L, atom, node, instance, check);
         } else if (lua_type(L, -2) == LUA_TNUMBER) {
@@ -3169,7 +3169,12 @@ int selectData(lua_State *L) {
     }
     uint64_t bit = 1ull << lua_tointeger(L, -1);
     lua_pop(L, 2);
-    if (bit == vm->package.barBit && count > 1 && lua_type(L, 2) == LUA_TSTRING && std::strcmp(lua_tostring(L, 2), "style") == 0) {
+    if (bit == vm->package.barBit && count > 1 && lua_type(L, 2) == LUA_TSTRING &&
+        [&]() {
+            size_t length = 0;
+            const char *key = lua_tolstring(L, 2, &length);
+            return length == 5 && std::memcmp(key, "style", 5) == 0;
+        }()) {
         bit = OMNI_DEPS_BAR_STYLE;
     }
     instance->deps |= bit;
@@ -3525,7 +3530,12 @@ int componentSet(lua_State *L) {
     bool changed = !lua_rawequal(L, 3, 4);
     lua_pop(L, 1);
     lua_setreadonly(L, 1, false);
-    lua_rawset(L, 1);
+    try {
+        lua_rawset(L, 1);
+    } catch (...) {
+        lua_setreadonly(L, 1, true);
+        throw;
+    }
     lua_setreadonly(L, 1, true);
     if (changed) {
         auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
@@ -3589,8 +3599,18 @@ int componentConfigure(lua_State *L) {
     auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
     luaL_checktype(L, 1, LUA_TFUNCTION);
     luaL_checktype(L, 2, LUA_TFUNCTION);
-    vm->package.componentConfigRef = lua_ref(L, 1);
-    vm->package.componentFailureRef = lua_ref(L, 2);
+    int configRef = lua_ref(L, 1);
+    int failureRef = LUA_NOREF;
+    try {
+        failureRef = lua_ref(L, 2);
+    } catch (...) {
+        lua_unref(L, configRef);
+        throw;
+    }
+    lua_unref(L, vm->package.componentConfigRef);
+    lua_unref(L, vm->package.componentFailureRef);
+    vm->package.componentConfigRef = configRef;
+    vm->package.componentFailureRef = failureRef;
     return 0;
 }
 
@@ -4028,11 +4048,16 @@ omni_status discoverActivities(omni_instance *instance, uint64_t budget, omni_re
             auto created = std::make_unique<RenderUnit>();
             created->id = owner.owner;
             created->owner = owner;
-            created->contextRef = lua_ref(L, context);
-            lua_rawgeti(L, context - 1, 1);
-            created->functionRef = lua_ref(L, -1);
-            lua_pop(L, 1);
-            instance->activities.emplace(owner.owner, std::move(created));
+            try {
+                created->contextRef = lua_ref(L, context);
+                lua_rawgeti(L, context - 1, 1);
+                created->functionRef = lua_ref(L, -1);
+                lua_pop(L, 1);
+                instance->activities.emplace(owner.owner, std::move(created));
+            } catch (...) {
+                if (created) { clearUnit(L, *created); }
+                throw;
+            }
         }
         lua_pop(L, 2);
     }
@@ -5087,7 +5112,7 @@ int logMessage(lua_State *L) {
     lua_concat(L, count * 2 - 1);
     size_t length = 0;
     const char *text = lua_tolstring(L, -1, &length);
-    length = std::min(length, maximumLogLength);
+    length = utf8PrefixLength(text, length, maximumLogLength);
     if (asynchronous) {
         queueServiceMessage(L, OMNI_MESSAGE_LOG, text, length);
     } else {
@@ -5428,6 +5453,8 @@ omni_instance *omni_instance_create(omni_vm *vm) noexcept {
             return nullptr;
         }
         if (slot == package.instances.size()) {
+            package.instances.reserve(slot + 1);
+            package.generations.reserve(slot + 1);
             package.instances.push_back(nullptr);
             package.generations.push_back(0);
         }

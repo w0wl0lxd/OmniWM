@@ -146,8 +146,11 @@ final class OverviewSnapshot {
             }
             let frame = engineFrames[entry.token] ?? data.frame
             let title = facts.presentationTitle(for: entry, fallback: data.title)
-            if entry.token != data.token || entry.workspaceId != data.workspaceId || frame != data.frame || data
-                .floatingPreviewFrame != facts.floatingPreviewFrame(for: entry)
+            let isNativeFullscreen = entry.layoutReason == .nativeFullscreen
+            let floatingPreviewFrame = facts.floatingPreviewFrame(for: entry)
+            if entry.token != data.token || entry.workspaceId != data.workspaceId || frame != data.frame
+                || data.floatingPreviewFrame != floatingPreviewFrame
+                || data.isNativeFullscreen != isNativeFullscreen
                 || data.title != title
             {
                 windows[handle] = OverviewWindowLayoutData(
@@ -157,8 +160,8 @@ final class OverviewSnapshot {
                     appName: data.appName,
                     appIcon: data.appIcon,
                     frame: frame,
-                    isNativeFullscreen: data.isNativeFullscreen,
-                    floatingPreviewFrame: facts.floatingPreviewFrame(for: entry)
+                    isNativeFullscreen: isNativeFullscreen,
+                    floatingPreviewFrame: floatingPreviewFrame
                 )
             }
         }
@@ -290,9 +293,12 @@ extension OverviewSnapshot {
                 ?? windows[handle]?.frame
                 ?? facts.windowFrame(entry)
                 ?? .zero
+            let isNativeFullscreen = entry.layoutReason == .nativeFullscreen
+            let floatingPreviewFrame = facts.floatingPreviewFrame(for: entry)
             if let data = windows[handle] {
-                if data.token != entry.token || data.workspaceId != workspaceId || data.frame != frame || data
-                    .floatingPreviewFrame != facts.floatingPreviewFrame(for: entry)
+                if data.token != entry.token || data.workspaceId != workspaceId || data.frame != frame
+                    || data.floatingPreviewFrame != floatingPreviewFrame
+                    || data.isNativeFullscreen != isNativeFullscreen
                 {
                     windows[handle] = OverviewWindowLayoutData(
                         token: entry.token,
@@ -301,8 +307,8 @@ extension OverviewSnapshot {
                         appName: data.appName,
                         appIcon: data.appIcon,
                         frame: frame,
-                        isNativeFullscreen: data.isNativeFullscreen,
-                        floatingPreviewFrame: facts.floatingPreviewFrame(for: entry)
+                        isNativeFullscreen: isNativeFullscreen,
+                        floatingPreviewFrame: floatingPreviewFrame
                     )
                 }
             } else {
@@ -346,9 +352,12 @@ extension OverviewSnapshot {
                 ?? windows[handle]?.frame
                 ?? facts.windowFrame(entry)
                 ?? .zero
+            let isNativeFullscreen = entry.layoutReason == .nativeFullscreen
+            let floatingPreviewFrame = facts.floatingPreviewFrame(for: entry)
             if let data = windows[handle] {
-                if data.token != entry.token || data.workspaceId != workspaceId || data.frame != frame || data
-                    .floatingPreviewFrame != facts.floatingPreviewFrame(for: entry)
+                if data.token != entry.token || data.workspaceId != workspaceId || data.frame != frame
+                    || data.floatingPreviewFrame != floatingPreviewFrame
+                    || data.isNativeFullscreen != isNativeFullscreen
                 {
                     windows[handle] = OverviewWindowLayoutData(
                         token: entry.token,
@@ -357,8 +366,8 @@ extension OverviewSnapshot {
                         appName: data.appName,
                         appIcon: data.appIcon,
                         frame: frame,
-                        isNativeFullscreen: data.isNativeFullscreen,
-                        floatingPreviewFrame: facts.floatingPreviewFrame(for: entry)
+                        isNativeFullscreen: isNativeFullscreen,
+                        floatingPreviewFrame: floatingPreviewFrame
                     )
                 }
             } else {

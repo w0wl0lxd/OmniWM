@@ -148,7 +148,10 @@ final class WindowSwitcherPanel: NSPanel {
             CGRect(x: screenFrame.midX - width / 2, y: screenFrame.midY - height / 2, width: width, height: height),
             display: true
         )
-        scrollView.contentView.scroll(to: CGPoint(x: 0, y: min(oldOrigin.y, max(0, documentHeight - viewportHeight))))
+        scrollView.contentView.scroll(to: CGPoint(
+            x: 0,
+            y: max(0, min(oldOrigin.y, max(0, documentHeight - viewportHeight)))
+        ))
         if revealSelection, !tiles.isEmpty {
             gridView.scrollToVisible(tiles[selectedIndex].frame)
         }
@@ -181,7 +184,7 @@ final class WindowSwitcherPanel: NSPanel {
         content: Content,
         size: CGSize
     ) {
-        var previous = Dictionary(uniqueKeysWithValues: tiles.map { ($0.handle.id, $0) })
+        var previous = Dictionary(tiles.map { ($0.handle.id, $0) }, uniquingKeysWith: { first, _ in first })
         tiles = items.enumerated().map { index, item in
             let old = previous.removeValue(forKey: item.handle.id)
             let tile: WindowSwitcherTile

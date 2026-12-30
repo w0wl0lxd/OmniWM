@@ -250,6 +250,9 @@ extension WorkspaceBarManager {
             for instance in barsByMonitor.values {
                 instance.primary.applyNotificationBanners(banners)
                 instance.secondary?.applyNotificationBanners(banners)
+                if let compact = instance.compactAppleMenu, compact.panel.level != instance.primary.panel.level {
+                    compact.panel.level = instance.primary.panel.level
+                }
             }
         }
         bannerWatcher = watcher

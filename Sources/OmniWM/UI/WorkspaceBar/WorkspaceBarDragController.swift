@@ -35,6 +35,10 @@ final class WorkspaceBarDragController {
     private var session: Session?
     private var clearsPresentationOnNextUpdate = false
 
+    isolated deinit {
+        cancel()
+    }
+
     var isDragging: Bool {
         session != nil
     }

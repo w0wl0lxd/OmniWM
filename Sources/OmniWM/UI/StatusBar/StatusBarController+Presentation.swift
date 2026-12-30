@@ -17,6 +17,17 @@ extension StatusBarController {
         icon: OmniWMBrandMark.statusItemImage(pointSize: statusIconPointSize), layout: .dwindle
     )
 
+    nonisolated static func clickRoute(isRightClick: Bool, optionHeld: Bool) -> StatusItemClickRoute {
+        isRightClick || optionHeld ? .hiddenIconsBar : .menu
+    }
+
+    nonisolated static func resolvedMonitorId(
+        explicitMonitorId: Monitor.ID?,
+        screenDisplayId: CGDirectDisplayID?
+    ) -> Monitor.ID? {
+        explicitMonitorId ?? screenDisplayId.map(Monitor.ID.init(displayId:))
+    }
+
     static func statusButtonTitle(
         workspaceLabel: String?,
         focusedAppName: String?,
@@ -30,6 +41,19 @@ extension StatusBarController {
             title = " \(modeTitle)" + (title.isEmpty ? "" : " \u{00B7}" + title)
         }
         return title
+    }
+
+    static func truncatedStatusBarAppName(_ appName: String) -> String {
+        guard appName.count > maxStatusBarAppNameLength else { return appName }
+        return String(appName.prefix(maxStatusBarAppNameLength)) + "\u{2026}"
+    }
+
+    nonisolated static func labeledImagePosition(
+        showIcon: Bool,
+        hasStateIcon: Bool,
+        showLayout: Bool = false
+    ) -> NSControl.ImagePosition {
+        showIcon || hasStateIcon || showLayout ? .imageLeft : .noImage
     }
 
     nonisolated static func layoutSymbolName(_ layout: ActiveLayoutKind) -> String {
@@ -117,5 +141,71 @@ extension StatusBarController {
     private static func layoutGlyph(systemSymbolName: String) -> NSImage? {
         NSImage(systemSymbolName: systemSymbolName, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: layoutSymbolPointSize, weight: .regular))
+    }
+
+    struct StatusIconKey: Equatable {
+        let profile: TraceCaptureProfile?
+        let secureInput: Bool
+        var inputUnavailable = false
+        let mode: KeyboardModeKind
+        let modeName: String?
+        let layout: ActiveLayoutKind?
+        let showIcon: Bool
+        let hasStateIcon: Bool
+    }
+
+    static func statusImage(_ icon: StatusIconKey) -> NSImage? {
+        let base = statusBaseImage(icon)
+        guard icon.hasStateIcon, let layout = icon.layout else { return base }
+        return statusButtonImage(icon: base, layout: layout)
+    }
+
+    static func statusToolTip(_ icon: StatusIconKey) -> String? {
+        switch icon.profile {
+        case .problem: return "OmniWM — recording diagnostics (auto-stops in 10 min)"
+        case .performance: return "OmniWM — measuring performance (auto-stops in 10 min)"
+        case nil: break
+        }
+        if icon.inputUnavailable { return "Some input features are unavailable. Open Diagnostics for details." }
+        if icon.secureInput { return "Secure Input is on: Option shortcuts are paused" }
+        if icon.mode != .normal { return keyboardModeToolTip(icon.mode, name: icon.modeName) }
+        return icon.layout.map(layoutDisplayName)
+    }
+
+    private static func statusBaseImage(_ icon: StatusIconKey) -> NSImage? {
+        switch icon.profile {
+        case .problem:
+            return stateSymbol(
+                "record.circle.fill", color: .systemRed,
+                description: "OmniWM, recording diagnostics"
+            )
+        case .performance:
+            return stateSymbol(
+                "gauge.with.dots.needle.67percent", color: .systemBlue,
+                description: "OmniWM, measuring performance"
+            )
+        case nil: break
+        }
+        if icon.inputUnavailable {
+            return stateSymbol(
+                "exclamationmark.triangle.fill", color: .systemOrange,
+                description: "OmniWM, some input features are unavailable"
+            )
+        }
+        if icon.secureInput {
+            let image = OmniWMBrandMark.secureInputStatusImage(pointSize: statusIconPointSize, tint: .labelColor)
+            image.accessibilityDescription = "OmniWM, Secure Input is on"
+            return image
+        }
+        if icon.mode != .normal { return keyboardModeStatusImage(icon.mode, name: icon.modeName) }
+        if let layout = icon.layout { return icon.showIcon ? brandedLayoutImage(layout) : layoutGlyph(layout) }
+        return OmniWMBrandMark.statusItemImage(pointSize: statusIconPointSize)
+    }
+
+    private static func stateSymbol(_ name: String, color: NSColor, description: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: description)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [color]))
+        image?.isTemplate = false
+        return image
     }
 }

@@ -31,13 +31,15 @@ enum WorkspaceSwipeShadow {
     }
 
     static func image(scale: CGFloat) -> CGImage? {
+        guard scale.isFinite, scale > 0 else { return nil }
         if let image = images[scale] { return image }
         let side = 2 * cap + stretch
-        let pixels = Int((side * scale).rounded())
-        guard pixels > 0, let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
-            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
+        guard let pixels = Int(exactly: (side * scale).rounded()), pixels > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+                  data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: side, height: side)
         let body = CGPath(
             roundedRect: bounds.insetBy(dx: margin, dy: margin),

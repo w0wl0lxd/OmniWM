@@ -99,6 +99,9 @@ local function actionMessage(action)
 end
 
 local function emptyReply(value)
+    if not utf8.len(value) then
+        return false
+    end
     for _, scalar in utf8.codes(value) do
         if not ((scalar >= 9 and scalar <= 13) or scalar == 32 or scalar == 133 or scalar == 160
             or scalar == 5760 or (scalar >= 8192 and scalar <= 8203) or scalar == 8232 or scalar == 8233
@@ -112,19 +115,20 @@ end
 local function syncReplies(ctx, value)
     ctx.state.drafts = ctx.state.drafts or {}
     local action = if value then value.action else nil
-    local key = if action then action.bundle .. ":" .. action.id .. ":" .. action.kind .. ":" .. action.state else nil
+    local actionId = if action and type(action.id) == "string" then string.lower(action.id) else nil
+    local key = if action and actionId then action.bundle .. ":" .. actionId .. ":" .. action.kind .. ":" .. action.state else nil
     if key ~= ctx.state.lastAction then
         ctx.state.lastAction = key
         local matching = false
         for _, item in (if value then value.items or {} else {}) do
-            if string.lower(item.id) == (if action then action.id else nil) and item.bundle == action.bundle then
+            if action and actionId and string.lower(item.id) == actionId and item.bundle == action.bundle then
                 matching = true
                 break
             end
         end
-        if action and matching and (action.state == "dispatched" or action.state == "dispatchedPanelOpen") and action.kind == "reply" then
-            ctx.state.drafts[action.id] = nil
-            if ctx.state.reply == action.id then
+        if action and actionId and matching and (action.state == "dispatched" or action.state == "dispatchedPanelOpen") and action.kind == "reply" then
+            ctx.state.drafts[actionId] = nil
+            if ctx.state.reply == actionId then
                 ctx.state.reply = nil
                 ctx.state.replyError = nil
             end
@@ -150,7 +154,7 @@ local function composer(ctx, item, action, width, busy)
         if busy then return end
         local value = if event and event.text then event.text else next.state.drafts[id] or ""
         next.state.drafts[id] = value
-        if string.find(value, "\0", 1, true) then
+        if string.find(value, "\0", 1, true) or not utf8.len(value) then
             next.state.replyError = "Reply contains unsupported characters."
             return
         end
@@ -326,7 +330,7 @@ local function notification(ctx, item)
             rows[#rows + 1] = composer(ctx, item, reply, content, busy)
         end
     end
-    if action and action.id == id and action.bundle == item.bundle then
+    if action and type(action.id) == "string" and string.lower(action.id) == id and action.bundle == item.bundle then
         text(rows, actionMessage(action), content, "small", "secondaryForeground")
     end
     return presentation.group(rows)

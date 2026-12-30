@@ -264,7 +264,7 @@ uint64_t integerSelector(lua_State *L, ConfigVM &vm, int index, omni_config_loca
 
 omni_config_word numberWord(lua_State *L, ConfigVM &vm, int index, omni_config_location site, bool numbers) {
     if (!numbers) {
-        return omni_config_word{{}, integerSelector(L, vm, index, site)};
+        return omni_config_word{{}, integerSelector(L, vm, index, site), 0, false};
     }
     const double number = lua_tonumber(L, index);
     if (!std::isfinite(number)) {
@@ -291,7 +291,7 @@ int command(lua_State *L) {
         const int index = i + 1;
         words[i] = lua_type(L, index) == LUA_TNUMBER
             ? numberWord(L, vm, index, site, commandGroups[group].numbers)
-            : omni_config_word{token(L, vm, index, site), 0};
+            : omni_config_word{token(L, vm, index, site), 0, 0, false};
     }
     auto *action = static_cast<uint32_t *>(lua_newuserdatatagged(L, sizeof(uint32_t), actionTag));
     if (!vm.callbacks.resolve(vm.context, group, words.data(), count, site, action, vm.failure, sizeof vm.failure)) {
@@ -581,7 +581,13 @@ uint32_t registerFunction(lua_State *L, ConfigVM &vm, omni_config_location site,
         reject(L, vm, site, "config function limit exceeded");
     }
     uint32_t id = static_cast<uint32_t>(vm.functions.size());
-    vm.functions.push_back({lua_ref(L, 2), site, event, false, reads});
+    vm.functions.push_back({LUA_NOREF, site, event, false, reads});
+    try {
+        vm.functions.back().ref = lua_ref(L, 2);
+    } catch (...) {
+        vm.functions.pop_back();
+        throw;
+    }
     return id;
 }
 
@@ -1909,7 +1915,14 @@ class StoreWireReader {
 public:
     StoreWireReader(const char *bytes, size_t size) : bytes(bytes), remaining(size) {}
 
-    bool push(lua_State *L) { return pushValue(L, 0) && remaining == 0; }
+    bool push(lua_State *L) {
+        const int top = lua_gettop(L);
+        if (pushValue(L, 0) && remaining == 0) {
+            return true;
+        }
+        lua_settop(L, top);
+        return false;
+    }
 
 private:
     const char *bytes;
@@ -2272,7 +2285,7 @@ void pushWorkspaceColumns(lua_State *L, std::string_view &row) {
     lua_createtable(L, count, 0);
     for (int column = 1; column <= count; ++column) {
         const auto bits = readUnsigned<uint8_t>(row);
-        const auto viewport = bits >> OMNI_CONFIG_COLUMN_VIEWPORT_SHIFT;
+        const size_t viewport = bits >> OMNI_CONFIG_COLUMN_VIEWPORT_SHIFT;
         if (viewport >= columnViewports.size()) {
             throw InvalidSnapshot{};
         }

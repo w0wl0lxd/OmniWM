@@ -46,7 +46,10 @@ struct LauncherLaunchRequest: Sendable {
         case .script,
              .executable:
             let path = LauncherPaths.expanded(entry.path)
-            guard FileManager.default.fileExists(atPath: path) else {
+            var isTargetDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isTargetDirectory),
+                  !isTargetDirectory.boolValue
+            else {
                 throw LauncherFailure("The selected file does not exist: \(path)")
             }
             if !entry.interpreter.isEmpty {
@@ -56,7 +59,11 @@ struct LauncherLaunchRequest: Sendable {
                 executable = path
                 arguments = entry.arguments
             }
-            guard FileManager.default.isExecutableFile(atPath: executable) else {
+            var isExecutableDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: executable, isDirectory: &isExecutableDirectory),
+                  !isExecutableDirectory.boolValue,
+                  FileManager.default.isExecutableFile(atPath: executable)
+            else {
                 throw LauncherFailure(
                     "The file is not executable. Choose an interpreter or an executable script."
                 )
@@ -76,7 +83,13 @@ actor LauncherEnvironmentCache {
         let folders: [String]
     }
 
-    private var environments: [Key: Task<LauncherEnvironment, Error>] = [:]
+    private struct Entry {
+        let id: UInt64
+        let task: Task<LauncherEnvironment, Error>
+    }
+
+    private var environments: [Key: Entry] = [:]
+    private var nextEntryID: UInt64 = 0
     private let helperExecutable: URL?
 
     init(helperExecutable: URL? = nil) {
@@ -93,15 +106,19 @@ actor LauncherEnvironmentCache {
             folders: configuration.cliFolders
         )
         if refresh { environments.removeAll() }
-        if let task = environments[key] { return try await task.value }
+        if let entry = environments[key] { return try await entry.task.value }
+        nextEntryID &+= 1
+        let id = nextEntryID
         let task = Task { [helperExecutable] in
             try await LauncherEnvironment.load(configuration: configuration, helperExecutable: helperExecutable)
         }
-        environments[key] = task
+        environments[key] = Entry(id: id, task: task)
         do {
             return try await task.value
         } catch {
-            environments[key] = nil
+            if environments[key]?.id == id {
+                environments[key] = nil
+            }
             throw error
         }
     }
@@ -126,8 +143,9 @@ final class LauncherExecution {
         let runID = UUID()
         running[runID] = entry.name
         Task { [weak self, weak controller] in
-            guard let self, let controller else { return }
+            guard let self else { return }
             defer { self.running[runID] = nil }
+            guard let controller else { return }
             do {
                 let request = try await LauncherLaunchRequest.prepare(entry: entry, configuration: configuration)
                 let terminal = entry.terminal == .defaultTerminal ? configuration.terminal : entry.terminal

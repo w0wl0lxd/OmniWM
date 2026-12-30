@@ -35,21 +35,24 @@ struct AppThemePalettePreview: View {
 
     private func terminal(_ scheme: AppThemePalette.Scheme) -> some View {
         let background = scheme.roles[.background] ?? .black
-        let foreground = scheme.ansi[15]
+        let foreground = scheme.ansi.count > 15 ? scheme.ansi[15] : (scheme.roles[.foreground] ?? .white)
+        let ansi: (Int) -> Color = { index in
+            scheme.ansi.indices.contains(index) ? scheme.ansi[index].swiftUIColor : foreground.swiftUIColor
+        }
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 0) {
-                Text(verbatim: "~ ").foregroundStyle(scheme.ansi[4].swiftUIColor)
+                Text(verbatim: "~ ").foregroundStyle(ansi(4))
                 Text(verbatim: "git status").foregroundStyle(foreground.swiftUIColor)
             }
             HStack(spacing: 0) {
-                Text(verbatim: "modified: ").foregroundStyle(scheme.ansi[1].swiftUIColor)
-                Text(verbatim: "theme.luau").foregroundStyle(scheme.ansi[3].swiftUIColor)
+                Text(verbatim: "modified: ").foregroundStyle(ansi(1))
+                Text(verbatim: "theme.luau").foregroundStyle(ansi(3))
             }
             HStack(spacing: 0) {
-                Text(verbatim: "added: ").foregroundStyle(scheme.ansi[2].swiftUIColor)
-                Text(verbatim: "kitty.conf").foregroundStyle(scheme.ansi[5].swiftUIColor)
+                Text(verbatim: "added: ").foregroundStyle(ansi(2))
+                Text(verbatim: "kitty.conf").foregroundStyle(ansi(5))
             }
-            Text(verbatim: "# 2 files").foregroundStyle(scheme.ansi[8].swiftUIColor)
+            Text(verbatim: "# 2 files").foregroundStyle(ansi(8))
         }
         .font(.system(size: 11, design: .monospaced))
         .padding(10)

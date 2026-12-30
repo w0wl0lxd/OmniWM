@@ -214,7 +214,9 @@ final class ShellWallpaperPaletteWriter {
     func refreshIfChanged() {
         refresh(onlyIfChanged: true)
     }
+}
 
+extension ShellWallpaperPaletteWriter {
     private func refresh(onlyIfChanged: Bool) {
         guard let refreshLifetime else { return }
         let lookup = source()
@@ -222,19 +224,17 @@ final class ShellWallpaperPaletteWriter {
         let scheme = scheme
         let destination = destination
         let record = record
-        let deliver = deliver
         let publish = writeNotification(for: refreshLifetime)
-        perform { [weak self] in
+        let recheck = recheckUpdater(for: refreshLifetime)
+        let captureUpdate = captureUpdater(onlyIfChanged: onlyIfChanged, for: refreshLifetime)
+        perform {
             guard refreshLifetime.withLock({ $0 }) else { return }
             let generation = record.state.withLock { state in
                 state.generation &+= 1
                 return state.generation
             }
             let updateRecheck: @Sendable (Bool) -> Void = { required in
-                deliver {
-                    guard refreshLifetime.withLock({ $0 }) else { return }
-                    self?.setNeedsRecheck(required, generation: generation)
-                }
+                recheck(required, generation)
             }
             let capture: @Sendable (Bool, URL?) -> Void = { aerial, fallbackFile in
                 let fileFallback = Self.fileFallback(
@@ -242,13 +242,7 @@ final class ShellWallpaperPaletteWriter {
                     fallbackFile: fallbackFile,
                     destination: destination
                 )
-                deliver {
-                    guard refreshLifetime.withLock({ $0 }) else { return }
-                    self?.setNeedsRecheck(true, generation: generation)
-                    self?.refreshImage(
-                        onlyIfChanged: onlyIfChanged, aerial: aerial, fileFallback: fileFallback, generation: generation
-                    )
-                }
+                captureUpdate(aerial, fileFallback, generation)
             }
             switch lookup() {
             case let .capture(aerial, fallbackFile):
@@ -266,6 +260,32 @@ final class ShellWallpaperPaletteWriter {
                     updateRecheck: updateRecheck,
                     publish: publish
                 ))
+            }
+        }
+    }
+
+    private func recheckUpdater(for lifetime: OSAllocatedUnfairLock<Bool>) -> @Sendable (Bool, UInt64) -> Void {
+        let deliver = deliver
+        return { [weak self] required, generation in
+            deliver {
+                guard lifetime.withLock({ $0 }) else { return }
+                self?.setNeedsRecheck(required, generation: generation)
+            }
+        }
+    }
+
+    private func captureUpdater(
+        onlyIfChanged: Bool,
+        for lifetime: OSAllocatedUnfairLock<Bool>
+    ) -> @Sendable (Bool, ShellWallpaperPalette.FileFallback, UInt64) -> Void {
+        let deliver = deliver
+        return { [weak self] aerial, fileFallback, generation in
+            deliver {
+                guard lifetime.withLock({ $0 }) else { return }
+                self?.setNeedsRecheck(true, generation: generation)
+                self?.refreshImage(
+                    onlyIfChanged: onlyIfChanged, aerial: aerial, fileFallback: fileFallback, generation: generation
+                )
             }
         }
     }

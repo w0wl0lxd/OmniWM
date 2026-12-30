@@ -75,8 +75,8 @@ extension CommandPaletteController {
             ) { [weak self] confirmed in
                 guard let self else { return }
                 if fromPalette {
-                    self.restoreKeyWindowAfterModalPrompt()
                     self.isPresentingModalPrompt = false
+                    self.restoreKeyWindowAfterModalPrompt()
                 }
                 guard confirmed, settings.launcher.entries.contains(entry) else { return }
                 if warnsAboutShortcut, let actionID = Self.shortcutCleared(byRemoving: entry, from: settings) {

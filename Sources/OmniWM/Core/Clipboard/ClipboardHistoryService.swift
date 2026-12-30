@@ -32,6 +32,11 @@ final class ClipboardHistoryRunLoopTimer: ClipboardHistoryTimer {
         self.timer = timer
     }
 
+    isolated deinit {
+        timer?.invalidate()
+        timer = nil
+    }
+
     func fire() {
         timer?.fire()
     }
@@ -145,6 +150,13 @@ final class ClipboardHistoryService: @unchecked Sendable {
         lastChangeCount = environment.pasteboardChangeCount()
     }
 
+    isolated deinit {
+        timer?.invalidate()
+        timer = nil
+        captureTasks.values.forEach { $0.cancel() }
+        imageRecognitionTasks.values.forEach { $0.task.cancel() }
+    }
+
     func updateConfiguration(_ configuration: ClipboardHistoryConfiguration) {
         configurationGeneration &+= 1
         captureGeneration &+= 1
@@ -161,9 +173,7 @@ final class ClipboardHistoryService: @unchecked Sendable {
             start()
         } else {
             stop()
-            for recognition in imageRecognitionTasks.values {
-                recognition.task.cancel()
-            }
+            imageRecognitionTasks.values.forEach { $0.task.cancel() }
             imageRecognitionTasks.removeAll()
             applyPaletteItems([])
         }
@@ -236,6 +246,7 @@ final class ClipboardHistoryService: @unchecked Sendable {
 
     func deleteItem(id: UUID) async -> [ClipboardPaletteItem] {
         guard configuration.isEnabled else { return [] }
+        imageRecognitionTasks.removeValue(forKey: id)?.task.cancel()
         let generation = configurationGeneration
         let snapshots = await store.delete(id: id)
         guard configuration.isEnabled, generation == configurationGeneration else { return [] }
@@ -317,6 +328,7 @@ final class ClipboardHistoryService: @unchecked Sendable {
     }
 
     private func releaseMonitoring() {
+        guard monitoringSuspensions > 0 else { return }
         monitoringSuspensions -= 1
         guard monitoringSuspensions == 0 else { return }
         resumeMonitoring()

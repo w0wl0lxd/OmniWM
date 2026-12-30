@@ -155,8 +155,8 @@ final class ShellWidgetClipView: NSView {
         wantsLayer = true
         let mask = layer?.mask as? CAGradientLayer ?? CAGradientLayer()
         let fade = min(ShellWidgetSurface.scrollFade, length / 2)
-        let start = min(fade, scroll.offset) / length
-        let end = min(fade, scroll.limit - scroll.offset) / length
+        let start = max(0, min(fade, scroll.offset)) / length
+        let end = max(0, min(fade, scroll.limit - scroll.offset)) / length
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         mask.frame = bounds

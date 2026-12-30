@@ -59,11 +59,13 @@ public struct Insets: Equatable, Sendable, BitwiseCopyable {
     }
 
     func innerWidth(_ width: Float) -> Float {
-        Swift.max(0, width - left - right)
+        let inner = width - left - right
+        return inner > 0 ? inner : 0
     }
 
     func innerHeight(_ height: Float) -> Float {
-        Swift.max(0, height - top - bottom)
+        let inner = height - top - bottom
+        return inner > 0 ? inner : 0
     }
 }
 
@@ -304,7 +306,7 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
     }
 
     public func textRoom(in width: Float) -> Float {
-        maxWidth > 0 ? Swift.min(maxWidth, width) : width
+        maxWidth.isFinite && maxWidth > 0 ? Swift.min(maxWidth, width) : width
     }
 
     public var hasPressEffect: Bool {

@@ -13,8 +13,8 @@ local function degrees(value: number?): string
     return if value then string.format("%d°", math.round(value)) else "–"
 end
 
-local function temperature(ctx, value: number?, unit: string): string
-    return if value then ctx.format.number(math.round(value), 0) .. unit else "--"
+local function temperature(ctx, value: number?, unit: string?): string
+    return if value then ctx.format.number(math.round(value), 0) .. (unit or "") else "--"
 end
 
 function weather.accessMessage(ctx)
@@ -66,20 +66,21 @@ function weather.model(ctx, compact: boolean?)
     end
     local limit = if compact then COMPACT_HOURS else tonumber((ctx.data.settings or {}).forecastHours) or HOURS
     m.forecastHours = limit
-    for index, hour in data.hours do
+    for index, hour in data.hours or {} do
         if index > limit then
             break
         end
         m.hours[index] = { label = hour.label, symbol = hour.symbol, temp = degrees(hour.temp),
             condition = hour.condition, kind = hour.condition, reading = hour }
     end
+    local days = data.days or {}
     local floor, ceiling = math.huge, -math.huge
-    for _, day in data.days do
+    for _, day in days do
         floor = math.min(floor, day.low)
         ceiling = math.max(ceiling, day.high)
     end
     local span = math.max(ceiling - floor, 1)
-    for index, day in data.days do
+    for index, day in days do
         if compact and index > COMPACT_DAYS then
             break
         end
@@ -184,7 +185,7 @@ local function compact(m, width: number)
             look.glyph{ name = hour.symbol, w = 16, h = 16 },
             look.text{ text = hour.temp, size = 11 } }
     end
-    local track = inner - 192
+    local track = math.max(4, inner - 192)
     local days = { w = width, gap = 5 }
     for _, day in m.days do
         days[#days + 1] = ui.row{ w = inner, gap = 8,

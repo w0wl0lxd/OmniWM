@@ -87,18 +87,19 @@ end
 
 local function focused(ctx, navigation)
     local id = navigation.focused or ctx.state.focused
+    local windows = navigation.windows or {}
     local selected, index, columns = nil, 0, 0
-    for position, window in navigation.windows do
-        columns = math.max(columns, window.column)
+    for position, window in windows do
+        columns = math.max(columns, window.column or 0)
         if window.id == id then
             selected = window
             index = position
         end
     end
-    local position = if selected and navigation.layout == "niri" and selected.column > 0
+    local position = if selected and navigation.layout == "niri" and (selected.column or 0) > 0
         then tostring(selected.column) .. "/" .. tostring(columns)
-        elseif selected then tostring(index) .. "/" .. tostring(#navigation.windows)
-        else tostring(#navigation.windows)
+        elseif selected then tostring(index) .. "/" .. tostring(#windows)
+        else tostring(#windows)
     return selected, index, position
 end
 
@@ -129,14 +130,15 @@ end
 local function ribbon(ctx, navigation, selected, index: number, width: number, height: number, top: number)
     local viewportWidth = math.max(1, width - 32)
     local viewportHeight = math.max(0, math.min(54, height - top - 36))
-    local count = #navigation.windows
+    local windows = navigation.windows or {}
+    local count = #windows
     local extent = count * TILE + math.max(0, count - 1) * GAP
     local offset = if extent <= viewportWidth then (viewportWidth - extent) / 2
         else math.clamp(viewportWidth / 2 - (math.max(1, index) - 1) * (TILE + GAP) - TILE / 2,
             viewportWidth - extent, 0)
     local track = { key = "track", w = extent, h = viewportHeight, gap = GAP, align = "topLeading", dx = offset,
         animate = CONTENT_MOTION }
-    for _, window in navigation.windows do
+    for _, window in windows do
         local active = selected and selected.id == window.id
         local title = if window.title and window.title ~= "" then window.name .. " — " .. window.title else window.name
         track[#track + 1] = ui.stack{ key = window.id, w = TILE, h = TILE, radius = 13,
@@ -177,8 +179,9 @@ function render(ctx)
         return ui.box{ w = 0, h = 0 }
     end
     reconcile(ctx, navigation)
-    local availableWidth = math.max(1, island.size.w)
-    local availableHeight = math.max(1, island.size.h)
+    local size = island.size or { w = 1, h = 1 }
+    local availableWidth = math.max(1, size.w or 1)
+    local availableHeight = math.max(1, size.h or 1)
     local notch = island.notch
     local compactWidth = math.min(availableWidth, if notch then math.max(256, notch.w + 220) else 256)
     local compactHeight = math.min(availableHeight, math.max(36, notch and notch.h or 0))

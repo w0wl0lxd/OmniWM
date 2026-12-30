@@ -82,17 +82,6 @@ final class ConfigScriptCallbackQueue {
         pendingCount != 0
     }
 
-    func waitUntilParked() async {
-        guard worker != nil, !isParked else { return }
-        await withCheckedContinuation { parkWaiters.append($0) }
-    }
-
-    private func notifyParkWaiters() {
-        guard !parkWaiters.isEmpty else { return }
-        for waiter in parkWaiters { waiter.resume() }
-        parkWaiters.removeAll()
-    }
-
     var hasCapacity: Bool {
         outstandingPresses < Self.capacity
     }
@@ -412,6 +401,17 @@ extension ConfigScriptCallbackQueue {
     private func workerFinished() {
         worker = nil
         notifyParkWaiters()
+    }
+
+    func waitUntilParked() async {
+        guard worker != nil, !isParked else { return }
+        await withCheckedContinuation { parkWaiters.append($0) }
+    }
+
+    private func notifyParkWaiters() {
+        guard !parkWaiters.isEmpty else { return }
+        for waiter in parkWaiters { waiter.resume() }
+        parkWaiters.removeAll()
     }
 
     private func park(_ continuation: UnsafeContinuation<Void, Never>) {

@@ -11,8 +11,9 @@ extension Bundle {
     var appDisplayVersion: String? {
         guard let version = appVersion else { return nil }
         guard let tag = canaryReleaseTag else { return version }
-        let date = tag.split(separator: "-")[1]
-        return "\(version)-canary-\(date)"
+        let parts = tag.split(separator: "-")
+        guard parts.count > 1 else { return version }
+        return "\(version)-canary-\(parts[1])"
     }
 
     var canaryReleaseTag: String? {

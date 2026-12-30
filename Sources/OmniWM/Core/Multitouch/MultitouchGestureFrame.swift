@@ -76,6 +76,7 @@ extension MultitouchGestureSource {
         }
 
         var centroid: CGPoint {
+            guard !isEmpty else { return .zero }
             var sum = CGPoint.zero
             for index in indices {
                 let touch = self[index]

@@ -51,8 +51,9 @@ final class LauncherIconStore {
         let key = Key(path: item.id, sequence: item.recordSequence, pixels: Int(points * scale))
         guard applicationBox(for: key).image == nil, pendingApplicationIcons.insert(key).inserted else { return }
         let generation = cacheGeneration
+        let iconURL = item.bundleURL
         renderQueue.async { [weak self] in
-            let image = omniwm_launcher_create_icon(URL(fileURLWithPath: key.path) as CFURL, points, scale)
+            let image = omniwm_launcher_create_icon(iconURL as CFURL, points, scale)
             Task { @MainActor [weak self] in
                 guard let self, self.cacheGeneration == generation else { return }
                 self.pendingApplicationIcons.remove(key)
@@ -80,18 +81,20 @@ final class LauncherIconStore {
         fileTasks[key] = Task { [weak self] in
             let representation = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
             guard !Task.isCancelled else { return }
-            guard self?.cacheGeneration == generation else { return }
+            guard let self, self.cacheGeneration == generation else { return }
             if let representation {
-                self?.fileBoxes[key]?.image = NSImage(
+                self.fileBoxes[key]?.image = NSImage(
                     cgImage: representation.cgImage,
                     size: NSSize(width: points, height: points)
                 )
-                self?.fileOrder.removeAll { $0 == key }
-                self?.fileOrder.append(key)
-                self?.trimFileCache()
+                self.fileOrder.removeAll { $0 == key }
+                self.fileOrder.append(key)
+                self.trimFileCache()
+            } else if self.fileBoxes[key]?.image == nil {
+                self.fileBoxes[key] = nil
             }
-            self?.fileTasks[key] = nil
-            self?.fileRequests[key] = nil
+            self.fileTasks[key] = nil
+            self.fileRequests[key] = nil
         }
     }
 

@@ -80,7 +80,7 @@ static BOOL available(void) {
         }
         [store prepareWithCompletionHandler:^(id source) {
             dispatch_async(queue, ^{
-                if ([weakSelf follow:source predicate:predicate]) { ready(); }
+                if ([weakSelf follow:source predicate:predicate] && ready != nil) { ready(); }
             });
         }];
     } @catch (NSException *exception) {
@@ -113,11 +113,12 @@ static BOOL available(void) {
         }
         __weak OmniWMLogStream *weakSelf = self;
         dispatch_queue_t queue = _queue;
+        uid_t uid = getuid();
         [stream setFilterPredicate:predicate];
         [stream setEventHandler:^(OSLogEventProxy *event) {
             @autoreleasepool {
                 @try {
-                    if ([event userIdentifier] != getuid()) { return; }
+                    if (event == nil || [event userIdentifier] != uid) { return; }
                     NSString *message = [[event composedMessage] copy];
                     pid_t process = [event processIdentifier];
                     dispatch_async(queue, ^{ [weakSelf deliver:message from:process]; });

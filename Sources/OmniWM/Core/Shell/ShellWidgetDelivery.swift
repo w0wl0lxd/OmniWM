@@ -17,6 +17,7 @@ struct ShellWidgetDelivery: Sendable {
 
         var demand: UInt64 {
             nodes.withUnsafeBytes { bytes in
+                guard bytes.count >= MemoryLayout<omni_wire_header>.stride else { return 0 }
                 let header = bytes.loadUnaligned(as: omni_wire_header.self)
                 return header.deps | (header.flags & OMNI_WIRE_AUDIO != 0 ? ShellDataKey.spectrum.bit : 0)
             }

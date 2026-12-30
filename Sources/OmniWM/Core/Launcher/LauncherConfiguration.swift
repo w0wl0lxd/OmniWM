@@ -185,11 +185,12 @@ enum LauncherPaths {
     }
 
     static func binFolders(home: String, environment: [String: String]) -> [String] {
-        [
+        let stateHome = environment["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? (home + "/.local/state")
+        return [
             "/opt/homebrew/bin", "/usr/local/bin", home + "/.nix-profile/bin",
             "/etc/profiles/per-user/" + URL(fileURLWithPath: home).lastPathComponent + "/bin",
             "/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin",
-            (environment["XDG_STATE_HOME"] ?? home + "/.local/state") + "/nix/profile/bin"
+            stateHome + "/nix/profile/bin"
         ]
     }
 

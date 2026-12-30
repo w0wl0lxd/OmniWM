@@ -62,7 +62,7 @@ enum StructuralMutationOutcome: Equatable {
         let monitor: Monitor
         let orientation: Monitor.Orientation
         let insetFrame: CGRect
-        var workingArea: WorkingAreaContext? = nil
+        var workingArea: WorkingAreaContext?
         let gap: CGFloat
         let windows: [LayoutWindowSnapshot]
         let windowTokens: [WindowToken]
@@ -293,11 +293,15 @@ struct NodeActivationOptions {
         yContainmentFrame: CGRect? = nil,
         edgeTuck: NiriEdgeTuck = .settledOnly
     ) {
-        let animationTime = (engine.animationClock?.now() ?? CACurrentMediaTime()) + 2.0
+        guard !oldFrames.isEmpty else { return }
         _ = engine.triggerMoveAnimations(
             in: wsId,
             oldFrames: oldFrames,
-            newFrames: predictedFrames(state: state, at: animationTime, edgeTuck: edgeTuck),
+            newFrames: predictedFrames(
+                state: state,
+                at: (engine.animationClock?.now() ?? CACurrentMediaTime()) + 2.0,
+                edgeTuck: edgeTuck
+            ),
             motion: motion,
             yContainmentFrame: yContainmentFrame
         )

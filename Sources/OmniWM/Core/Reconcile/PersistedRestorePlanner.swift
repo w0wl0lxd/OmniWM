@@ -80,12 +80,7 @@ enum PersistedRestorePlanner {
                 intent.preferredMonitor, fallbackWorkspaceId: workspaceId, monitors: input.monitors
             )
 
-        let targetMode: TrackedWindowMode = intent.restoreToFloating ? .floating : input.metadata.mode
-        let floatingFrame = intent.rescueEligible
-            ? resolvedPersistedFloatingFrame(for: intent, preferredMonitor: preferredMonitor)
-            : nil
-        let niriPlacement = intent.niriPlacement
-        let keepsNiriSlot = isIdentityMatch || titledMatch != nil && !keepsRuleWorkspace && niriPlacement.map {
+        let keepsNiriSlot = isIdentityMatch || titledMatch != nil && !keepsRuleWorkspace && intent.niriPlacement.map {
             savedNiriColumnIsFree(workspaceId, $0.columnIndex)
         } == true
 
@@ -93,9 +88,11 @@ enum PersistedRestorePlanner {
             persistedEntry: persistedEntry,
             workspaceId: workspaceId,
             preferredMonitorId: preferredMonitor?.id,
-            targetMode: targetMode,
-            floatingFrame: floatingFrame,
-            niriPlacement: keepsNiriSlot ? niriPlacement : niriPlacement?.withoutColumnPosition,
+            targetMode: intent.restoreToFloating ? .floating : input.metadata.mode,
+            floatingFrame: intent.rescueEligible
+                ? resolvedPersistedFloatingFrame(for: intent, preferredMonitor: preferredMonitor)
+                : nil,
+            niriPlacement: keepsNiriSlot ? intent.niriPlacement : intent.niriPlacement?.withoutColumnPosition,
             detachedNiriContainerSizingState: intent.detachedNiriContainerSizingState,
             dwindlePlacement: titledMatch == nil || keepsRuleWorkspace ? nil : intent.dwindlePlacement,
             consumedKey: persistedEntry.key,

@@ -116,7 +116,8 @@ extension WorkspaceSwipePreview {
     }
 
     static func translation(_ offset: CGVector, scale: CGFloat) -> CGAffineTransform {
-        CGAffineTransform(
+        guard offset.dx.isFinite, offset.dy.isFinite, scale.isFinite, scale > 0 else { return .identity }
+        return CGAffineTransform(
             translationX: (offset.dx * scale).rounded() / scale,
             y: (offset.dy * scale).rounded() / scale
         )
@@ -256,10 +257,11 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         destinationLayer = destination
     }
 
-    func receivedReturnFrame() {
-        guard replacement != nil else { return }
+    @discardableResult
+    func receivedReturnFrame() -> Bool {
+        guard replacement != nil else { return false }
         replacement?.remaining -= 1
-        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return }
+        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return false }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         self.replacement = nil
@@ -274,6 +276,7 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         replacement.destination.isHidden = false
         install(replacement.source, replacement.destination)
         CATransaction.commit()
+        return true
     }
 
     private var sourceRemaining: Int
@@ -312,6 +315,16 @@ final class WorkspaceSwipePreviewPanel: NSPanel {
         sourceRemaining = 0
         destinationRemaining = 0
         waitingForRefresh.removeAll()
+    }
+
+    func teardown() {
+        cancelPendingReveal()
+        replacement = nil
+        sourceLayer = nil
+        destinationLayer = nil
+        glassLayer?.mask = nil
+        glassLayer = nil
+        root.sublayers = nil
     }
 
     init(frame: CGRect, waitingForSource: Int, waitingForDestination: Int) {

@@ -62,8 +62,12 @@ enum MonitorArrangementGeometry {
         let availableHeight = canvas.height - inset * 2
 
         guard
+            availableWidth.isFinite,
+            availableHeight.isFinite,
             availableWidth > 0,
             availableHeight > 0,
+            bounds.width.isFinite,
+            bounds.height.isFinite,
             bounds.width > 0,
             bounds.height > 0
         else {
@@ -101,14 +105,18 @@ enum MonitorArrangementGeometry {
     }
 
     static func gridFit(columns: Int, rows: Int, in canvas: CGSize, padding: CGFloat, spacing: CGFloat) -> GridFit {
+        guard canvas.width.isFinite, canvas.height.isFinite, padding.isFinite, spacing.isFinite else {
+            return GridFit(cellSize: .zero, origin: .zero)
+        }
         let columnCount = max(1, columns)
         let rowCount = max(1, rows)
         let inset = max(0, padding)
-        let availableWidth = max(0, canvas.width - inset * 2 - spacing * CGFloat(columnCount - 1))
-        let availableHeight = max(0, canvas.height - inset * 2 - spacing * CGFloat(rowCount - 1))
+        let clampedSpacing = max(0, spacing)
+        let availableWidth = max(0, canvas.width - inset * 2 - clampedSpacing * CGFloat(columnCount - 1))
+        let availableHeight = max(0, canvas.height - inset * 2 - clampedSpacing * CGFloat(rowCount - 1))
         let side = max(0, min(availableWidth / CGFloat(columnCount), availableHeight / CGFloat(rowCount)))
-        let gridWidth = side * CGFloat(columnCount) + spacing * CGFloat(columnCount - 1)
-        let gridHeight = side * CGFloat(rowCount) + spacing * CGFloat(rowCount - 1)
+        let gridWidth = side * CGFloat(columnCount) + clampedSpacing * CGFloat(columnCount - 1)
+        let gridHeight = side * CGFloat(rowCount) + clampedSpacing * CGFloat(rowCount - 1)
         let origin = CGPoint(x: (canvas.width - gridWidth) / 2, y: (canvas.height - gridHeight) / 2)
         return GridFit(cellSize: CGSize(width: side, height: side), origin: origin)
     }

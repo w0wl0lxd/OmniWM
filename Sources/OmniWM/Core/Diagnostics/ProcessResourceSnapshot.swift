@@ -136,7 +136,9 @@ struct MachTimebase: Equatable, Sendable {
 
     static let current: MachTimebase = {
         var value = mach_timebase_info_data_t()
-        mach_timebase_info(&value)
+        guard mach_timebase_info(&value) == KERN_SUCCESS, value.denom > 0 else {
+            return MachTimebase(numerator: 1, denominator: 1)
+        }
         return MachTimebase(numerator: value.numer, denominator: value.denom)
     }()
 
@@ -148,7 +150,8 @@ struct MachTimebase: Equatable, Sendable {
     }
 
     func seconds(fromMachTicks ticks: UInt64) -> Double {
-        Double(ticks) * Double(numerator) / Double(denominator) / 1_000_000_000
+        guard denominator > 0 else { return 0 }
+        return Double(ticks) * Double(numerator) / Double(denominator) / 1_000_000_000
     }
 }
 
@@ -187,16 +190,20 @@ struct ProcessResourceDelta: Equatable, Sendable {
         }
 
         func formattedRates(elapsedSeconds: Double) -> String {
-            String(
+            let safeRate: (Double) -> Double = { value in
+                guard elapsedSeconds.isFinite, elapsedSeconds > 0 else { return 0 }
+                return value / elapsedSeconds
+            }
+            return String(
                 format: "qosRates background=%.6f/s maintenance=%.6f/s utility=%.6f/s default=%.6f/s"
                     + " userInitiated=%.6f/s userInteractive=%.6f/s legacy=%.6f/s",
-                background / elapsedSeconds,
-                maintenance / elapsedSeconds,
-                utility / elapsedSeconds,
-                `default` / elapsedSeconds,
-                userInitiated / elapsedSeconds,
-                userInteractive / elapsedSeconds,
-                legacy / elapsedSeconds
+                safeRate(background),
+                safeRate(maintenance),
+                safeRate(utility),
+                safeRate(`default`),
+                safeRate(userInitiated),
+                safeRate(userInteractive),
+                safeRate(legacy)
             )
         }
     }
@@ -225,7 +232,13 @@ struct ProcessResourceDelta: Equatable, Sendable {
     }
 
     var averageMilliwatts: Double? {
-        energyJoules.map { $0 / elapsedSeconds * 1_000 }
+        guard elapsedSeconds.isFinite, elapsedSeconds > 0 else { return nil }
+        return energyJoules.map { $0 / elapsedSeconds * 1_000 }
+    }
+
+    private func perSecond(_ value: Double) -> Double {
+        guard elapsedSeconds.isFinite, elapsedSeconds > 0 else { return 0 }
+        return value / elapsedSeconds
     }
 
     func formatted() -> String {
@@ -239,18 +252,18 @@ struct ProcessResourceDelta: Equatable, Sendable {
                 + " runnable=%.6fs runnableRate=%.3f%%",
             elapsedSeconds,
             userSeconds,
-            userSeconds / elapsedSeconds * 100,
+            perSecond(userSeconds) * 100,
             systemSeconds,
-            systemSeconds / elapsedSeconds * 100,
+            perSecond(systemSeconds) * 100,
             runnableSeconds,
-            runnableSeconds / elapsedSeconds * 100
+            perSecond(runnableSeconds) * 100
         )
         let wakeups = String(
             format: "packageIdleWakeups=%llu rate=%.3f/s interruptWakeups=%llu rate=%.3f/s",
             packageIdleWakeups,
-            Double(packageIdleWakeups) / elapsedSeconds,
+            perSecond(Double(packageIdleWakeups)),
             interruptWakeups,
-            Double(interruptWakeups) / elapsedSeconds
+            perSecond(Double(interruptWakeups))
         )
         let qos = qosSeconds.formatted()
         let qosRates = qosSeconds.formattedRates(elapsedSeconds: elapsedSeconds)
@@ -258,15 +271,15 @@ struct ProcessResourceDelta: Equatable, Sendable {
             format: "instructions=%llu rate=%.3f/s cycles=%llu rate=%.3f/s pageIns=%llu rate=%.3f/s"
                 + " diskRead=%llu rate=%.3fB/s diskWritten=%llu rate=%.3fB/s",
             instructions,
-            Double(instructions) / elapsedSeconds,
+            perSecond(Double(instructions)),
             cycles,
-            Double(cycles) / elapsedSeconds,
+            perSecond(Double(cycles)),
             pageIns,
-            Double(pageIns) / elapsedSeconds,
+            perSecond(Double(pageIns)),
             diskBytesRead,
-            Double(diskBytesRead) / elapsedSeconds,
+            perSecond(Double(diskBytesRead)),
             diskBytesWritten,
-            Double(diskBytesWritten) / elapsedSeconds
+            perSecond(Double(diskBytesWritten))
         )
         let memory = "residentStart=\(residentSizeStart) residentEnd=\(residentSizeEnd)"
             + " footprintStart=\(physicalFootprintStart) footprintEnd=\(physicalFootprintEnd)"

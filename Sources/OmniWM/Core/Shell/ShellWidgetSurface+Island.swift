@@ -75,7 +75,9 @@ extension ShellWidgetSurface {
             }
             for handle in glassShapeHandles where hits(handle) && boundTarget(of: handle) == target {
                 paths += glassRegions(handle, clippedTo: bounds, in: presentation, excluding: rings)
-                if let pads = boundShapes[handle]?.source?.pads {
+                if let pads = boundShapes[handle]?.source?.pads,
+                   record.frame.width > 0, record.frame.width.isFinite
+                {
                     let range = ShellSpringDynamics.range(
                         displacement: motion.start.width - motion.target.width,
                         initialVelocity: motion.startVelocity.width, spring: motion.spring

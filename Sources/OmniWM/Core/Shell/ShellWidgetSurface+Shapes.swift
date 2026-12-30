@@ -86,6 +86,7 @@ extension ShellWidgetSurface {
         }
         let shape = geometry.shape
         if shape.kind == 1 {
+            guard shape.rect.width > 0, shape.rect.height > 0 else { return false }
             let x = (point.x - shape.rect.midX) / (shape.rect.width / 2)
             let y = (point.y - shape.rect.midY) / (shape.rect.height / 2)
             return x * x + y * y <= 1

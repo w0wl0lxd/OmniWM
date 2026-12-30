@@ -143,11 +143,11 @@ extension ShellDesktopEditor {
     @discardableResult
     func dropDrawerWidget(_ payload: String, into drawer: String, at index: Int) -> Bool {
         let parts = payload.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let members = drawerMembers(drawer)
         guard parts.count == 5, parts[0] == "omniwm-drawer", parts[1] == dragToken, parts[2] == selectedStyle,
-              parts[3] == drawer, drawerEditable(drawer), let position = drawerMembers(drawer).firstIndex(of: parts[4])
+              parts[3] == drawer, drawerEditable(drawer), let position = members.firstIndex(of: parts[4])
         else { return false }
-        let count = drawerMembers(drawer).count
-        let target = min(max(0, position < index ? index - 1 : index), count - 1)
+        let target = min(max(0, position < index ? index - 1 : index), members.count - 1)
         guard target != position else { return false }
         moveDrawerWidget(parts[4], in: drawer, to: target)
         return true

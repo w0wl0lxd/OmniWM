@@ -19,6 +19,35 @@ extension ShellWidgetHost {
         }
         if let previous = instance.surface { releaseShellFocus(from: previous, restore: true) }
         let surface = ShellWidgetSurface(scale: scale, resources: resources, directories: folders(of: state))
+        configureBarSurface(surface, widget: name, key: key, state: state)
+        var layoutChanged = false
+        if !instance.nodes.isEmpty {
+            surface.sequence = instance.sequences[ShellWidgetView.bar.rawValue]
+            if surface.apply(instance.nodes, text: state.text) {
+                let next = (size: surface.layout.naturalSize, parts: surface.layout.parts)
+                if next != (instance.size, instance.parts) {
+                    (instance.size, instance.parts) = next
+                    layoutChanged = true
+                }
+            }
+        }
+        surface.followedTarget = followedTarget(on: key)
+        instance.surface = surface
+        if layoutChanged {
+            refreshSlots()
+            Task { @MainActor [weak self] in
+                self?.onLayoutChange()
+            }
+        }
+        return surface.view
+    }
+
+    private func configureBarSurface(
+        _ surface: ShellWidgetSurface,
+        widget name: String,
+        key: ShellBarKey,
+        state: WidgetState
+    ) {
         surface.assetFolders = state.assetPackages
         surface.palette = palette(for: key)
         connectResourceDrop(surface, key: ShellTreeKey(bar: key, view: .bar), widget: name)
@@ -48,26 +77,6 @@ extension ShellWidgetHost {
         if key.placement == .bar {
             connectSurfaceFocus(surface) { [weak state, weak surface] in state?.instances[key]?.surface === surface }
         }
-        var layoutChanged = false
-        if !instance.nodes.isEmpty {
-            surface.sequence = instance.sequences[ShellWidgetView.bar.rawValue]
-            if surface.apply(instance.nodes, text: state.text) {
-                let next = (size: surface.layout.naturalSize, parts: surface.layout.parts)
-                if next != (instance.size, instance.parts) {
-                    (instance.size, instance.parts) = next
-                    layoutChanged = true
-                }
-            }
-        }
-        surface.followedTarget = followedTarget(on: key)
-        instance.surface = surface
-        if layoutChanged {
-            refreshSlots()
-            Task { @MainActor [weak self] in
-                self?.onLayoutChange()
-            }
-        }
-        return surface.view
     }
 
     func dropTargets(on monitor: Monitor.ID) -> [ShellDropTarget] {

@@ -11,6 +11,13 @@ extension WorkspaceNavigationHandler {
         let shouldClearManagedFocus: Bool
     }
 
+    private struct TransitionHandoffContext {
+        let handoff: WorkspaceTransitionFocusHandoff
+        let targetWorkspaceId: WorkspaceDescriptor.ID
+        let focusGeneration: UInt64
+        let startScrollAnimation: Bool
+    }
+
     private func resolveWorkspaceTransitionFocusHandoff(
         for workspaceId: WorkspaceDescriptor.ID
     ) -> WorkspaceTransitionFocusHandoff {
@@ -79,21 +86,17 @@ extension WorkspaceNavigationHandler {
         let focusEpochSeq = controller.workspaceManager.worldSeq
         let placedFocusOrigin: ManagedFocusOrigin = focusOrigin == .keyboardOrProgrammatic
             ? .workspaceSwipeHandoff : focusOrigin
+        let handoffContext = TransitionHandoffContext(
+            handoff: handoff,
+            targetWorkspaceId: targetWorkspaceId,
+            focusGeneration: focusGeneration,
+            startScrollAnimation: startScrollAnimation
+        )
         let handoffAction: @MainActor (ManagedFocusOrigin) -> Void = { [weak self, weak controller] focusOrigin in
             guard let controller else { return }
-            if focusOrigin == .pointerSelection {
-                guard controller.activeWorkspace()?.id == targetWorkspaceId,
-                      controller.intentLedger.focusIssuanceGeneration == focusGeneration
-                else { return }
-            }
-            if let focusToken = handoff.focusToken {
-                controller.focusWorkspaceHandoffTarget(focusToken, origin: focusOrigin)
-            } else if handoff.shouldClearManagedFocus {
-                self?.clearManagedFocusAfterEmptyWorkspaceSwitch()
-            }
-            if startScrollAnimation {
-                controller.layoutRefreshController.startScrollAnimation(for: targetWorkspaceId)
-            }
+            Self.performWorkspaceTransitionFocusHandoff(
+                handoffContext, focusOrigin: focusOrigin, controller: controller, handler: self
+            )
         }
         let invalidated: LayoutRefreshController.PostLayoutAction = { [weak controller] in
             placementInvalidated?()
@@ -122,6 +125,28 @@ extension WorkspaceNavigationHandler {
             postLayoutInvalidated: invalidatedAction,
             keyboardFocusTarget: keyboardFocusTarget
         )
+    }
+
+    @inline(__always)
+    private static func performWorkspaceTransitionFocusHandoff(
+        _ context: TransitionHandoffContext,
+        focusOrigin: ManagedFocusOrigin,
+        controller: WMController,
+        handler: WorkspaceNavigationHandler?
+    ) {
+        if focusOrigin == .pointerSelection {
+            guard controller.activeWorkspace()?.id == context.targetWorkspaceId,
+                  controller.intentLedger.focusIssuanceGeneration == context.focusGeneration
+            else { return }
+        }
+        if let focusToken = context.handoff.focusToken {
+            controller.focusWorkspaceHandoffTarget(focusToken, origin: focusOrigin)
+        } else if context.handoff.shouldClearManagedFocus {
+            handler?.clearManagedFocusAfterEmptyWorkspaceSwitch()
+        }
+        if context.startScrollAnimation {
+            controller.layoutRefreshController.startScrollAnimation(for: context.targetWorkspaceId)
+        }
     }
 
     private func traceWorkspaceInvalidation(

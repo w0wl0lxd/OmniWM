@@ -33,21 +33,36 @@ struct OverviewLayerMotion {
     }
 
     func apply(_ transition: OverviewNativeTransition, at time: CFTimeInterval, replacing: Bool) {
-        guard time < transition.startTime + transition.duration else {
+        if response == nil, time >= transition.startTime + transition.duration {
+            Self.remove(from: layer)
+            return
+        }
+        let customAnimation = response == nil ? nil : transition.makeAnimation(keyPath: "", response: response)
+        let duration = customAnimation?.duration ?? transition.duration
+        guard time < transition.startTime + duration else {
             Self.remove(from: layer)
             return
         }
         guard replacing || modelPosition != layer.position || modelBounds != layer.bounds || modelOpacity != layer
             .opacity else { return }
-        let animation = transition.makeAnimation(keyPath: "", response: response)
+        let animation = customAnimation ?? transition.makeAnimation(keyPath: "", response: nil)
         if replacing {
             animation.beginTime = layer.convertTime(transition.startTime, from: nil)
         } else {
-            guard configureRemainingTiming(animation, transition: transition, at: time) else {
+            guard configureRemainingTiming(
+                animation,
+                startTime: transition.startTime,
+                duration: duration,
+                at: time
+            ) else {
                 Self.remove(from: layer)
                 return
             }
         }
+        applyAnimatedProperties(using: animation, replacing: replacing)
+    }
+
+    private func applyAnimatedProperties(using animation: CASpringAnimation, replacing: Bool) {
         if replacing || modelPosition != layer.position {
             add(
                 animation,
@@ -79,12 +94,13 @@ struct OverviewLayerMotion {
 
     private func configureRemainingTiming(
         _ animation: CASpringAnimation,
-        transition: OverviewNativeTransition,
+        startTime: CFTimeInterval,
+        duration: CFTimeInterval,
         at time: CFTimeInterval
     ) -> Bool {
-        let remaining = transition.startTime + transition.duration - time
+        let remaining = startTime + duration - time
         guard remaining.isFinite, remaining > 0 else { return false }
-        let rate = transition.duration / remaining
+        let rate = duration / remaining
         guard rate.isFinite, rate > 0 else { return false }
         let stiffness = animation.stiffness * rate * rate
         let damping = animation.damping * rate

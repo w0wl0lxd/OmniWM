@@ -21,8 +21,8 @@ final class OverviewWindowSession {
         let scale = dragPreview.ghost.backingScaleFactor
         return OverviewPreviewRequest(
             handle: dragPreview.handle,
-            pixelWidth: Int(ceil(dragPreview.ghost.frame.width * scale)),
-            pixelHeight: Int(ceil(dragPreview.ghost.frame.height * scale))
+            pixelWidth: OverviewThumbnailSizing.clampedPixelDimension(dragPreview.ghost.frame.width, scale: scale),
+            pixelHeight: OverviewThumbnailSizing.clampedPixelDimension(dragPreview.ghost.frame.height, scale: scale)
         )
     }
 

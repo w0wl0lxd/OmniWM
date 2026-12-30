@@ -48,6 +48,7 @@ func applyFrameWriteRequest(
     refreshWindow: (UInt32, pid_t) -> AXWindowRef? = {
         AXWindowService.axWindowRef(for: $0, pid: $1)
     },
+    isCancelled: () -> Bool = { false },
     traceLane: AppAXFrameLane = .ordinary,
     traceAttempt: ((AppAXFrameWriteAttempt) -> Void)? = nil
 ) -> AXFrameApplyResult {
@@ -58,16 +59,18 @@ func applyFrameWriteRequest(
     let write = generations.isCurrent(request.generation, for: windowId) ? request : request.overtakenBySample()
 
     func performWrite(_ window: AXWindowRef, attempt: UInt8) -> AXFrameWriteResult {
-        let result: AXFrameWriteResult
-        if let traceAttempt {
-            result = AppAXFrameTraceContext(request: write, metricsToken: metricsToken, lane: traceLane)
-                .write(window, attempt: attempt, traceAttempt: traceAttempt)
-        } else {
-            result = AXWriteMetrics.shared.measure(metricsToken, lane: traceLane) {
-                writeFrame(window, write.frame, write.currentFrameHint, write.components, write.verify)
-            } failure: { $0.failureKind }
-        }
-        didAttemptWrite = didAttemptWrite || result.failureReason != .valueCreationFailed
+        let result = executeFrameWriteAttempt(
+            window,
+            write: write,
+            metricsToken: metricsToken,
+            traceLane: traceLane,
+            isInvalidated: { isCancelled() || !generations.isValid(request.generation, for: windowId) },
+            writeFrame: writeFrame,
+            traceAttempt: traceAttempt,
+            attempt: attempt
+        )
+        didAttemptWrite = didAttemptWrite
+            || (result.failureReason != .valueCreationFailed && result.failureReason != .cancelled)
         return result
     }
 
@@ -188,6 +191,7 @@ private struct AppAXFrameTraceContext {
     func write(
         _ window: AXWindowRef,
         attempt: UInt8,
+        isInvalidated: () -> Bool,
         traceAttempt: (AppAXFrameWriteAttempt) -> Void
     ) -> AXFrameWriteResult {
         let startedNs = DispatchTime.now().uptimeNanoseconds
@@ -198,19 +202,44 @@ private struct AppAXFrameTraceContext {
             attempt: attempt,
             startedNs: startedNs
         )
+        let options = AXWindowService.FrameWriteOptions(
+            currentFrameHint: request.currentFrameHint,
+            components: request.components,
+            verify: request.verify,
+            messenger: .bounded
+        )
         let traced = AXWriteMetrics.shared.measure(metricsToken, lane: lane) {
-            AXWindowService.setFrameTraced(
-                window,
-                frame: request.frame,
-                currentFrameHint: request.currentFrameHint,
-                components: request.components,
-                verify: request.verify,
-                messenger: .bounded
-            )
+            AXWindowService.setFrameTraced(window, frame: request.frame, options: options, isInvalidated: isInvalidated)
         } failure: { $0.result.failureKind }
         traceAttempt(.init(number: attempt, startedNs: startedNs, timing: traced.timing, result: traced.result))
         return traced.result
     }
+}
+
+private func executeFrameWriteAttempt(
+    _ window: AXWindowRef,
+    write: AppAXFrameWriteRequest,
+    metricsToken: AXWriteMetrics.ContextToken,
+    traceLane: AppAXFrameLane,
+    isInvalidated: () -> Bool,
+    writeFrame: (AXWindowRef, CGRect, CGRect?, AXFrameComponents, Bool) -> AXFrameWriteResult = {
+        AXWindowService.setFrame(
+            $0, frame: $1, currentFrameHint: $2, components: $3, verify: $4, messenger: .bounded
+        )
+    },
+    traceAttempt: ((AppAXFrameWriteAttempt) -> Void)? = nil,
+    attempt: UInt8 = 1
+) -> AXFrameWriteResult {
+    if let traceAttempt {
+        return AppAXFrameTraceContext(
+            request: write,
+            metricsToken: metricsToken,
+            lane: traceLane
+        ).write(window, attempt: attempt, isInvalidated: isInvalidated, traceAttempt: traceAttempt)
+    }
+    return AXWriteMetrics.shared.measure(metricsToken, lane: traceLane) {
+        writeFrame(window, write.frame, write.currentFrameHint, write.components, write.verify)
+    } failure: { $0.failureKind }
 }
 
 extension AppAXFrameWriteRequest {

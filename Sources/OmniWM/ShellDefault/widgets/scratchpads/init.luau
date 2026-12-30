@@ -70,6 +70,9 @@ local function notificationBadge(item: BarItem, mode: string, m: Metrics)
 end
 
 local function initial(name: string): string
+    if not utf8.len(name) then
+        return string.sub(name, 1, 1)
+    end
     local next = utf8.offset(name, 2)
     return if next then string.sub(name, 1, next - 1) else name
 end
@@ -84,7 +87,8 @@ end
 
 local function help(scratchpad: BarScratchpad, bar: Bar, m: Metrics): string
     local count = windowCount(scratchpad)
-    local summary = count == 1 and scratchpad.windows[1].name or string.format("%d windows", count)
+    local first = scratchpad.windows[1]
+    local summary = count == 1 and first and first.name or string.format("%d windows", count)
     local text = scratchpad.visible and string.format("Scratchpad %s: %s, visible", scratchpad.name, summary)
         or string.format("Scratchpad %s: %s, hidden", scratchpad.name, summary)
     if bar.badges ~= "off" and not scratchpad.compact then
@@ -180,9 +184,12 @@ function render(ctx: Context)
         return ui.row{}
     end
     local bar = ctx.data.bar
+    if not bar or not bar.style then
+        return ui.box{ w = 0, h = 0 }
+    end
     local m = metrics(ctx, bar.style, ctx.data.settings or {})
     local items = { gap = m.spacing }
-    for _, scratchpad in ipairs(bar.scratchpads) do
+    for _, scratchpad in ipairs(bar.scratchpads or {}) do
         items[#items + 1] = pill(ctx, scratchpad, bar, m)
     end
     if look.scratchpadGroup then

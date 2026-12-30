@@ -130,15 +130,16 @@ struct BorderConfig: Equatable {
     }
 
     static func layoutClearance(enabled: Bool, width: CGFloat, scale: CGFloat) -> CGFloat {
-        guard enabled else { return 0 }
-        let effectiveScale = max(scale, 1)
-        return ceil(max(0, width) * effectiveScale) / effectiveScale
+        guard enabled, width.isFinite, width > 0 else { return 0 }
+        let effectiveScale = scale.isFinite ? max(scale, 1) : 1
+        return ceil(width * effectiveScale) / effectiveScale
     }
 
     static func renderPadding(glow: BorderGlow?, scale: CGFloat) -> CGFloat {
         guard glow?.enabled == true else { return 0 }
-        let effectiveScale = max(scale, 1)
-        let radius = min(max(glow?.radius ?? 0, 0), 32)
+        let effectiveScale = scale.isFinite ? max(scale, 1) : 1
+        let rawRadius = glow?.radius ?? 0
+        let radius = rawRadius.isFinite ? min(max(rawRadius, 0), 32) : 0
         return ceil(CGFloat(radius) * 1.5 * effectiveScale) / effectiveScale
     }
 
@@ -146,9 +147,10 @@ struct BorderConfig: Equatable {
         for targetFrame: CGRect,
         scale: CGFloat
     ) -> ResolvedGeometry {
-        let targetFrame = targetFrame.roundedToPhysicalPixels(scale: scale)
-        let width = Self.layoutClearance(enabled: enabled, width: width, scale: scale)
-        let surfacePadding = Self.renderPadding(glow: glow, scale: scale)
+        let effectiveScale = scale.isFinite && scale > 0 ? scale : 1
+        let targetFrame = targetFrame.roundedToPhysicalPixels(scale: effectiveScale)
+        let width = Self.layoutClearance(enabled: enabled, width: width, scale: effectiveScale)
+        let surfacePadding = Self.renderPadding(glow: glow, scale: effectiveScale)
         return ResolvedGeometry(
             targetFrame: targetFrame,
             surfaceFrame: targetFrame.insetBy(dx: -(width + surfacePadding), dy: -(width + surfacePadding)),

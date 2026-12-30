@@ -122,14 +122,14 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
 
     let environment: CommandPaletteEnvironment
     let presentation: CommandPalettePanel
-    private var eventMonitor: Any?
-    @ObservationIgnored private(set) var keyboardTakenAt: TimeInterval = 0
+    var eventMonitor: Any?
+    @ObservationIgnored var keyboardTakenAt: TimeInterval = 0
 
     weak var wmController: WMController?
     let focusSession: CommandPaletteFocusSession
     let actionExecutor: CommandPaletteActionExecutor
     private let menuSession: CommandPaletteMenuSession
-    private var isProgrammaticDismiss = false
+    var isProgrammaticDismiss = false
     var isConfirmingClipboardClear = false
     var isPresentingModalPrompt = false
     var clipboardPreviewGeneration = 0
@@ -452,57 +452,5 @@ extension CommandPaletteController {
         if let source = deferredShellSource {
             prewarmShell(from: source)
         }
-    }
-
-    private func installEventMonitor() {
-        removeEventMonitor()
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.localEvents) { [weak self] event in
-            guard let self, isVisible else { return event }
-            return consumesLocalEvent(event) ? nil : event
-        }
-    }
-
-    func handlesLocalKey(_ event: NSEvent) -> Bool {
-        !isConfirmingClipboardClear && !isPresentingModalPrompt && !nativeMenu.isTracking
-            && ((launcherQuickLook == nil && shellDesktopFocus == nil) || event.window === presentation.panel)
-    }
-
-    func removeEventMonitor() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-        }
-    }
-
-    func restoreKeyWindowAfterModalPrompt() {
-        if isVisible, let panel = presentation.panel { takeKeyboard(panel) }
-    }
-
-    func takeKeyboard(_ window: NSWindow) {
-        keyboardTakenAt = ProcessInfo.processInfo.systemUptime
-        window.makeKey()
-    }
-}
-
-extension CommandPaletteController {
-    func windowDidChangeBackingProperties(_: Notification) {
-        guard let panel = presentation.panel else { return }
-        presentation.backingPropertiesChanged(panel)
-        if isVisible { publishShellData() }
-    }
-
-    func windowDidResize(_: Notification) {
-        guard isVisible, let panel = presentation.panel else { return }
-        presentation.liveResized(panel, expanded: isExpanded)
-        publishShellData()
-    }
-
-    func windowDidResignKey(_: Notification) {
-        guard isVisible, !isProgrammaticDismiss, !isConfirmingClipboardClear, !isPresentingModalPrompt,
-              !nativeMenu.isTracking, launcherQuickLook == nil, shellDesktopFocus == nil
-        else {
-            return
-        }
-        dismiss(reason: .deactivation)
     }
 }

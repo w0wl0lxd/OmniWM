@@ -21,7 +21,15 @@ enum ApplicationCatalogFilter {
             "/run/current-system/Applications",
             "/run/current-system/sw/Applications",
             "/nix/var/nix/profiles/default/Applications"
-        ] + extraFolders.map(LauncherPaths.expanded)
+        ] + extraFolders.map { Self.normalizedFolderPath(LauncherPaths.expanded($0)) }
+    }
+
+    private static func normalizedFolderPath(_ path: String) -> String {
+        var normalized = path
+        while normalized.count > 1, normalized.hasSuffix("/") {
+            normalized.removeLast()
+        }
+        return normalized
     }
 
     static func isCatalogPath(_ path: String, home: String, extraFolders: [String] = []) -> Bool {

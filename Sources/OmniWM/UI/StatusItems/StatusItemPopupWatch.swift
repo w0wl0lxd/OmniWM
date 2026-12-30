@@ -77,6 +77,10 @@ final class StatusItemPopupWatch {
         self.windows = windows
     }
 
+    isolated deinit {
+        end()
+    }
+
     func arm() async {
         let snapshot = await windows.windows(pid)
         guard stopObserving == nil, token.isCurrent else { return }
@@ -115,10 +119,14 @@ final class StatusItemPopupWatch {
 
     func end() {
         token.invalidate()
+        moving?.cancel()
+        moving = nil
         stopObserving?()
         stopObserving = nil
-        windows.unsubscribe(subscribed)
-        subscribed = []
+        if !subscribed.isEmpty {
+            windows.unsubscribe(subscribed)
+            subscribed = []
+        }
     }
 
     private func handle(_ event: CGSWindowEvent, _ sequence: UInt64) {

@@ -52,14 +52,12 @@ extension WorkspaceManager {
             monitorSessions: nextMonitorSessions
         )
 
-        var invalidatedWorkspaceIds: Set<WorkspaceDescriptor.ID> = [workspace1Id, workspace2Id]
-        if let displaced1 = visibleBefore[monitor1.id] {
-            invalidatedWorkspaceIds.insert(displaced1)
-        }
-        if let displaced2 = visibleBefore[monitor2.id] {
-            invalidatedWorkspaceIds.insert(displaced2)
-        }
-        noteInvalidation(workspaceIds: invalidatedWorkspaceIds, domains: [.workspace, .layout, .focus])
+        noteSwappedWorkspaceInvalidation(
+            workspace1Id,
+            displaced1: visibleBefore[monitor1.id],
+            workspace2Id,
+            displaced2: visibleBefore[monitor2.id]
+        )
         schedulePersistedWindowRestoreCatalogSave()
         if let previousPlacement {
             publishSwappedWorkspaceMoves(
@@ -69,6 +67,23 @@ extension WorkspaceManager {
         }
         notifySessionStateChanged()
         return true
+    }
+
+    @inline(__always)
+    private func noteSwappedWorkspaceInvalidation(
+        _ workspace1Id: WorkspaceDescriptor.ID,
+        displaced1: WorkspaceDescriptor.ID?,
+        _ workspace2Id: WorkspaceDescriptor.ID,
+        displaced2: WorkspaceDescriptor.ID?
+    ) {
+        var invalidatedWorkspaceIds: Set<WorkspaceDescriptor.ID> = [workspace1Id, workspace2Id]
+        if let displaced1 {
+            invalidatedWorkspaceIds.insert(displaced1)
+        }
+        if let displaced2 {
+            invalidatedWorkspaceIds.insert(displaced2)
+        }
+        noteInvalidation(workspaceIds: invalidatedWorkspaceIds, domains: [.workspace, .layout, .focus])
     }
 
     private func relocatedDescriptor(

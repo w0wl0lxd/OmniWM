@@ -381,7 +381,9 @@ final class SurfaceScene {
         let frame: CGRect?
         let window: NSWindow?
     }
+}
 
+extension SurfaceScene {
     func visibleSurfaceInfos() -> [VisibleSurfaceInfo] {
         visibleNodes.map { node in
             VisibleSurfaceInfo(
@@ -406,9 +408,7 @@ final class SurfaceScene {
             return contains(point, in: node)
         }
     }
-}
 
-extension SurfaceScene {
     func beginRuntimeCapture() {
         runtimeHighWater = nodesByID.count
         runtimeMetricsActive = true

@@ -115,6 +115,7 @@ final class BorderWindow {
         appliedIsMoving = false
         appliedOrdersAboveTarget = false
         appliedTargetLevel = 0
+        cachedColorSpace = nil
         cachedTargetLevel = nil
         pendingTargetLevelRetryToken = nil
         needsWindowLevelRetry = false
@@ -332,6 +333,7 @@ extension BorderWindow {
     func invalidateScaleCache() {
         cachedScale = 0
         cachedScaleScreenFrame = .null
+        cachedColorSpace = nil
         lastConfiguredScale = 0
         needsRedraw = true
         layerPanel?.invalidatePlacement()

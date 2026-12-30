@@ -9,7 +9,9 @@ omni_audio_listener_block *omni_audio_listener_block_create(AudioObjectPropertyL
 }
 
 void omni_audio_listener_block_destroy(omni_audio_listener_block *block) {
-    _Block_release(block);
+    if (block != NULL) {
+        _Block_release(block);
+    }
 }
 
 OSStatus omni_audio_listener_add(omni_audio_listener_block *block, AudioObjectID object,
@@ -27,7 +29,9 @@ omni_video_listener_block *omni_video_listener_block_create(CMIOObjectPropertyLi
 }
 
 void omni_video_listener_block_destroy(omni_video_listener_block *block) {
-    _Block_release(block);
+    if (block != NULL) {
+        _Block_release(block);
+    }
 }
 
 OSStatus omni_video_listener_add(omni_video_listener_block *block, CMIOObjectID object,

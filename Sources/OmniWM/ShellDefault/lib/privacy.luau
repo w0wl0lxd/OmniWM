@@ -20,10 +20,12 @@ local privacy = { indicators = INDICATORS }
 
 local function list(data)
     local active = {}
+    local recentMap = data.recent or NONE
+    local appsMap = data.apps or NONE
     for _, indicator in INDICATORS do
-        local recent = data.recent[indicator.key]
+        local recent = recentMap[indicator.key]
         if data[indicator.key] or recent then
-            local apps = recent or data.apps[indicator.key] or NONE
+            local apps = recent or appsMap[indicator.key] or NONE
             local help = if #apps > 0 then `{indicator.name}: {table.concat(apps, ", ")}{if recent then " (just now)" else ""}`
                 else `{indicator.name} {if recent then "just used" else "in use"}`
             active[#active + 1] = { key = indicator.key, name = indicator.name, symbol = indicator.symbol,

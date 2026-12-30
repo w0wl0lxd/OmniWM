@@ -6,11 +6,12 @@ local calendar = require("../lib/calendar")
 
 local function parts(ctx)
     local data = ctx.data
-    local hour, minute, meridiem = string.match(string.gsub(data.clock, "\u{202F}", " "), "^(%d+)[:.](%d%d)%s*(%a*)$")
+    local clock = if type(data.clock) == "string" then data.clock else ""
+    local hour, minute, meridiem = string.match(string.gsub(clock, "\u{202F}", " "), "^(%d+)[:.](%d%d)%s*(%a*)$")
     if not hour then
         hour, minute, meridiem = os.date("%H"), os.date("%M"), ""
     end
-    return { time = data.clock, date = data.date, hour = string.format("%02d", tonumber(hour)), minute = minute,
+    return { time = clock, date = data.date or "", hour = string.format("%02d", tonumber(hour) or 0), minute = minute,
         meridiem = if meridiem ~= "" then string.lower(meridiem) else nil,
         showDate = ctx.select("settings", "date") ~= false, showIcon = ctx.select("settings", "icon") == true }
 end

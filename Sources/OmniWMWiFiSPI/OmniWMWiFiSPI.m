@@ -85,6 +85,9 @@ static id eligibleScan(NSArray<CWNetwork *> *networks, CWNetworkProfile *saved, 
 }
 
 static BOOL join(NSData *ssid, NSError **error) {
+    if (![ssid isKindOfClass:NSData.class] || ssid.length == 0) {
+        return fail(error, OmniWMWiFiErrorNotEligible);
+    }
     if (!loadCoreWiFi()) {
         return fail(error, OmniWMWiFiErrorUnavailable);
     }
@@ -131,7 +134,17 @@ static BOOL join(NSData *ssid, NSError **error) {
     }
     [parameters setScanResult:scan];
     [parameters setKnownNetworkProfile:profile];
-    return [corewifi associateWithParameters:parameters error:error];
+    NSError *associationError = nil;
+    if ([corewifi associateWithParameters:parameters error:&associationError]) {
+        return YES;
+    }
+    if (associationError != nil) {
+        if (error) {
+            *error = associationError;
+        }
+        return NO;
+    }
+    return fail(error, OmniWMWiFiErrorUnavailable);
 }
 
 BOOL omniwm_wifi_join_known_network(NSData *ssid, NSError **error) {

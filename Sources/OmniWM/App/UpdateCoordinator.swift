@@ -167,7 +167,10 @@ final class UpdateCoordinator: AppUpdateCoordinating {
     private let installer: any AppUpdateInstalling
 
     private var automaticChecksStarted = false
+    private var automaticCheckTask: Task<Void, Never>?
+    private var manualCheckTask: Task<Void, Never>?
     private var installTask: Task<Void, Never>?
+    private var installTaskID: UUID?
     private var knownAvailableRelease: GitHubRelease?
 
     init(
@@ -212,6 +215,18 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         self.installer = installer
     }
 
+    isolated deinit {
+        stop()
+    }
+
+    func stop() {
+        automaticCheckTask?.cancel()
+        automaticCheckTask = nil
+        manualCheckTask?.cancel()
+        manualCheckTask = nil
+        cancelInstall()
+    }
+
     @discardableResult
     func startAutomaticChecks(
         alongside check: @escaping @MainActor (RuntimeStateStore) async -> Void
@@ -220,11 +235,14 @@ final class UpdateCoordinator: AppUpdateCoordinating {
         automaticChecksStarted = true
         let runtimeState = runtimeState
 
-        return Task { @MainActor [weak self] in
+        let task = Task { @MainActor [weak self] in
             async let other: Void = check(runtimeState)
             await self?.performCheck(source: .automatic)
             await other
+            self?.automaticCheckTask = nil
         }
+        automaticCheckTask = task
+        return task
     }
 
     func checkForUpdatesManually() {
@@ -232,8 +250,10 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             showUpdatePopup(for: knownRelease)
             return
         }
+        guard manualCheckTask == nil else { return }
 
-        Task { @MainActor [weak self] in
+        manualCheckTask = Task { @MainActor [weak self] in
+            defer { self?.manualCheckTask = nil }
             await self?.performCheck(source: .manual)
         }
     }
@@ -260,11 +280,13 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             let release = try await releaseService.fetchLatestRelease(
                 forCanary: GitHubRelease.isCanaryTag(currentVersion)
             )
+            guard !Task.isCancelled else { return }
             if source == .automatic {
                 runtimeState.updaterLastCheckedAt = checkStartedAt
             }
             handleFetchedRelease(release, currentVersion: currentVersion, source: source)
         } catch {
+            guard !Task.isCancelled else { return }
             if source == .automatic {
                 if !(error is CommunityGitHubBudget.Throttled) {
                     runtimeState.updaterLastCheckedAt = checkStartedAt
@@ -351,9 +373,16 @@ final class UpdateCoordinator: AppUpdateCoordinating {
 
     private func handleInstall(_ release: GitHubRelease) {
         if installTask != nil { return }
+        let taskID = UUID()
+        installTaskID = taskID
         installTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { if !Task.isCancelled { installTask = nil } }
+            defer {
+                if installTaskID == taskID {
+                    installTask = nil
+                    installTaskID = nil
+                }
+            }
             do {
                 if !installer.isInstalled(release) {
                     try await installer.install(release)
@@ -375,6 +404,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
     private func cancelInstall() {
         installTask?.cancel()
         installTask = nil
+        installTaskID = nil
     }
 
     private func handleOpenReleasePage(for release: GitHubRelease) {
@@ -413,7 +443,9 @@ final class UpdateCoordinator: AppUpdateCoordinating {
 
     private func validatedReleasePageURL(for release: GitHubRelease) -> URL {
         let url = release.releasePageURL
-        guard let host = url.host(percentEncoded: false),
+        guard let scheme = url.scheme,
+              scheme.caseInsensitiveCompare("https") == .orderedSame,
+              let host = url.host(percentEncoded: false),
               host.caseInsensitiveCompare("github.com") == .orderedSame,
               url.path.hasPrefix("/OmniNull/OmniWM/releases")
         else {

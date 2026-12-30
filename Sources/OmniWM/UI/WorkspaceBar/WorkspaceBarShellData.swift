@@ -94,14 +94,19 @@ extension ShellBarStyle {
         _ resolved: ResolvedBarSettings, settings: WorkspaceBarSettings, snapshot: WorkspaceBarSnapshot,
         menuBarHidden: Bool
     ) {
+        let byte = { (channel: Double) -> Int in
+            guard channel.isFinite else { return 0 }
+            let clamped = min(255, max(0, (channel * 255).rounded()))
+            return Int(clamped)
+        }
         let hex = { (color: SettingsColor?) -> String? in
             color.map { color in
                 String(
                     format: "#%02X%02X%02X%02X",
-                    Int((color.red * 255).rounded()),
-                    Int((color.green * 255).rounded()),
-                    Int((color.blue * 255).rounded()),
-                    Int((color.alpha * 255).rounded())
+                    byte(color.red),
+                    byte(color.green),
+                    byte(color.blue),
+                    byte(color.alpha)
                 )
             }
         }

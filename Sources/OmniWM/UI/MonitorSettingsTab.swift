@@ -172,55 +172,60 @@ struct MonitorSettingsTab: View {
         )
 
         if settings.monitors.routingMode == .custom {
-            let monitors = managedMonitors
-            let layout = routingEditorLayout
-            let row = layout.arrangementID?.uuidString
-            let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout.settings)
-            let tiles = routingTiles(cells: cells, labels: labels)
-            if tiles.isEmpty {
-                Text(
-                    connectedMonitors
-                        .isEmpty ? "No monitors detected." : "This map does not match the connected monitors."
-                )
-                .foregroundStyle(.secondary)
-            } else {
-                RoutingArrangementCanvas(
-                    tiles: tiles,
-                    selected: effectiveSelectedMonitorID,
-                    onSelect: { selectedMonitor = $0 },
-                    onPlace: { id, column, row in
-                        placeRouting(
-                            id,
-                            at: .init(column: column, row: row),
-                            monitors: monitors,
-                            layout: layout.settings
-                        )
-                    },
-                    alignment: settings.pointer.crossingAlignment
-                )
-                .settingsField(.routingArrangements, row: row, leaf: "monitors")
+            customMapEditor(labels: labels)
+        }
+    }
 
-                let neighbors = layout.neighborPreview(
-                    from: effectiveSelectedMonitorID, monitors: monitors, labels: labels
-                )
-                ForEach(neighbors, id: \.direction) { entry in
-                    LabeledContent(entry.direction) {
-                        Text(entry.name).foregroundStyle(.secondary)
-                    }
+    @ViewBuilder
+    private func customMapEditor(labels: [Monitor.ID: MonitorDisplayLabel]) -> some View {
+        let monitors = managedMonitors
+        let layout = routingEditorLayout
+        let row = layout.arrangementID?.uuidString
+        let cells = MonitorRoutingGridEditor.editableCells(monitors: monitors, layout: layout.settings)
+        let tiles = routingTiles(cells: cells, labels: labels)
+        if tiles.isEmpty {
+            Text(
+                connectedMonitors
+                    .isEmpty ? "No monitors detected." : "This map does not match the connected monitors."
+            )
+            .foregroundStyle(.secondary)
+        } else {
+            RoutingArrangementCanvas(
+                tiles: tiles,
+                selected: effectiveSelectedMonitorID,
+                onSelect: { selectedMonitor = $0 },
+                onPlace: { id, column, row in
+                    placeRouting(
+                        id,
+                        at: .init(column: column, row: row),
+                        monitors: monitors,
+                        layout: layout.settings
+                    )
+                },
+                alignment: settings.pointer.crossingAlignment
+            )
+            .settingsField(.routingArrangements, row: row, leaf: "monitors")
+
+            let neighbors = layout.neighborPreview(
+                from: effectiveSelectedMonitorID, monitors: monitors, labels: labels
+            )
+            ForEach(neighbors, id: \.direction) { entry in
+                LabeledContent(entry.direction) {
+                    Text(entry.name).foregroundStyle(.secondary)
                 }
-
-                RoutingAccessibleEditor(rows: routingRows(labels: labels), onMove: { id, direction in
-                    guard let source = cells[id] else { return }
-                    placeRouting(id, at: source.moved(direction), monitors: monitors, layout: layout.settings)
-                })
-                .settingsField(.routingArrangements, row: row, leaf: "monitors")
             }
 
-            if !sortedMonitors.isEmpty { SettingsCaption(layout.source.explanation) }
-
-            Button("Reset to Your Desk") { seedFromDesk() }
-                .settingsField(.routingArrangements, row: row, leaf: "monitors")
+            RoutingAccessibleEditor(rows: routingRows(labels: labels), onMove: { id, direction in
+                guard let source = cells[id] else { return }
+                placeRouting(id, at: source.moved(direction), monitors: monitors, layout: layout.settings)
+            })
+            .settingsField(.routingArrangements, row: row, leaf: "monitors")
         }
+
+        if !sortedMonitors.isEmpty { SettingsCaption(layout.source.explanation) }
+
+        Button("Reset to Your Desk") { seedFromDesk() }
+            .settingsField(.routingArrangements, row: row, leaf: "monitors")
     }
 
     @ViewBuilder

@@ -59,7 +59,8 @@ enum CommandPalettePresentation {
         let targetIndex = (currentIndex + offset + modes.count) % modes.count
         let target = modes[targetIndex]
         if target == .menu, !menuAvailable {
-            return modes[(targetIndex + offset + modes.count) % modes.count]
+            let skipped = modes[(targetIndex + offset + modes.count) % modes.count]
+            return skipped == .menu ? nil : skipped
         }
         return target
     }

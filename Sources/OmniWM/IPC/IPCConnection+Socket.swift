@@ -113,8 +113,9 @@ extension IPCConnection {
                 throw ReadLoopError.requestTooLarge
             }
             try Self.validateUTF8(readBuffer.span.extracting(first: lineByteCount))
-            let line = readBuffer.withUnsafeBytes { bytes in
-                Data(bytes: bytes.baseAddress!, count: lineByteCount)
+            let line = lineByteCount == 0 ? Data() : readBuffer.withUnsafeBytes { bytes in
+                guard let base = bytes.baseAddress else { return Data() }
+                return Data(bytes: base, count: lineByteCount)
             }
             readBuffer.removeSubrange(...newlineIndex)
             return line

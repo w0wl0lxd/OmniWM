@@ -43,20 +43,26 @@ static NSUInteger OmniWMCoordinatorCaptureDepth;
 
 static BOOL OmniWMLayerMethodMatches(Method method, const char *returnType,
                                     const char *argumentType) {
-    if (method == NULL || method_getNumberOfArguments(method) != (argumentType ? 3 : 2)) {
+    NSUInteger expectedArguments = argumentType != NULL ? 3 : 2;
+    if (method == NULL || method_getNumberOfArguments(method) != expectedArguments) {
         return NO;
     }
     const char *encoding = method_getTypeEncoding(method);
     if (encoding == NULL) {
         return NO;
     }
-    NSMethodSignature *signature = [NSMethodSignature signatureWithObjCTypes:encoding];
-    if (signature == nil) {
+    @try {
+        NSMethodSignature *signature = [NSMethodSignature signatureWithObjCTypes:encoding];
+        if (signature == nil || signature.numberOfArguments != expectedArguments) {
+            return NO;
+        }
+        return strcmp(signature.methodReturnType, returnType) == 0 &&
+               (argumentType == NULL ||
+                strcmp([signature getArgumentTypeAtIndex:2], argumentType) == 0);
+    } @catch (NSException *exception) {
+        (void)exception;
         return NO;
     }
-    return strcmp(signature.methodReturnType, returnType) == 0 &&
-           (argumentType == NULL ||
-            strcmp([signature getArgumentTypeAtIndex:2], argumentType) == 0);
 }
 
 BOOL omniwm_layer_border_available(void) {
@@ -151,12 +157,14 @@ void omniwm_window_manager_begin_coordinator_capture(void) {
     if (OmniWMCoordinatorCaptureImplementation == NULL) {
         IMP original = method_getImplementation(method);
         IMP capture = imp_implementationWithBlock(^(id coordinator, void (^body)(id)) {
-            void *expected = NULL;
-            void *retained = (__bridge_retained void *)coordinator;
-            if (!atomic_compare_exchange_strong_explicit(
-                    &OmniWMCapturedWindowCoordinator, &expected, retained,
-                    memory_order_acq_rel, memory_order_acquire)) {
-                CFRelease(retained);
+            if (coordinator != nil) {
+                void *expected = NULL;
+                void *retained = (__bridge_retained void *)coordinator;
+                if (!atomic_compare_exchange_strong_explicit(
+                        &OmniWMCapturedWindowCoordinator, &expected, retained,
+                        memory_order_acq_rel, memory_order_acquire)) {
+                    CFRelease(retained);
+                }
             }
             ((void (*)(id, SEL, void (^)(id)))original)(coordinator, selector, body);
         });
@@ -185,8 +193,18 @@ void omniwm_window_manager_end_coordinator_capture(void) {
 }
 
 static id OmniWMIvarValue(id object, const char *name) {
+    if (object == nil || name == NULL) {
+        return nil;
+    }
     Ivar ivar = class_getInstanceVariable(object_getClass(object), name);
-    return ivar == NULL ? nil : object_getIvar(object, ivar);
+    if (ivar == NULL) {
+        return nil;
+    }
+    const char *encoding = ivar_getTypeEncoding(ivar);
+    if (encoding == NULL || encoding[0] != '@') {
+        return nil;
+    }
+    return object_getIvar(object, ivar);
 }
 
 static NSString *OmniWMWindowManagerIdentifier(NSWindow *window) {

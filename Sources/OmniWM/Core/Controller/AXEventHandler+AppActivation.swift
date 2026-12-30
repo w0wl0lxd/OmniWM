@@ -17,11 +17,13 @@ extension AXEventHandler {
         guard let controller else { return false }
         guard controller.hasStartedServices else { return false }
         guard acceptsActivationEvent(
-            pid: pid,
-            source: source,
-            origin: origin,
-            causalObservationGeneration: causalObservationGeneration,
-            callbackGeneration: callbackGeneration,
+            .init(
+                pid: pid,
+                source: source,
+                origin: origin,
+                causalObservationGeneration: causalObservationGeneration,
+                callbackGeneration: callbackGeneration
+            ),
             controller: controller
         ) else {
             return false
@@ -66,34 +68,41 @@ extension AXEventHandler {
         )
     }
 
+    private struct ActivationEventAcceptanceContext {
+        let pid: pid_t
+        let source: ActivationEventSource
+        let origin: ActivationCallOrigin
+        let causalObservationGeneration: UInt64?
+        let callbackGeneration: UInt64?
+    }
+
     private func acceptsActivationEvent(
-        pid: pid_t,
-        source: ActivationEventSource,
-        origin: ActivationCallOrigin,
-        causalObservationGeneration: UInt64?,
-        callbackGeneration: UInt64?,
+        _ context: ActivationEventAcceptanceContext,
         controller: WMController
     ) -> Bool {
-        guard !controller.workspaceManager.isAppHidden(pid: pid),
+        guard !controller.workspaceManager.isAppHidden(pid: context.pid),
               acceptsActivationObservation(
-                  pid: pid,
-                  source: source,
-                  origin: origin
+                  pid: context.pid,
+                  source: context.source,
+                  origin: context.origin
               )
         else { return false }
         if handleAppTerminationFocusActivation(
-            pid: pid,
-            source: source,
-            origin: origin,
-            callbackGeneration: callbackGeneration
+            pid: context.pid,
+            source: context.source,
+            origin: context.origin,
+            callbackGeneration: context.callbackGeneration
         ) {
             return false
         }
-        if retireStaleActivationObservation(pid: pid, causalObservationGeneration: causalObservationGeneration) {
+        if retireStaleActivationObservation(
+            pid: context.pid,
+            causalObservationGeneration: context.causalObservationGeneration
+        ) {
             return false
         }
         return controller.focusPolicyEngine.evaluate(
-            .managedAppActivation(source: source)
+            .managedAppActivation(source: context.source)
         ).allowsFocusChange
     }
 

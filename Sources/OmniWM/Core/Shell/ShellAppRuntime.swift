@@ -65,11 +65,11 @@ final class ShellAppRuntime {
     var onRender: (() -> Void)?
     var onApprovalsChange: (() -> Void)?
     private(set) var descriptors: [ShellComponentDescriptor] = []
-    private(set) var networkApprovals: [ShellNetworkApproval.Key: ShellNetworkApproval] = [:] {
+    fileprivate(set) var networkApprovals: [ShellNetworkApproval.Key: ShellNetworkApproval] = [:] {
         didSet { if networkApprovals != oldValue { onApprovalsChange?() } }
     }
 
-    private(set) var providerApprovals: [ShellProviderApproval.Key: ShellProviderApproval] = [:] {
+    fileprivate(set) var providerApprovals: [ShellProviderApproval.Key: ShellProviderApproval] = [:] {
         didSet { if providerApprovals != oldValue { onApprovalsChange?() } }
     }
 
@@ -83,7 +83,7 @@ final class ShellAppRuntime {
     private var epoch = 0
     private var snapshot: ShellAppSnapshot?
     var networkApprovalAdmissionHeld = false
-    private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
+    fileprivate var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
     private var latestOffer: ShellWindowOffer?
     private var loading: Task<Void, Never>?
     private lazy var outbox = ShellWidgetOutbox { [weak self] deliveries in
@@ -286,14 +286,6 @@ final class ShellAppRuntime {
         }
     }
 
-    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
-        networkApprovals = networkApprovals.filter { !delta.retires($0.key) }
-    }
-
-    func retireProgramApprovals() {
-        providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
-    }
-
     private func ingestText(from delivery: ShellWidgetDelivery) {
         guard !delivery.trees.isEmpty else { return }
         if delivery.epoch != epoch {
@@ -330,6 +322,16 @@ final class ShellAppRuntime {
         }
         finishRender()
     }
+}
+
+extension ShellAppRuntime {
+    func retireNetworkApprovals(_ delta: ShellNetworkHostDelta) {
+        networkApprovals = networkApprovals.filter { !delta.retires($0.key) }
+    }
+
+    func retireProgramApprovals() {
+        providerApprovals = providerApprovals.filter { $0.value.acceptsPrompt }
+    }
 
     func permissionsChanged() {
         guard !closed else { return }
@@ -339,7 +341,7 @@ final class ShellAppRuntime {
         package.permissionsChanged()
     }
 
-    private func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
+    fileprivate func deliverEffects(_ effects: borrowing ShellWidgetDelivery.Effects) -> Bool {
         if let services = effects.services {
             if !services.desktop.isEmpty { deliverDesktop(services.desktop) }
             recordApprovals(services)

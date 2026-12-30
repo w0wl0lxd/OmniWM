@@ -3,6 +3,7 @@
 
 #include "OmniWMAudioTap.h"
 
+#include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -13,6 +14,10 @@ struct omni_audio_gain {
     UInt32 source_channels;
 };
 
+static float sanitize_sample(float value) {
+    return isfinite(value) ? value : 0.0f;
+}
+
 omni_audio_gain *omni_audio_gain_create(UInt32 source_channels, float gain) {
     if (source_channels == 0 || (size_t)source_channels > UINT32_MAX / sizeof(float)) {
         return NULL;
@@ -21,7 +26,7 @@ omni_audio_gain *omni_audio_gain_create(UInt32 source_channels, float gain) {
     if (state == NULL) {
         return NULL;
     }
-    atomic_init(&state->gain, gain);
+    atomic_init(&state->gain, sanitize_sample(gain));
     state->source_channels = source_channels;
     return state;
 }
@@ -34,7 +39,7 @@ void omni_audio_gain_set(omni_audio_gain *state, float gain) {
     if (state == NULL) {
         return;
     }
-    atomic_store_explicit(&state->gain, gain, memory_order_relaxed);
+    atomic_store_explicit(&state->gain, sanitize_sample(gain), memory_order_relaxed);
 }
 
 static const AudioBuffer *source_buffer(const AudioBufferList *input, UInt32 channels) {
@@ -50,20 +55,20 @@ static const AudioBuffer *source_buffer(const AudioBufferList *input, UInt32 cha
     return NULL;
 }
 
-static float source_sample(const float *samples, UInt32 channels, UInt32 frame, UInt32 output_channel,
-                           UInt32 output_channels) {
+static float source_sample(const float *samples, UInt32 channels, UInt32 frame, uint64_t output_channel,
+                           uint64_t output_channels) {
     const float *row = samples + (size_t)frame * channels;
     if (output_channels == 1 && channels > 1) {
-        float sum = 0;
+        float sum = 0.0f;
         for (UInt32 channel = 0; channel < channels; channel++) {
-            sum += row[channel];
+            sum += sanitize_sample(row[channel]);
         }
-        return sum / (float)channels;
+        return sanitize_sample(sum / (float)channels);
     }
     if (channels == 1) {
-        return output_channel < 2 ? row[0] : 0;
+        return output_channel < 2 ? sanitize_sample(row[0]) : 0.0f;
     }
-    return output_channel < channels ? row[output_channel] : 0;
+    return output_channel < (uint64_t)channels ? sanitize_sample(row[(UInt32)output_channel]) : 0.0f;
 }
 
 OSStatus omni_audio_gain_render(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
@@ -77,32 +82,37 @@ OSStatus omni_audio_gain_render(AudioObjectID device, const AudioTimeStamp *now,
         return noErr;
     }
     const omni_audio_gain *state = client;
-    UInt32 output_channels = 0;
+    uint64_t output_channels = 0;
     for (UInt32 index = 0; index < output->mNumberBuffers; index++) {
         output_channels += output->mBuffers[index].mNumberChannels;
     }
     const AudioBuffer *source = state != NULL ? source_buffer(input, state->source_channels) : NULL;
-    float gain = state != NULL ? atomic_load_explicit(&state->gain, memory_order_relaxed) : 0;
-    UInt32 first_channel = 0;
+    float raw_gain = state != NULL ? atomic_load_explicit(&state->gain, memory_order_relaxed) : 0.0f;
+    float gain = sanitize_sample(raw_gain);
+    uint64_t first_channel = 0;
     for (UInt32 index = 0; index < output->mNumberBuffers; index++) {
         AudioBuffer *buffer = &output->mBuffers[index];
         UInt32 channels = buffer->mNumberChannels;
         if (buffer->mData == NULL || channels == 0) {
+            if (buffer->mData != NULL && buffer->mDataByteSize > 0) {
+                memset(buffer->mData, 0, buffer->mDataByteSize);
+            }
             first_channel += channels;
             continue;
         }
         memset(buffer->mData, 0, buffer->mDataByteSize);
-        if (source != NULL && source->mNumberChannels > 0 && gain != 0) {
-            UInt32 frames = (UInt32)((size_t)buffer->mDataByteSize / (sizeof(float) * (size_t)channels));
-            UInt32 source_frames =
-                (UInt32)((size_t)source->mDataByteSize / (sizeof(float) * (size_t)source->mNumberChannels));
+        if (source != NULL && source->mNumberChannels > 0 && gain != 0.0f) {
+            size_t frame_bytes = sizeof(float) * (size_t)channels;
+            size_t source_frame_bytes = sizeof(float) * (size_t)source->mNumberChannels;
+            UInt32 frames = (UInt32)((size_t)buffer->mDataByteSize / frame_bytes);
+            UInt32 source_frames = (UInt32)((size_t)source->mDataByteSize / source_frame_bytes);
             UInt32 count = frames < source_frames ? frames : source_frames;
             float *samples = buffer->mData;
             for (UInt32 frame = 0; frame < count; frame++) {
                 for (UInt32 channel = 0; channel < channels; channel++) {
-                    samples[(size_t)frame * channels + channel] =
-                        gain * source_sample(source->mData, source->mNumberChannels, frame, first_channel + channel,
-                                             output_channels);
+                    float scaled = gain * source_sample(source->mData, source->mNumberChannels, frame,
+                                                        first_channel + (uint64_t)channel, output_channels);
+                    samples[(size_t)frame * channels + channel] = sanitize_sample(scaled);
                 }
             }
         }
@@ -144,27 +154,36 @@ void omni_audio_ring_destroy(omni_audio_ring *ring) {
 }
 
 void omni_audio_ring_write(omni_audio_ring *ring, const float *samples, UInt32 frames) {
+    if (ring == NULL || samples == NULL || frames == 0) {
+        return;
+    }
     UInt64 position = atomic_load_explicit(&ring->committed, memory_order_relaxed);
     atomic_store_explicit(&ring->claimed, position + frames, memory_order_relaxed);
     atomic_thread_fence(memory_order_seq_cst);
     UInt32 channels = ring->source_channels;
     for (UInt32 frame = 0; frame < frames; frame++) {
         const float *row = samples + (size_t)frame * channels;
-        float sum = 0;
+        float sum = 0.0f;
         for (UInt32 channel = 0; channel < channels; channel++) {
-            sum += row[channel];
+            sum += sanitize_sample(row[channel]);
         }
-        atomic_store_explicit(&ring->samples[(position + frame) & ring->mask], sum / (float)channels,
-                              memory_order_relaxed);
+        float mixed = sanitize_sample(sum / (float)channels);
+        atomic_store_explicit(&ring->samples[(position + frame) & ring->mask], mixed, memory_order_relaxed);
     }
     atomic_store_explicit(&ring->committed, position + frames, memory_order_release);
 }
 
 UInt64 omni_audio_ring_position(const omni_audio_ring *ring) {
+    if (ring == NULL) {
+        return 0;
+    }
     return atomic_load_explicit(&ring->committed, memory_order_acquire);
 }
 
 bool omni_audio_ring_read(const omni_audio_ring *ring, UInt64 start, float *samples, UInt32 count) {
+    if (ring == NULL || (count > 0 && samples == NULL)) {
+        return false;
+    }
     UInt64 capacity = (UInt64)ring->mask + 1;
     UInt64 committed = atomic_load_explicit(&ring->committed, memory_order_acquire);
     if (count > capacity || start > committed || count > committed - start || committed - start > capacity) {

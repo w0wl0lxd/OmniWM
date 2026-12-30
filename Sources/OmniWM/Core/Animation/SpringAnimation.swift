@@ -3,110 +3,10 @@
 
 import Foundation
 
-struct SpringConfig: Equatable {
-    let dampingRatio: Double
-    let stiffness: Double
-    let epsilon: Double
-    let velocityEpsilon: Double
-    let settleDistance: Double?
-
-    init(
-        dampingRatio: Double,
-        stiffness: Double,
-        epsilon: Double,
-        velocityEpsilon: Double = 0.01,
-        settleDistance: Double? = nil
-    ) {
-        self.dampingRatio = dampingRatio.isFinite ? max(0, dampingRatio) : dampingRatio
-        self.stiffness = stiffness.isFinite ? max(0, stiffness) : stiffness
-        self.epsilon = epsilon.isFinite ? max(0, epsilon) : epsilon
-        self.velocityEpsilon = velocityEpsilon.isFinite ? max(0, velocityEpsilon) : velocityEpsilon
-        self.settleDistance = settleDistance
-    }
-
-    init(
-        response: Double,
-        dampingFraction: Double,
-        blendDuration: Double = 0.0,
-        epsilon: Double = 0.5,
-        velocityEpsilon: Double = 10.0
-    ) {
-        let response = max(0.001, response)
-        let dampingRatio = max(0, dampingFraction)
-        let beta = -log(max(epsilon, 0.0001)) / response
-        self.init(
-            dampingRatio: dampingRatio,
-            stiffness: pow(beta / max(dampingRatio, Double.ulpOfOne), 2),
-            epsilon: epsilon,
-            velocityEpsilon: velocityEpsilon
-        )
-    }
-
-    // Half a Retina pixel.
-    private static let settlePoints = 0.25
-
-    // Runs in points, unlike the presets below.
-    static let niriHorizontalViewMovement = SpringConfig(
-        dampingRatio: 1.0,
-        stiffness: 800.0,
-        epsilon: 0.0001,
-        velocityEpsilon: 0.01,
-        settleDistance: settlePoints
-    )
-
-    static let niriWindowMovement = SpringConfig(
-        dampingRatio: 1.0,
-        stiffness: 800.0,
-        epsilon: 0.0001,
-        velocityEpsilon: 0.01
-    )
-
-    static let niriWindowResize = SpringConfig(
-        dampingRatio: 1.0,
-        stiffness: 800.0,
-        epsilon: 0.0001,
-        velocityEpsilon: 0.01
-    )
-
-    static let snappy = SpringConfig.niriWindowMovement
-    static let balanced = SpringConfig.niriWindowMovement
-    static let `default` = SpringConfig.snappy
-
-    func with(epsilon: Double, velocityEpsilon: Double) -> SpringConfig {
-        return SpringConfig(
-            dampingRatio: dampingRatio,
-            stiffness: stiffness,
-            epsilon: epsilon,
-            velocityEpsilon: velocityEpsilon,
-            settleDistance: settleDistance
-        )
-    }
-
-    // `travel` is how many points one unit of the spring's value covers.
-    func settlingInPoints(travel: Double = 1) -> SpringConfig {
-        SpringConfig(
-            dampingRatio: dampingRatio, stiffness: stiffness, epsilon: epsilon, velocityEpsilon: velocityEpsilon,
-            settleDistance: Self.settlePoints / abs(travel)
-        )
-    }
-
-    var isFiniteAndConvergent: Bool {
-        dampingRatio.isFinite
-            && dampingRatio > 0
-            && stiffness.isFinite
-            && stiffness > 0
-            && epsilon.isFinite
-            && epsilon > 0
-            && velocityEpsilon.isFinite
-            && velocityEpsilon > 0
-            && settleDistance.map { $0.isFinite && $0 > 0 } != false
-    }
-}
-
 final class SpringAnimation {
     private(set) var from: Double
     private(set) var target: Double
-    private let initialVelocity: Double
+    let initialVelocity: Double
     let startTime: TimeInterval
     let config: SpringConfig
     private(set) var latestTickTime: TimeInterval
@@ -123,7 +23,7 @@ final class SpringAnimation {
     }
 
     private(set) var duration: TimeInterval
-    private let settleResidual: Double
+    let settleResidual: Double
 
     init(
         from: Double,
@@ -163,7 +63,7 @@ final class SpringAnimation {
         settleResidual = Self.settleResidual(
             after: settleTime,
             displacement: finiteFrom - finiteTarget,
-            initialVelocity: initialVelocity,
+            initialVelocity: self.initialVelocity,
             config: config,
             brakesReversal: navigation == .reversal
         )
@@ -187,7 +87,7 @@ final class SpringAnimation {
         return Self.bounded(value, from: from, target: target, initialVelocity: initialVelocity, config: config)
     }
 
-    private static func bounded(
+    static func bounded(
         _ value: Double,
         from: Double,
         target: Double,
@@ -204,6 +104,7 @@ final class SpringAnimation {
     }
 
     func advanceTick(to time: TimeInterval) {
+        guard time.isFinite else { return }
         latestTickTime = max(latestTickTime, time)
     }
 
@@ -230,7 +131,7 @@ final class SpringAnimation {
         Self.settleCorrection(settleResidual, at: elapsed, duration: duration)
     }
 
-    private static func settleResidual(
+    static func settleResidual(
         after duration: TimeInterval,
         displacement: Double,
         initialVelocity: Double,
@@ -245,7 +146,7 @@ final class SpringAnimation {
     }
 
     // Reaches the target without a last jump, so springs that cancel each other may end at different times.
-    private static func settleCorrection(
+    static func settleCorrection(
         _ residual: Double,
         at elapsed: TimeInterval,
         duration: TimeInterval
@@ -285,7 +186,7 @@ final class SpringAnimation {
         )
     }
 
-    private static func oscillate(
+    static func oscillate(
         _ elapsed: TimeInterval,
         from: Double,
         target: Double,
@@ -310,13 +211,16 @@ final class SpringAnimation {
             )
         } else {
             let omega2 = sqrt(beta * beta - omega0 * omega0)
-            return target + envelope * (
-                x0 * cosh(omega2 * elapsed) + (betaX0PlusV0 / omega2) * sinh(omega2 * elapsed)
-            )
+            let slowRate = (omega0 * omega0) / (beta + omega2)
+            let fastRate = beta + omega2
+            let coeff = betaX0PlusV0 / omega2
+            return target
+                + 0.5 * (x0 + coeff) * exp(-slowRate * elapsed)
+                + 0.5 * (x0 - coeff) * exp(-fastRate * elapsed)
         }
     }
 
-    private static func velocity(
+    static func velocity(
         after elapsed: TimeInterval,
         displacement x0: Double,
         initialVelocity: Double,
@@ -342,15 +246,15 @@ final class SpringAnimation {
             return envelope * (oscillationDerivative - beta * oscillation)
         } else {
             let omega2 = sqrt(beta * beta - omega0 * omega0)
-            let velocityCoefficient = betaX0PlusV0 / omega2
-            let oscillation = x0 * cosh(omega2 * elapsed) + velocityCoefficient * sinh(omega2 * elapsed)
-            let oscillationDerivative = x0 * omega2 * sinh(omega2 * elapsed) + velocityCoefficient * omega2 *
-                cosh(omega2 * elapsed)
-            return envelope * (oscillationDerivative - beta * oscillation)
+            let slowRate = (omega0 * omega0) / (beta + omega2)
+            let fastRate = beta + omega2
+            let coeff = betaX0PlusV0 / omega2
+            return -0.5 * slowRate * (x0 + coeff) * exp(-slowRate * elapsed)
+                - 0.5 * fastRate * (x0 - coeff) * exp(-fastRate * elapsed)
         }
     }
 
-    private static func duration(
+    static func duration(
         from: Double,
         target: Double,
         initialVelocity: Double,
@@ -548,79 +452,5 @@ extension SpringAnimation {
             return x0
         }
         return estimate.isFinite ? max(0, estimate) : 0
-    }
-}
-
-extension SpringAnimation {
-    struct UnitDecay {
-        let startTime: TimeInterval
-        let duration: TimeInterval
-        private let initialVelocity: Double
-        private let config: SpringConfig
-        private let settleResidual: Double
-
-        init(startTime: TimeInterval, config: SpringConfig, initialVelocity: Double = 0) {
-            let inputsAreFinite = startTime.isFinite && initialVelocity.isFinite
-            let finiteInitialVelocity = inputsAreFinite ? initialVelocity : 0
-            self.startTime = startTime.isFinite ? startTime : 0
-            self.config = config
-            self.initialVelocity = finiteInitialVelocity
-            let settleTime = inputsAreFinite && config.isFiniteAndConvergent
-                ? SpringAnimation.duration(
-                    from: 1, target: 0, initialVelocity: finiteInitialVelocity, config: config
-                )
-                : 0
-            duration = settleTime
-            settleResidual = SpringAnimation.settleResidual(
-                after: settleTime, displacement: 1, initialVelocity: finiteInitialVelocity, config: config
-            )
-        }
-
-        init(_ spring: SpringAnimation) {
-            startTime = spring.startTime
-            duration = spring.duration
-            initialVelocity = spring.initialVelocity
-            config = spring.config
-            settleResidual = spring.settleResidual
-        }
-
-        func carrying(speed: CGFloat, over offset: CGFloat) -> Self {
-            Self(
-                startTime: startTime,
-                config: config.settleDistance == nil ? config : config.settlingInPoints(travel: Double(offset)),
-                initialVelocity: initialVelocity + MoveAnimation.retargetedInitialVelocity(
-                    physicalVelocity: Double(speed), totalFromOffset: offset
-                )
-            )
-        }
-
-        func isComplete(at time: TimeInterval) -> Bool {
-            !time.isFinite || time >= startTime + duration
-        }
-
-        func velocity(at time: TimeInterval) -> Double {
-            guard !isComplete(at: time) else { return 0 }
-            let elapsed = max(0, time - startTime)
-            let velocity = SpringAnimation.velocity(
-                after: elapsed, displacement: 1, initialVelocity: initialVelocity, config: config
-            ) - SpringAnimation.settleCorrection(settleResidual, at: elapsed, duration: duration).velocity
-            return velocity.isFinite ? velocity : 0
-        }
-
-        func value(at time: TimeInterval) -> CGFloat {
-            guard !isComplete(at: time) else { return 0 }
-            guard time > startTime else { return 1 }
-            let elapsed = time - startTime
-            let value = SpringAnimation.oscillate(
-                elapsed, from: 1, target: 0, initialVelocity: initialVelocity, config: config
-            ) - SpringAnimation.settleCorrection(settleResidual, at: elapsed, duration: duration).offset
-            return SpringAnimation.bounded(
-                value, from: 1, target: 0, initialVelocity: initialVelocity, config: config
-            )
-        }
-
-        func remaining(at time: TimeInterval) -> CGFloat {
-            value(at: time).clamped(to: 0 ... 1)
-        }
     }
 }

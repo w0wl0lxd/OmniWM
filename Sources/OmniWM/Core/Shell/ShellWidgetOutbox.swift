@@ -31,18 +31,18 @@ struct ShellWidgetFlexCommand: Equatable, Sendable {
 final class ShellWidgetOutbox: Sendable {
     static let flexCommandLimit = 8
 
-    private struct InvocationKey: Hashable {
+    fileprivate struct InvocationKey: Hashable {
         let name: String
         let generation: Int
     }
 
-    private struct State {
+    fileprivate struct State {
         var pending: [String: ShellWidgetDelivery] = [:]
         var scheduled = false
         var invoking: [InvocationKey: ShellWidgetDelivery] = [:]
     }
 
-    private let state = Mutex(State())
+    fileprivate let state = Mutex(State())
     private let problems: @MainActor @Sendable (String, Int, [String]) -> Void
     private let drain: @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void
 
@@ -68,6 +68,7 @@ final class ShellWidgetOutbox: Sendable {
         shaped: ShellShapedTexts? = nil,
         trace: ShellFrameTraceContext? = nil
     ) {
+        guard output.count >= MemoryLayout<omni_wire_header>.stride else { return }
         let header = output.loadUnaligned(as: omni_wire_header.self)
         let nodeBytes = MemoryLayout<omni_wire_header>.stride
             + Int(header.node_count) * MemoryLayout<omni_wire_node>.stride
@@ -188,16 +189,6 @@ final class ShellWidgetOutbox: Sendable {
         if needsDelivery { deliver() }
     }
 
-    func cancelWindow(name: String, generation: Int, id: ShellServiceID) {
-        state.withLock { state in
-            if state.pending[name]?.generation == generation {
-                state.pending[name]?.windowRequests.removeAll { $0.id == id }
-            }
-            let key = InvocationKey(name: name, generation: generation)
-            state.invoking[key]?.windowRequests.removeAll { $0.id == id }
-        }
-    }
-
     func networkApproval(name: String, generation: Int, approval: ShellNetworkApproval) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
@@ -216,26 +207,6 @@ final class ShellWidgetOutbox: Sendable {
             }
         }
         if needsDelivery { deliver() }
-    }
-
-    func cancelDesktop(name: String, generation: Int, id: ShellServiceID) {
-        state.withLock { state in
-            if state.pending[name]?.generation == generation {
-                state.pending[name]?.cancelDesktop(id)
-            }
-            let key = InvocationKey(name: name, generation: generation)
-            state.invoking[key]?.cancelDesktop(id)
-        }
-    }
-
-    func cancelConfiguration(name: String, generation: Int, id: ShellServiceID) {
-        state.withLock { state in
-            if state.pending[name]?.generation == generation {
-                state.pending[name]?.configurationRequests.removeAll { $0.id == id }
-            }
-            let key = InvocationKey(name: name, generation: generation)
-            state.invoking[key]?.configurationRequests.removeAll { $0.id == id }
-        }
     }
 
     func fail(
@@ -355,6 +326,38 @@ final class ShellWidgetOutbox: Sendable {
                 }
             }
             drain(batch)
+        }
+    }
+}
+
+extension ShellWidgetOutbox {
+    func cancelWindow(name: String, generation: Int, id: ShellServiceID) {
+        state.withLock { state in
+            if state.pending[name]?.generation == generation {
+                state.pending[name]?.windowRequests.removeAll { $0.id == id }
+            }
+            let key = InvocationKey(name: name, generation: generation)
+            state.invoking[key]?.windowRequests.removeAll { $0.id == id }
+        }
+    }
+
+    func cancelDesktop(name: String, generation: Int, id: ShellServiceID) {
+        state.withLock { state in
+            if state.pending[name]?.generation == generation {
+                state.pending[name]?.cancelDesktop(id)
+            }
+            let key = InvocationKey(name: name, generation: generation)
+            state.invoking[key]?.cancelDesktop(id)
+        }
+    }
+
+    func cancelConfiguration(name: String, generation: Int, id: ShellServiceID) {
+        state.withLock { state in
+            if state.pending[name]?.generation == generation {
+                state.pending[name]?.configurationRequests.removeAll { $0.id == id }
+            }
+            let key = InvocationKey(name: name, generation: generation)
+            state.invoking[key]?.configurationRequests.removeAll { $0.id == id }
         }
     }
 }

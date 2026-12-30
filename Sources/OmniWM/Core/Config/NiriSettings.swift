@@ -159,7 +159,8 @@ final class NiriSettings {
     }
 
     nonisolated static func validatedEdgePeekPercent(_ percent: Double) -> Double {
-        min(10, max(0, percent))
+        guard percent.isFinite else { return BuiltInSettingsDefaults.niriEdgePeekPercent }
+        return min(10, max(0, percent))
     }
 
     var monitorOverrides: [MonitorNiriSettings] = [] {
@@ -290,7 +291,7 @@ final class NiriSettings {
         .niriContainerPrimarySpanPresets
 
     static func validatedContainerPrimarySpanPresets(_ presets: [Double]) -> [Double] {
-        let result = presets.map { min(1.0, max(0.05, $0)) }
+        let result = presets.compactMap { $0.isFinite ? min(1.0, max(0.05, $0)) : nil }
         if result.count < 2 {
             return defaultContainerPrimarySpanPresets
         }
@@ -298,7 +299,7 @@ final class NiriSettings {
     }
 
     static func validatedDefaultContainerPrimarySpan(_ width: Double?) -> Double? {
-        guard let width else { return nil }
+        guard let width, width.isFinite else { return nil }
         return min(1.0, max(0.05, width))
     }
 }

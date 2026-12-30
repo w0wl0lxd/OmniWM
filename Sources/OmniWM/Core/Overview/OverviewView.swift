@@ -90,11 +90,11 @@ final class OverviewView: NSView {
         {
             closeTabPicker()
         }
-        if !isDragging,
-           let dragCandidateHandle,
-           layout.window(for: dragCandidateHandle)?.matchesSearch != true
-        {
-            cancelDragState()
+        if let dragCandidateHandle {
+            let item = layout.window(for: dragCandidateHandle)
+            if item == nil || (!isDragging && item?.matchesSearch != true) {
+                cancelDragState()
+            }
         }
         if let hoveredWindowHandle,
            layout.window(for: hoveredWindowHandle)?.matchesSearch != true
@@ -213,6 +213,59 @@ final class OverviewView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        handleMouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        handleMouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        handleMouseUp(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        handleRightMouseDown(with: event)
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        handleRightMouseDragged(with: event)
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        rightDragPoint = nil
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        handleScrollWheel(with: event)
+    }
+
+    override func updateLayer() {
+        let traceActive = OverviewFrameTrace.shared.isActive
+        let start = traceActive ? CACurrentMediaTime() : 0
+        layerRenderer.updatePresentation(layout, state: renderState)
+        if traceActive {
+            let end = CACurrentMediaTime()
+            OverviewFrameTrace.shared.record(OverviewFrameTrace.Record(
+                event: .layerApply,
+                mediaTime: end,
+                displayId: displayId,
+                generation: layerRenderer.activeTransition?.generation ?? 0,
+                sequence: 0,
+                progress: presentationProgress,
+                durationMs: (end - start) * 1000,
+                waitMs: 0,
+                targetLeadMs: 0,
+                pendingInvalidations: 0,
+                endpointScheduled: false,
+                sessionCompleted: false
+            ))
+        }
+    }
+}
+
+extension OverviewView {
+    private func handleMouseDown(with event: NSEvent) {
         guard !camera.isTracking else { return }
         let viewPoint = convert(event.locationInWindow, from: nil)
         let point = camera.scenePoint(at: viewPoint)
@@ -261,7 +314,7 @@ final class OverviewView: NSView {
         onDismiss?()
     }
 
-    override func mouseDragged(with event: NSEvent) {
+    private func handleMouseDragged(with event: NSEvent) {
         guard let handle = dragCandidateHandle else { return }
         let point = convert(event.locationInWindow, from: nil)
         let distance = hypot(point.x - dragStartPoint.x, point.y - dragStartPoint.y)
@@ -277,7 +330,7 @@ final class OverviewView: NSView {
         onDragUpdate?(point)
     }
 
-    override func mouseUp(with event: NSEvent) {
+    private func handleMouseUp(with event: NSEvent) {
         guard let handle = dragCandidateHandle else { return }
         let dragged = isDragging
         cancelDragState()
@@ -288,24 +341,20 @@ final class OverviewView: NSView {
         }
     }
 
-    override func rightMouseDown(with event: NSEvent) {
+    private func handleRightMouseDown(with event: NSEvent) {
         guard !camera.isTracking else { return }
         camera.reset()
         rightDragPoint = convert(event.locationInWindow, from: nil)
     }
 
-    override func rightMouseDragged(with event: NSEvent) {
+    private func handleRightMouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard let previous = rightDragPoint else { return }
         onStripPan?(layerRenderer.layoutPoint(at: point, layout: layout), point.x - previous.x)
         rightDragPoint = point
     }
 
-    override func rightMouseUp(with event: NSEvent) {
-        rightDragPoint = nil
-    }
-
-    override func scrollWheel(with event: NSEvent) {
+    private func handleScrollWheel(with event: NSEvent) {
         guard !camera.isTracking else { return }
         if let onScrollEvent {
             let point = camera.scenePoint(at: convert(event.locationInWindow, from: nil))
@@ -323,34 +372,18 @@ final class OverviewView: NSView {
         }
     }
 
-    override func updateLayer() {
-        let traceActive = OverviewFrameTrace.shared.isActive
-        let start = traceActive ? CACurrentMediaTime() : 0
-        layerRenderer.updatePresentation(layout, state: renderState)
-        if traceActive {
-            let end = CACurrentMediaTime()
-            OverviewFrameTrace.shared.record(OverviewFrameTrace.Record(
-                event: .layerApply,
-                mediaTime: end,
-                displayId: displayId,
-                generation: layerRenderer.activeTransition?.generation ?? 0,
-                sequence: 0,
-                progress: presentationProgress,
-                durationMs: (end - start) * 1000,
-                waitMs: 0,
-                targetLeadMs: 0,
-                pendingInvalidations: 0,
-                endpointScheduled: false,
-                sessionCompleted: false
-            ))
-        }
-    }
-}
-
-extension OverviewView {
     func closeTabPicker() {
         tabPicker?.cancel()
         tabPicker = nil
+    }
+
+    func resetInteractionState() {
+        closeTabPicker()
+        cancelDragState()
+        rightDragPoint = nil
+        hoveredWindowHandle = nil
+        closeButtonHovered = false
+        presentationProgress = 0
     }
 
     private func cancelDragState() {

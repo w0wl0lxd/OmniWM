@@ -99,7 +99,8 @@ final class BorderSettings {
     }
 
     private static func validatedWidth(_ width: Double) -> Double {
-        min(12.0, max(1.0, width))
+        guard width.isFinite else { return defaults.width }
+        return min(12.0, max(1.0, width))
     }
 
     private static func validatedColorComponent(_ value: Double) -> Double {

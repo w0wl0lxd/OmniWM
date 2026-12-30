@@ -174,6 +174,8 @@ final class StatusItemSession {
         self.notifications = notifications
     }
 
+    isolated deinit { cancel() }
+
     var isActive: Bool {
         task != nil
     }

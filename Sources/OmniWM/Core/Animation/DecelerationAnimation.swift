@@ -59,6 +59,7 @@ final class DecelerationAnimation {
     }
 
     func advanceTick(to time: TimeInterval) {
+        guard time.isFinite else { return }
         latestTickTime = max(latestTickTime, time)
     }
 

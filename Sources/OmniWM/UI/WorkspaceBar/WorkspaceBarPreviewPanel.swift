@@ -113,16 +113,12 @@ final class WorkspaceBarPreviewPanel: NSPanel {
         maximumSize: CGSize,
         cachedPreview: (WindowHandle) -> OverviewPreviewFrame?
     ) -> CGSize? {
-        guard !windows.isEmpty, maximumSize.height >= Self.textHeight + Self.padding * 2 else { return nil }
-        let more: NSTextField? = overflowCount > 0
-            ? NSTextField(labelWithString: "+\(overflowCount) more") : nil
-        more?.font = .systemFont(ofSize: 11, weight: .medium)
-        more?.textColor = .secondaryLabelColor
-        more?.lineBreakMode = .byTruncatingTail
-        more?.sizeToFit()
-        if let more {
-            more.frame.size.width = min(more.frame.width, maximumSize.width / 4)
-        }
+        guard !windows.isEmpty,
+              maximumSize.width.isFinite,
+              maximumSize.height.isFinite,
+              maximumSize.height >= Self.textHeight + Self.padding * 2
+        else { return nil }
+        let more = Self.makeOverflowLabel(overflowCount: overflowCount, maximumWidth: maximumSize.width / 4)
         let overflowWidth = more.map { $0.frame.width + Self.padding } ?? 0
         let sizes = windows.map {
             showsThumbnails ? Self.thumbnailSize(for: $0.size, windowCount: windows.count)
@@ -133,9 +129,12 @@ final class WorkspaceBarPreviewPanel: NSPanel {
         guard availableWidth > 0 else { return nil }
         let rowHeight = sizes.map(\.height).max() ?? 0
         let availableHeight = maximumSize.height - Self.textHeight - Self.padding * 2
+        let totalWidth = widths.reduce(0, +)
+        guard totalWidth > 0 else { return nil }
         let scale = min(
-            1, availableWidth / widths.reduce(0, +), rowHeight > 0 ? availableHeight / rowHeight : 1
+            1, availableWidth / totalWidth, rowHeight > 0 ? availableHeight / rowHeight : 1
         )
+        guard scale > 0 else { return nil }
         effectView.subviews.forEach { $0.removeFromSuperview() }
         let tileHeight = rowHeight * scale + Self.textHeight
         var width = Self.padding
@@ -158,6 +157,17 @@ final class WorkspaceBarPreviewPanel: NSPanel {
             width += more.frame.width + Self.padding
         }
         return CGSize(width: width, height: tileHeight + Self.padding * 2)
+    }
+
+    private static func makeOverflowLabel(overflowCount: Int, maximumWidth: CGFloat) -> NSTextField? {
+        guard overflowCount > 0 else { return nil }
+        let label = NSTextField(labelWithString: "+\(overflowCount) more")
+        label.font = .systemFont(ofSize: 11, weight: .medium)
+        label.textColor = .secondaryLabelColor
+        label.lineBreakMode = .byTruncatingTail
+        label.sizeToFit()
+        label.frame.size.width = min(label.frame.width, max(0, maximumWidth))
+        return label
     }
 
     func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
@@ -217,9 +227,11 @@ private final class WorkspaceBarPreviewTile: NSView {
         wantsLayer = true
         if thumbnailSize.height > 0 {
             let placeholder = CALayer()
-            placeholder.frame = window.size.map {
-                OverviewRenderGeometry.aspectFitRect(contentSize: $0, in: thumbnailBounds)
-            } ?? thumbnailBounds
+            if let windowSize = window.size, windowSize.hasFinitePositiveDimensions() {
+                placeholder.frame = OverviewRenderGeometry.aspectFitRect(contentSize: windowSize, in: thumbnailBounds)
+            } else {
+                placeholder.frame = thumbnailBounds
+            }
             placeholder.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
             placeholder.cornerRadius = 6
             layer?.addSublayer(placeholder)

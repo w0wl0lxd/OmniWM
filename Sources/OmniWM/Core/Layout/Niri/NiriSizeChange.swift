@@ -35,7 +35,7 @@ enum NiriSizeChange: Codable, Equatable, Hashable {
             return .fixed((currentPixels + delta).clamped(to: 1 ... NiriSizeChange.maxPixels))
         case let .adjustProportion(delta):
             let proportionalSpan = axisSpan - gaps
-            let currentProportion = proportionalSpan == 0 ? 1 : (currentPixels + gaps) / proportionalSpan
+            let currentProportion = proportionalSpan <= 0 ? 1 : (currentPixels + gaps) / proportionalSpan
             let ceiling = delta > 0 ? max(1, currentProportion) : NiriSizeChange.maxProportion
             return .proportion((currentProportion + delta / 100).clamped(to: 0 ... ceiling))
         }
@@ -47,7 +47,7 @@ enum NiriSizeChange: Codable, Equatable, Hashable {
         gaps: CGFloat
     ) -> CGFloat {
         let proportionalSpan = availableSpan - gaps
-        let currentProportion = proportionalSpan == 0 ? 1 : (currentPixels + gaps) / proportionalSpan
+        let currentProportion = proportionalSpan <= 0 ? 1 : (currentPixels + gaps) / proportionalSpan
         switch self {
         case let .setFixed(fixed):
             return fixed

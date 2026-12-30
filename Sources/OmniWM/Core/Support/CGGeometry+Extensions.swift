@@ -179,8 +179,12 @@ enum ScreenCoordinateSpace {
             guard let displayId = screen.displayId else { return nil }
             let quartzFrame = CGDisplayBounds(displayId)
             let appKitFrame = screen.frame
-            let scaleX = quartzFrame.width / max(1.0, appKitFrame.width)
-            let scaleY = quartzFrame.height / max(1.0, appKitFrame.height)
+            guard quartzFrame.size.hasFinitePositiveDimensions(),
+                  appKitFrame.size.hasFinitePositiveDimensions()
+            else { return nil }
+            let scaleX = quartzFrame.width / appKitFrame.width
+            let scaleY = quartzFrame.height / appKitFrame.height
+            guard scaleX.isFinite, scaleX > 0, scaleY.isFinite, scaleY > 0 else { return nil }
             return ScreenTransform(
                 displayId: displayId,
                 appKitFrame: appKitFrame,

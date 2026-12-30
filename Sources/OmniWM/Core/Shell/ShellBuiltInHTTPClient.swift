@@ -2,10 +2,15 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import Synchronization
 
 final class ShellBuiltInHTTPClient: NSObject, URLSessionTaskDelegate, Sendable {
+    static let byteLimit = 4 << 20
+    static let redirectLimit = 10
+
     private let service: ShellBuiltInService
     private let permissions: ShellNetworkPermissions
+    private let redirects = Mutex(0)
 
     init(service: ShellBuiltInService, permissions: ShellNetworkPermissions) {
         self.service = service
@@ -36,21 +41,46 @@ final class ShellBuiltInHTTPClient: NSObject, URLSessionTaskDelegate, Sendable {
             delegateQueue: nil
         )
         defer { session.invalidateAndCancel() }
-        let result = try await session.data(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
+        guard response.expectedContentLength <= Int64(byteLimit) else {
+            throw ShellHTTPFailure("response_too_large")
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(Int(response.expectedContentLength))
+        }
+        for try await byte in bytes {
+            guard data.count < byteLimit else {
+                throw ShellHTTPFailure("response_too_large")
+            }
+            data.append(byte)
+        }
         try Task.checkCancellation()
-        guard permissions.permits(result.1.url ?? url, service: service) else {
+        guard permissions.permits(response.url ?? url, service: service) else {
             throw ShellHTTPFailure("network_blocked")
         }
-        return result
+        return (data, response)
     }
 
     func urlSession(
         _: URLSession,
-        task _: URLSessionTask,
+        task: URLSessionTask,
         willPerformHTTPRedirection _: HTTPURLResponse,
         newRequest request: URLRequest,
         completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        completionHandler(request.url.map { permissions.permits($0, service: service) } == true ? request : nil)
+        guard let nextURL = request.url, permissions.permits(nextURL, service: service) else {
+            completionHandler(nil)
+            return
+        }
+        let withinLimit = redirects.withLock { count -> Bool in
+            count += 1
+            return count <= Self.redirectLimit
+        }
+        guard withinLimit else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(ShellHTTPPolicy.sanitizedRedirect(request, from: task.currentRequest?.url))
     }
 }

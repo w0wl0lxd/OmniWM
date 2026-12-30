@@ -107,6 +107,10 @@ final class WindowCornerContour: Equatable, Sendable {
 
     func path(in rect: CGRect, outset: CGFloat = 0) -> CGPath {
         let path = CGMutablePath()
+        guard rect.size.hasFinitePositiveDimensions(),
+              rect.origin.x.isFinite, rect.origin.y.isFinite,
+              extent.isFinite, extent > 0, outset.isFinite
+        else { return path }
         let scale = min(1, rect.width / (2 * extent), rect.height / (2 * extent))
         for index in [0, 3, 2, 1] {
             let right = index == 1 || index == 2

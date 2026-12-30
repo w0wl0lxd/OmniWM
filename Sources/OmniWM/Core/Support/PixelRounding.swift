@@ -6,7 +6,8 @@ import Foundation
 
 extension CGFloat {
     func roundedToPhysicalPixel(scale: CGFloat) -> CGFloat {
-        (self * scale).rounded() / scale
+        guard isFinite, scale.isFinite, scale > 0 else { return self }
+        return (self * scale).rounded() / scale
     }
 }
 

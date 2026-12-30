@@ -58,7 +58,16 @@ struct AppAXWindowRebindCommitOperation: Sendable {
             job: job
         )
         committedCache = true
-        for subscription in cleanup.subscriptions {
+        try drainCleanupSubscriptions(cleanup.subscriptions, observer: observer, job: job)
+        return true
+    }
+
+    private func drainCleanupSubscriptions(
+        _ subscriptions: [AppAXWindowSubscription],
+        observer: AXObserver?,
+        job: RunLoopJob
+    ) throws {
+        for subscription in subscriptions {
             AppAXContext.stageSubscriptionRemoval(
                 subscription,
                 in: state.pendingNotificationRemovals,
@@ -72,7 +81,6 @@ struct AppAXWindowRebindCommitOperation: Sendable {
                 checkCancellation: { try job.checkCancellation() }
             )
         }
-        return true
     }
 
     private func validateDestination(observer: AXObserver?, job: RunLoopJob) throws -> Bool {

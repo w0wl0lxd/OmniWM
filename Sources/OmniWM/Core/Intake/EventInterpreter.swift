@@ -57,10 +57,7 @@ final class EventInterpreter: EventIntakeSink {
             controller.handleWindowSwitcherAction(action, generation: generation)
 
         case let .intentExpired(intentId, deadlineGeneration):
-            controller.axEventHandler.handleIntentExpired(
-                intentId,
-                deadlineGeneration: deadlineGeneration
-            )
+            controller.axEventHandler.handleIntentExpired(intentId, deadlineGeneration: deadlineGeneration)
 
         case let .ipcCommand(intake):
             controller.noteUserAction()

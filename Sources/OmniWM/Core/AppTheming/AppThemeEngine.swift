@@ -238,11 +238,12 @@ struct AppThemeEngine: Sendable {
             return text
         case let .file(path):
             let url = URL(fileURLWithPath: policy.expand(path))
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-            guard size <= AppThemeTemplate.maximumBytes else {
-                throw AppThemeTemplateError.tooLarge(bytes: size)
-            }
-            guard let data = try AppThemeFileWriter.read(url, display: path) else {
+            guard let data = try AppThemeFileWriter.read(
+                url,
+                display: path,
+                maxBytes: AppThemeTemplate.maximumBytes,
+                onOversize: { AppThemeTemplateError.tooLarge(bytes: $0) }
+            ) else {
                 throw AppThemeEngineError.unreadableTemplate(path)
             }
             guard let text = String(data: data, encoding: .utf8) else { throw AppThemeEngineError.notText(path) }

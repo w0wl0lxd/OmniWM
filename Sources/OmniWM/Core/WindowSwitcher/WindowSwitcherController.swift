@@ -83,7 +83,7 @@ final class WindowSwitcherController {
     func handle(_ action: WindowSwitcherAction, generation: UInt64? = nil) {
         if case .begin = action {
             if isVisible { dismiss() }
-            if let generation { self.generation = generation }
+            self.generation = generation ?? 0
         } else if let generation, generation != self.generation {
             return
         }
@@ -206,7 +206,7 @@ extension WindowSwitcherController {
     private func scopedItems() -> [WindowSwitcherItem] {
         guard let controller else { return [] }
         let manager = controller.workspaceManager
-        let byToken = Dictionary(uniqueKeysWithValues: items.map { ($0.handle.id, $0) })
+        let byToken = Dictionary(items.map { ($0.handle.id, $0) }, uniquingKeysWith: { first, _ in first })
         let scoped = manager.workspaces.filter { workspace in
             switch scope {
             case .allWorkspaces: true
@@ -253,7 +253,7 @@ extension WindowSwitcherController {
         if manager.activeLayoutKind(for: workspaceId) == .dwindle,
            let root = manager.dwindleEngine?.root(for: workspaceId)
         {
-            let byToken = Dictionary(uniqueKeysWithValues: entries.map { ($0.token, $0) })
+            let byToken = Dictionary(entries.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
             var seen: Set<WindowToken> = []
             return (root.collectAllWindows() + entries.map(\.token)).compactMap { token in
                 guard seen.insert(token).inserted else { return nil }

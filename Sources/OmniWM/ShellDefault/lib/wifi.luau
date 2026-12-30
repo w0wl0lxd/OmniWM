@@ -156,7 +156,7 @@ local function network(entry, data, width: number)
 end
 
 local function listed(data, id: string?)
-    for _, list in { data.known, data.other } do
+    for _, list in { data.known or {}, data.other or {} } do
         for _, entry in list do
             if entry.id == id then
                 return entry
@@ -175,10 +175,12 @@ function wifi.networkSections(ctx, width: number)
     if not data then
         return {}
     end
+    local known = data.known or {}
+    local other = data.other or {}
     local lists = { w = width, gap = 12, center = false }
-    if #data.known > 0 then
+    if #known > 0 then
         local group = { w = width, header("Known Networks", width) }
-        for _, entry in data.known do
+        for _, entry in known do
             group[#group + 1] = network(entry, data, width)
         end
         lists[#lists + 1] = look.group(group)
@@ -189,15 +191,15 @@ function wifi.networkSections(ctx, width: number)
             help = "Scan for Networks",
             look.glyph{ name = "arrow.clockwise", w = 12, h = 12, color = "secondaryForeground" } }
     local group = { w = width, header("Other Networks", width, refresh) }
-    for _, entry in data.other do
+    for _, entry in other do
         group[#group + 1] = network(entry, data, width)
     end
-    if #data.other == 0 and not data.scanning then
+    if #other == 0 and not data.scanning then
         group[#group + 1] = look.text{ text = "No Networks Found", size = 13,
             color = "secondaryForeground" }
     end
     lists[#lists + 1] = look.group(group)
-    if #data.known + #data.other > SCROLL_AFTER then
+    if #known + #other > SCROLL_AFTER then
         lists.h = LIST_HEIGHT
         lists.scroll = true
     end

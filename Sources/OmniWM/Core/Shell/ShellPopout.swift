@@ -299,7 +299,9 @@ final class ShellPopout {
         guard isShaped, let geometry else { return panel.frame.contains(point) }
         return surface.containsShape(at: geometry.surfacePoint(point))
     }
+}
 
+extension ShellPopout {
     private func updatePassThrough(_ panel: ShellPopoutPanel) {
         guard isShaped else {
             removePointerMonitors()

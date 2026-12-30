@@ -48,4 +48,16 @@ extension WorkspaceBarSettings {
             textColor: textColor
         )
     }
+
+    func settings(for monitor: Monitor) -> MonitorBarSettings? {
+        MonitorSettingsStore.get(for: monitor, in: monitorOverrides)
+    }
+
+    func update(_ settings: MonitorBarSettings, for monitor: Monitor) {
+        MonitorSettingsStore.update(settings, for: monitor, in: &monitorOverrides)
+    }
+
+    func remove(for monitor: Monitor) {
+        MonitorSettingsStore.remove(for: monitor, from: &monitorOverrides)
+    }
 }

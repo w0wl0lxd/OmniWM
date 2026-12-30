@@ -145,6 +145,22 @@ extension WMController {
         return value
     }
 
+    private struct UngappedFullscreenInsets {
+        let reserved: Struts
+        let borderReservation: Struts
+        let clearance: CGFloat
+        let keepAliveClearance: ParkingEdgeKeepAliveReservation
+    }
+
+    private struct NiriFocusAreaCacheQuery {
+        let monitorId: Monitor.ID
+        let monitorRevision: UInt64
+        let revision: UInt64
+        let runtimeGap: Double
+        let keepAliveClearance: ParkingEdgeKeepAliveReservation
+        let usesEdgeGaps: Bool
+    }
+
     private func buildLayoutFrames(
         for monitor: Monitor,
         scale: CGFloat,
@@ -158,40 +174,21 @@ extension WMController {
             borderReservation[keyPath: edge.strut] = 0
         }
         let gaps = settings.gaps.resolved(for: monitor)
-        let menuBarInset = max(0, monitor.frame.maxY - monitor.visibleFrame.maxY)
-        let normalizedTop = normalizedTopStrut(
-            top: gaps.outerGapTop,
-            menuBarInset: menuBarInset,
-            reservedTopInset: bar.top
-        )
-        var rawStruts = Struts(
-            left: gaps.outerGapLeft + bar.left,
-            right: gaps.outerGapRight + bar.right,
-            top: normalizedTop,
-            bottom: gaps.outerGapBottom + bar.bottom
-        )
         let clearance = borderClearance(scale: scale)
-        let roomed = room.map { roomLayoutStruts($0, base: rawStruts, bar: bar, monitor: monitor, scale: scale) }
-        if let roomed { rawStruts = roomed.struts }
-        let topKeepAlive = keepAliveClearance.sanitizedTop
-        let bottomKeepAlive = keepAliveClearance.sanitizedBottom
-        rawStruts.top = max(rawStruts.top, topKeepAlive)
-        rawStruts.bottom = max(rawStruts.bottom, bottomKeepAlive)
-        let effectiveStruts = Struts(
-            left: max(rawStruts.left, borderReservation.left + clearance),
-            right: max(rawStruts.right, borderReservation.right + clearance),
-            top: max(rawStruts.top, borderReservation.top + clearance, topKeepAlive),
-            bottom: max(rawStruts.bottom, borderReservation.bottom + clearance, bottomKeepAlive)
+        let struts = resolveLayoutStruts(
+            for: monitor,
+            room: room,
+            input: LayoutStrutsInput(
+                scale: scale,
+                bar: bar,
+                borderReservation: borderReservation,
+                gaps: gaps,
+                clearance: clearance,
+                keepAliveClearance: keepAliveClearance
+            )
         )
-        var roomGapLimits = roomed?.gapLimits ?? [:]
-        if topKeepAlive > 0, let topLimit = roomGapLimits[.top] {
-            roomGapLimits[.top] = min(topLimit, max(0, effectiveStruts.top - topKeepAlive))
-        }
-        if bottomKeepAlive > 0, let bottomLimit = roomGapLimits[.bottom] {
-            roomGapLimits[.bottom] = min(bottomLimit, max(0, effectiveStruts.bottom - bottomKeepAlive))
-        }
-        let rawWorkingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: rawStruts)
-        let workingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: effectiveStruts)
+        let rawWorkingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: struts.raw)
+        let workingFrame = computeWorkingArea(parentArea: monitor.visibleFrame, scale: scale, struts: struts.effective)
         let fullscreenLayoutFrame: CGRect
         let borderSafeFillFrame: CGRect
         if gaps.fullscreenUsesOuterGaps {
@@ -199,15 +196,21 @@ extension WMController {
             borderSafeFillFrame = workingFrame
         } else {
             (fullscreenLayoutFrame, borderSafeFillFrame) = ungappedFullscreenFrames(
-                for: monitor, scale: scale, reserved: reserved, borderReservation: borderReservation,
-                clearance: clearance, keepAliveClearance: keepAliveClearance
+                for: monitor,
+                scale: scale,
+                insets: UngappedFullscreenInsets(
+                    reserved: reserved,
+                    borderReservation: borderReservation,
+                    clearance: clearance,
+                    keepAliveClearance: keepAliveClearance
+                )
             )
         }
         return MonitorLayoutFrames(
             workingFrame: workingFrame,
             borderSafeFillFrame: borderSafeFillFrame,
             fullscreenLayoutFrame: fullscreenLayoutFrame,
-            roomGapLimits: roomGapLimits,
+            roomGapLimits: struts.roomGapLimits,
             fullscreenUsesOuterGaps: gaps.fullscreenUsesOuterGaps
         )
     }
@@ -272,9 +275,16 @@ extension WMController {
             keepAliveLayoutClearance(for: $0)
         } ?? .zero
         if let cached = Self.cachedNiriFocusArea(
-            layout: cachedMonitorLayout, gap: cachedInnerGap,
-            monitor: (monitorId, monitorRevision), configuration: (revision, runtimeGap),
-            keepAliveClearance: keepAliveClearance, usesEdgeGaps: usesEdgeGaps
+            layout: cachedMonitorLayout,
+            gap: cachedInnerGap,
+            query: NiriFocusAreaCacheQuery(
+                monitorId: monitorId,
+                monitorRevision: monitorRevision,
+                revision: revision,
+                runtimeGap: runtimeGap,
+                keepAliveClearance: keepAliveClearance,
+                usesEdgeGaps: usesEdgeGaps
+            )
         ) {
             return cached
         }
@@ -286,13 +296,11 @@ extension WMController {
         return (area, geometry.innerGap)
     }
 
+    @inline(__always)
     private static func cachedNiriFocusArea(
         layout: borrowing MonitorLayoutCacheEntry?,
         gap: borrowing InnerGapCacheEntry?,
-        monitor: (id: Monitor.ID, revision: UInt64),
-        configuration: (revision: UInt64, runtimeGap: Double),
-        keepAliveClearance: ParkingEdgeKeepAliveReservation,
-        usesEdgeGaps: Bool
+        query: NiriFocusAreaCacheQuery
     ) -> (area: WorkingAreaContext, gap: CGFloat)? {
         switch layout {
         case .none:
@@ -302,21 +310,21 @@ extension WMController {
             case .none:
                 return nil
             case let .some(gap):
-                guard layout.key.revision == configuration.revision, gap.key.revision == configuration.revision,
-                      layout.monitorRevision == monitor.revision, gap.monitorRevision == monitor.revision,
-                      layout.key.monitor.id.displayId == monitor.id.displayId,
-                      gap.key.monitor.id.displayId == monitor.id.displayId,
-                      layout.key.scale == gap.key.scale, gap.key.runtimeGap == configuration.runtimeGap,
-                      layout.key.keepAliveClearance == keepAliveClearance
+                guard layout.key.revision == query.revision, gap.key.revision == query.revision,
+                      layout.monitorRevision == query.monitorRevision, gap.monitorRevision == query.monitorRevision,
+                      layout.key.monitor.id.displayId == query.monitorId.displayId,
+                      gap.key.monitor.id.displayId == query.monitorId.displayId,
+                      layout.key.scale == gap.key.scale, gap.key.runtimeGap == query.runtimeGap,
+                      layout.key.keepAliveClearance == query.keepAliveClearance
                 else { return nil }
                 let viewFrame = layout.key.monitor.frame
                 let scale = layout.key.scale
                 let gapValue = gap.value
                 var workingFrame = layout.value.workingFrame
-                if !usesEdgeGaps || !layout.value.roomGapLimits.isEmpty {
+                if !query.usesEdgeGaps || !layout.value.roomGapLimits.isEmpty {
                     workingFrame = niriWorkingFrame(
                         workingFrame, roomGapLimits: layout.value.roomGapLimits,
-                        gap: gapValue, usesEdgeGaps: usesEdgeGaps
+                        gap: gapValue, usesEdgeGaps: query.usesEdgeGaps
                     )
                 }
                 return (WorkingAreaContext(workingFrame: workingFrame, viewFrame: viewFrame, scale: scale), gapValue)
@@ -410,7 +418,7 @@ extension WMController {
         layoutRefreshController.backingScale(for: monitor)
     }
 
-    private func borderClearance(scale: CGFloat) -> CGFloat {
+    func borderClearance(scale: CGFloat) -> CGFloat {
         BorderConfig.layoutClearance(
             enabled: settings.borders.enabled,
             width: CGFloat(settings.borders.width),
@@ -418,103 +426,14 @@ extension WMController {
         )
     }
 
-    func workspaceBarReservedInsets(for monitor: Monitor) -> Struts {
-        let bar = workspaceBarBaseReservedInsets(for: monitor)
-        guard let room = workspaceBarRoom(for: monitor) else { return bar }
-        return roomReservedInsets(room, bar: bar, monitor: monitor)
-    }
-
-    private func workspaceBarBaseReservedInsets(for monitor: Monitor) -> Struts {
-        let resolved = settings.workspaceBar.resolved(for: monitor)
-        return WorkspaceBarGeometry.resolve(
-            monitor: monitor,
-            resolved: resolved,
-            isVisible: isWorkspaceBarConfiguredVisible(on: monitor, resolved: resolved)
-        ).reservedInsets
-    }
-
-    private func workspaceBarRoom(for monitor: Monitor) -> WorkspaceBarRoom? {
-        guard settings.island.enabled, let room = settings.workspaceBar.profileOverride?.room,
-              room.includes(monitor), isWorkspaceBarEnabled(
-                  on: monitor,
-                  resolved: settings.workspaceBar.resolved(for: monitor)
-              )
-        else { return nil }
-        return room
-    }
-
-    private func roomValue(_ reservation: WorkspaceBarRoom.Reservation, monitor: Monitor) -> CGFloat {
-        let clear: CGFloat = switch reservation.clear {
-        case .none: 0
-        case .notch: monitor.hasNotch && monitor.notchRange != nil ? monitor.notchHeight : 0
-        case .menuBar: max(0, monitor.frame.maxY - monitor.visibleFrame.maxY)
-        }
-        return reservation.value + clear
-    }
-
-    private func roomReservedInsets(_ room: WorkspaceBarRoom, bar: Struts, monitor: Monitor) -> Struts {
-        var result = bar
-        let inset = max(0, monitor.frame.maxY - monitor.visibleFrame.maxY)
-        for (edge, reservation) in room.edges {
-            let value = max(0, roomValue(reservation, monitor: monitor) - (edge == .top ? inset : 0))
-            switch reservation.mode {
-            case .add: result[keyPath: edge.strut] += value
-            case .total: result[keyPath: edge.strut] = value
-            }
-        }
-        if let dock = room.dock {
-            result[keyPath: dock.edge.strut] = max(
-                bar[keyPath: dock.edge.strut], result[keyPath: dock.edge.strut],
-                dock.value - (dock.edge == .top ? inset : 0)
-            )
-        }
-        return result
-    }
-
-    private func roomLayoutStruts(
-        _ room: WorkspaceBarRoom, base: Struts, bar: Struts, monitor: Monitor, scale: CGFloat
-    ) -> (struts: Struts, gapLimits: [WorkspaceBarRoom.Edge: CGFloat]) {
-        var result = base
-        var limits: [WorkspaceBarRoom.Edge: CGFloat] = [:]
-        let inset = max(0, monitor.frame.maxY - monitor.visibleFrame.maxY)
-        let clearance = borderClearance(scale: scale)
-        for (edge, reservation) in room.edges {
-            let value = roomValue(reservation, monitor: monitor)
-            switch reservation.mode {
-            case .add where edge == .top:
-                result.top = normalizedTopStrut(
-                    top: settings.gaps.resolved(for: monitor).outerGapTop + value,
-                    menuBarInset: inset, reservedTopInset: bar.top
-                )
-            case .add: result[keyPath: edge.strut] += value
-            case .total:
-                result[keyPath: edge.strut] = max(clearance, value - (edge == .top ? inset : 0))
-                limits[edge] = .infinity
-            }
-        }
-        if let dock = room.dock {
-            let strut = dock.edge.strut
-            let exact = limits[dock.edge] != nil && result[keyPath: strut] >= base[keyPath: strut]
-            let floor = max(base[keyPath: strut], result[keyPath: strut])
-            let value = dock.value - (dock.edge == .top ? inset : 0)
-            result[keyPath: strut] = max(floor, value)
-            let gapFloor = max(clearance, floor)
-            limits[dock.edge] = exact ? .infinity : value > gapFloor ? value - gapFloor : nil
-        }
-        return (result, limits)
-    }
-
     private func ungappedFullscreenFrames(
         for monitor: Monitor,
         scale: CGFloat,
-        reserved: Struts,
-        borderReservation: Struts,
-        clearance: CGFloat,
-        keepAliveClearance: ParkingEdgeKeepAliveReservation
+        insets: UngappedFullscreenInsets
     ) -> (layout: CGRect, borderSafe: CGRect) {
-        var effectiveReserved = reserved
-        effectiveReserved.top = max(effectiveReserved.top, keepAliveClearance.sanitizedTop)
-        effectiveReserved.bottom = max(effectiveReserved.bottom, keepAliveClearance.sanitizedBottom)
+        var effectiveReserved = insets.reserved
+        effectiveReserved.top = max(effectiveReserved.top, insets.keepAliveClearance.sanitizedTop)
+        effectiveReserved.bottom = max(effectiveReserved.bottom, insets.keepAliveClearance.sanitizedBottom)
         let layout = computeWorkingArea(
             parentArea: monitor.visibleFrame,
             scale: scale,
@@ -524,29 +443,12 @@ extension WMController {
             parentArea: monitor.visibleFrame,
             scale: scale,
             struts: Struts(
-                left: max(effectiveReserved.left, borderReservation.left + clearance),
-                right: max(effectiveReserved.right, borderReservation.right + clearance),
-                top: max(effectiveReserved.top, borderReservation.top + clearance),
-                bottom: max(effectiveReserved.bottom, borderReservation.bottom + clearance)
+                left: max(effectiveReserved.left, insets.borderReservation.left + insets.clearance),
+                right: max(effectiveReserved.right, insets.borderReservation.right + insets.clearance),
+                top: max(effectiveReserved.top, insets.borderReservation.top + insets.clearance),
+                bottom: max(effectiveReserved.bottom, insets.borderReservation.bottom + insets.clearance)
             )
         )
         return (layout, borderSafe)
-    }
-}
-
-extension WorkspaceBarRoom.Edge {
-    fileprivate var strut: WritableKeyPath<Struts, CGFloat> {
-        switch self {
-        case .top: \.top
-        case .left: \.left
-        case .right: \.right
-        case .bottom: \.bottom
-        }
-    }
-}
-
-extension Struts {
-    var ipcInsets: IPCInsets {
-        IPCInsets(top: Double(top), left: Double(left), bottom: Double(bottom), right: Double(right))
     }
 }

@@ -160,6 +160,7 @@ extension SurfaceCore {
     mutating func update(slot: Int32, node: TreeNode, patches: inout PatchBuffer) {
         let slotIndex = Int(slot)
         emptyPlaces[slotIndex] = node.emptyPlaces
+        let oldAxis = layout[slotIndex].axis
         if layout[slotIndex] != node.layout {
             layout[slotIndex] = node.layout
             markMeasureDirty(slot)
@@ -172,7 +173,7 @@ extension SurfaceCore {
         let old = content[slotIndex]
         let new = node.content
         paintChanged = paintChanged || old.marquee != new.marquee
-        if old.scrolls != new.scrolls {
+        if old.scrolls != new.scrolls || (new.scrolls && oldAxis != node.layout.axis) {
             scrollOffset[slotIndex] = 0
             scrollLimit[slotIndex] = 0
             patches.ops.append(.setScroll(handle(slot), offset: 0, vertical: node.layout.axis == .column))

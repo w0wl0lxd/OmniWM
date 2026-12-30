@@ -37,6 +37,7 @@ enum ShellWallpaperPalette {
     private static let gray: UInt32 = 0xFF80_8080
 
     static func pixels(of image: CGImage) -> [UInt32] {
+        guard image.width > 0, image.height > 0 else { return [] }
         let scale = min(1, Double(pixelSize) / Double(max(image.width, image.height, 1)))
         let width = max(1, Int(Double(image.width) * scale))
         let height = max(1, Int(Double(image.height) * scale))
@@ -77,6 +78,7 @@ enum ShellWallpaperPalette {
     }
 
     static func write(_ text: String, to url: URL, onlyIfMissing: Bool = false) throws -> Bool {
+        if onlyIfMissing, FileManager.default.fileExists(atPath: url.path) { return false }
         let data = Data(text.utf8)
         guard (try? Data(contentsOf: url)) != data else { return false }
         let directory = url.deletingLastPathComponent()
@@ -268,7 +270,8 @@ extension ShellWallpaperPalette {
     }
 
     static func read(_ url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

@@ -333,9 +333,13 @@ extension NiriLayoutEngine {
         newFrames: [WindowToken: CGRect],
         motion: MotionSnapshot,
         yContainmentFrame: CGRect? = nil,
-        threshold: CGFloat = 1.0
+        threshold: CGFloat = 1.0,
+        startTime: TimeInterval? = nil
     ) -> Bool {
         guard let root = root(for: workspaceId) else { return false }
+        let resolvedStartTime = startTime ?? root.animationStartTime(clock: animationClock)
+        let scaledConfig = motion.scaled(windowMovementAnimationConfig)
+        let refreshRate = displayRefreshRate(in: workspaceId)
         var anyAnimationStarted = false
 
         for window in root.allWindows {
@@ -345,16 +349,19 @@ extension NiriLayoutEngine {
                 continue
             }
 
-            let dx = oldFrame.origin.x - newFrame.origin.x
-            let dy = oldFrame.origin.y - newFrame.origin.y
+            let rawDx = oldFrame.origin.x - newFrame.origin.x
+            let rawDy = oldFrame.origin.y - newFrame.origin.y
+            let dx = (abs(rawDx) > threshold || (window.moveXAnimation != nil && rawDx != 0)) ? rawDx : 0
+            let dy = (abs(rawDy) > threshold || (window.moveYAnimation != nil && rawDy != 0)) ? rawDy : 0
 
-            if abs(dx) > threshold || abs(dy) > threshold {
+            if dx != 0 || dy != 0 {
                 window.animateMoveFrom(
                     displacement: CGPoint(x: dx, y: dy),
                     yContainmentFrame: yContainmentFrame,
                     clock: animationClock,
-                    config: motion.scaled(windowMovementAnimationConfig),
-                    displayRefreshRate: displayRefreshRate(in: workspaceId),
+                    startTime: resolvedStartTime,
+                    config: scaledConfig,
+                    displayRefreshRate: refreshRate,
                     animated: motion.animationsEnabled
                 )
                 anyAnimationStarted = true
@@ -448,6 +455,9 @@ extension NiriLayoutEngine {
         motion: MotionSnapshot,
         orientation: Monitor.Orientation
     ) {
+        let startTime = root(for: workspaceId)?.animationStartTime(clock: animationClock)
+        let scaledConfig = motion.scaled(windowMovementAnimationConfig)
+        let refreshRate = displayRefreshRate(in: workspaceId)
         for geometry in current.columns {
             let column = geometry.projectedColumn.column
             guard motion.animationsEnabled else {
@@ -455,7 +465,7 @@ extension NiriLayoutEngine {
                     displacement: .zero,
                     clock: animationClock,
                     config: windowMovementAnimationConfig,
-                    displayRefreshRate: displayRefreshRate(in: workspaceId),
+                    displayRefreshRate: refreshRate,
                     animated: false
                 )
                 continue
@@ -471,8 +481,9 @@ extension NiriLayoutEngine {
             column.animateMoveFrom(
                 displacement: displacement,
                 clock: animationClock,
-                config: motion.scaled(windowMovementAnimationConfig),
-                displayRefreshRate: displayRefreshRate(in: workspaceId),
+                startTime: startTime,
+                config: scaledConfig,
+                displayRefreshRate: refreshRate,
                 animated: motion.animationsEnabled
             )
         }

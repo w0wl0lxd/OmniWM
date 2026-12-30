@@ -86,14 +86,20 @@ final class WorkspaceBarIslandPanel {
 }
 
 class WorkspaceBarHostingView: NSHostingView<WorkspaceBarView> {
-    private var resizingWidgets: [ShellSurfaceView] = []
+    private struct WeakSurface {
+        weak var view: ShellSurfaceView?
+    }
+
+    private var resizingWidgets: [WeakSurface] = []
 
     func trackResize(of view: ShellSurfaceView) {
-        resizingWidgets.append(view)
+        resizingWidgets.removeAll { $0.view == nil || $0.view === view || $0.view?.isDescendant(of: self) != true }
+        guard view.isDescendant(of: self) else { return }
+        resizingWidgets.append(WeakSurface(view: view))
     }
 
     func endResize(of view: ShellSurfaceView) {
-        resizingWidgets.removeAll { $0 === view }
+        resizingWidgets.removeAll { $0.view == nil || $0.view === view || $0.view?.isDescendant(of: self) != true }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -152,7 +158,8 @@ class WorkspaceBarHostingView: NSHostingView<WorkspaceBarView> {
     }
 
     private func widgetHit(_ point: NSPoint) -> NSView? {
-        guard let recent = resizingWidgets.last, bounds.contains(convert(point, from: superview)) else {
+        resizingWidgets.removeAll { $0.view == nil || $0.view?.isDescendant(of: self) != true }
+        guard let recent = resizingWidgets.last?.view, bounds.contains(convert(point, from: superview)) else {
             return super.hitTest(point)
         }
         if recent.subviews.isEmpty, isFrontmost(recent), hits(recent, at: point) { return recent }
@@ -160,7 +167,7 @@ class WorkspaceBarHostingView: NSHostingView<WorkspaceBarView> {
         guard !resizingWidgets.isEmpty, hit == nil || hit === self || hit is ShellSurfaceView else { return hit }
         var target = hit as? ShellSurfaceView
         for index in resizingWidgets.indices.reversed() {
-            let view = resizingWidgets[index]
+            guard let view = resizingWidgets[index].view else { continue }
             guard view !== target, hits(view, at: point) else { continue }
             if let target, !above(view, target) { continue }
             target = view

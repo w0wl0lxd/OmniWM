@@ -162,6 +162,7 @@ extension WorkspaceBarManager {
     }
 
     private static func bitmap(_ image: NSImage, size: CGSize) -> CGImage? {
+        guard size.hasFinitePositiveDimensions() else { return nil }
         var rect = CGRect(origin: .zero, size: CGSize(width: size.width * 2, height: size.height * 2))
         return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }

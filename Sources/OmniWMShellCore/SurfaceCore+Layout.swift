@@ -222,8 +222,8 @@ extension SurfaceCore {
             let childFrame = Rect(
                 x: (fillsWidth ? -bleedLeft : x) + dx,
                 y: (fillsHeight ? -bleedTop : y) + dy,
-                width: fillsWidth ? Swift.max(0, newFrame.width + bleedLeft + bleedRight) : size.width,
-                height: fillsHeight ? Swift.max(0, newFrame.height + bleedTop + bleedBottom) : size.height
+                width: fillsWidth ? Self.nonNegativeFinite(newFrame.width + bleedLeft + bleedRight) : size.width,
+                height: fillsHeight ? Self.nonNegativeFinite(newFrame.height + bleedTop + bleedBottom) : size.height
             )
             arrange(slot: child, to: childFrame, patches: &patches)
             child = nextSibling[Int(child)]
@@ -314,11 +314,11 @@ extension SurfaceCore {
         if count > 1 {
             used += Self.nonNegativeFinite(style.gap) * Float(count - 1)
         }
-        let overflow = Swift.max(0, used - available)
-        let activeShrinkable = overflow > 0 ? shrinkable : 0
+        let overflow = Self.nonNegativeFinite(used - available)
+        let activeShrinkable = overflow > 0 && shrinkable.isFinite ? shrinkable : 0
         return Line(
             used: used,
-            free: Swift.max(0, available - used),
+            free: Self.nonNegativeFinite(available - used),
             growTotal: growTotal,
             shrinkable: activeShrinkable,
             absorbed: activeShrinkable > 0 ? Swift.min(overflow, activeShrinkable) : 0
@@ -329,12 +329,16 @@ extension SurfaceCore {
         var length = axis == .row ? fitted[slotIndex].width : fitted[slotIndex].height
         let grow = Self.nonNegativeFinite(layout[slotIndex].grow)
         if line.growTotal > 0, line.growTotal.isFinite, grow > 0 {
-            length += line.free * (grow / line.growTotal)
+            let added = line.free * (grow / line.growTotal)
+            if added.isFinite {
+                length += added
+            }
         }
-        if line.absorbed > 0, line.shrinkable > 0, scrolls(slotIndex, along: axis) {
-            length = Swift.max(0, length - line.absorbed * (length / line.shrinkable))
+        if line.absorbed > 0, line.shrinkable > 0, line.shrinkable.isFinite, scrolls(slotIndex, along: axis) {
+            let reduced = length - line.absorbed * (length / line.shrinkable)
+            length = Self.nonNegativeFinite(reduced)
         }
-        return length
+        return Self.nonNegativeFinite(length)
     }
 
     mutating func arrangeLinear(_ slotIndex: Int, in newFrame: Rect, patches: inout PatchBuffer) {
@@ -354,7 +358,11 @@ extension SurfaceCore {
         let crossRoom = row ? padding.innerHeight(newFrame.height) : padding.innerWidth(newFrame.width)
         let line = line(slotIndex, style: style, available: available)
         if content[slotIndex].scrolls {
-            clampScroll(slotIndex, limit: Swift.max(0, line.used - line.absorbed - available), patches: &patches)
+            clampScroll(
+                slotIndex,
+                limit: Self.nonNegativeFinite(line.used - line.absorbed - available),
+                patches: &patches
+            )
         }
         var cursor = row ? padding.left : padding.top
         var child = firstChild[slotIndex]

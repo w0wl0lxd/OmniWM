@@ -54,7 +54,7 @@ extension DwindleLayoutHandler {
         let rememberedFocusToken = engine.projectedActiveToken(in: snapshot.workspaceId)
 
         let animationsActive = startRelayoutAnimations(transition, snapshot: snapshot, engine: engine, now: now)
-        let diff = layoutDiff(
+        var diff = layoutDiff(
             windows: snapshot.windows,
             frames: newFrames,
             context: layoutDiffContext(
@@ -64,6 +64,9 @@ extension DwindleLayoutHandler {
                 animationTime: animationsActive ? now : nil
             )
         )
+        if animationsActive {
+            leaveVerifiedSizesToTheSettledWrite(&diff)
+        }
         let directives: [AnimationDirective] = animationsActive
             ? [.startDwindleAnimation(workspaceId: snapshot.workspaceId, monitorId: snapshot.monitor.monitorId)]
             : []
@@ -88,5 +91,13 @@ extension DwindleLayoutHandler {
             dwindleAnimationTargetDisposition: targetDisposition,
             isActiveWorkspace: snapshot.isActiveWorkspace
         )
+    }
+
+    private func leaveVerifiedSizesToTheSettledWrite(_ diff: inout WorkspaceLayoutDiff) {
+        guard let controller else { return }
+        let restoredTokens = controller.layoutRefreshController.nativeFullscreenRestoredFrameApplyTokens
+        for index in diff.frameChanges.indices where !restoredTokens.contains(diff.frameChanges[index].token) {
+            diff.frameChanges[index] = controller.axManager.movingRelayoutFrameChange(diff.frameChanges[index])
+        }
     }
 }

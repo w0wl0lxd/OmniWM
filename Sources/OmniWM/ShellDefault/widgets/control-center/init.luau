@@ -37,7 +37,7 @@ end
 local function brightnessSlider(ctx, display)
     local id = display.id or "main"
     local drag = ctx.state.brightnessDrag
-    local level = if drag and drag.id == id then drag.level else display.value / 100
+    local level = if drag and drag.id == id then drag.level else (display.value or 0) / 100
     local command = if display.id then "brightness display " .. display.id else "brightness"
     return ui.row{ w = INNER, gap = 8,
         look.glyph{ name = "sun.max", w = 18, h = 18 },
@@ -122,7 +122,7 @@ local function systemTab(ctx)
     local sections = { gap = 8, card{ ui.row(gauges) } }
     local facts = { gap = 6 }
     local system = ctx.data.system
-    if system then
+    if system and system.host then
         facts[#facts + 1] = ui.row{ w = INNER, gap = 10,
             look.glyph{ name = "apple.logo", w = 18, h = 18 },
             ui.column{ gap = 1, center = false,
@@ -130,7 +130,7 @@ local function systemTab(ctx)
                 look.text{ text = system.host.chip .. " · " .. system.host.os, size = 11,
                     color = "secondaryForeground", maxWidth = INNER - 30 } } }
     end
-    if rows.down then
+    if rows.down and rows.up then
         facts[#facts + 1] = ui.row{ w = INNER, gap = 6,
             look.glyph{ name = "arrow.down", w = 12, h = 12, color = "secondaryForeground" },
             look.text{ text = rows.down.text, style = "mono", size = 11, reserve = "000.0 MB/s" },

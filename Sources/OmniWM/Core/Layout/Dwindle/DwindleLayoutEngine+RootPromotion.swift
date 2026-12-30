@@ -58,7 +58,13 @@ extension DwindleLayoutEngine {
     @discardableResult
     func moveSelectionToRoot(stable: Bool, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         assertSanctionedMutation()
-        guard let promotion = rootPromotion(in: workspaceId) else { return false }
+        guard let state = existingState(for: workspaceId),
+              let promotion = rootPromotion(in: workspaceId)
+        else { return false }
+        let now = animationClock?.now() ?? CACurrentMediaTime()
+        if hasActiveAnimations(in: workspaceId, at: now) {
+            seedMovementFramesFromPresentedLeaves(in: state, at: now)
+        }
         let root = promotion.root
         let leaf = promotion.leaf
         let ancestor = promotion.ancestor

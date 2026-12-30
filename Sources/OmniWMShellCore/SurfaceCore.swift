@@ -272,8 +272,9 @@ public struct SurfaceCore: ~Copyable {
     public mutating func scroll(_ handle: ElementHandle, by delta: Float) -> Float? {
         guard contains(handle), delta.isFinite else { return nil }
         let slotIndex = Int(handle.slot)
-        let next = Swift.min(Swift.max(scrollOffset[slotIndex] + delta, 0), scrollLimit[slotIndex])
-        guard next != scrollOffset[slotIndex] else { return nil }
+        let limit = Self.nonNegativeFinite(scrollLimit[slotIndex])
+        let next = Swift.min(Swift.max(scrollOffset[slotIndex] + delta, 0), limit)
+        guard next.isFinite, next != scrollOffset[slotIndex] else { return nil }
         scrollOffset[slotIndex] = next
         return next
     }

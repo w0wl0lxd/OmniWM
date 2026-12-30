@@ -40,7 +40,8 @@ enum WorkspaceBarScratchpadLayout {
         icons: Int
     ) -> CGFloat {
         guard !items.isEmpty else { return 0 }
-        let scale = barHeight / 32
+        let safeBarHeight = barHeight.isFinite ? max(0, barHeight) : 0
+        let scale = safeBarHeight / 32
         return items.reduce(0) { width, item in
             width + estimatedWidth(of: item, scale: scale, icons: icons)
         } + CGFloat(items.count - 1) * 8
@@ -52,11 +53,12 @@ enum WorkspaceBarScratchpadLayout {
         icons: Int
     ) -> CGFloat {
         let iconSize = 18 * scale
-        let font = NSFont.systemFont(ofSize: 13 * scale, weight: .medium)
-        let labelWidth = (item.name as NSString).size(withAttributes: [.font: font]).width
+        let fontSize = scale > 0 ? 13 * scale : 1
+        let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
+        let labelWidth = scale > 0 ? (item.name as NSString).size(withAttributes: [.font: font]).width : 0
         switch item.presentation {
         case .expanded:
-            let iconCount = min(icons, item.windows.count)
+            let iconCount = max(0, min(icons, item.windows.count))
             let overflowCount = max(0, item.windows.count - iconCount)
             var widths = [max(14, iconSize), labelWidth]
             widths.append(contentsOf: repeatElement(iconSize, count: iconCount))

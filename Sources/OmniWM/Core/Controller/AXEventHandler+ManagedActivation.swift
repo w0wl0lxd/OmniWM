@@ -259,6 +259,18 @@ extension AXEventHandler {
         }
     }
 
+    private struct ManagedNiriActivationContext {
+        let nodeId: NodeId
+        let preferredFrame: CGRect?
+        let monitorFrame: CGRect
+    }
+
+    private struct ManagedNiriActivationPlan {
+        var options: NodeActivationOptions
+        let echoOrigin: ManagedFocusOrigin?
+        let preserveReplacementViewport: Bool
+    }
+
     private func activateManagedNiriTarget(
         _ observation: ManagedActivationObservation,
         controller: WMController
@@ -271,17 +283,64 @@ extension AXEventHandler {
         else { return nil }
         let preferredFrame = node.renderedFrame ?? node.frame
         var state = controller.workspaceManager.niriViewportState(for: wsId)
+        var plan = managedNiriActivationPlan(
+            for: observation,
+            context: ManagedNiriActivationContext(
+                nodeId: node.id,
+                preferredFrame: preferredFrame,
+                monitorFrame: monitor.frame
+            ),
+            state: state,
+            engine: engine,
+            controller: controller
+        )
+        let previousState = state
+        let previousActiveTileIdx = engine.column(of: node)?.activeTileIdx
+        controller.workspaceManager.withEngineMutationScope {
+            controller.niriLayoutHandler.prepareNodeActivation(node, in: wsId, state: &state, options: plan.options)
+        }
+        let isAlreadyLaidOut = plan.echoOrigin != nil && !plan.preserveReplacementViewport && preferredFrame != nil
+            && state == previousState && !state.hasPendingOffsetAnimation
+            && engine.column(of: node)?.activeTileIdx == previousActiveTileIdx
+        if isAlreadyLaidOut {
+            plan.options.layoutRefresh = false
+        }
+        controller.niriLayoutHandler.completeNodeActivation(node, in: wsId, state: state, options: plan.options)
+        _ = controller.workspaceManager.applySessionPatch(
+            .init(
+                workspaceId: wsId,
+                viewportState: state,
+                rememberedFocusToken: nil,
+                plannedSeq: controller.workspaceManager.worldSeq
+            )
+        )
+        if plan.preserveReplacementViewport {
+            completeManagedReplacementFocusTransactionIfNeeded(token: entry.token, workspaceId: wsId)
+        }
+        return preferredFrame
+    }
+
+    private func managedNiriActivationPlan(
+        for observation: ManagedActivationObservation,
+        context: ManagedNiriActivationContext,
+        state: ViewportState,
+        engine: NiriLayoutEngine,
+        controller: WMController
+    ) -> ManagedNiriActivationPlan {
+        let entry = observation.entry
+        let wsId = entry.workspaceId
         let echoOrigin = echoFocusOrigin(of: observation)
         let preservesEchoViewport = echoOrigin.map { origin in
             origin.preservesViewportOnActivation
-                || (state.hasExplicitAlignment && state.selectedNodeId == node.id)
+                || (state.hasExplicitAlignment && state.selectedNodeId == context.nodeId)
                 || (origin.preservesVisibleViewportOnSwipeHandoffActivation
-                    && isFullyVisible(preferredFrame, on: wsId, controller: controller))
+                    && isFullyVisible(context.preferredFrame, on: wsId, controller: controller))
         } ?? false
-        let animationDriver = controller.workspaceManager.animationDriver
-        let preserveViewport = animationDriver.hasUserMotion(in: wsId)
+        let preserveViewport = controller.workspaceManager.animationDriver.hasUserMotion(in: wsId)
             || preservesEchoViewport
-            || preservesAppTerminationRecoveryViewport(for: entry.token, frame: preferredFrame, in: monitor.frame)
+            || preservesAppTerminationRecoveryViewport(
+                for: entry.token, frame: context.preferredFrame, in: context.monitorFrame
+            )
         let clickFocusWithoutScrolling = controller.settings.focus.clickFocusWithoutScrolling
             && hasRecentMouseFocusIntent(for: entry.token)
             && engine.effectiveSettings(in: wsId).centerFocusedColumn != .always
@@ -291,36 +350,17 @@ extension AXEventHandler {
         )
         let defersClickScroll = !clickFocusWithoutScrolling
             && controller.mouseEventHandler.deferClickScrollIfPressed(on: entry.token)
-        var options = managedActivationOptions(
+        let options = managedActivationOptions(
             isWorkspaceActive: observation.isWorkspaceActive,
             preserveViewport: preserveViewport,
             preserveReplacementViewport: preserveReplacementViewport || defersClickScroll,
             clickFocusWithoutScrolling: clickFocusWithoutScrolling
         )
-        let previousState = state
-        let previousActiveTileIdx = engine.column(of: node)?.activeTileIdx
-        controller.workspaceManager.withEngineMutationScope {
-            controller.niriLayoutHandler.prepareNodeActivation(node, in: wsId, state: &state, options: options)
-        }
-        let isAlreadyLaidOut = echoOrigin != nil && !preserveReplacementViewport && preferredFrame != nil
-            && state == previousState && !state.hasPendingOffsetAnimation
-            && engine.column(of: node)?.activeTileIdx == previousActiveTileIdx
-        if isAlreadyLaidOut {
-            options.layoutRefresh = false
-        }
-        controller.niriLayoutHandler.completeNodeActivation(node, in: wsId, state: state, options: options)
-        _ = controller.workspaceManager.applySessionPatch(
-            .init(
-                workspaceId: wsId,
-                viewportState: state,
-                rememberedFocusToken: nil,
-                plannedSeq: controller.workspaceManager.worldSeq
-            )
+        return ManagedNiriActivationPlan(
+            options: options,
+            echoOrigin: echoOrigin,
+            preserveReplacementViewport: preserveReplacementViewport
         )
-        if preserveReplacementViewport {
-            completeManagedReplacementFocusTransactionIfNeeded(token: entry.token, workspaceId: wsId)
-        }
-        return preferredFrame
     }
 
     private func echoFocusOrigin(of observation: ManagedActivationObservation) -> ManagedFocusOrigin? {

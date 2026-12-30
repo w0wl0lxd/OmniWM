@@ -90,6 +90,7 @@ enum AppThemeGhosttySelection {
 
     static let marker = "# Added by OmniWM app theming: follow OmniWM’s palette in light and dark"
     private static let includeDepth = 10
+    private static let maxConfigBytes = 10 * 1024 * 1024
 
     static func candidates(configHome: URL, home: URL) -> [URL] {
         let support = home.appendingPathComponent(
@@ -115,7 +116,11 @@ enum AppThemeGhosttySelection {
             guard depth < includeDepth, !files.contains(where: { $0.url == url }) else { return }
             do {
                 let name = display(url)
-                guard let data = try AppThemeFileWriter.read(url, display: name) else { return }
+                guard let data = try AppThemeFileWriter.read(
+                    url,
+                    display: name,
+                    maxBytes: maxConfigBytes
+                ) else { return }
                 guard let text = String(data: data, encoding: .utf8) else {
                     throw AppThemeEngineError.notText(name)
                 }
@@ -140,9 +145,16 @@ enum AppThemeGhosttySelection {
             let rest = trimmed.dropFirst("config-file".count).trimmingCharacters(in: .whitespaces)
             guard rest.hasPrefix("=") else { return nil }
             var value = rest.dropFirst().trimmingCharacters(in: .whitespaces)
+            let strippedOuterOptional: Bool
+            if value.hasPrefix("?") {
+                value.removeFirst()
+                strippedOuterOptional = true
+            } else {
+                strippedOuterOptional = false
+            }
             if value.count >= 2, value.hasPrefix("\""),
                value.hasSuffix("\"") { value = String(value.dropFirst().dropLast()) }
-            if value.hasPrefix("?") { value.removeFirst() }
+            if !strippedOuterOptional, value.hasPrefix("?") { value.removeFirst() }
             guard !value.isEmpty else { return nil }
             if value.hasPrefix("~/") { return home.appendingPathComponent(String(value.dropFirst(2))) }
             if value.hasPrefix("/") { return URL(fileURLWithPath: value) }

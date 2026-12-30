@@ -29,7 +29,7 @@ enum HiddenBarGlyphProjection {
             }
             guard !resolved.isEmpty else { continue }
             for item in resolved {
-                if let icon = item.icon {
+                if let icon = item.icon, icon.scale.isFinite, icon.scale > 0 {
                     let size = CGSize(
                         width: CGFloat(icon.image.width) / icon.scale,
                         height: CGFloat(icon.image.height) / icon.scale

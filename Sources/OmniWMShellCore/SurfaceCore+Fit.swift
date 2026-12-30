@@ -13,7 +13,8 @@ extension SurfaceCore {
         fitted[slotIndex].width = width
         guard offered[slotIndex] != width else { return }
         offered[slotIndex] = width
-        let style = layout[slotIndex]
+        var style = layout[slotIndex]
+        if kind[slotIndex] == .glass { style.axis = .overlay }
         let height = style.axis == .row
             ? fitRow(slotIndex, style: style, to: width)
             : fitColumnOrStack(slotIndex, style: style, to: width)

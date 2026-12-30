@@ -94,22 +94,14 @@ extension WorkspaceManager {
 
         case let .floatingGeometryUpdated(_, workspaceId, _, _, _, _, _),
              let .hostedWindowGeometryObserved(_, workspaceId, _, _, _):
-            noteInvalidation(
-                workspaceId: workspaceId,
-                domains: [.workspace, .layout],
-                surfaceScope: .border
-            )
+            noteBorderLayoutInvalidation(in: workspaceId)
 
         case let .floatingStateChanged(_, workspaceId, _, _),
              let .manualLayoutOverrideChanged(_, workspaceId, _, _):
             noteInvalidation(workspaceId: workspaceId, domains: .layout)
 
         case let .layoutOperationPerformed(workspaceId, operation, _):
-            noteInvalidation(
-                workspaceId: workspaceId,
-                domains: .layout,
-                preservesInventory: !operation.reassignsWorkspace
-            )
+            noteLayoutOperationInvalidation(in: workspaceId, reassignsWorkspace: operation.reassignsWorkspace)
 
         case .niriPlacementsResolved,
              .dwindlePlacementsResolved,
@@ -128,10 +120,7 @@ extension WorkspaceManager {
             noteInvalidation(workspaceIds: affectedWorkspaceIds, domains: [.focus])
 
         case let .workspaceAssigned(_, fromWorkspaceId, toWorkspaceId, _, _):
-            noteInvalidation(workspaceId: toWorkspaceId, domains: [.workspace, .layout, .focus])
-            if let fromWorkspaceId {
-                noteInvalidation(workspaceId: fromWorkspaceId, domains: [.workspace, .layout, .focus])
-            }
+            noteWorkspaceAssignmentInvalidation(from: fromWorkspaceId, to: toWorkspaceId)
 
         case let .windowRemoved(token, workspaceId, _):
             noteGeometryTransition(for: token, in: workspaceId ?? windowQueries.entry(for: token)?.workspaceId)
@@ -140,6 +129,38 @@ extension WorkspaceManager {
             noteNativeFullscreenInvalidation(for: token, in: workspaceId)
 
         default: preconditionFailure("Expected a Window event")
+        }
+    }
+
+    @inline(__always)
+    private func noteBorderLayoutInvalidation(in workspaceId: WorkspaceDescriptor.ID) {
+        noteInvalidation(
+            workspaceId: workspaceId,
+            domains: [.workspace, .layout],
+            surfaceScope: .border
+        )
+    }
+
+    @inline(__always)
+    private func noteLayoutOperationInvalidation(
+        in workspaceId: WorkspaceDescriptor.ID,
+        reassignsWorkspace: Bool
+    ) {
+        noteInvalidation(
+            workspaceId: workspaceId,
+            domains: .layout,
+            preservesInventory: !reassignsWorkspace
+        )
+    }
+
+    @inline(__always)
+    private func noteWorkspaceAssignmentInvalidation(
+        from fromWorkspaceId: WorkspaceDescriptor.ID?,
+        to toWorkspaceId: WorkspaceDescriptor.ID
+    ) {
+        noteInvalidation(workspaceId: toWorkspaceId, domains: [.workspace, .layout, .focus])
+        if let fromWorkspaceId {
+            noteInvalidation(workspaceId: fromWorkspaceId, domains: [.workspace, .layout, .focus])
         }
     }
 

@@ -14,10 +14,10 @@ local function glyph(item: HiddenBarItem)
     return look.glyph{ name = "app.dashed", w = 16, h = 16, color = "secondaryForeground" }
 end
 
-local function lineRanges(widths: { number }, hidden: HiddenBar): { { number } }
+local function lineRanges(widths: { number }, hidden: HiddenBar, cell: number): { { number } }
     local ranges = {}
     if hidden.vertical then
-        local capacity = hidden.maxHeight > 0 and math.max(1, math.floor(hidden.maxHeight / hidden.cell)) or #widths
+        local capacity = hidden.maxHeight > 0 and math.max(1, math.floor(hidden.maxHeight / cell)) or #widths
         for first = 1, #widths, capacity do
             ranges[#ranges + 1] = { first, math.min(first + capacity - 1, #widths) }
         end
@@ -37,8 +37,8 @@ end
 
 function popout(ctx: Context)
     local hidden = ctx.data.hiddenBar
-    local cell = hidden and hidden.cell or 20
-    if not hidden or #hidden.items == 0 then
+    local cell = if hidden and type(hidden.cell) == "number" and hidden.cell > 0 then hidden.cell else 20
+    if not hidden or not hidden.items or #hidden.items == 0 then
         return ui.stack{ w = 140, h = cell + 4,
             look.text{ text = "No hidden items", style = "small", color = "secondaryForeground" } }
     end
@@ -48,7 +48,7 @@ function popout(ctx: Context)
         widths[index] = math.max(20, math.ceil(item.w))
     end
     local lines = { gap = 2, center = not vertical }
-    for _, range in ipairs(lineRanges(widths, hidden)) do
+    for _, range in ipairs(lineRanges(widths, hidden, cell)) do
         local column = 0
         for index = range[1], range[2] do
             column = math.max(column, widths[index])

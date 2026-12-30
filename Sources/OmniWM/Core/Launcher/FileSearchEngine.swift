@@ -335,9 +335,7 @@ extension FileSearchEngine {
             let results = FileSuggestionsReader.read(acceptedTypes: [], limit: 32)
             ioQueue.async { [self] in
                 assumeIsolated { isolated in
-                    if let modified {
-                        isolated.suggestionCache = (modified, results)
-                    }
+                    isolated.suggestionCache = modified.map { ($0, results) }
                     guard generation == isolated.activeGeneration, serial == isolated.activeSerial else { return }
                     isolated.suggestions = FileSuggestionsReader.filter(results, acceptedTypes: acceptedTypes)
                     isolated.publishBrowseIfReady(generation: generation)

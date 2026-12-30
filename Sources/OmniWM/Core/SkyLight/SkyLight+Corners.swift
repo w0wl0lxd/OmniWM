@@ -31,7 +31,7 @@ extension SkyLight {
             windowIteratorGetCornerRadii = queries.windowIteratorGetCornerRadii,
             captureWindowList = surfaces.captureWindowList,
             canCapture = ScreenCapturePermissionMonitor.shared.isGranted
-        ] cid in
+        ] cid -> WindowCornerSample? in
             let windowNumbers = [NSNumber(value: wid)] as CFArray
             guard let query = windowQueryWindows(cid, windowNumbers, 0)?.takeRetainedValue(),
                   let iterator = windowQueryResultCopyWindows(query)?.takeRetainedValue(),
@@ -57,16 +57,30 @@ extension SkyLight {
             guard observedSize.hasFinitePositiveDimensions(),
                   let captureWindowList, canCapture
             else { return nil }
-            var windowId = wid
-            guard let images = captureWindowList(cid, &windowId, 1, (1 << 11) | (1 << 8) | (1 << 19))?
-                .takeRetainedValue(),
-                let image = Self.firstCapturedImage(in: images),
-                let contour = WindowCornerContour(image: image, observedSize: observedSize)
-            else { return nil }
-            return WindowCornerSample(
-                radii: .zero, observedSize: observedSize, source: .captured, contour: contour
+            return Self.capturedCornerSample(
+                cid: cid,
+                windowId: wid,
+                observedSize: observedSize,
+                captureWindowList: captureWindowList
             )
         }
+    }
+
+    private nonisolated static func capturedCornerSample(
+        cid: Int32,
+        windowId wid: UInt32,
+        observedSize: CGSize,
+        captureWindowList: SkyLightSurfaceFunctions.CaptureWindowListFunc
+    ) -> WindowCornerSample? {
+        var windowId = wid
+        guard let images = captureWindowList(cid, &windowId, 1, (1 << 11) | (1 << 8) | (1 << 19))?
+            .takeRetainedValue(),
+            let image = Self.firstCapturedImage(in: images),
+            let contour = WindowCornerContour(image: image, observedSize: observedSize)
+        else { return nil }
+        return WindowCornerSample(
+            radii: .zero, observedSize: observedSize, source: .captured, contour: contour
+        )
     }
 
     func diagnosticCornerSamples(

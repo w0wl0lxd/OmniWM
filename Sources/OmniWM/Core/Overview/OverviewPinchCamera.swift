@@ -61,9 +61,13 @@ final class OverviewPinchCamera {
     func updateLayout(_ layout: OverviewLayout, state: OverviewState, animationsEnabled: Bool) {
         overviewIsSettledOpen = state.isOpen && !state.isAnimating
         self.animationsEnabled = animationsEnabled
+        if !overviewIsSettledOpen {
+            reset()
+            return
+        }
         guard let target else { return }
         let window = layout.window(for: target)
-        if !overviewIsSettledOpen || window?.isDisplayed != true || window?.matchesSearch != true { reset() }
+        if window?.isDisplayed != true || window?.matchesSearch != true { reset() }
     }
 
     func begin(at point: CGPoint, magnification: CGFloat, in bounds: CGRect, hitTest: (CGPoint) -> WindowHandle?) {

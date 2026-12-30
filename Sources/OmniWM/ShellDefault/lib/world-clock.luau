@@ -14,11 +14,17 @@ type Moment = { time: string, day: number, hour: number, minutes: number }
 
 local function moment(ctx: Context, zone: string?): Moment?
     local now = ctx.data.seconds
+    if type(now) ~= "number" then
+        return nil
+    end
     local offset = ctx.format.offset(now, zone)
     if not offset then
         return nil
     end
     local parts = os.date("!*t", math.floor(now + offset))
+    if not parts then
+        return nil
+    end
     return { time = ctx.format.date(now, "jmm", zone) or "", minutes = offset // 60, hour = parts.hour,
         day = parts.year * 10000 + parts.month * 100 + parts.day }
 end

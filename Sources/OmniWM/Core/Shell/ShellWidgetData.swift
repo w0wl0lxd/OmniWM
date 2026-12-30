@@ -265,19 +265,25 @@ extension ShellWidgetData {
             | Self.changed(.commandPalette, when: commandPalette != previous.commandPalette)
             | Self.changed(.system, when: system != previous.system)
             | Self.changed(.tempo, when: spectrum?.bpm != previous.spectrum?.bpm)
-            | Self.changed(.workspace, when: world.workspace != previous.world.workspace)
-            | Self.changed(.app, when: world.app != previous.world.app)
-            | Self.changed(.bundle, when: world.bundle != previous.world.bundle)
-            | Self.changed(.title, when: world.title != previous.world.title)
-            | Self.changed(.workspaces, when: world.workspaces != previous.world.workspaces)
-            | Self.changed(.menuApp, when: world.menuApp != previous.world.menuApp)
+            | changedWorldKeys(from: previous)
     }
 
+    @inline(__always)
     private func changedStatsKeys(from previous: borrowing Self) -> UInt64 {
         Self.changed(.cpuDetail, when: cpuDetail != previous.cpuDetail)
             | Self.changed(.memoryDetail, when: memoryDetail != previous.memoryDetail)
             | Self.changed(.diskActivity, when: diskActivity != previous.diskActivity)
             | Self.changed(.sensors, when: sensors != previous.sensors)
+    }
+
+    @inline(__always)
+    private func changedWorldKeys(from previous: borrowing Self) -> UInt64 {
+        Self.changed(.workspace, when: world.workspace != previous.world.workspace)
+            | Self.changed(.app, when: world.app != previous.world.app)
+            | Self.changed(.bundle, when: world.bundle != previous.world.bundle)
+            | Self.changed(.title, when: world.title != previous.world.title)
+            | Self.changed(.workspaces, when: world.workspaces != previous.world.workspaces)
+            | Self.changed(.menuApp, when: world.menuApp != previous.world.menuApp)
     }
 
     private static func changed(_ key: ShellDataKey, when differs: Bool) -> UInt64 {

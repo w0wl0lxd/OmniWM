@@ -175,7 +175,7 @@ final class OverviewWindow: NSPanel {
     }
 
     func hide() {
-        overlayView.closeTabPicker()
+        overlayView.resetInteractionState()
         orderOut(nil)
         overlayView.cancelAnimation()
         overlayView.clearPreviews()

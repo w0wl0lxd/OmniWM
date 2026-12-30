@@ -280,28 +280,7 @@ final class SettingsStore {
         isApplyingRuntimeState = false
         syncQuakeTerminalCustomFrameToRuntimeState()
 
-        focus.onChange = { [weak self] in self?.scheduleSave() }
-        pointer.onChange = { [weak self] in self?.pointerSettingsDidChange() }
-        monitors.onChange = { [weak self] in self?.scheduleSave() }
-        gaps.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
-        niri.onChange = { [weak self] in self?.scheduleSave() }
-        dwindle.onChange = { [weak self] in self?.scheduleSave() }
-        gestures.onChange = { [weak self] in
-            self?.pointerSettingsDidChange()
-            self?.notifyTrackpadAvailabilityIfChanged()
-        }
-        workspaceBar.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
-        workspaceBar.onNotificationBadgesChange = { [weak self] in self?.scheduleSave() }
-        island.onChange = { [weak self] in self?.scheduleSave() }
-        shellPermissions.onChange = { [weak self] in self?.scheduleSave() }
-        appTheming.onChange = { [weak self] in self?.scheduleSave() }
-        workspaces.onChange = { [weak self] in self?.workspacesDidChange(configuredNamesChanged: $0) }
-        borders.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
-        overview.onChange = { [weak self] in
-            self?.scheduleSave()
-            self?.notifyTrackpadAvailabilityIfChanged()
-        }
-        scheduleSaveOnPlainTableChanges()
+        connectSectionObservers()
         lastEffectiveTrackpadAvailability = effectiveTrackpadGesturesEnabled
 
         persistence.lastWorkingCopyURL = runtimeState.directoryURL
@@ -418,7 +397,7 @@ extension SettingsStore {
 }
 
 extension SettingsStore {
-    private func layoutConfigurationDidChange() {
+    func layoutConfigurationDidChange() {
         layoutConfigurationRevision &+= 1
         scheduleSave()
     }
@@ -482,12 +461,12 @@ extension SettingsStore {
         applyServiceSettings(export)
     }
 
-    private func pointerSettingsDidChange() {
+    func pointerSettingsDidChange() {
         scheduleSave()
         if !restoringFormulaDraft { onPointerSettingsChanged?() }
     }
 
-    private func notifyTrackpadAvailabilityIfChanged() {
+    func notifyTrackpadAvailabilityIfChanged() {
         guard !isApplyingExport else { return }
         let available = effectiveTrackpadGesturesEnabled
         guard available != lastEffectiveTrackpadAvailability else { return }

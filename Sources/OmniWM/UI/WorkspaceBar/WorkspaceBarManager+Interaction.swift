@@ -397,13 +397,16 @@ extension WorkspaceBarManager {
 
     @discardableResult
     private func beginRename(workspaceId: WorkspaceDescriptor.ID, monitorId: Monitor.ID, anchor: CGRect) -> Bool {
+        let contexts = islandContexts(on: monitorId)
+        let anchorCenter = CGPoint(x: anchor.midX, y: anchor.midY)
         guard let controller,
               let rawName = controller.workspaceManager.descriptor(for: workspaceId)?.name,
-              let (instance, island) = islandContexts(on: monitorId).first,
-              let screen = island.panel.screen
+              let (instance, island) = contexts.first(where: { $0.island.panel.frame.contains(anchorCenter) })
+              ?? contexts.first
         else {
             return false
         }
+        let visibleFrame = island.panel.screen?.visibleFrame ?? instance.monitor.visibleFrame
         let panel = renamePanel ?? WorkspaceBarRenamePanel(
             ownedWindowRegistry: controller.ownedWindowRegistry,
             focusPolicyEngine: controller.focusPolicyEngine
@@ -426,9 +429,9 @@ extension WorkspaceBarManager {
             attachment: PopupAttachment(
                 sourceFrame: island.panel.frame,
                 edge: controller.settings.workspaceBar.resolved(for: instance.monitor).position.popupEdge,
-                alignment: CGPoint(x: anchor.midX, y: anchor.midY)
+                alignment: anchorCenter
             ),
-            visibleFrame: screen.visibleFrame
+            visibleFrame: visibleFrame
         ) { [weak controller] name in
             _ = controller?.setWorkspaceDisplayName(
                 name.trimmingCharacters(in: .whitespacesAndNewlines),

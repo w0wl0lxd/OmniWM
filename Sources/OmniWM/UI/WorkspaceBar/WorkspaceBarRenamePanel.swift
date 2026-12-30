@@ -55,6 +55,7 @@ final class WorkspaceBarRenamePanel {
                 },
                 onCancel: { [weak self] in self?.dismiss() }
             )
+            .id(UUID())
         )
         panel.setFrame(
             attachment.frame(size: Self.contentSize, visibleFrame: visibleFrame),
@@ -76,6 +77,7 @@ final class WorkspaceBarRenamePanel {
         dismissalMonitor.start(
             panels: [panel],
             isExemptWindow: { [weak self] in self?.isExemptWindow($0) == true },
+            onEscape: { [weak self] in self?.dismiss() },
             onDismiss: { [weak self] in self?.dismiss() }
         )
         onVisibilityChanged?()

@@ -172,13 +172,17 @@ final class FrameEffectObservationTracker: @unchecked Sendable {
             }
         }
         guard !sampled.isEmpty else { return }
-        let bounds = SkyLight.shared.getWindowBounds(sampled.map { UInt32($0.windowId) })
+        let validWindowIds = sampled.compactMap { UInt32(exactly: $0.windowId) }
+        let bounds = validWindowIds.isEmpty ? [:] : SkyLight.shared.getWindowBounds(validWindowIds)
         let sampledNs = DispatchTime.now().uptimeNanoseconds
         for (windowId, token) in sampled {
+            let observed = UInt32(exactly: windowId)
+                .flatMap { bounds[$0] }
+                .map { ScreenCoordinateSpace.toAppKit(rect: $0) }
             let nextToken = shared.completeObservation(
                 windowId: windowId,
                 token: token,
-                observed: bounds[UInt32(windowId)].map { ScreenCoordinateSpace.toAppKit(rect: $0) },
+                observed: observed,
                 sampledNs: sampledNs
             )
             if let nextToken {

@@ -73,7 +73,7 @@ extension CommandPaletteController {
     private func shellUnifiedLineKey(_ line: UnifiedSearchResults.Line) -> String {
         switch line {
         case .topHitsHeading: "heading-unified-top"
-        case let .groupHeading(mode): Self.shellUnifiedHeadings[mode]!.id
+        case let .groupHeading(mode): Self.shellUnifiedHeadingID(mode)
         case let .row(selection): shellRowKey(selection)
         }
     }
@@ -93,8 +93,12 @@ extension CommandPaletteController {
         id: "heading-unified-top", title: "Top Hits"
     )
     private static let shellUnifiedHeadings = Dictionary(uniqueKeysWithValues: CommandPaletteMode.allCases.map {
-        ($0, shellUnifiedHeading(id: "heading-unified-" + $0.rawValue, title: $0.localizedDisplayName))
+        ($0, shellUnifiedHeading(id: shellUnifiedHeadingID($0), title: $0.localizedDisplayName))
     })
+
+    private static func shellUnifiedHeadingID(_ mode: CommandPaletteMode) -> String {
+        "heading-unified-" + mode.rawValue
+    }
 
     private static func shellUnifiedHeading(id: String, title: String) -> ShellCommandPaletteData.Row {
         .init(

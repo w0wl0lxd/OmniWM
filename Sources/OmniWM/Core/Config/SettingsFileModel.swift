@@ -186,23 +186,40 @@ extension SettingsFileModel {
         hotkeys = try Self.decodeHotkeys(from: container)
         workspaces = try container.decode([WorkspaceConfiguration].self, forKey: .workspaces)
         appRules = try container.decode([AppRule].self, forKey: .appRules)
-        monitorBarOverrides = try container
-            .decodeIfPresent([MonitorBarSettings].self, forKey: .monitorBarOverrides) ?? []
-        monitorOrientationOverrides = try container.decodeIfPresent(
-            [MonitorOrientationSettings].self,
-            forKey: .monitorOrientationOverrides
-        ) ?? []
-        monitorNiriOverrides = try container
-            .decodeIfPresent([MonitorNiriSettings].self, forKey: .monitorNiriOverrides) ?? []
-        monitorDwindleOverrides = try container.decodeIfPresent(
-            [MonitorDwindleSettings].self,
-            forKey: .monitorDwindleOverrides
-        ) ?? []
-        monitorGapOverrides = try container
-            .decodeIfPresent([MonitorGapSettings].self, forKey: .monitorGapOverrides) ?? []
-        monitorBorderOverrides = try Self.decodeOptionalTable(.monitorBorderOverrides, from: container) ?? []
+        let overrides = try Self.decodeMonitorOverrides(from: container)
+        monitorBarOverrides = overrides.bar
+        monitorOrientationOverrides = overrides.orientation
+        monitorNiriOverrides = overrides.niri
+        monitorDwindleOverrides = overrides.dwindle
+        monitorGapOverrides = overrides.gap
+        monitorBorderOverrides = overrides.border
         shellPermissions = try container
             .decodeIfPresent(ShellPermissionDecisions.self, forKey: .shellPermissions) ?? ShellPermissionDecisions()
+    }
+
+    private struct MonitorOverrides {
+        let bar: [MonitorBarSettings]
+        let orientation: [MonitorOrientationSettings]
+        let niri: [MonitorNiriSettings]
+        let dwindle: [MonitorDwindleSettings]
+        let gap: [MonitorGapSettings]
+        let border: [MonitorBorderSettings]
+    }
+
+    private static func decodeMonitorOverrides(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) throws -> MonitorOverrides {
+        try MonitorOverrides(
+            bar: container.decodeIfPresent([MonitorBarSettings].self, forKey: .monitorBarOverrides) ?? [],
+            orientation: container.decodeIfPresent(
+                [MonitorOrientationSettings].self,
+                forKey: .monitorOrientationOverrides
+            ) ?? [],
+            niri: container.decodeIfPresent([MonitorNiriSettings].self, forKey: .monitorNiriOverrides) ?? [],
+            dwindle: container.decodeIfPresent([MonitorDwindleSettings].self, forKey: .monitorDwindleOverrides) ?? [],
+            gap: container.decodeIfPresent([MonitorGapSettings].self, forKey: .monitorGapOverrides) ?? [],
+            border: Self.decodeOptionalTable(.monitorBorderOverrides, from: container) ?? []
+        )
     }
 }
 

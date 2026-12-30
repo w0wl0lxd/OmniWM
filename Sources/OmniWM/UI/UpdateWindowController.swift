@@ -76,6 +76,7 @@ struct UpdatePopupView: View {
     let configuration: UpdatePopupConfiguration
 
     @State private var copiedCommand = false
+    @State private var copyResetTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -87,6 +88,10 @@ struct UpdatePopupView: View {
         .padding(Self.contentPadding)
         .frame(width: Self.size.width, height: Self.size.height)
         .background(.ultraThinMaterial)
+        .onDisappear {
+            copyResetTask?.cancel()
+            copyResetTask = nil
+        }
     }
 
     private var header: some View {
@@ -157,7 +162,10 @@ struct UpdatePopupView: View {
                 Button(copiedCommand ? "Copied" : "Copy Command") {
                     configuration.copyCommand()
                     copiedCommand = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    copyResetTask?.cancel()
+                    copyResetTask = Task { @MainActor in
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled else { return }
                         copiedCommand = false
                     }
                 }

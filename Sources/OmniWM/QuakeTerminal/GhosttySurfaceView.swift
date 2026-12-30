@@ -3,7 +3,6 @@
 
 import AppKit
 import GhosttyKit
-import QuartzCore
 
 @MainActor
 final class GhosttySurfaceCallbackContext {
@@ -27,25 +26,26 @@ final class GhosttySurfaceCallbackContext {
 }
 
 @MainActor
-struct GhosttySurfaceDisplayTestHooks {
-    var displayId: (NSWindow) -> UInt32?
-    var readSize: () -> ghostty_surface_size_s
-    var setDisplayId: (UInt32) -> Void
-    var setContentScale: (CGFloat) -> Void
-    var setSize: (GhosttySurfacePixelSize) -> Void
-}
-
-@MainActor
 final class GhosttySurfaceView: NSView {
     private(set) var ghosttySurface: ghostty_surface_t?
     private var retainedCallbackContext: Unmanaged<GhosttySurfaceCallbackContext>?
-    private lazy var textInput = GhosttySurfaceTextInput(view: self)
-    private var lastAppliedSurfacePixelSize: GhosttySurfacePixelSize?
-    private var lastAppliedContentScale: CGFloat?
-    private var lastAppliedDisplayId: UInt32?
+    private var textInputStorage: GhosttySurfaceTextInput?
+    var lastAppliedSurfacePixelSize: GhosttySurfacePixelSize?
+    var lastAppliedContentScale: CGFloat?
+    var lastAppliedDisplayId: UInt32?
     private var occlusionHandlerForTests: ((Bool) -> Void)?
-    private var displayHooksForTests: GhosttySurfaceDisplayTestHooks?
+    var displayHooksForTests: GhosttySurfaceDisplayTestHooks?
     private var isSynchronizingSplitFocus = false
+    private var isFirstResponderView = false
+
+    var textInput: GhosttySurfaceTextInput {
+        if let textInputStorage {
+            return textInputStorage
+        }
+        let created = GhosttySurfaceTextInput(view: self)
+        textInputStorage = created
+        return created
+    }
 
     private let windowInteraction = QuakeWindowInteraction()
 
@@ -102,6 +102,7 @@ final class GhosttySurfaceView: NSView {
         self.retainedCallbackContext = retainedContext
         lastAppliedContentScale = safeScale
         updateSurfaceOcclusion()
+        updateSurfaceFocus()
 
         let trackingArea = NSTrackingArea(
             rect: .zero,
@@ -134,35 +135,17 @@ final class GhosttySurfaceView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        NotificationCenter.default.removeObserver(
-            self,
-            name: NSWindow.didChangeBackingPropertiesNotification,
-            object: nil
-        )
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        removeWindowObservers()
+        isFirstResponderView = window != nil && window?.firstResponder === self
+        if !isFirstResponderView {
+            windowInteraction.cancelInteraction()
+            textInputStorage?.discardMarkedText()
+        }
         updateSurfaceOcclusion()
+        updateSurfaceFocus()
         guard let window else { return }
         updateDisplayState()
-
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidChangeBackingProperties(_:)),
-            name: NSWindow.didChangeBackingPropertiesNotification,
-            object: window
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidChangeScreen(_:)),
-            name: NSWindow.didChangeScreenNotification,
-            object: window
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidChangeOcclusionState(_:)),
-            name: NSWindow.didChangeOcclusionStateNotification,
-            object: window
-        )
+        addWindowObservers(for: window)
     }
 
     @objc private func windowDidChangeBackingProperties(_ notification: Notification) {
@@ -182,13 +165,14 @@ final class GhosttySurfaceView: NSView {
         updateSurfaceOcclusion()
     }
 
-    private func updateSurfaceOcclusion() {
-        let visible = window?.occlusionState.contains(.visible) == true
-        if let occlusionHandlerForTests {
-            occlusionHandlerForTests(visible)
-        } else if let surface = ghosttySurface {
-            ghostty_surface_set_occlusion(surface, visible)
-        }
+    @objc private func windowDidBecomeKey(_ notification: Notification) {
+        updateSurfaceFocus()
+    }
+
+    @objc private func windowDidResignKey(_ notification: Notification) {
+        windowInteraction.cancelInteraction()
+        textInputStorage?.discardMarkedText()
+        updateSurfaceFocus()
     }
 
     func registerProtectedClipboardRequest(_ request: GhosttyProtectedClipboardRequest) {
@@ -214,6 +198,9 @@ final class GhosttySurfaceView: NSView {
     }
 
     func releaseSurface() {
+        removeWindowObservers()
+        windowInteraction.cancelInteraction()
+        textInputStorage?.discardMarkedText()
         guard let surface = ghosttySurface else { return }
         retainedCallbackContext?.takeUnretainedValue().controller?.cancelClipboardPrompt(for: self)
         denyPendingProtectedClipboardRequests(on: surface)
@@ -235,31 +222,21 @@ final class GhosttySurfaceView: NSView {
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
         guard result else { return false }
+        isFirstResponderView = true
         if !isSynchronizingSplitFocus {
             syncSplitContainerFocusIfNeeded()
-            if let surface = ghosttySurface {
-                ghostty_surface_set_focus(surface, true)
-            }
         }
+        updateSurfaceFocus()
         return true
-    }
-
-    private func syncSplitContainerFocusIfNeeded() {
-        guard let container = superview as? QuakeSplitContainer,
-              container.focusedView !== self,
-              container.contains(view: self)
-        else {
-            return
-        }
-        isSynchronizingSplitFocus = true
-        defer { isSynchronizingSplitFocus = false }
-        container.focus(view: self)
     }
 
     override func resignFirstResponder() -> Bool {
         let result = super.resignFirstResponder()
-        if result, let surface = ghosttySurface {
-            ghostty_surface_set_focus(surface, false)
+        if result {
+            isFirstResponderView = false
+            windowInteraction.cancelInteraction()
+            textInputStorage?.discardMarkedText()
+            updateSurfaceFocus()
         }
         return result
     }
@@ -311,6 +288,10 @@ final class GhosttySurfaceView: NSView {
         handleMouseButton(event, button: GHOSTTY_MOUSE_RIGHT, state: GHOSTTY_MOUSE_RELEASE)
     }
 
+    override func rightMouseDragged(with event: NSEvent) {
+        handleMouseMove(event)
+    }
+
     override func otherMouseDown(with event: NSEvent) {
         guard let button = Self.ghosttyButton(forOtherMouseButton: event.buttonNumber) else {
             return super.otherMouseDown(with: event)
@@ -325,6 +306,13 @@ final class GhosttySurfaceView: NSView {
         handleMouseButton(event, button: button, state: GHOSTTY_MOUSE_RELEASE)
     }
 
+    override func otherMouseDragged(with event: NSEvent) {
+        guard Self.ghosttyButton(forOtherMouseButton: event.buttonNumber) != nil else {
+            return super.otherMouseDragged(with: event)
+        }
+        handleMouseMove(event)
+    }
+
     override func mouseMoved(with event: NSEvent) {
         windowInteraction.updateCursor(for: event, in: self)
         handleMouseMove(event)
@@ -334,6 +322,14 @@ final class GhosttySurfaceView: NSView {
         if !windowInteraction.handleMouseDrag(in: self) {
             handleMouseMove(event)
         }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        guard !windowInteraction.isInteracting, NSEvent.pressedMouseButtons == 0 else { return }
+        NSCursor.arrow.set()
+        guard let surface = ghosttySurface else { return }
+        let mods = QuakeGhosttyInputBridge.ghosttyMods(event.modifierFlags)
+        ghostty_surface_mouse_pos(surface, -1, -1, mods)
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -349,6 +345,78 @@ final class GhosttySurfaceView: NSView {
             event.scrollingDeltaY,
             scrollMods
         )
+    }
+}
+
+extension GhosttySurfaceView {
+    private func removeWindowObservers() {
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didChangeBackingPropertiesNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+    }
+
+    private func addWindowObservers(for window: NSWindow) {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(windowDidChangeBackingProperties(_:)),
+            name: NSWindow.didChangeBackingPropertiesNotification,
+            object: window
+        )
+        center.addObserver(
+            self,
+            selector: #selector(windowDidChangeScreen(_:)),
+            name: NSWindow.didChangeScreenNotification,
+            object: window
+        )
+        center.addObserver(
+            self,
+            selector: #selector(windowDidChangeOcclusionState(_:)),
+            name: NSWindow.didChangeOcclusionStateNotification,
+            object: window
+        )
+        center.addObserver(
+            self,
+            selector: #selector(windowDidBecomeKey(_:)),
+            name: NSWindow.didBecomeKeyNotification,
+            object: window
+        )
+        center.addObserver(
+            self,
+            selector: #selector(windowDidResignKey(_:)),
+            name: NSWindow.didResignKeyNotification,
+            object: window
+        )
+    }
+
+    private func updateSurfaceOcclusion() {
+        let visible = window?.occlusionState.contains(.visible) == true
+        if let occlusionHandlerForTests {
+            occlusionHandlerForTests(visible)
+        } else if let surface = ghosttySurface {
+            ghostty_surface_set_occlusion(surface, visible)
+        }
+    }
+
+    private func updateSurfaceFocus() {
+        guard let surface = ghosttySurface else { return }
+        let focused = isFirstResponderView && window?.isKeyWindow == true
+        ghostty_surface_set_focus(surface, focused)
+    }
+
+    private func syncSplitContainerFocusIfNeeded() {
+        guard let container = superview as? QuakeSplitContainer,
+              container.focusedView !== self,
+              container.contains(view: self)
+        else {
+            return
+        }
+        isSynchronizingSplitFocus = true
+        defer { isSynchronizingSplitFocus = false }
+        container.focus(view: self)
     }
 
     private func handleMouseButton(
@@ -371,152 +439,8 @@ final class GhosttySurfaceView: NSView {
         let flippedY = bounds.height - point.y
         ghostty_surface_mouse_pos(surface, point.x, flippedY, mods)
     }
-}
 
-extension GhosttySurfaceView {
     nonisolated static func ghosttyButton(forOtherMouseButton buttonNumber: Int) -> ghostty_input_mouse_button_e? {
         buttonNumber == Int(CGMouseButton.center.rawValue) ? GHOSTTY_MOUSE_MIDDLE : nil
-    }
-}
-
-extension GhosttySurfaceView {
-    private var displayId: UInt32? {
-        if let displayHooksForTests, let window {
-            return displayHooksForTests.displayId(window)
-        }
-        guard let screen = window?.screen ?? NSScreen.main else { return nil }
-        return screen.displayId
-    }
-
-    private func updateDisplayState() {
-        guard ghosttySurface != nil || displayHooksForTests != nil, let window else { return }
-        let scale = window.backingScaleFactor
-        guard scale.isFinite, scale > 0 else { return }
-
-        if let layer, layer.contentsScale != scale {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.contentsScale = scale
-            CATransaction.commit()
-        }
-
-        if let displayId, displayId != lastAppliedDisplayId {
-            if let surface = ghosttySurface {
-                ghostty_surface_set_display_id(surface, displayId)
-            } else {
-                displayHooksForTests?.setDisplayId(displayId)
-            }
-            lastAppliedDisplayId = displayId
-            lastAppliedSurfacePixelSize = nil
-        }
-
-        if lastAppliedContentScale != scale {
-            if let surface = ghosttySurface {
-                ghostty_surface_set_content_scale(surface, scale, scale)
-            } else {
-                displayHooksForTests?.setContentScale(scale)
-            }
-            lastAppliedContentScale = scale
-            lastAppliedSurfacePixelSize = nil
-        }
-
-        syncGhosttySurfaceSize(backingScale: scale)
-    }
-
-    func refreshDisplayStateForCurrentScreen() {
-        lastAppliedDisplayId = nil
-        lastAppliedContentScale = nil
-        lastAppliedSurfacePixelSize = nil
-        updateDisplayState()
-    }
-
-    func syncGhosttySurfaceSize(backingScale explicitBackingScale: CGFloat? = nil) {
-        guard let scale = explicitBackingScale ?? window?.backingScaleFactor else { return }
-        let surfaceSize: ghostty_surface_size_s
-        if let surface = ghosttySurface {
-            surfaceSize = ghostty_surface_size(surface)
-        } else if let displayHooksForTests {
-            surfaceSize = displayHooksForTests.readSize()
-        } else {
-            return
-        }
-
-        let pixelSize = GhosttySurfacePixelSizeNormalizer.normalize(
-            pointSize: frame.size,
-            backingScale: scale,
-            cellMetrics: GhosttySurfaceCellMetrics(surfaceSize: surfaceSize)
-        )
-        guard let pixelSize, pixelSize != lastAppliedSurfacePixelSize else { return }
-
-        if let surface = ghosttySurface {
-            ghostty_surface_set_size(surface, pixelSize.widthPx, pixelSize.heightPx)
-        } else {
-            displayHooksForTests?.setSize(pixelSize)
-        }
-        lastAppliedSurfacePixelSize = pixelSize
-    }
-}
-
-extension GhosttySurfaceView: @preconcurrency NSTextInputClient {
-    func insertText(_ string: Any, replacementRange: NSRange) {
-        textInput.insertText(string, replacementRange: replacementRange)
-    }
-
-    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
-        textInput.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
-    }
-
-    func unmarkText() {
-        textInput.unmarkText()
-    }
-
-    func selectedRange() -> NSRange {
-        NSRange(location: NSNotFound, length: 0)
-    }
-
-    func markedRange() -> NSRange {
-        textInput.markedRange()
-    }
-
-    func hasMarkedText() -> Bool {
-        textInput.hasMarkedText()
-    }
-
-    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
-        nil
-    }
-
-    func validAttributesForMarkedText() -> [NSAttributedString.Key] {
-        []
-    }
-
-    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-        guard let window else { return .zero }
-        let viewRect: NSRect
-        if let surface = ghosttySurface {
-            var x: Double = 0
-            var y: Double = 0
-            var width: Double = 0
-            var height: Double = 0
-            ghostty_surface_ime_point(surface, &x, &y, &width, &height)
-            if x.isFinite, y.isFinite, width.isFinite, height.isFinite {
-                viewRect = NSRect(
-                    x: CGFloat(x),
-                    y: bounds.height - CGFloat(y),
-                    width: range.length == 0 ? 0 : max(CGFloat(width), 1),
-                    height: max(CGFloat(height), 1)
-                )
-            } else {
-                viewRect = .zero
-            }
-        } else {
-            viewRect = .zero
-        }
-        let windowRect = convert(viewRect, to: nil)
-        return window.convertToScreen(windowRect)
-    }
-
-    func characterIndex(for point: NSPoint) -> Int {
-        0
     }
 }

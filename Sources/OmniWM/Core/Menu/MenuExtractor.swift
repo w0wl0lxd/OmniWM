@@ -198,10 +198,11 @@ final class MenuExtractor {
         items.reserveCapacity(snapshots.count)
 
         var appleItem: NSMenuItem?
+        var previousSnapshot: MenuItemSnapshot?
         var isFirst = true
         var needsSeparator = false
 
-        for (index, snapshot) in snapshots.enumerated() {
+        for snapshot in snapshots {
             autoreleasepool {
                 let isApple = !isSubmenu && MenuAXReader.isAppleMenuItem(snapshot.attributes)
                 let item = buildSingleMenuItem(
@@ -212,34 +213,27 @@ final class MenuExtractor {
                 )
                 if item.isSeparatorItem {
                     needsSeparator = true
+                    previousSnapshot = nil
                     return
                 }
 
                 if !isSubmenu, isFirst || isApple {
-                    item.attributedTitle = NSAttributedString(
-                        string: item.title,
-                        attributes: [.font: boldFont]
-                    )
-                    if !isApple {
-                        isFirst = false
-                    }
+                    item.attributedTitle = NSAttributedString(string: item.title, attributes: [.font: boldFont])
+                    if !isApple { isFirst = false }
                 }
-
-                if needsSeparator, !items.isEmpty {
-                    items.append(.separator())
-                    needsSeparator = false
-                }
-
                 if isApple {
                     appleItem = item
                     return
                 }
-                if restoresAlternates, index > 0, let primary = items.last {
-                    Self.restoreAlternate(
-                        item, from: snapshot, after: primary, primarySnapshot: snapshots[index - 1]
-                    )
+                if needsSeparator, !items.isEmpty {
+                    items.append(.separator())
+                    needsSeparator = false
+                }
+                if restoresAlternates, let primary = items.last, let primarySnapshot = previousSnapshot {
+                    Self.restoreAlternate(item, from: snapshot, after: primary, primarySnapshot: primarySnapshot)
                 }
                 items.append(item)
+                previousSnapshot = snapshot
             }
         }
 

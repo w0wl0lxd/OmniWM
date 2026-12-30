@@ -122,11 +122,15 @@ final class ColumnModeToastController {
     }
 
     static func pillFrame(size: CGSize, columnFrame: CGRect, visibleFrame: CGRect) -> CGRect {
-        let x = columnFrame.midX - size.width / 2
-        let y = columnFrame.maxY - topInset - size.height
-        let clampedX = min(max(x, visibleFrame.minX), visibleFrame.maxX - size.width)
-        let clampedY = min(max(y, visibleFrame.minY), visibleFrame.maxY - size.height)
-        return CGRect(origin: CGPoint(x: clampedX, y: clampedY), size: size)
+        let width = size.width.isFinite ? max(0, size.width) : 0
+        let height = size.height.isFinite ? max(0, size.height) : 0
+        let x = columnFrame.midX - width / 2
+        let y = columnFrame.maxY - topInset - height
+        let maxX = visibleFrame.maxX - width
+        let maxY = visibleFrame.maxY - height
+        let clampedX = maxX >= visibleFrame.minX ? min(max(x, visibleFrame.minX), maxX) : visibleFrame.minX
+        let clampedY = maxY >= visibleFrame.minY ? min(max(y, visibleFrame.minY), maxY) : visibleFrame.minY
+        return CGRect(origin: CGPoint(x: clampedX, y: clampedY), size: CGSize(width: width, height: height))
     }
 
     private func fadeOut(generation shownGeneration: Int, animated: Bool) {

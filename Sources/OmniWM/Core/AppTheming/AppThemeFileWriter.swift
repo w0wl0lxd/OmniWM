@@ -16,7 +16,12 @@ enum AppThemeFileWriter {
 
     private static let readChunk = 65536
 
-    static func read(_ url: URL, display: String? = nil) throws -> Data? {
+    static func read(
+        _ url: URL,
+        display: String? = nil,
+        maxBytes: Int? = nil,
+        onOversize: ((Int) -> any Error)? = nil
+    ) throws -> Data? {
         let name = display ?? url.path
         let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
@@ -32,6 +37,18 @@ enum AppThemeFileWriter {
             throw AppThemeEngineError.unreadable(name, String(cString: strerror(errno)))
         }
         guard info.st_mode & S_IFMT == S_IFREG else { throw AppThemeOutputError.notRegularFile(name) }
+        if let maxBytes, info.st_size > Int64(maxBytes) {
+            throw oversizeError(Int(clamping: info.st_size), name: name, onOversize: onOversize)
+        }
+        return try readBytes(from: descriptor, name: name, maxBytes: maxBytes, onOversize: onOversize)
+    }
+
+    private static func readBytes(
+        from descriptor: Int32,
+        name: String,
+        maxBytes: Int?,
+        onOversize: ((Int) -> any Error)?
+    ) throws -> Data {
         var data = Data()
         var chunk = [UInt8](repeating: 0, count: readChunk)
         while true {
@@ -41,8 +58,20 @@ enum AppThemeFileWriter {
                 throw AppThemeEngineError.unreadable(name, String(cString: strerror(errno)))
             }
             guard count > 0 else { return data }
+            if let maxBytes, count > maxBytes - data.count {
+                let reported = data.count <= Int.max - count ? data.count + count : Int.max
+                throw oversizeError(reported, name: name, onOversize: onOversize)
+            }
             data.append(contentsOf: chunk[0 ..< count])
         }
+    }
+
+    private static func oversizeError(
+        _ bytes: Int,
+        name: String,
+        onOversize: ((Int) -> any Error)?
+    ) -> any Error {
+        onOversize?(bytes) ?? AppThemeEngineError.unreadable(name, "file exceeds maximum supported size")
     }
 
     static func writeAtomically(
@@ -94,14 +123,17 @@ enum AppThemeFileWriter {
     }
 
     private static func write(_ data: Data, to descriptor: Int32) throws {
+        guard !data.isEmpty else { return }
         try data.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { throw POSIXError(.EIO) }
             var offset = 0
             while offset < buffer.count {
-                let written = Darwin.write(descriptor, buffer.baseAddress!.advanced(by: offset), buffer.count - offset)
+                let written = Darwin.write(descriptor, base.advanced(by: offset), buffer.count - offset)
                 if written < 0 {
                     if errno == EINTR { continue }
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
+                guard written > 0 else { throw POSIXError(.EIO) }
                 offset += written
             }
         }

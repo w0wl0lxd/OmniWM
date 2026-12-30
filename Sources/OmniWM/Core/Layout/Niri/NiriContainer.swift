@@ -348,6 +348,7 @@ extension NiriContainer {
     func animateMoveFrom(
         displacement: CGPoint,
         clock: AnimationClock?,
+        startTime: TimeInterval? = nil,
         config: SpringConfig = .default,
         displayRefreshRate: Double = 60.0,
         animated: Bool
@@ -363,7 +364,10 @@ extension NiriContainer {
         shift(
             by: horizontal ? displacement.x : displacement.y,
             orientation: horizontal ? .horizontal : .vertical,
-            timing: .init(startTime: animationStartTime(clock: clock), config: config.settlingInPoints())
+            timing: .init(
+                startTime: startTime ?? animationStartTime(clock: clock),
+                config: config.settlingInPoints()
+            )
         )
     }
 

@@ -62,12 +62,17 @@ extension ShellDesktopEditor {
     }
 
     func beginWeatherDraft() async {
+        let profile = selectedStyle
         guard drafts[.weather] == nil else { return }
         do {
             let weather = ShellEditorDraft.Value.weather(.init(try await configuration.sharedWeather()))
-            guard drafts[.weather] == nil else { return }
-            setDraft(ShellEditorDraft(key: .weather, profile: selectedStyle, original: weather, value: weather))
-        } catch { problem = error.localizedDescription }
+            guard drafts[.weather] == nil, profile == selectedStyle else { return }
+            setDraft(ShellEditorDraft(key: .weather, profile: profile, original: weather, value: weather))
+        } catch is CancellationError {
+        } catch {
+            guard profile == selectedStyle else { return }
+            problem = error.localizedDescription
+        }
     }
 
     func refreshCleanDrafts() async {
@@ -176,13 +181,18 @@ extension ShellDesktopEditor {
     }
 
     private func fits(_ draft: ShellEditorDraft) -> Bool {
-        guard let limit = textOption(draft.key)?.setting.maxLength else { return true }
-        return switch draft.value {
-        case let .text(text): text.count <= limit
-        case let .lines(lines): lines.allSatisfy { $0.count <= limit }
+        guard let option = textOption(draft.key)?.setting else { return true }
+        switch draft.value {
+        case let .text(text):
+            return text.count <= option.maxLength
+        case let .lines(lines):
+            let nonEmpty = lines.filter { !$0.isEmpty }
+            return nonEmpty.count <= ShellComponentOption.listLimit
+                && nonEmpty.allSatisfy { $0.count <= option.maxLength }
         case .clocks,
              .weather,
-             .options: true
+             .options:
+            return true
         }
     }
 }

@@ -51,6 +51,13 @@ struct DisplayPositioning: Sendable {
         let begun = CGBeginDisplayConfiguration(&configuration)
         guard begun == .success, let configuration else { return begun == .success ? .failure : begun }
         for (id, origin) in origins {
+            guard origin.x.isFinite, origin.y.isFinite,
+                  origin.x >= CGFloat(Int32.min), origin.x <= CGFloat(Int32.max),
+                  origin.y >= CGFloat(Int32.min), origin.y <= CGFloat(Int32.max)
+            else {
+                CGCancelDisplayConfiguration(configuration)
+                return .illegalArgument
+            }
             let configured = CGConfigureDisplayOrigin(configuration, id, Int32(origin.x), Int32(origin.y))
             guard configured == .success else {
                 CGCancelDisplayConfiguration(configuration)

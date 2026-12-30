@@ -170,7 +170,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
                 + "not specific left/right keys, so this shortcut won't trigger from Hyper "
                 + "(only from physically holding all four \(side) modifier keys at once)."
         case let .fixedDock(_, edge, inset, _):
-            "The Dock appears to reserve \(Int(inset.rounded())) px on the \(edge.displayName.lowercased()) edge. "
+            "The Dock appears to reserve \(Self.boundedPixels(inset)) px on the \(edge.displayName.lowercased()) edge. "
                 + "Parked windows can be clamped to the Dock boundary and leave a visible strip."
         case let .horizontalDisplayArrangement(firstName, secondName, _, _):
             "\(firstName) and \(secondName) overlap vertically in the display arrangement. "
@@ -346,7 +346,7 @@ extension DiagnosticsIssue {
                 : "right"
             return "\(localizedCommand(command, actionID: actionID)) is restricted to \(localizedSide)-side modifiers (\(chord)). The Hyper key sends generic modifiers, not specific left/right keys, so this shortcut won't trigger from Hyper (only from physically holding all four \(localizedSide) modifier keys at once)."
         case let .fixedDock(_, edge, inset, _):
-            return "The Dock appears to reserve \(Int(inset.rounded())) px on the \(edge.localizedName) edge. Parked windows can be clamped to the Dock boundary and leave a visible strip."
+            return "The Dock appears to reserve \(Self.boundedPixels(inset)) px on the \(edge.localizedName) edge. Parked windows can be clamped to the Dock boundary and leave a visible strip."
         case let .horizontalDisplayArrangement(firstName, secondName, _, _):
             return "\(firstName) and \(secondName) overlap vertically in the display arrangement. Horizontally parked windows can bleed onto the neighboring display."
         case let .settingsPersistenceBlocked(reason):
@@ -417,5 +417,10 @@ extension DiagnosticsIssue {
         case .flexRecipeRegistryFailed:
             "Fix flex/recipes.json in your config folder. The change applies when you save it."
         }
+    }
+
+    private static func boundedPixels(_ inset: CGFloat) -> Int {
+        guard inset.isFinite else { return 0 }
+        return Int(min(max(inset.rounded(), 0), CGFloat(Int32.max)))
     }
 }

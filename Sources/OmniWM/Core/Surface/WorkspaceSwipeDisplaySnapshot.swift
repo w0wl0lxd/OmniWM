@@ -98,7 +98,8 @@ enum WorkspaceSwipeDisplaySnapshot {
 
     static func capture(
         monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry,
-        worker: some WorkspaceSwipePictureSource, permission: ScreenCapturePermissionMonitor, windowIds: Set<Int>
+        worker: some WorkspaceSwipePictureSource, permission: ScreenCapturePermissionMonitor = .shared,
+        windowIds: Set<Int>
     ) async -> CGImage? {
         guard permission.isGranted, !Task.isCancelled,
               Key(monitor: monitor, frame: frame, workspace: nil).hasValidFrame

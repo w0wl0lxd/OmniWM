@@ -141,7 +141,7 @@ final class DisplayConfigurationObserver: NSObject {
             }
             return false
         }
-        let currentById = Dictionary(uniqueKeysWithValues: currentMonitors.map { ($0.id, $0) })
+        let currentById = Dictionary(currentMonitors.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         guard currentById != previousMonitors else {
             onSampleWithoutChange?()
             return true
@@ -213,7 +213,7 @@ final class DisplayConfigurationObserver: NSObject {
     }
 
     private func updatePreviousMonitors(_ monitors: [Monitor]) {
-        previousMonitors = Dictionary(uniqueKeysWithValues: monitors.map { ($0.id, $0) })
+        previousMonitors = Dictionary(monitors.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
     }
 }
 

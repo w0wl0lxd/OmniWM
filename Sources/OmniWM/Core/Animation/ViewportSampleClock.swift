@@ -25,6 +25,7 @@ struct ViewportSampleClock {
     }
 
     mutating func read(at mediaTime: TimeInterval) -> TimeInterval {
+        guard mediaTime.isFinite else { return time.isFinite ? time : mediaTime }
         let now = mediaTime - lag
         if isHeld, now - time < Self.holdLimit { return time }
         isHeld = false
@@ -36,9 +37,15 @@ struct ViewportSampleClock {
     mutating func advance(
         to targetTime: TimeInterval, frameInterval: TimeInterval?, continuingSpring: Bool
     ) -> TimeInterval {
+        guard targetTime.isFinite else { return 0 }
         var stall: TimeInterval = 0
         let elapsed = targetTime - lag - time
-        if isHeld || continuingSpring, elapsed < Self.holdLimit, let frameInterval, frameInterval > 0 {
+        if isHeld || continuingSpring,
+           elapsed < Self.holdLimit,
+           let frameInterval,
+           frameInterval.isFinite,
+           frameInterval > 0
+        {
             stall = max(0, elapsed - Self.maximumStepFrames * frameInterval)
             if !isHeld || holdsRetarget {
                 stall = min(stall, max(0, Self.delayBudget - extraDelay))

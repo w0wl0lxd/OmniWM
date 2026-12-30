@@ -14,10 +14,11 @@ struct AnimatedBorder: View {
     }
 
     var body: some View {
+        let gradientColors = colors.isEmpty ? [Color.clear] : colors + [colors[0]]
         RoundedRectangle(cornerRadius: 22)
             .strokeBorder(
                 AngularGradient(
-                    gradient: Gradient(colors: colors + [colors[0]]),
+                    gradient: Gradient(colors: gradientColors),
                     center: .center,
                     angle: .degrees(angle)
                 ),

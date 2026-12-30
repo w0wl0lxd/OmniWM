@@ -276,12 +276,13 @@ local function cell(ctx, item, width, height)
 end
 
 local function gridRow(ctx, m, item, width)
+    local cells = item.cells or {}
     local columns = math.max(m.launcher.columns, 1)
-    local lines = if item.cells[1].kind == "file" then 2 else 1
+    local lines = if cells[1] and cells[1].kind == "file" then 2 else 1
     local height = 2 * CELL_PAD + TILE + CELL_GAP + lines * CELL_LINE
     local cellWidth = math.max((width - 2 * GRID_PAD - (columns - 1) * GRID_GAP) / columns, 1)
     local row = { key = item.id, w = width, gap = GRID_GAP, pad = GRID_PAD, center = false }
-    for _, entry in item.cells do
+    for _, entry in cells do
         local node = cell(ctx, entry, cellWidth, height)
         node.key = entry.id
         node.onClick = "palette activate " .. entry.id

@@ -86,9 +86,13 @@ class BorderLayerPanel: NSPanel {
         omniwm_window_manager_end_coordinator_capture()
         borderLayer.actions = [
             "rimWidth": NSNull(), "rimColor": NSNull(), "rimOpacity": NSNull(), "cornerRadii": NSNull(),
-            "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull()
+            "bounds": NSNull(), "position": NSNull(), "contentsScale": NSNull(),
+            "hidden": NSNull(), "opacity": NSNull(), "sublayers": NSNull()
         ]
-        containerLayer.actions = ["hidden": NSNull()]
+        containerLayer.actions = [
+            "hidden": NSNull(), "bounds": NSNull(), "position": NSNull(),
+            "contentsScale": NSNull(), "opacity": NSNull(), "sublayers": NSNull()
+        ]
         containerLayer.addSublayer(effects.root)
         if usesNativeRim {
             borderLayer.cornerCurve = .continuous
@@ -127,18 +131,21 @@ class BorderLayerPanel: NSPanel {
     override func setFrame(_: NSRect, display _: Bool, animate _: Bool) {}
 
     func fadeInAfterWorkspaceSwitch(duration: TimeInterval) {
+        let timingFunction = CAMediaTimingFunction(name: .easeOut)
         let animation = CABasicAnimation(keyPath: "opacity")
         animation.fromValue = 0
         animation.toValue = 1
         animation.duration = duration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        animation.timingFunction = timingFunction
         effects.root.add(animation, forKey: Self.workspaceFadeKey)
         if usesNativeRim {
-            animation.keyPath = "rimOpacity"
-            animation.isAdditive = true
-            animation.fromValue = -1
-            animation.toValue = 0
-            borderLayer.add(animation, forKey: Self.workspaceFadeKey)
+            let rimAnimation = CABasicAnimation(keyPath: "rimOpacity")
+            rimAnimation.isAdditive = true
+            rimAnimation.fromValue = -1
+            rimAnimation.toValue = 0
+            rimAnimation.duration = duration
+            rimAnimation.timingFunction = timingFunction
+            borderLayer.add(rimAnimation, forKey: Self.workspaceFadeKey)
         }
         CATransaction.flush()
     }
@@ -171,16 +178,21 @@ class BorderLayerPanel: NSPanel {
             hideContainerLayer()
             return
         }
+        let previousPlacedSize = placedFrame?.size
         let placed = placedFrame == placement.nextFrame || placeInWindowServer(placement.nextFrame)
         if !placed {
             super.setFrame(placement.backingFrame, display: false, animate: false)
             placedFrame = placement.backingFrame
         }
+        let reshapedInWindowServer = previousPlacedSize != nil && placedFrame?.size != previousPlacedSize
         let origin = placed ? placement.contentOrigin : placement.backingFrame.origin
-        applyLayerFrames(
+        let didUpdateLayers = applyLayerFrames(
             layerFrame: targetFrame.offsetBy(dx: -origin.x, dy: -origin.y),
             effectsFrame: surfaceFrame.offsetBy(dx: -origin.x, dy: -origin.y)
         )
+        if reshapedInWindowServer, didUpdateLayers {
+            CATransaction.flush()
+        }
     }
 
     func invalidatePlacement() {
@@ -314,19 +326,23 @@ extension BorderLayerPanel {
         CATransaction.commit()
     }
 
-    private func applyLayerFrames(layerFrame: CGRect, effectsFrame: CGRect) {
+    @discardableResult
+    private func applyLayerFrames(layerFrame: CGRect, effectsFrame: CGRect) -> Bool {
         guard Self.isValidFrame(layerFrame), Self.isValidFrame(effectsFrame) else {
             hideContainerLayer()
-            return
+            return false
         }
         let needsUnhide = containerLayer.isHidden
-        guard needsUnhide || borderLayer.frame != layerFrame || effects.root.frame != effectsFrame else { return }
+        guard needsUnhide || borderLayer.frame != layerFrame || effects.root.frame != effectsFrame else {
+            return false
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if needsUnhide { containerLayer.isHidden = false }
         borderLayer.frame = layerFrame
         effects.root.frame = effectsFrame
         CATransaction.commit()
+        return true
     }
 
     func updateEffects(

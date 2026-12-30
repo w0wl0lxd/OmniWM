@@ -227,6 +227,18 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         visibilityChanged?()
     }
 
+    private func clearDisplayedContent() {
+        guard displayedContent != nil || pictureLayer.contents != nil else { return }
+        let previous = displayedContent
+        displayedContent = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
+        pictureLayer.contents = nil
+        pictureLayer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        CATransaction.commit()
+    }
+
     func hide() {
         visibilityChanged = nil
         activate = nil
@@ -236,14 +248,7 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
         if let wid = UInt32(exactly: windowNumber), wid > 0 {
             SkyLight.shared.transactionHide(wid)
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let previous = displayedContent
-        CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
-        pictureLayer.contents = nil
-        pictureLayer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
-        displayedContent = nil
-        CATransaction.commit()
+        clearDisplayedContent()
     }
 
     func destroy() {
@@ -254,6 +259,10 @@ class NiriEdgePictureWindow: NSPanel, NiriEdgePictureSurface {
             object: self
         )
         activate = nil
+        visiblePictureFrame = nil
+        hasOrderedIn = false
+        lastOrderedBelowWindowId = nil
+        clearDisplayedContent()
         SurfaceCoordinator.shared.unregister(window: self)
         orderOut(nil)
         close()

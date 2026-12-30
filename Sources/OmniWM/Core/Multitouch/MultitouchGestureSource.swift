@@ -15,6 +15,18 @@ final class MultitouchGestureSource {
         case completed
     }
 
+    struct BelowThresholdSample {
+        let contactSession: MultitouchContactSession?
+        let timestamp: TimeInterval
+    }
+
+    static var currentBelowThresholdSample: BelowThresholdSample?
+
+    static func belowThresholdTimestamp(for contactSession: MultitouchContactSession?) -> TimeInterval? {
+        guard let sample = currentBelowThresholdSample, sample.contactSession == contactSession else { return nil }
+        return sample.timestamp
+    }
+
     var onSnapshot: ((MouseEventHandler.GestureEventSnapshot) -> Void)?
     var onSourceWillReplace: (() -> Void)?
     var onContactSessions: ((MultitouchContactSessions) -> Void)?
