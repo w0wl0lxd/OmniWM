@@ -43,10 +43,10 @@ extension LayoutRefreshController {
 
     @inline(__always)
     func finalizeHideBatchKeepAlive(
-        _ keepAliveContext: borrowing HideBatchKeepAliveContext?,
+        batchHasExemptTarget: Bool?,
         controller: borrowing WMController
     ) {
-        guard let batchHasExemptTarget = keepAliveContext?.batchHasExemptTarget else { return }
+        guard let batchHasExemptTarget else { return }
         controller.keepAliveReconciliationDeferralDepth = max(
             0,
             controller.keepAliveReconciliationDeferralDepth - 1

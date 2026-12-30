@@ -352,7 +352,10 @@ extension LayoutRefreshController {
                 waitsForPositionWrites: reason == .layoutTransient
             )
         }
-        finalizeHideBatchKeepAlive(keepAliveContext, controller: controller)
+        finalizeHideBatchKeepAlive(
+            batchHasExemptTarget: keepAliveContext?.batchHasExemptTarget,
+            controller: controller
+        )
     }
 
     @inline(__always)
