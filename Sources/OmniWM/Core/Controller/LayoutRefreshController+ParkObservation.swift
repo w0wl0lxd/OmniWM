@@ -94,23 +94,14 @@ extension LayoutRefreshController {
         )
     }
 
+    @inline(__always)
     func updatedHiddenState(
-        for entry: WindowState,
+        for entry: borrowing WindowState,
         frame: CGRect,
-        monitor: Monitor,
-        policy: HiddenStatePolicy
+        monitor: borrowing Monitor,
+        policy: HiddenStatePolicy,
+        controller: borrowing WMController
     ) -> HiddenState {
-        guard let controller else {
-            return HiddenState(
-                proportionalPosition: .zero,
-                referenceMonitorId: nil,
-                reason: hiddenWindowReason(
-                    for: policy,
-                    existingState: nil
-                )
-            )
-        }
-
         let existingState = controller.workspaceManager.hiddenState(for: entry.token)
         let proportionalPosition: CGPoint
         let referenceMonitorId: Monitor.ID?
@@ -118,10 +109,16 @@ extension LayoutRefreshController {
         if let source = hiddenPlacementFrame(
             for: entry, frame: frame, monitor: monitor, reason: policy.reason, existingState: existingState
         ) {
-            let referenceMonitor = source.center.monitorApproximation(in: controller.workspaceManager.monitors)
-                ?? monitor
-            proportionalPosition = self.proportionalPosition(topLeft: source.topLeftCorner, in: referenceMonitor.frame)
-            referenceMonitorId = referenceMonitor.id
+            if let referenceMonitor = source.center.monitorApproximation(in: controller.workspaceManager.monitors) {
+                proportionalPosition = self.proportionalPosition(
+                    topLeft: source.topLeftCorner,
+                    in: referenceMonitor.frame
+                )
+                referenceMonitorId = referenceMonitor.id
+            } else {
+                proportionalPosition = self.proportionalPosition(topLeft: source.topLeftCorner, in: monitor.frame)
+                referenceMonitorId = monitor.id
+            }
         } else {
             proportionalPosition = existingState?.proportionalPosition ?? .zero
             referenceMonitorId = existingState?.referenceMonitorId
@@ -177,13 +174,14 @@ extension LayoutRefreshController {
     }
 
     func hideHostedWindow(
-        _ entry: WindowState, monitor: Monitor, side: HideSide, reason: HideReason,
+        _ entry: borrowing WindowState, monitor: borrowing Monitor, side: HideSide, reason: HideReason,
         preserveWorkspaceInactive: Bool
     ) -> Bool {
         guard let controller, let frame = controller.shellAppWindowManager.frame(for: entry.token) else { return false }
         let state = updatedHiddenState(
             for: entry, frame: frame, monitor: monitor,
-            policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive)
+            policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive),
+            controller: controller
         )
         controller.workspaceManager.setHiddenState(state, for: entry.token)
         return controller.shellAppWindowManager.setHidden(true, for: entry.token)

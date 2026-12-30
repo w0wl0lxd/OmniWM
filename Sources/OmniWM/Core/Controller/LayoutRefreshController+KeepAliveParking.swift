@@ -339,11 +339,12 @@ extension LayoutRefreshController {
         )
     }
 
+    @inline(__always)
     func liveFrameHideOrigin(
         for frame: CGRect,
         token: WindowToken? = nil,
         isKeepAliveExempt: Bool = false,
-        monitor: Monitor,
+        monitor: borrowing Monitor,
         side: HideSide,
         reason: HideReason,
         controller: borrowing WMController,
@@ -355,7 +356,7 @@ extension LayoutRefreshController {
                 frame: frame,
                 token: token,
                 isKeepAliveExempt: isKeepAliveExempt,
-                target: ParkedMonitorTarget(monitor: monitor, side: side, reason: reason),
+                target: ParkedMonitorTarget(monitor: copy monitor, side: side, reason: reason),
                 keepAlivePlan: keepAlivePlan
             )
             let keepAliveResolution = resolveLiveFrameKeepAlive(

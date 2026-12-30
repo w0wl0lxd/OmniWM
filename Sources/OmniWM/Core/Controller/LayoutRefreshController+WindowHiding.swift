@@ -95,9 +95,10 @@ extension LayoutRefreshController {
         )
     }
 
+    @inline(__always)
     private func resolveHideOperation(
-        for entry: WindowState,
-        monitor: Monitor,
+        for entry: borrowing WindowState,
+        monitor: borrowing Monitor,
         side: HideSide,
         reason: HideReason,
         animationTick: Bool = false,
@@ -127,16 +128,17 @@ extension LayoutRefreshController {
         let frame = resolved.frame
         let hiddenState = updatedHiddenState(
             for: entry, frame: frame, monitor: monitor,
-            policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive)
+            policy: .init(side: side, reason: reason, preserveWorkspaceInactive: preserveWorkspaceInactive),
+            controller: controller
         )
-        let resolvedKeepAlivePlan: KeepAliveParkingPlan? = keepAlivePlan
-            ?? (entry.ruleEffects.exemptFromParkingOcclusion
-                ? hideOperationKeepAlivePlan(
-                    for: entry, frame: frame,
-                    target: ParkedMonitorTarget(monitor: monitor, side: side, reason: reason),
-                    keepAlivePlan: nil, batchKeepAliveOverrides: batchKeepAliveOverrides
-                )
-                : nil)
+        let resolvedKeepAlivePlan: KeepAliveParkingPlan? = if let keepAlivePlan { keepAlivePlan }
+        else if entry.ruleEffects.exemptFromParkingOcclusion {
+            hideOperationKeepAlivePlan(
+                for: copy entry, frame: frame,
+                target: ParkedMonitorTarget(monitor: copy monitor, side: side, reason: reason),
+                keepAlivePlan: nil, batchKeepAliveOverrides: batchKeepAliveOverrides
+            )
+        } else { nil }
         guard let origin = liveFrameHideOrigin(
             for: frame,
             token: entry.token,
@@ -160,7 +162,7 @@ extension LayoutRefreshController {
 
     @inline(__always)
     private func makeHideOperationResolution(
-        entry: WindowState,
+        entry: borrowing WindowState,
         source: ResolvedHideSourceFrame,
         origin: CGPoint,
         hiddenState: HiddenState,
@@ -177,12 +179,12 @@ extension LayoutRefreshController {
                 )
             }
             return .alreadyHidden(
-                WindowPositionPlan(entry: entry, frame: CGRect(origin: planOrigin, size: frame.size)),
+                WindowPositionPlan(entry: copy entry, frame: CGRect(origin: planOrigin, size: frame.size)),
                 hiddenState: hiddenState
             )
         }
         return .movable(
-            WindowPositionPlan(entry: entry, frame: CGRect(origin: origin, size: frame.size)),
+            WindowPositionPlan(entry: copy entry, frame: CGRect(origin: origin, size: frame.size)),
             hiddenState: hiddenState
         )
     }

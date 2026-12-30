@@ -62,7 +62,7 @@ struct HiddenPlacementMonitorContext {
         )
     }
 
-    init(_ monitor: Monitor) {
+    init(_ monitor: borrowing Monitor) {
         self.init(id: monitor.id, frame: monitor.frame, visibleFrame: monitor.visibleFrame)
     }
 

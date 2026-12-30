@@ -16,23 +16,24 @@ extension LayoutRefreshController {
         HiddenState.proportionalPosition(topLeft: topLeft, in: frame)
     }
 
+    @inline(__always)
     func hiddenPlacementFrame(
-        for entry: WindowState,
+        for entry: borrowing WindowState,
         frame: CGRect,
-        monitor: Monitor,
+        monitor: borrowing Monitor,
         reason: HideReason,
         existingState: HiddenState?
     ) -> CGRect? {
         let isDisplaced = existingState.map { $0.offscreenSide != nil } ?? !frame.intersects(monitor.visibleFrame)
         if reason == .workspaceInactive, isDisplaced,
-           let settled = settledWorkspaceInactiveFrame(for: entry, monitor: monitor)
+           let settled = settledWorkspaceInactiveFrame(for: entry, monitor: copy monitor)
         {
             return settled
         }
         return existingState == nil ? frame : nil
     }
 
-    func settledWorkspaceInactiveFrame(for entry: WindowState, monitor: Monitor) -> CGRect? {
+    func settledWorkspaceInactiveFrame(for entry: borrowing WindowState, monitor: Monitor) -> CGRect? {
         guard let controller, entry.layoutReason == .standard else { return nil }
         if entry.mode == .floating {
             guard let floating = controller.workspaceManager.resolvedFloatingFrame(
@@ -43,9 +44,10 @@ extension LayoutRefreshController {
             }
             return floating
         }
+        let entryToken = entry.token
         let settled: CGRect?
         if controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) == .niri {
-            settled = niriHandler.settledFrames(in: entry.workspaceId, visibleOnly: true)?[entry.token]
+            settled = niriHandler.settledFrames(in: entry.workspaceId, visibleOnly: true)?[entryToken]
         } else if let engine = controller.dwindleEngine,
                   let snapshot = dwindleHandler.makeWorkspaceSnapshot(
                       workspaceId: entry.workspaceId,
@@ -55,7 +57,7 @@ extension LayoutRefreshController {
                   )
         {
             let plan = dwindleHandler.buildOnDemandLayoutPlan(snapshot: snapshot, engine: engine)
-            settled = plan.diff.frameChanges.last(where: { $0.token == entry.token })?.frame
+            settled = plan.diff.frameChanges.last(where: { $0.token == entryToken })?.frame
         } else {
             settled = nil
         }
